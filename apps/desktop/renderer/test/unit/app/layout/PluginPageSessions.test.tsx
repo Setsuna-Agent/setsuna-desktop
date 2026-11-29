@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppRouteSurface } from '../../../../src/app/layout/AppRouteSurface.js';
+import { ToastProvider } from '../../../../src/app/providers/ToastProvider.js';
 import { usePluginPageRefreshRequests } from '../../../../src/app/layout/usePluginPageSessions.js';
 import { activateDeclarativePluginUiGateway } from '../../../../src/kernel/declarative-plugin-ui/gateway.js';
 import { RendererKernelProvider, RendererOwnedListSlot, RendererOwnedSlotsProvider, RendererRootSingleSlot } from '../../../../src/kernel/renderer-plugins/RendererKernelProvider.js';
@@ -123,9 +124,9 @@ async function createFixture() {
   runtime.commitInitial();
   const dispose = activateDeclarativePluginUiGateway(runtime, service, { refresh: async () => undefined });
   disposers.push(() => runtime.dispose(), async () => { await dispose(); });
-  render(<I18nProvider initialLocale="en-US"><RendererKernelProvider runtime={runtime}>
+  render(<I18nProvider initialLocale="en-US"><ToastProvider><RendererKernelProvider runtime={runtime}>
     <RendererRootSingleSlot slot={root} props={{}} />
-  </RendererKernelProvider></I18nProvider>);
+  </RendererKernelProvider></ToastProvider></I18nProvider>);
   await screen.findByRole('button', { name: 'notes' });
   return { readDocument, runAction, runtime, revokeNotes() {
     plugins[0].extension!.trust = 'untrusted';

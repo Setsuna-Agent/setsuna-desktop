@@ -1,12 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { shellRouteSlot, type RendererAppRouteId } from '@setsuna-desktop/renderer-contracts/shell';
 import { DesignRouteBusyContext } from '../../composition/design/DesignChatHost.js';
+import { BrowserWindowFeatureBoundary } from '../../composition/BrowserWorkspaceFeatureBoundary.js';
 import { useRendererOwnedSlots } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
+import { isConversationView } from '../mainViews.js';
 import { PluginRouteAdapter, type PluginRouteAdapterProps } from './PluginRouteAdapter.js';
 import { PageSessionProvider } from '@setsuna-desktop/renderer-ui';
 
-export function AppRouteSurface({ activeView, pluginProps, renderDefault }: Readonly<{
+const WorkspaceBrowserPanelLayer = lazy(async () => ({
+  default: (await import('./workspace/WorkspaceBrowserPanelLayer.js')).WorkspaceBrowserPanelLayer,
+}));
+
+export function AppRouteSurface({ activeView, browserPanels, pluginProps, renderDefault }: Readonly<{
   activeView: RendererAppRouteId;
+  browserPanels?: ComponentProps<typeof WorkspaceBrowserPanelLayer>;
   pluginProps: Omit<PluginRouteAdapterProps, 'active'>;
   renderDefault(routeId: Exclude<RendererAppRouteId, 'plugin'>): ReactNode;
 }>) {
@@ -19,7 +26,9 @@ export function AppRouteSurface({ activeView, pluginProps, renderDefault }: Read
   const renderRoute = (routeId: Exclude<RendererAppRouteId, 'plugin'>) => slots.keyed(shellRouteSlot, routeId, {
     routeId, renderDefault: () => renderDefault(routeId),
   });
-  return <PageSessionProvider>
+  const visibleThreadId = isConversationView(activeView) ? browserPanels?.currentThread?.id ?? null : null;
+  return <BrowserWindowFeatureBoundary visibleThreadId={visibleThreadId}><PageSessionProvider>
+    {browserPanels?.instances.length ? <Suspense fallback={null}><WorkspaceBrowserPanelLayer {...browserPanels} /></Suspense> : null}
     {pluginActive || designActive ? null : renderRoute(activeView)}
     {designActive || designBusy ? <div className="app-design-route-layer" aria-hidden={!designActive || undefined}
       {...{ inert: designActive ? undefined : '' }}>
@@ -35,5 +44,5 @@ export function AppRouteSurface({ activeView, pluginProps, renderDefault }: Read
         renderDefault: () => <PluginRouteAdapter {...pluginProps} active={pluginActive} />,
       })}
     </div> : null}
-  </PageSessionProvider>;
+  </PageSessionProvider></BrowserWindowFeatureBoundary>;
 }

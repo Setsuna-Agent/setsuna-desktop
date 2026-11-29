@@ -11,7 +11,7 @@ describe('embedded browser new-tab routing', () => {
     const routed = requestEmbeddedBrowserNewTab({
       isDestroyed: () => false,
       send,
-    }, 42, 'https://example.com/docs', 'browser-issued-id');
+    }, { openerWebContentsId: 42, url: 'https://example.com/docs', tabId: 'browser-issued-id' });
 
     expect(routed).toBe(true);
     expect(send).toHaveBeenCalledOnce();
@@ -36,7 +36,7 @@ describe('embedded browser new-tab routing', () => {
     const routed = requestEmbeddedBrowserNewTab({
       isDestroyed: () => true,
       send,
-    }, 42, 'https://example.com/docs');
+    }, { openerWebContentsId: 42, url: 'https://example.com/docs' });
 
     expect(routed).toBe(false);
     expect(send).not.toHaveBeenCalled();

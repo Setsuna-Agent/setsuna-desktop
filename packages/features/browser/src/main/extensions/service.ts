@@ -254,7 +254,7 @@ export class BrowserExtensionService {
     return this.tabs.select(owner, webContentsId);
   }
 
-  forgetWindow(owner: BrowserWindow): void { this.tabs.forgetWindow(owner); }
+  forgetWindow(owner: BrowserWindow): void { this.tabs.forgetWindow(owner); this.ui.forgetWindow(owner); }
 
   ownsGuest(contents: WebContents): boolean {
     return !this.disposed && !contents.isDestroyed() && contents.session === this.options.session && Boolean(this.options.owner(contents));

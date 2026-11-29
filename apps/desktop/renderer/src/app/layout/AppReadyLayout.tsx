@@ -40,6 +40,7 @@ import { useThreadMenu } from '../thread-menu/useThreadMenu.js';
 import { AppOverlays } from './AppOverlays.js';
 import { AppChatToolbarTitle } from './AppChatToolbarTitle.js';
 import { AppRouteContent } from './AppRouteContent.js';
+import { WorkspaceBrowserComposers } from '../../features/workspace/WorkspaceBrowserComposers.js';
 import { AppRouteSurface } from './AppRouteSurface.js';
 import { usePluginPageRefreshRequests } from './usePluginPageSessions.js';
 import { AppSidebarSurface } from './AppSidebarSurface.js';
@@ -339,6 +340,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     'app.openChat': {
       execute: openChat,
     },
+    'app.openDesign': {
+      execute: openDesign,
+    },
     'app.openPullRequests': {
       execute: openPullRequests,
     },
@@ -464,6 +468,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openAutomation,
     openCapabilities,
     openChat,
+    openDesign,
     openPullRequests,
     openChangesPanel,
     openFilesPanel,
@@ -517,14 +522,12 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openSettings: () => { setSettingsLocation({ sectionId: 'environments', path: [] }); setActiveView('settings'); },
   }), [runtime.projects, workspacePanels.canRunTerminalAction, workspacePanels.runTerminalAction,
     workspacePanels.openDesktopPanel, setActiveView]);
-  useEffect(() => window.setsunaDesktop?.browser.onOpenNewTab(({ url, tabId }) => {
-    // Browser guests also live in sidebar website pages, outside the chat route.
-    workspacePanels.openBrowserPanel(url, 'side', tabId);
-    setActiveView('chat');
-  }), [setActiveView, workspacePanels.openBrowserPanel]);
+  useEffect(() => window.setsunaDesktop?.browser?.onOpenNewTab?.(request => {
+    workspacePanels.openRequestedBrowserPanel(request, () => setActiveView('chat'));
+  }), [setActiveView, workspacePanels.openRequestedBrowserPanel]);
 
   return (
-    <DesignChatHost.Provider value={designChat}><BrowserSettingsNavigationProvider value={browserSettingsNavigation}>
+    <WorkspaceBrowserComposers><DesignChatHost.Provider value={designChat}><BrowserSettingsNavigationProvider value={browserSettingsNavigation}>
     <TerminalActionsHostProvider host={terminalActionsHost}><ShellFrame
       applicationMenu={<AppMenuBar handlers={shortcutHandlers} />}
       rootRef={shellRef}
@@ -659,6 +662,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
 
       <AppRouteSurface
         activeView={activeView}
+        browserPanels={{ instances: workspacePanels.browserPanelInstances, threads: runtime.threads, currentThread,
+          updatePanel: workspacePanels.updateBrowserPanel, resize: { max: workspaceMaxWidth, min: workspaceMinWidth, value: workspaceWidth,
+            onResizeStart: handleWorkspaceResizeStart, onResizeStep: handleWorkspaceResizeStep } }}
         pluginProps={{
           activeProjectId: activeProject?.id,
           activeProjectPath: activeProject?.path,
@@ -770,6 +776,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           ),
         }}
       />
-    </ShellFrame></TerminalActionsHostProvider></BrowserSettingsNavigationProvider></DesignChatHost.Provider>
+    </ShellFrame></TerminalActionsHostProvider></BrowserSettingsNavigationProvider></DesignChatHost.Provider></WorkspaceBrowserComposers>
   );
 }

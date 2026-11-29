@@ -7,6 +7,7 @@ import type { SideConversationClient } from './client.js';
 
 export class RendererSideConversationService implements SideConversationRendererService {
   readonly available = true;
+  private readonly discarded = new Set<(threadId: string) => void>();
 
   constructor(private readonly options: Readonly<{
     client: SideConversationClient;
@@ -29,14 +30,20 @@ export class RendererSideConversationService implements SideConversationRenderer
         return thread;
       } finally {
         if (!accepted) {
-          await this.options.host.deleteThread(created.threadId).catch(() => undefined);
+          await this.discard(created.threadId).catch(() => undefined);
         }
       }
     });
   }
 
-  discard(threadId: string): Promise<void> {
-    return this.options.host.deleteThread(threadId);
+  async discard(threadId: string): Promise<void> {
+    await this.options.host.deleteThread(threadId);
+    for (const listener of this.discarded) listener(threadId);
+  }
+
+  onDiscarded(listener: (threadId: string) => void): () => void {
+    this.discarded.add(listener);
+    return () => { this.discarded.delete(listener); };
   }
 }
 

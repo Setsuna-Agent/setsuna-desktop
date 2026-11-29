@@ -17,6 +17,7 @@ export const KEYBOARD_SHORTCUT_COMMAND_IDS = [
   'app.openPullRequests',
   'app.openAutomation',
   'app.openAssistant',
+  'app.openDesign',
   'app.toggleTheme',
   'app.toggleRuntimeActivity',
   'navigation.goBack',
@@ -122,6 +123,13 @@ export const keyboardShortcutCommands: readonly KeyboardShortcutCommand[] = [
     labelKey: 'shortcuts.command.openAssistant',
     descriptionKey: 'shortcuts.command.openAssistantDescription',
     defaultBindings: primaryBinding('Digit4'),
+  },
+  {
+    id: 'app.openDesign',
+    group: 'navigation',
+    labelKey: 'search.openDesign',
+    descriptionKey: 'shortcuts.command.openDesignDescription',
+    defaultBindings: primaryBinding('Digit5'),
   },
   {
     id: 'app.toggleTheme',

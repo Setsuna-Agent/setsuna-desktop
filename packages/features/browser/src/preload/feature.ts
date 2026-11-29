@@ -97,12 +97,21 @@ export const browserPreloadFeature = definePreloadFeature<BrowserPreloadBridgeCo
           webContentsId,
         }),
       getWebsiteFavicon: (url) => ipcRenderer.invoke(BROWSER_IPC_CHANNELS.getWebsiteFavicon, { url }),
-      registerTab: (tabId, webContentsId, windowOpenMode) =>
-        ipcRenderer.invoke(BROWSER_IPC_CHANNELS.registerTab, { tabId, webContentsId, windowOpenMode }),
+      registerTab: (tabId, webContentsId, windowOpenMode, threadId) =>
+        ipcRenderer.invoke(BROWSER_IPC_CHANNELS.registerTab, { tabId, webContentsId, windowOpenMode, threadId }),
       unregisterTab: (tabId, webContentsId) =>
         ipcRenderer.invoke(BROWSER_IPC_CHANNELS.unregisterTab, { tabId, webContentsId }),
-      setActiveTab: (tabId) =>
-        ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setActiveTab, { tabId }),
+      setActiveTab: (tabId, threadId) =>
+        ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setActiveTab, { tabId, threadId }),
+      setActiveThread: (threadId) => ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setActiveThread, threadId),
+      setSideThreadParent: (threadId, parentThreadId) => ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setSideThreadParent, { threadId, parentThreadId }),
+      setExtensionPanelOpener: (webContentsId, opener) => ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setExtensionPanelOpener,
+        typeof opener === 'number' ? { webContentsId, openerWebContentsId: opener } : { webContentsId, panelTarget: opener }),
+      onPrepareCurrentTab(callback) {
+        const listener = (_event: IpcRendererEvent, tabId: string) => callback(tabId);
+        ipcRenderer.on(BROWSER_IPC_CHANNELS.prepareCurrentTab, listener);
+        return () => ipcRenderer.off(BROWSER_IPC_CHANNELS.prepareCurrentTab, listener);
+      },
       setDeviceEmulation: (tabId, emulation) =>
         ipcRenderer.invoke(BROWSER_IPC_CHANNELS.setDeviceEmulation, { emulation, tabId }),
       configureWebPreview: (webContentsId, settings) =>

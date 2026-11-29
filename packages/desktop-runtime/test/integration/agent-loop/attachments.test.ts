@@ -152,14 +152,17 @@ describe('agent loop reasoning and attachments', () => {
       expect(modelClient.requests).toHaveLength(0);
     });
   
-  it('advertises browser screenshots and returns them as image tool attachments for vision models', async () => {
+  it.each(['main', 'subagent'])('routes browser screenshots for a %s conversation and returns image tool attachments for vision models', async (kind) => {
       const ids = new RandomIdGenerator();
       const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
-      const thread = await threadStore.createThread({ title: 'Browser screenshot vision' });
+      const main = await threadStore.createThread({ title: 'Browser screenshot vision' });
+      const thread = kind === 'main' ? main : await threadStore.createThread({ title: 'Delegated browser task', parentThreadId: main.id });
       const modelClient = new BrowserScreenshotModelClient();
       const browserControl: BrowserControlPort = {
         async execute(command) {
           if (command.kind !== 'screenshot') throw new Error(`Unexpected browser command: ${command.kind}`);
+          expect(command.threadId).toBe(thread.id);
+          expect(command.parentThreadId).toBe(thread.parentThreadId);
           return {
             dataUrl: 'data:image/png;base64,aW1hZ2U=',
             height: 720,

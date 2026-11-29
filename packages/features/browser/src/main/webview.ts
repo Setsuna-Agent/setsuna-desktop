@@ -3,6 +3,7 @@ import {
   BROWSER_IPC_CHANNELS,
   DESKTOP_BROWSER_PARTITION,
   DESKTOP_BROWSER_PREVIEW_PARTITION,
+  type BrowserOpenNewTabRequest,
   type BrowserWindowOpenMode,
 } from '../contracts/index.js';
 import {
@@ -20,6 +21,7 @@ import {
 } from 'electron';
 import { createBrowserContextMenuTemplate, type BrowserMenuEntry } from './context-menu.js';
 import type { BrowserContextMenuSession } from './context-menu-session.js';
+import type { OpenGuestPopup } from './control.js';
 import { embeddedBrowserKeyboardShortcut } from './keyboard-shortcuts.js';
 import {
   isAllowedEmbeddedBrowserUrl,
@@ -33,13 +35,14 @@ const browserFindBindings = new Set(['Control+KeyF', 'Meta+KeyF']);
 export function installEmbeddedBrowserWebviews(input: Readonly<{
   activeKeyboardShortcutBindings(): ReadonlySet<string>;
   browserTabIdForWebContents(webContentsId: number): string | null;
+  routeGuestPopup?(guest: WebContents, open: OpenGuestPopup): void;
   interfaceLanguage(): RuntimeInterfaceLanguage;
   mainWindow: BrowserWindow;
   contextMenus: BrowserContextMenuSession;
   extensionMenuItems?(contents: WebContents, params: ContextMenuParams): readonly BrowserMenuEntry[];
   isAllowedExtensionUrl?(url: string): boolean;
   onGuestAttached?(contents: WebContents): () => void;
-  onNewTabRequested?(contents: WebContents, url: string): string | undefined;
+  onNewTabRequested?(contents: WebContents, url: string, threadId: string | null): string | undefined;
   windowOpenMode?(webContentsId: number): BrowserWindowOpenMode;
   permissionsManaged?: boolean;
 }>): () => void {
@@ -109,6 +112,9 @@ export function installEmbeddedBrowserWebviews(input: Readonly<{
         if (tabId) hostWebContents.send(BROWSER_IPC_CHANNELS.findInPageRequested, tabId);
         return;
       }
+      // Page find is addressed to one panel and ignored when hidden. Global shortcuts
+      // from agent input on a background guest must never reach the foreground chat.
+      if (!guestContents.isFocused()) return;
       const shortcut = embeddedBrowserKeyboardShortcut(
         keyboardInput,
         input.activeKeyboardShortcutBindings(),
@@ -121,25 +127,23 @@ export function installEmbeddedBrowserWebviews(input: Readonly<{
       event.preventDefault();
       hostWebContents.send('desktop:keyboard-shortcut-input', shortcut.input);
     };
-    const requestNewTab = (url: string, details?: Pick<HandlerDetails, 'referrer' | 'postBody'>): boolean => {
-      if (input.windowOpenMode?.(guestId) === 'current-tab') {
-        return navigateEmbeddedBrowserCurrentTab(guestContents, url, details);
-      }
-      const hostWebContents = guestContents.hostWebContents;
-      const tabId = input.onNewTabRequested?.(guestContents, url);
-      if (requestEmbeddedBrowserNewTab(hostWebContents, guestId, url, tabId)) {
-        console.info('[browser] intercepted new-window request', {
-          openerWebContentsId: guestId,
-          url,
-        });
-        return true;
-      }
-      console.warn('[browser] blocked new-window request', {
-        hasHostWebContents: Boolean(hostWebContents),
-        openerWebContentsId: guestId,
-        url,
-      });
-      return false;
+    const requestNewTab = (url: string, details?: Pick<HandlerDetails, 'referrer' | 'postBody'>) => {
+      if (!isAllowedEmbeddedBrowserUrl(url)) return;
+      const open: OpenGuestPopup = (threadId, openerTabId, currentGuest) => {
+        if (currentGuest || input.windowOpenMode?.(guestId) === 'current-tab') {
+          navigateEmbeddedBrowserCurrentTab(currentGuest ?? guestContents, url, details);
+          return;
+        }
+        const tabId = input.onNewTabRequested?.(guestContents, url, threadId);
+        const request = { openerWebContentsId: guestId, openerTabId: openerTabId ?? null, tabId, threadId: threadId ?? undefined, url };
+        if (requestEmbeddedBrowserNewTab(guestContents.hostWebContents, request)) {
+          console.info('[browser] intercepted new-window request', request);
+        } else {
+          console.warn('[browser] blocked new-window request', request);
+        }
+      };
+      if (input.routeGuestPopup) input.routeGuestPopup(guestContents, open);
+      else open(null);
     };
     const handleContextMenu = (_contextMenuEvent: Event, params: Electron.ContextMenuParams) => {
       if (mainWindow.isDestroyed()) return;
@@ -194,11 +198,6 @@ export function browserMenuPoint(mainWindow: BrowserWindow): { x: number; y: num
   return { x: (point.x - bounds.x) / zoom, y: (point.y - bounds.y) / zoom };
 }
 
-export function publishBrowserOpenNewTab(mainWindow: BrowserWindow, url: string): boolean {
-  if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
-  mainWindow.webContents.send(BROWSER_IPC_CHANNELS.openNewTab, {
-    openerWebContentsId: 0,
-    url,
-  });
-  return true;
+export function publishBrowserOpenNewTab(mainWindow: BrowserWindow, request: Omit<BrowserOpenNewTabRequest, 'openerWebContentsId'>): boolean {
+  return !mainWindow.isDestroyed() && requestEmbeddedBrowserNewTab(mainWindow.webContents, { ...request, openerWebContentsId: 0 });
 }

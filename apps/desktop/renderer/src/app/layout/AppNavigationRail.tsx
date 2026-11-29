@@ -59,7 +59,7 @@ export function AppNavigationRail({
   const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
   const { ids: hiddenEntries, toggle: toggleHiddenEntry } = useStoredSidebarIds('setsuna-hidden-navigation-entries', 'sidebar.navigationSaveFailed');
   const optionalRoutes: Omit<NavigationButtonProps, 'active'>[] = [
-    { icon: 'design', label: t('feature.design.workspace'), onClick: onOpenDesign },
+    { icon: 'design', label: t('feature.design.workspace'), commandId: 'app.openDesign', onClick: onOpenDesign },
     { icon: 'pull-requests', label: 'Pull Request', commandId: 'app.openPullRequests', onClick: onOpenPullRequests },
     { icon: 'automation', label: t('feature.automation.title'), commandId: 'app.openAutomation', onClick: onOpenAutomation },
     { icon: 'capabilities', label: t('sidebar.plugins'), commandId: 'app.openCapabilities', onClick: onOpenCapabilities },

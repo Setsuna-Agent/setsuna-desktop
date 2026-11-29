@@ -594,7 +594,7 @@ describe('BrowserPanel interactions', () => {
     Object.assign(webview, { getWebContentsId: () => 42 });
     webview.dispatchEvent(new Event('dom-ready'));
 
-    await waitFor(() => expect(registerTab).toHaveBeenCalledWith('browser-interaction', 42, windowOpenMode));
+    await waitFor(() => expect(registerTab).toHaveBeenCalledWith('browser-interaction', 42, windowOpenMode, null));
     await waitFor(() => expect(setDeviceEmulation).toHaveBeenCalledTimes(3));
     expect(screen.queryByText('Device emulation could not be applied; the page will keep its current settings')).toBeNull();
   });
@@ -713,6 +713,7 @@ function createBrowserBridge(overrides: Partial<BrowserDesktopBridge> = {}): Bro
     registerTab: vi.fn(async () => false),
     resolveFavicon: vi.fn(async () => null),
     getWebsiteFavicon: vi.fn(async () => null),
+    setActiveThread: vi.fn(async () => undefined),
     setActiveTab: vi.fn(async () => true),
     setDeviceEmulation: vi.fn(async () => true),
     configureWebPreview: vi.fn(async () => false),

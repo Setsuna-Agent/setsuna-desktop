@@ -7,12 +7,25 @@ import { browserPreloadFeature } from '../../src/preload/feature.js';
 browserPreloadFeature.contribute({ set: (_key, bridge) => contextBridge.exposeInMainWorld('navigationFixture', bridge) });
 contextBridge.executeInMainWorld({ func: (partition: string) => {
   const bridge = (window as unknown as { navigationFixture: BrowserDesktopBridge }).navigationFixture;
-  bridge.onOpenNewTab(({ tabId, url }) => {
+  bridge.onPrepareCurrentTab(tabId => {
+    const view = document.createElement('webview') as Electron.WebviewTag;
+    view.id = tabId;
+    view.setAttribute('partition', partition);
+    view.src = 'about:blank';
+    view.addEventListener('dom-ready', () => {
+      void bridge.registerTab(tabId, view.getWebContentsId(), 'current-tab').then(registered => { view.dataset.registered = String(registered); });
+    }, { once: true });
+    document.body.appendChild(view);
+  });
+  bridge.onOpenNewTab(({ tabId, url, threadId, layoutThreadId, ownerKind, openerTabId }) => {
     if (!tabId) throw new Error('The intercepted target has no workspace tab ID.');
     const view = document.createElement('webview') as Electron.WebviewTag;
+    view.dataset.layoutThread = layoutThreadId ?? threadId ?? '';
+    view.dataset.ownerKind = ownerKind ?? '';
+    view.dataset.openerTab = openerTabId ?? '';
     view.id = tabId; view.setAttribute('partition', partition); view.setAttribute('allowpopups', ''); view.src = url;
     view.addEventListener('dom-ready', () => {
-      void bridge.registerTab(tabId, view.getWebContentsId()).then((registered) => { view.dataset.registered = String(registered); });
+      void bridge.registerTab(tabId, view.getWebContentsId(), 'tab', threadId).then((registered) => { view.dataset.registered = String(registered); });
     });
     document.body.appendChild(view);
   });

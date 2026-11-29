@@ -5,6 +5,7 @@ import {
 import { defineMainDependencies, defineMainFeature } from '@setsuna-desktop/feature-core/main';
 import { app, session } from 'electron';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { BROWSER_SETTINGS_CHANNELS } from '../contracts/settings.js';
 import { BrowserPreferencesStore } from './settings/preferences.js';
 import { registerBrowserSettingsIpc } from './settings/ipc.js';
@@ -71,7 +72,7 @@ export const browserMainFeature = defineMainFeature({
         }
       },
       openWebPage: (owner, url) => {
-        if (isAllowedEmbeddedBrowserUrl(url)) publishBrowserOpenNewTab(owner, url);
+        if (isAllowedEmbeddedBrowserUrl(url)) publishBrowserOpenNewTab(owner, { url });
       },
       actionsChanged: (webContentsId) => {
         for (const { window } of windows.values()) {
@@ -88,10 +89,14 @@ export const browserMainFeature = defineMainFeature({
     const controller = new DesktopBrowserController({
       passwordStore: passwords,
       preferences: () => preferences.get(),
-      focusedSenderId: () => extensions.ui.lastFocusedWindow()?.webContents.id ?? null,
-      openTab: (url) => {
+      focusHistory: () => extensions.ui.recentlyFocusedWindows().map(window => window.webContents.id),
+      focusedSenderId: () => {
         const window = extensions.ui.lastFocusedWindow();
-        return window ? publishBrowserOpenNewTab(window, url) : false;
+        return window?.isFocused() ? window.webContents.id : null;
+      },
+      openTab: (request, senderId) => {
+        const window = (senderId === null ? null : resolveOwner(senderId)) ?? extensions.ui.lastFocusedWindow();
+        return window && publishBrowserOpenNewTab(window, request) ? window.webContents.id : null;
       },
     });
     context.scope.add(preferences.subscribe(() => controller.refreshPasswordPreferences()));
@@ -103,14 +108,20 @@ export const browserMainFeature = defineMainFeature({
         }
       });
       windows.set(senderId, { window, contextMenus });
+      extensions.ui.windowAdded(window);
       const uninstall = installEmbeddedBrowserWebviews({
         activeKeyboardShortcutBindings: () => host.activeKeyboardShortcutBindings(senderId),
         browserTabIdForWebContents: (webContentsId) => controller.tabIdForWebContents(webContentsId),
+        routeGuestPopup: (contents, open) => controller.routeGuestPopup(contents, open),
         interfaceLanguage: () => host.interfaceLanguage(),
         mainWindow: window,
         contextMenus,
         extensionMenuItems: (contents, params) => extensions.contextMenuItems(contents, params),
-        onNewTabRequested: (contents, url) => extensions.requestNavigationTarget(contents, url),
+        onNewTabRequested: (contents, url, threadId) => {
+          const tabId = extensions.requestNavigationTarget(contents, url) ?? `browser-${randomUUID()}`;
+          if (threadId) controller.threadTabs.selectionFor(threadId, senderId).expectPopup(tabId);
+          return tabId;
+        },
         windowOpenMode: (webContentsId) => controller.windowOpenModeForWebContents(webContentsId),
         permissionsManaged: true,
         isAllowedExtensionUrl: (url) => extensions.allowsPage(url),

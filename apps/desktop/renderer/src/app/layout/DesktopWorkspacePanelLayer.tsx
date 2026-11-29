@@ -13,7 +13,6 @@ import type {
   RuntimeReviewFinding,
   RuntimeSkillSummary,
   RuntimeThread,
-  RuntimeThreadSummary,
   WorkspaceEntry,
   WorkspaceEntryCreateInput,
   WorkspaceEntrySearchItem,
@@ -21,15 +20,8 @@ import type {
   WorkspaceFileRead,
   WorkspaceProject,
 } from '@setsuna-desktop/contracts';
-import {
-  BrowserWorkspaceFeatureBoundary,
-  type BrowserNotify,
-  type BrowserWorkspacePanelBinding,
-  type BrowserWorkspacePanelHost,
-  type BrowserScreenshotAttachmentHandler,
-} from '../../composition/BrowserWorkspaceFeatureBoundary.js';
 import type { DesktopReviewSource, ReviewTarget } from '@setsuna-desktop/feature-review/contracts';
-import type { BrowserAnnotationSendHandler } from '@setsuna-desktop/feature-browser/contracts';
+import type { BrowserAnnotationSendHandler, BrowserChildThreadKind } from '@setsuna-desktop/feature-browser/contracts';
 import {
   TerminalWorkspaceFeatureBoundary,
   type TerminalWorkspacePanelHost,
@@ -50,8 +42,6 @@ import { latestCompletedFeatureReview, type CommitMessageEditorLauncher } from '
 import { SideChatPanel } from '../../features/chat/SideChatPanel.js';
 import { SubagentPanel } from '../../features/chat/SubagentPanel.js';
 import type { ChatModelSelectionHandler } from '../../features/chat/chatModelSelection.js';
-import type { DesktopBrowserPanelInstance } from '../../features/workspace/hooks/useDesktopWorkspacePanels.js';
-import { desktopWorkspacePanelTargetContext } from '../../features/workspace/hooks/useDesktopWorkspacePanelSession.js';
 import type { WorkspaceFileDraftState } from '../../features/workspace/hooks/useWorkspaceFileDraft.js';
 import { useWorkspaceFileTree, type WorkspaceFileRevealRequest } from '../../features/workspace/hooks/useWorkspaceFileTree.js';
 import { isFileWorkspacePanel } from '../../features/workspace/model.js';
@@ -80,10 +70,7 @@ import { RendererOwnedKeyedSlot } from '../../kernel/renderer-plugins/RendererKe
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { RuntimeAccessModeSelection } from '../../shared/lib/runtimeAccessMode.js';
 import { CODE_APPEARANCE_CHANGE_EVENT_NAME } from '../../shared/preferences/useCodeAppearancePreferences.js';
-import { useKeyboardShortcuts } from '../../shared/shortcuts/KeyboardShortcutsProvider.js';
-import { SelectField } from '../../shared/ui/primitives.js';
 import { webLinkMenuItems } from '../../shared/ui/webLinkMenuItems.js';
-import { useToast } from '../providers/ToastProvider.js';
 import { FloatingWorkspacePanelSlot } from './FloatingWorkspacePanelSlot.js';
 import { SideWorkspacePanelSlot } from './SideWorkspacePanelSlot.js';
 
@@ -99,12 +86,6 @@ const WorkspacePanel = lazy(async () => {
   const module = await import('../../features/workspace/WorkspacePanel.js');
   return { default: module.WorkspacePanel };
 });
-
-type BrowserPanelMetadataHandler = (
-  targetIdentity: DesktopBrowserPanelInstance['targetIdentity'],
-  panelId: string,
-  patch: DesktopPanelTabPatch,
-) => void;
 
 export type DesktopWorkspacePanelModel = Readonly<{
   context: Readonly<{
@@ -127,14 +108,12 @@ export type DesktopWorkspacePanelModel = Readonly<{
     runtimeClient: DesktopRuntimeClient;
     selectedWorkspaceApp: DesktopWorkspaceApp | null;
     skills: RuntimeSkillSummary[];
-    threads: RuntimeThreadSummary[];
     workspaceApps: DesktopWorkspaceApp[];
   }>;
   panels: Readonly<{
     bottomActivePanel?: DesktopPanelTab | null;
     bottomPanelSlot: DesktopPanelSlotState;
     bottomPanelVisible: boolean;
-    browserPanelInstances: DesktopBrowserPanelInstance[];
     conversationDebugEnabled: boolean;
     sideActivePanel?: DesktopPanelTab | null;
     sidePanelPresent: boolean;
@@ -167,7 +146,7 @@ export type DesktopWorkspacePanelModel = Readonly<{
     onExternalOpenFile(filePath?: string | null, line?: number): void;
     onMoveBottomPanel(panelId: string, targetPlacement: DesktopPanelSlot, targetPanelId: string | null, placement: DesktopPanelDropPlacement): void;
     onNewTerminal(): void;
-    onOpenBrowser(url?: string): void;
+    onOpenBrowser(url?: string, ownerThreadId?: string, ownerKind?: BrowserChildThreadKind): void;
     onOpenConversationDebug(): void;
     onOpenChangesPanel?(): void;
     onOpenCommitMessageEditor?: (events: Parameters<CommitMessageEditorLauncher>[0], rootId?: string) => () => void;
@@ -177,7 +156,7 @@ export type DesktopWorkspacePanelModel = Readonly<{
     onOpenFilesPanel(): void;
     onSelectFileRoot(rootId: string): void;
     onOpenFileWithApp(appId: string, filePath: string, line?: number): void;
-    onOpenMarkdownWebLink(url: string): void;
+    onOpenMarkdownWebLink(url: string, ownerThreadId?: string, ownerKind?: BrowserChildThreadKind): void;
     onOpenProjectFile(filePath: string, line?: number, rootId?: string): Promise<boolean>;
     onOpenSideChat(): void;
     onOpenSideTerminalPanel(): void;
@@ -193,7 +172,6 @@ export type DesktopWorkspacePanelModel = Readonly<{
     onSelectModel: ChatModelSelectionHandler;
     onSideChatError: Dispatch<SetStateAction<string | null>>;
     onStartThreadReview(target: ReviewTarget, modelSelection?: RuntimeConfiguredModelReference): Promise<unknown>;
-    onUpdateBrowserPanel: BrowserPanelMetadataHandler;
     onUpdateDesktopPanel(panelId: string, patch: DesktopPanelTabPatch): void;
   }>;
 }>;
@@ -203,14 +181,12 @@ export function DesktopWorkspacePanelLayer({
   fileRevealRequest,
   onAddWorkspaceMention,
   onCloseFileContextMenu,
-  requestImageAttachment,
   workspaceFileContextTarget,
 }: Readonly<{
   model: DesktopWorkspacePanelModel;
   fileRevealRequest?: WorkspaceFileRevealRequest | null;
   onAddWorkspaceMention(entry: WorkspaceEntrySearchItem): void;
   onCloseFileContextMenu(): void;
-  requestImageAttachment: BrowserScreenshotAttachmentHandler;
   workspaceFileContextTarget: WorkspaceFileContextTarget | null;
 }>) {
   const { actions, context, layout, panels } = model;
@@ -232,8 +208,6 @@ export function DesktopWorkspacePanelLayer({
     paused: context.entryOperationPending,
     revealRequest: fileRevealRequest,
   });
-  const toast = useToast();
-  const { bindingsFor } = useKeyboardShortcuts();
   const latestReviewSummary = useMemo(
     () => latestDesktopReviewSummaryFromMessages(context.currentThread?.messages ?? [], context.currentThread?.fileChangeGroups, context.currentThread?.id),
     [context.currentThread?.messages, context.currentThread?.fileChangeGroups, context.currentThread?.id],
@@ -245,13 +219,6 @@ export function DesktopWorkspacePanelLayer({
     )?.findings ?? [],
     [context.activeTurnId, context.currentThread?.messages],
   );
-  const currentThreadId = context.currentThread?.id;
-  const currentThreadProjectId = context.currentThread?.projectId;
-  const projectIdByThreadId = useMemo(() => {
-    const projects = new Map(context.threads.map((thread) => [thread.id, thread.projectId] as const));
-    if (currentThreadId) projects.set(currentThreadId, currentThreadProjectId);
-    return projects;
-  }, [context.threads, currentThreadId, currentThreadProjectId]);
   const chatPanelInstances = panelInstances(panels, 'chat');
   const liveCanvasKey = useLiveChatCanvasKey();
   const subagentPanelInstances = panelInstances(panels, 'subagent').filter(({ panel }) => panel.subagent);
@@ -344,38 +311,6 @@ export function DesktopWorkspacePanelLayer({
     ><WorkspacePanel {...props} {...review} activePanel={panel} placement={placement} /></WorkspacePanelRenderer>}</WorkspaceReviewScope>;
   };
 
-  const browserBindings = useMemo(() => new Map<string, BrowserWorkspacePanelBinding>(
-    panels.browserPanelInstances.map((instance) => {
-      const surfaceInstanceId = instance.panel.id;
-      return [surfaceInstanceId, {
-        panel: { browser: instance.panel.browser, id: instance.panel.id, title: instance.panel.title },
-        resizeHandle: (
-          <WorkspaceResizeHandle
-            max={layout.workspaceMaxWidth}
-            min={layout.workspaceMinWidth}
-            value={layout.workspaceWidth}
-            onResizeStart={layout.onWorkspaceResizeStart}
-            onResizeStep={layout.onWorkspaceResizeStep}
-          />
-        ),
-        onPanelMetadataChange: (panelId, patch) => actions.onUpdateBrowserPanel(instance.targetIdentity, panelId, patch),
-        onScreenshotAttachment: requestImageAttachment,
-        onSendAnnotations: actions.onSendBrowserAnnotations,
-      }];
-    }),
-  ), [actions, layout, panels.browserPanelInstances, requestImageAttachment]);
-  const notifyBrowser = useCallback<BrowserNotify>((tone, message) => toast.show(message, { tone }), [toast]);
-  const browserHost = useMemo<BrowserWorkspacePanelHost>(() => ({
-    bridge: window.setsunaDesktop?.browser ?? null,
-    notify: notifyBrowser,
-    openExternal: (url) => { void window.setsunaDesktop?.links.openExternal(url); },
-    reloadShortcutBindings: {
-      hard: bindingsFor('browser.hardReload')[0] ?? null,
-      normal: bindingsFor('browser.reload')[0] ?? null,
-    },
-    resolveBinding: (surfaceInstanceId) => browserBindings.get(surfaceInstanceId) ?? null,
-    selectField: SelectField,
-  }), [bindingsFor, browserBindings, notifyBrowser]);
   const terminalHost = useMemo<TerminalWorkspacePanelHost>(() => ({
     bridge: window.setsunaDesktop?.terminal ?? null,
     openLink: actions.onOpenMarkdownWebLink,
@@ -386,7 +321,6 @@ export function DesktopWorkspacePanelLayer({
   }), [actions, panels.terminalSessionsByPanelId, t]);
 
   return (
-    <BrowserWorkspaceFeatureBoundary host={browserHost}>
       <TerminalWorkspaceFeatureBoundary host={terminalHost}>
         <WorkspaceReviewScopes project={context.activeWorkspace}
           panels={[...panels.sidePanelSlot.panels, ...panels.bottomPanelSlot.panels]}
@@ -514,8 +448,8 @@ export function DesktopWorkspacePanelLayer({
                     onClose={() => actions.onClosePanel(placement, panel.id)}
                     onError={actions.onSideChatError}
                     onOpenFileReview={actions.onOpenFileReviewPanel}
-                    onOpenInAppBrowser={actions.onOpenBrowser}
-                    onOpenMarkdownWebLink={actions.onOpenMarkdownWebLink}
+                    onOpenInAppBrowser={url => actions.onOpenBrowser(url, subagent.threadId ?? undefined, 'subagent')}
+                    onOpenMarkdownWebLink={url => actions.onOpenMarkdownWebLink(url, subagent.threadId ?? undefined, 'subagent')}
                     onOpenWorkspaceFile={(filePath, line) => actions.onOpenProjectFile(
                       filePath, line, workspaceProjectRoots(context.activeWorkspace)[0]?.id,
                     )}
@@ -523,18 +457,6 @@ export function DesktopWorkspacePanelLayer({
                     onResizeStep={layout.onWorkspaceResizeStep}
                   />
                 ) : null}
-              </WorkspacePanelRenderer>
-            </FloatingWorkspacePanelSlot>
-          );
-        })}
-        {panels.browserPanelInstances.map((instance) => {
-          const target = desktopWorkspacePanelTargetContext(instance.targetIdentity, projectIdByThreadId);
-          // Browser IDs survive the draft-to-thread claim; changing ownership must not reload the guest.
-          const surfaceInstanceId = instance.panel.id;
-          return (
-            <FloatingWorkspacePanelSlot hidden={!instance.active} keepRenderingWhenHidden key={surfaceInstanceId} placement={instance.placement}>
-              <WorkspacePanelRenderer panel={instance.panel} placement={instance.placement} projectId={target.projectId} surfaceInstanceId={surfaceInstanceId} threadId={target.threadId} visible={instance.active}>
-                {null}
               </WorkspacePanelRenderer>
             </FloatingWorkspacePanelSlot>
           );
@@ -559,7 +481,6 @@ export function DesktopWorkspacePanelLayer({
         ) : null}
         </WorkspaceReviewScopes>
       </TerminalWorkspaceFeatureBoundary>
-    </BrowserWorkspaceFeatureBoundary>
   );
 }
 

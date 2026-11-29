@@ -61,6 +61,7 @@ export interface SideConversationRendererService {
     isCurrentOwner?: () => boolean,
   ): Promise<RuntimeThread>;
   discard(threadId: string): Promise<void>;
+  onDiscarded(listener: (threadId: string) => void): () => void;
 }
 
 export const sideConversationRendererServiceCapability: CapabilityToken<SideConversationRendererService> = defineCapability({
@@ -79,5 +80,6 @@ export function createNoopSideConversationRendererService(): SideConversationRen
       });
     },
     discard: async () => undefined,
+    onDiscarded: () => () => undefined,
   });
 }

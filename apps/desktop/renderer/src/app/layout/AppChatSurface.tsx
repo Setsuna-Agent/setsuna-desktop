@@ -1,3 +1,4 @@
+import { useRegisterBrowserComposer } from '../../features/workspace/WorkspaceBrowserComposers.js';
 import { ChatDesignPanels, MainChatDesignSelection } from '../../composition/design/ChatDesignCanvas.js';
 import { resolveWorkspaceFileReference, type WorkspaceEntrySearchItem } from '@setsuna-desktop/contracts';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
@@ -39,6 +40,7 @@ export function AppChatSurface({
     requestImageAttachment,
     resolveImageAttachmentRequest,
   } = useChatImageAttachmentRequest(conversation.composerKey);
+  useRegisterBrowserComposer(conversation.currentThread?.id ?? null, requestImageAttachment, workspace.actions.onSendBrowserAnnotations);
   const [scopedWorkspaceMentionRequest, setScopedWorkspaceMentionRequest] = useState<{
     composerKey: string;
     request: ChatWorkspaceMentionRequest;
@@ -128,7 +130,6 @@ export function AppChatSurface({
           <DesktopWorkspacePanelLayer
             model={workspace}
             fileRevealRequest={fileRevealRequest}
-            requestImageAttachment={requestImageAttachment}
             workspaceFileContextTarget={workspaceFileContextTarget}
             onAddWorkspaceMention={requestWorkspaceMention}
             onCloseFileContextMenu={() => setWorkspaceFileContextTarget(null)}

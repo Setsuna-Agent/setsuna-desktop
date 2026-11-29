@@ -42,7 +42,7 @@ it('keeps a live canvas connection while inspecting a worker and releases it whe
     return <RendererPluginTestHost slots={slots}><DesignFeatureServiceBoundary client={client as DesignClient}>
       <ChatDesignPanels thread={thread} activeTurnId="draw" open={open}>
         <DesktopWorkspacePanelLayer model={model} onAddWorkspaceMention={vi.fn()} onCloseFileContextMenu={vi.fn()}
-          requestImageAttachment={() => 'added'} workspaceFileContextTarget={null} />
+          workspaceFileContextTarget={null} />
       </ChatDesignPanels>
     </DesignFeatureServiceBoundary></RendererPluginTestHost>;
   }

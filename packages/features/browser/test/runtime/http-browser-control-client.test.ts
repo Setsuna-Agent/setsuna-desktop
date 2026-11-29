@@ -8,9 +8,9 @@ describe('HttpBrowserControlClient', () => {
     }), { status: 200 }));
     const client = new HttpBrowserControlClient('http://127.0.0.1:4567', 'secret', fetcher as typeof fetch);
 
-    await expect(client.execute({ kind: 'tabs' })).resolves.toEqual({ kind: 'tabs', tabs: [] });
+    await expect(client.execute({ threadId: 'thread-a', kind: 'tabs' })).resolves.toEqual({ kind: 'tabs', tabs: [] });
     expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:4567/v1/browser/command', expect.objectContaining({
-      body: JSON.stringify({ kind: 'tabs' }),
+      body: JSON.stringify({ threadId: 'thread-a', kind: 'tabs' }),
       headers: expect.objectContaining({ Authorization: 'Bearer secret' }),
       method: 'POST',
     }));
@@ -35,6 +35,6 @@ describe('HttpBrowserControlClient', () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ result: screenshot }), { status: 200 }));
     const client = new HttpBrowserControlClient('http://127.0.0.1:4567', 'secret', fetcher as typeof fetch);
 
-    await expect(client.execute({ kind: 'screenshot', tabId: 'tab-1' })).resolves.toEqual(screenshot);
+    await expect(client.execute({ threadId: 'thread-a', kind: 'screenshot', tabId: 'tab-1' })).resolves.toEqual(screenshot);
   });
 });

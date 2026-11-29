@@ -27,7 +27,8 @@ export class BrowserExtensionUi {
   private readonly guests = new Map<number, WebContents>();
   private readonly clicks = new Map<string, BrowserWindow>();
   private readonly disposers = new Map<number, () => void>();
-  private lastFocused: BrowserWindow | null = null;
+  private readonly focusHistory = new Set<BrowserWindow>();
+  private extensionEventsReady = false;
 
   constructor(private readonly options: Options) {
     this.contexts = new ExtensionContexts({ ...options, channels,
@@ -40,21 +41,36 @@ export class BrowserExtensionUi {
     this.panels = new BrowserExtensionSidePanels((owner) => {
       if (!owner.isDestroyed() && !owner.webContents.isDestroyed()) owner.webContents.send(BROWSER_IPC_CHANNELS.extensionPanelChanged);
     }, (id, event) => this.contexts.notify(id, event));
-  }
-
-  start(): void {
-    this.contexts.start(); this.lastFocused = this.options.activeOwner();
+    // Window selection also serves core browser control while extension recovery is pending or has failed.
     app.on('browser-window-focus', this.focused);
   }
 
-  lastFocusedWindow(): BrowserWindow | null {
+  start(): void {
+    this.contexts.start();
+    this.extensionEventsReady = true;
+  }
+
+  windowAdded(owner: BrowserWindow): void {
+    if (owner.isFocused()) this.focusHistory.add(owner);
+  }
+
+  recentlyFocusedWindows(): BrowserWindow[] {
     const windows = this.options.windows().filter((window) => !window.isDestroyed());
+    const focused = windows.find(window => window.isFocused());
+    const recent = [...this.focusHistory].reverse().filter(window => window !== focused && windows.includes(window));
+    return focused ? [focused, ...recent] : recent;
+  }
+
+  lastFocusedWindow(): BrowserWindow | null {
+    const recent = this.recentlyFocusedWindows()[0];
+    if (recent) return recent;
+    const windows = this.options.windows().filter(window => !window.isDestroyed());
     const active = this.options.activeOwner();
-    // Popup focus leaves desktop windows unfocused. Keep the same owner history
-    // for windows.getLastFocused(), background tab queries and browser control.
-    return windows.find((window) => window.isFocused())
-      ?? (this.lastFocused && windows.includes(this.lastFocused) ? this.lastFocused : null)
-      ?? (active && windows.includes(active) ? active : windows[0] ?? null);
+    return active && windows.includes(active) ? active : windows[0] ?? null;
+  }
+
+  forgetWindow(owner: BrowserWindow): void {
+    this.focusHistory.delete(owner);
   }
 
   track(contents: WebContents): () => void {
@@ -104,7 +120,7 @@ export class BrowserExtensionUi {
   dispose(): void {
     app.off('browser-window-focus', this.focused); this.panels.dispose(); this.contexts.dispose();
     for (const dispose of [...this.disposers.values()]) dispose();
-    this.clicks.clear(); this.actionListeners.clear(); this.lastFocused = null;
+    this.clicks.clear(); this.actionListeners.clear(); this.focusHistory.clear();
   }
 
   private guest(id: number): WebContents | null {
@@ -184,7 +200,10 @@ export class BrowserExtensionUi {
     const windows = this.options.windows();
     const owner = windows.includes(window) ? window : window.getParentWindow();
     if (!owner || !windows.includes(owner) || owner.isDestroyed()) return;
-    this.lastFocused = owner;
+    // A focused popup counts for its desktop owner, including when another window hosts the same chat.
+    this.focusHistory.delete(owner);
+    this.focusHistory.add(owner);
+    if (!this.extensionEventsReady) return;
     for (const extension of this.options.session.extensions.getAllExtensions()) {
       this.contexts.notify(extension.id, { kind: 'windowFocusChanged', windowId: owner.id });
     }

@@ -102,6 +102,7 @@ import {
 import { createDesktopFeatureOperationTransport } from './desktop-feature-operation-transport.js';
 import { createDesktopRuntimeClient } from '../services/runtime-client/client.js';
 import { createDesignAssets } from './design/design-assets.js';
+import { createSideConversationHost } from './SideConversationFeatureBoundary.js';
 import { RendererFeatureEventHub } from './renderer-feature-event-hub.js';
 import { usageRendererHost } from './UsageFeatureBoundary.js';
 import { modelProviderRendererHost } from './ModelProviderFeatureBoundary.js';
@@ -239,10 +240,7 @@ export async function activateBuiltinRendererFeatures(): Promise<ActiveRendererF
       ),
       provideHostCapability(
         sideConversationRendererHostCapability,
-        Object.freeze({
-          getThread: (threadId: string) => runtimeClient.getThread(threadId),
-          deleteThread: (threadId: string) => runtimeClient.deleteThread(threadId),
-        }),
+        createSideConversationHost(runtimeClient, window.setsunaDesktop?.browser),
       ),
       provideHostCapability(
         imageGenerationRendererAssetsCapability,

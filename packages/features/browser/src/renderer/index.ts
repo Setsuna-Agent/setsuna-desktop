@@ -1,5 +1,6 @@
 export { BrowserFavicon } from './BrowserFavicon.js';
 export { BrowserFeatureIcon } from './BrowserFeatureIcon.js';
+export { BrowserExtensionPanelHost } from './extensions/BrowserExtensionPanelHost.js';
 export { BrowserQuickLinks } from './start-page/BrowserQuickLinks.js';
 export { BrowserStartPageSearch } from './start-page/BrowserStartPageSearch.js';
 export {

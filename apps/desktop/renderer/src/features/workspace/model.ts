@@ -3,6 +3,7 @@ import type { WorkspaceEntry } from '@setsuna-desktop/contracts';
 import { pullRequestPanelId, type PullRequestReference } from '@setsuna-desktop/feature-pull-requests/contracts';
 import {
   DEFAULT_BROWSER_URL,
+  type BrowserChildThreadKind,
   type BrowserPanelState,
 } from '@setsuna-desktop/feature-browser/contracts';
 import type {
@@ -39,6 +40,9 @@ export type DesktopBrowserPanelState = BrowserPanelState;
 export type DesktopPanelTab = {
   design?: DesignConversationOwner;
   browser?: DesktopBrowserPanelState;
+  /** Child-owned pages share their parent's workspace, not its tool permissions. */
+  browserOwnerThreadId?: string;
+  browserOwnerKind?: BrowserChildThreadKind;
   id: string;
   type: DesktopPanelType;
   title?: string;
@@ -258,16 +262,21 @@ export const movePanelBetweenSlotStates = (
   return { source: nextSource, target: nextTarget };
 };
 
-export const removePanelFromSlotState = (slot: DesktopPanelSlotState, panelId: string): DesktopPanelSlotState => {
-  const panelIndex = slot.panels.findIndex((panel) => panel.id === panelId);
-  if (panelIndex < 0) return slot;
-  const panels = slot.panels.filter((panel) => panel.id !== panelId);
-  // Keep the user's position in the tab strip: the next tab fills the closed
-  // tab's index, while closing the last tab falls back to its left neighbor.
-  const fallbackIndex = Math.min(panelIndex, panels.length - 1);
-  const active = slot.active === panelId ? panels[fallbackIndex]?.id ?? null : slot.active;
+export function removePanelsFromSlotState(slot: DesktopPanelSlotState, matches: (panel: DesktopPanelTab) => boolean): DesktopPanelSlotState {
+  const panels: DesktopPanelTab[] = [];
+  let activeIndex = -1;
+  for (const panel of slot.panels) {
+    if (!matches(panel)) panels.push(panel);
+    else if (panel.id === slot.active) activeIndex = panels.length;
+  }
+  if (panels.length === slot.panels.length) return slot;
+  // Select the next surviving tab, or its left neighbor when the active tab was last.
+  const active = activeIndex < 0 ? slot.active : panels[Math.min(activeIndex, panels.length - 1)]?.id ?? null;
   return { active, panels };
-};
+}
+
+export const removePanelFromSlotState = (slot: DesktopPanelSlotState, panelId: string): DesktopPanelSlotState =>
+  removePanelsFromSlotState(slot, panel => panel.id === panelId);
 
 /** An unbound file must never silently reopen as the same relative path in the primary directory. */
 export function reconcilePanelRoots(slot: DesktopPanelSlotState, rootIds: ReadonlySet<string>): DesktopPanelSlotState {

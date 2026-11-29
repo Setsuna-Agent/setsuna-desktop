@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BrowserControlServer, parseBrowserControlCommand } from '../../src/main/control-server.js';
-import type { BrowserControlExecutor } from '../../src/main/control.js';
+import type { BrowserControlPort } from '../../src/contracts/index.js';
 
 const servers: BrowserControlServer[] = [];
 
@@ -11,7 +11,7 @@ afterEach(async () => {
 describe('BrowserControlServer', () => {
   it('requires the per-launch bearer token and forwards typed commands', async () => {
     const calls: unknown[] = [];
-    const executor: BrowserControlExecutor = {
+    const executor: BrowserControlPort = {
       async execute(command) {
         calls.push(command);
         return { kind: 'tabs', tabs: [] };
@@ -27,14 +27,21 @@ describe('BrowserControlServer', () => {
     });
     expect(unauthorized.status).toBe(401);
 
+    const unscoped = await fetch(`${connection.url}/v1/browser/command`, {
+      body: JSON.stringify({ kind: 'tabs' }),
+      headers: { Authorization: `Bearer ${connection.token}` },
+      method: 'POST',
+    });
+    expect(unscoped.status).toBe(400);
+
     const authorized = await fetch(`${connection.url}/v1/browser/command`, {
-      body: JSON.stringify({ kind: 'snapshot', maxElements: 25, tabId: 'tab-1' }),
+      body: JSON.stringify({ threadId: 'thread-a', kind: 'snapshot', maxElements: 25, tabId: 'tab-1' }),
       headers: { Authorization: `Bearer ${connection.token}` },
       method: 'POST',
     });
     expect(authorized.status).toBe(200);
     await expect(authorized.json()).resolves.toEqual({ result: { kind: 'tabs', tabs: [] } });
-    expect(calls).toEqual([{ kind: 'snapshot', maxElements: 25, tabId: 'tab-1' }]);
+    expect(calls).toEqual([{ threadId: 'thread-a', kind: 'snapshot', maxElements: 25, tabId: 'tab-1' }]);
   });
 });
 

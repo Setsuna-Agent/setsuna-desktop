@@ -7,6 +7,7 @@ import type {
 import { defineCapability, type CapabilityToken } from '@setsuna-desktop/feature-core/capability';
 
 export type BrowserToolExecutionContext = Readonly<{
+  parentThreadId?: string;
   interfaceLanguage?: RuntimeInterfaceLanguage;
   modelCapabilities?: Readonly<{ supportsImages: boolean }>;
   signal?: AbortSignal;
@@ -50,7 +51,7 @@ export interface BrowserRuntimeToolService {
   runTool(
     name: string,
     input: unknown,
-    context: BrowserToolExecutionContext,
+    context: BrowserToolExecutionContext & { threadId: string },
   ): Promise<BrowserToolExecutionResult>;
 }
 

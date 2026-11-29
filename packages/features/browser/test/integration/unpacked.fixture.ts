@@ -74,7 +74,19 @@ async function sourceExtension(name: string, version: number, broken = false) {
 
 async function main() {
   await app.whenReady();
-  const server = http.createServer((_request, response) => { response.end('<!doctype html><title>Local extension fixture</title>'); });
+  const server = http.createServer((request, response) => {
+    if (request.url === '/sidebar-form') {
+      let body = '';
+      request.on('data', chunk => { body += chunk; });
+      request.on('end', () => response.end(`${request.method} ${body}`));
+      return;
+    }
+    const link = request.url === '/next' ? `<a href="/child" target="_blank">Open child</a>
+      <select aria-label="Pick one" onchange="document.body.dataset.changed=this.value"><option>original</option>
+        <optgroup disabled><option>blocked</option><option value="wrong">Duplicate</option></optgroup>
+        <option value="enabled">Duplicate</option></select>` : '';
+    response.end(`<!doctype html><title>Local extension fixture</title>${link}`);
+  });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); assert(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/`;
@@ -83,6 +95,7 @@ async function main() {
     preload: path.join(directory, 'browser.cjs') } });
   const otherOwner = new BrowserWindow({ show: false, webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true,
     preload: path.join(directory, 'browser.cjs') } });
+  let trackWindow!: (window: BrowserWindow) => () => void;
   let extensions!: BrowserExtensionService;
   const start = BrowserExtensionService.prototype.start;
   BrowserExtensionService.prototype.start = function () { extensions = this; return start.call(this); };
@@ -92,6 +105,7 @@ async function main() {
       passwordStorage: { read: async () => null, write: async () => undefined },
       // The real host falls back to its first desktop window when a popup has focus.
       focusedWindow: () => owner, onWindowAdded: (listener) => {
+        trackWindow = listener;
         const first = listener(owner); const second = listener(otherOwner);
         return () => { first(); second(); };
       },
@@ -102,7 +116,7 @@ async function main() {
     const { connection } = composition.resolveHostDependencies({ connection: requiredCapability(browserControlConnectionCapability) });
     const client = new HttpBrowserControlClient(connection.url, connection.token);
     const tools = new BrowserRuntimeTools(client);
-    const context = { environment: { id: 'local', cwd: directory, workspaceRoot: directory, workspaceRoots: [directory] } };
+    const context = { threadId: 'first-thread', environment: { id: 'local', cwd: directory, workspaceRoot: directory, workspaceRoots: [directory] } };
     const install = async (source: string) => (await tools.runTool('browser_install_extension', { directory: source }, context)).data as BrowserExtensionInstallResult;
     const installedRoot = path.join(browser.storagePath!, 'Extensions');
     let ids: { v2: string; v3: string };
@@ -121,7 +135,7 @@ async function main() {
         return client.execute(command, signal);
       } });
       const rejected = await swapped.runTool('browser_install_extension', { directory: selected }, {
-        environment: { id: 'local', cwd: scopedRoot, workspaceRoot: scopedRoot, workspaceRoots: [scopedRoot] },
+        threadId: context.threadId, environment: { id: 'local', cwd: scopedRoot, workspaceRoot: scopedRoot, workspaceRoots: [scopedRoot] },
       });
       assert.deepEqual(rejected.data, { kind: 'extension-install', status: 'failed', reason: 'invalid-extension' });
       assert.deepEqual(await readdir(installedRoot), []);
@@ -157,10 +171,10 @@ async function main() {
     await owner.loadURL(`data:text/html,<webview partition="${DESKTOP_BROWSER_PARTITION}" src="${url}"></webview>`);
     const guest = await attached;
     await until(() => guest.executeJavaScript('document.documentElement.dataset.localV2 === "yes" && document.documentElement.dataset.localV3 === "yes"'), 'native MV2 and MV3 content scripts');
-    assert.equal(await owner.webContents.executeJavaScript('navigationFixture.setActiveTab("first")'), true);
+    assert.equal(await owner.webContents.executeJavaScript('navigationFixture.setActiveTab("first", "first-thread")'), true);
     await otherOwner.loadURL('data:text/html,<body>Other desktop</body>');
-    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab(null)');
-    assert.equal(await owner.webContents.executeJavaScript(`navigationFixture.registerTab('first', ${guest.id})`), true);
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab(null, "other-thread")');
+    assert.equal(await owner.webContents.executeJavaScript(`navigationFixture.registerTab('first', ${guest.id}, 'tab', 'first-thread')`), true);
     const background = await backgroundFor(ids.v2);
     const expectedStartups = phase === 'restore' ? 1 : 0;
     await until(() => background.executeJavaScript(`globalThis.startupCount === ${expectedStartups}`), 'one MV2 profile startup on restore only');
@@ -210,11 +224,11 @@ async function main() {
     const secondAttached = new Promise<Electron.WebContents>(resolve => owner.webContents.once('did-attach-webview', (_event, contents) => resolve(contents)));
     await owner.webContents.executeJavaScript(`(() => {
       const view = document.createElement('webview'); view.setAttribute('partition', '${DESKTOP_BROWSER_PARTITION}');
-      view.src = '${url}second'; document.body.appendChild(view);
+      view.setAttribute('allowpopups', ''); view.src = '${url}second'; document.body.appendChild(view);
     })()`);
     const second = await secondAttached;
     await until(() => second.executeJavaScript('document.documentElement.dataset.localV2 === "yes"'), 'second browser guest');
-    assert.equal(await owner.webContents.executeJavaScript(`navigationFixture.registerTab('second', ${second.id})`), true);
+    assert.equal(await owner.webContents.executeJavaScript(`navigationFixture.registerTab('second', ${second.id}, 'tab', 'first-thread')`), true);
     // Native extension documents remain queryable alongside the host's guests.
     // These assertions concern the two managed browser pages only.
     const guestIds = (active: boolean) => popup.webContents.executeJavaScript(`chrome.tabs.query({ active: ${active}, currentWindow: true })
@@ -248,9 +262,9 @@ async function main() {
     })()`);
     const otherGuest = await otherAttached;
     await until(() => otherGuest.executeJavaScript('document.documentElement.dataset.localV2 === "yes"'), 'other desktop guest');
-    await otherOwner.webContents.executeJavaScript(`navigationFixture.registerTab('other', ${otherGuest.id})`);
-    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab("other")');
-    await owner.webContents.executeJavaScript('navigationFixture.setActiveTab("first")');
+    await otherOwner.webContents.executeJavaScript(`navigationFixture.registerTab('other', ${otherGuest.id}, 'tab', 'other-thread')`);
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab("other", "other-thread")');
+    await owner.webContents.executeJavaScript('navigationFixture.setActiveTab("first", "first-thread")');
     app.emit('browser-window-focus', {} as Electron.Event, owner);
     assert.equal(await extensions.open(ids.v2, 'popup', otherOwner, undefined, otherGuest.id), true);
     const otherPopup = BrowserWindow.getAllWindows().find(window => window.getParentWindow() === otherOwner)!;
@@ -268,15 +282,60 @@ async function main() {
       assert.deepEqual(outside.sort(), [guest.id, second.id].sort());
     }
     assert.deepEqual(await activeIds(), [guest.id]);
-    const focusedTabs = (await tools.runTool('browser_tabs', {}, context)).data as { tabs: { id: string; active: boolean }[] };
+    const otherContext = { ...context, threadId: 'other-thread' };
+    const backgroundTabs = (await tools.runTool('browser_tabs', {}, context)).data as { tabs: { id: string; active: boolean }[] };
+    assert.deepEqual(backgroundTabs.tabs.map(tab => tab.id), ['first']);
+    const focusedTabs = (await tools.runTool('browser_tabs', {}, otherContext)).data as { tabs: { id: string; active: boolean }[] };
     assert.equal(focusedTabs.tabs.find(tab => tab.active)?.id, 'other');
-    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab(null)');
-    const homeTabs = (await tools.runTool('browser_tabs', {}, context)).data as { tabs: { id: string; active: boolean }[] };
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab(null, "other-thread")');
+    const homeTabs = (await tools.runTool('browser_tabs', {}, otherContext)).data as { tabs: { id: string; active: boolean }[] };
     assert.equal(homeTabs.tabs.some(tab => tab.active), false);
     const firstUrl = guest.getURL(); const otherUrl = otherGuest.getURL();
-    await assert.rejects(tools.runTool('browser_navigate', { url: `${url}unscoped` }, context), /No controllable browser tab is selected/);
+    await assert.rejects(tools.runTool('browser_navigate', { url: `${url}unscoped` }, otherContext), /No controllable browser tab is selected/);
     assert.equal(guest.getURL(), firstUrl); assert.equal(otherGuest.getURL(), otherUrl);
     otherPopup.destroy();
+    await owner.webContents.executeJavaScript('navigationFixture.setSideThreadParent("side-fork", "first-thread")');
+    const sideContext = { ...context, threadId: 'side-fork' };
+    const sidePage = (await tools.runTool('open_browser', { url: `${url}side` }, sideContext)).data as { tabId: string };
+    assert.equal(await owner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(sidePage.tabId)}).dataset.layoutThread`), 'first-thread');
+    assert.equal(await otherOwner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(sidePage.tabId)}) === null`), true);
+    await assert.rejects(tools.runTool('browser_snapshot', { tabId: sidePage.tabId }, context), /not available in this conversation/);
+    assert.equal(((await tools.runTool('browser_snapshot', {}, sideContext)).data as { tabId: string }).tabId, sidePage.tabId);
+    await owner.webContents.executeJavaScript('navigationFixture.setSideThreadParent("side-fork", null)');
+    const agentContext = { ...context, threadId: 'child-agent', parentThreadId: 'first-thread' };
+    const agentPage = (await tools.runTool('open_browser', { url: `${url}agent`, parentThreadId: 'other-thread' }, agentContext)).data as { tabId: string };
+    assert.deepEqual(await owner.webContents.executeJavaScript(`(() => {
+      const { layoutThread, ownerKind } = document.getElementById(${JSON.stringify(agentPage.tabId)}).dataset;
+      return [layoutThread, ownerKind];
+    })()`), ['first-thread', 'subagent']);
+    assert.equal(await otherOwner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(agentPage.tabId)}) === null`), true);
+    await assert.rejects(tools.runTool('browser_snapshot', { tabId: agentPage.tabId }, context), /not available in this conversation/);
+    assert.equal(((await tools.runTool('browser_snapshot', {}, agentContext)).data as { tabId: string }).tabId, agentPage.tabId);
+    // Follow the parent's visible window for new pages while the child can still address its previous page.
+    await owner.webContents.executeJavaScript('navigationFixture.setActiveThread(null)');
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveThread("first-thread")');
+    const nextAgentPage = (await tools.runTool('open_browser', { url: `${url}agent-next` }, agentContext)).data as { tabId: string };
+    assert.equal(await otherOwner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(nextAgentPage.tabId)}).dataset.layoutThread`), 'first-thread');
+    assert.equal(((await tools.runTool('browser_snapshot', {}, agentContext)).data as { tabId: string }).tabId, nextAgentPage.tabId);
+    assert.equal(((await tools.runTool('browser_snapshot', { tabId: agentPage.tabId }, agentContext)).data as { tabId: string }).tabId, agentPage.tabId);
+    await owner.webContents.executeJavaScript(`navigationFixture.registerTab('draft-opener', ${second.id}, 'tab', null)`);
+    const draftPopup = `${url}draft-popup`;
+    await second.executeJavaScript(`void window.open(${JSON.stringify(draftPopup)}, '_blank')`);
+    await until(() => owner.webContents.executeJavaScript(`Array.from(document.querySelectorAll('webview')).some(view =>
+      view.src === ${JSON.stringify(draftPopup)} && view.dataset.openerTab === 'draft-opener'
+      && view.dataset.layoutThread === '' && view.dataset.registered === 'true')`), 'an unsent draft popup retains its registered opener');
+    // Both hidden windows now show the same conversation. Visiting it in B last must not override native focus history.
+    await otherOwner.webContents.executeJavaScript(`navigationFixture.unregisterTab('other', ${otherGuest.id})`);
+    await otherOwner.webContents.executeJavaScript(`navigationFixture.registerTab('other-first', ${otherGuest.id}, 'tab', 'first-thread')`);
+    await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("first-thread")');
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveThread("first-thread")');
+    await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab("other-first", "first-thread")');
+    const unrelated = new BrowserWindow({ show: false });
+    const untrack = trackWindow(unrelated);
+    app.emit('browser-window-focus', {} as Electron.Event, owner);
+    app.emit('browser-window-focus', {} as Electron.Event, unrelated);
+    assert.equal(((await tools.runTool('browser_snapshot', {}, context)).data as { tabId: string }).tabId, 'first');
+    untrack(); unrelated.destroy();
     otherOwner.destroy();
     assert.deepEqual(await backgroundActiveIds({ lastFocusedWindow: true }), [guest.id]);
     popup.destroy();
@@ -307,9 +366,78 @@ async function main() {
       assert.equal(await extensions.setEnabled(ids.v2, true), true);
       const reenabled = await backgroundFor(ids.v2);
       await until(() => reenabled.executeJavaScript('globalThis.startupCount === 0'), 'reenabling MV2 does not emit profile startup');
+      // Extension panels share the browser partition but never register as agent tabs.
+      const attachedPanel = new Promise<Electron.WebContents>(resolve => owner.webContents.once('did-attach-webview', (_event, contents) => resolve(contents)));
+      await owner.webContents.executeJavaScript(`(() => {
+        const panel = document.createElement('webview'); panel.setAttribute('partition', '${DESKTOP_BROWSER_PARTITION}');
+        panel.setAttribute('allowpopups', ''); panel.src = 'chrome-extension://${ids.v2}/options.html'; document.body.append(panel);
+      })()`);
+      const extensionPanel = await attachedPanel;
+      await until(() => extensionPanel.getURL().endsWith('/options.html') && !extensionPanel.isLoading(), 'extension panel loaded');
+      const panelLink = `${url}from-extension-panel`;
+      await extensionPanel.executeJavaScript(`window.open(${JSON.stringify(panelLink)}, '_blank'); null`, true);
+      await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id}, ${guest.id})`);
+      await until(async () => {
+        const { tabs } = (await tools.runTool('browser_tabs', {}, context)).data as { tabs: { url: string; active: boolean }[] };
+        return tabs.some(tab => tab.active && tab.url === panelLink) && !tabs.some(tab => tab.url === extensionPanel.getURL());
+      }, 'extension popup registered as a tab of the opener conversation');
+      const homeUrl = `${url}from-home-sidebar`;
+      await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id}, { tabId: 'home-page', threadId: 'first-thread' })`);
+      await extensionPanel.executeJavaScript(`void window.open(${JSON.stringify(homeUrl)}, '_blank')`, true);
+      await until(() => owner.webContents.executeJavaScript(`Array.from(document.querySelectorAll('webview')).some(view =>
+        view.src === ${JSON.stringify(homeUrl)} && view.dataset.openerTab === 'home-page' && view.dataset.layoutThread === 'first-thread'
+        && view.dataset.registered === 'true')`), 'a visible home tab owns its sidebar popup without a native page');
+      await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id},
+        { tabId: 'app-home', threadId: null, windowOpenMode: 'current-tab' })`);
+      await extensionPanel.executeJavaScript(`const form = document.createElement('form');
+        form.action = ${JSON.stringify(url + 'sidebar-form')}; form.method = 'POST'; form.target = '_blank';
+        form.innerHTML = '<input name="source" value="sidebar">'; document.body.append(form); form.submit();`, true);
+      await until(() => owner.webContents.executeJavaScript(`document.getElementById('app-home')?.dataset.registered === 'true'
+        && document.getElementById('app-home').getURL() === ${JSON.stringify(url + 'sidebar-form')}`),
+        'a webpage app homepage navigates its own native guest');
+      assert.equal(await owner.webContents.executeJavaScript(`document.getElementById('app-home').executeJavaScript('document.body.innerText')`),
+        'POST source=sidebar');
+      const hiddenUrl = `${url}hidden-extension-popup`;
+      await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("other-thread")');
+      await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id}, null)`);
+      await extensionPanel.executeJavaScript(`void window.open(${JSON.stringify(hiddenUrl)}, '_blank')`, true);
+      await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id}, ${second.id})`);
+      const reboundUrl = `${url}rebound-extension-popup`;
+      await extensionPanel.executeJavaScript(`void window.open(${JSON.stringify(reboundUrl)}, '_blank')`, true);
+      await until(() => owner.webContents.executeJavaScript(`Array.from(document.querySelectorAll('webview')).some(view =>
+        view.src === ${JSON.stringify(reboundUrl)} && view.dataset.openerTab === 'draft-opener' && view.dataset.registered === 'true')`),
+      'the extension can open a popup after binding to a new source');
+      assert.equal(await owner.webContents.executeJavaScript(`Array.from(document.querySelectorAll('webview')).some(view =>
+        view.src === ${JSON.stringify(hiddenUrl)})`), false, 'a hidden extension must not open in the current or next conversation');
     } else {
       assert.equal(await extensions.remove(ids.v2), true); assert.equal(await extensions.remove(ids.v3), true);
       assert.deepEqual(await readdir(installedRoot), []);
+      // An agent continues via the real runtime/IPC bridge after its renderer shows another chat.
+      await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("other-thread")');
+      await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("first-thread")');
+      const opened = (await tools.runTool('open_browser', { url: `${url}delayed` }, otherContext)).data as { tabId: string };
+      await tools.runTool('browser_navigate', { url: `${url}next` }, otherContext);
+      const page = (await tools.runTool('browser_snapshot', {}, otherContext)).data as { tabId: string; url: string; elements: { role: string; ref: string }[] };
+      assert.equal(page.tabId, opened.tabId);
+      assert.equal(page.url, `${url}next`);
+      const link = page.elements.find(element => element.role === 'link');
+      assert(link);
+      const select = page.elements.find(element => element.role === 'combobox');
+      assert(select);
+      const readChoice = () => owner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(opened.tabId)})
+        .executeJavaScript("([document.querySelector('select').value, document.body.dataset.changed ?? null])")`);
+      await assert.rejects(tools.runTool('browser_type', { ref: select.ref, text: 'blocked' }, otherContext), /No matching browser select option/);
+      assert.deepEqual(await readChoice(), ['original', null]);
+      await tools.runTool('browser_type', { ref: select.ref, text: 'Duplicate' }, otherContext);
+      assert.deepEqual(await readChoice(), ['enabled', 'enabled']);
+      await tools.runTool('browser_click', { ref: link.ref }, otherContext);
+      await until(async () => {
+        const { tabs } = (await tools.runTool('browser_tabs', {}, otherContext)).data as { tabs: { active: boolean; url: string }[] };
+        return tabs.some(tab => tab.active && tab.url === `${url}child`);
+      }, 'the background popup belongs to its opener conversation');
+      const ownTabs = (await tools.runTool('browser_tabs', {}, context)).data as { tabs: { id: string; active: boolean }[] };
+      assert.deepEqual(ownTabs.tabs.map(tab => [tab.id, tab.active]), [['first', true]]);
+      assert.equal(guest.getURL(), firstUrl);
     }
     console.log(`UNPACKED_${phase.toUpperCase()}_OK`);
   } finally {

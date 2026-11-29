@@ -11,14 +11,15 @@ import { useToast } from '../../app/providers/ToastProvider.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { SelectField } from '../../shared/ui/primitives.js';
 
-export function PluginWebPageView({ id, title, url, visible, reloadRequest }: Readonly<{
-  id: string; title: string; url: string; visible: boolean; reloadRequest: number;
+export function PluginWebPageView({ title, url, visible, reloadRequest }: Readonly<{
+  title: string; url: string; visible: boolean; reloadRequest: number;
 }>) {
   const { t } = useI18n();
   const toast = useToast();
   const [panel, setPanel] = useState<BrowserPanelDescriptor>(() => ({
-    id, title, browser: { url, loading: true, faviconUrl: null },
+    id: `plugin-web-${crypto.randomUUID()}`, title, browser: { url, loading: true, faviconUrl: null },
   }));
+  const { id } = panel;
   const updatePanel = useCallback((_id: string, patch: BrowserPanelMetadataPatch) => {
     setPanel(current => ({ ...current, ...patch }));
   }, []);

@@ -8,14 +8,12 @@ type EmbeddedBrowserTabHost = {
 
 export function requestEmbeddedBrowserNewTab(
   hostWebContents: EmbeddedBrowserTabHost | null,
-  openerWebContentsId: number,
-  url: string,
-  tabId?: string,
+  request: BrowserOpenNewTabRequest,
 ): boolean {
-  if (!isAllowedEmbeddedBrowserUrl(url) || !hostWebContents || hostWebContents.isDestroyed()) {
+  if (!isAllowedEmbeddedBrowserUrl(request.url) || !hostWebContents || hostWebContents.isDestroyed()) {
     return false;
   }
-  hostWebContents.send('browser:open-new-tab', { openerWebContentsId, url, ...(tabId ? { tabId } : {}) });
+  hostWebContents.send('browser:open-new-tab', request);
   return true;
 }
 

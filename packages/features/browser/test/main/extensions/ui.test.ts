@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { ipcMain, type BrowserWindow, type Extension, type IpcMainInvokeEvent, type ServiceWorkerMain, type Session, type WebContents } from 'electron';
+import { app, ipcMain, type BrowserWindow, type Extension, type IpcMainInvokeEvent, type ServiceWorkerMain, type Session, type WebContents } from 'electron';
 import { expect, it, vi } from 'vitest';
 import { EXTENSION_UI_CHANNELS as channels, type ExtensionUiEvent } from '../../../src/contracts/extension-api.js';
 import { BrowserExtensionActiveTabs } from '../../../src/main/extensions/active-tabs.js';
@@ -9,6 +9,19 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   return { app: new EventEmitter(), nativeImage: {},
     ipcMain: Object.assign(new EventEmitter(), { handle: vi.fn(), removeHandler: vi.fn() }) };
+});
+
+it('retains native window focus even if extension restoration never reaches UI startup', () => {
+  const windows = [1, 2, 3].map(id => ({ id, isFocused: () => false, isDestroyed: () => false }) as BrowserWindow);
+  const session = Object.assign(new EventEmitter(), { serviceWorkers: new EventEmitter() }) as unknown as Session;
+  const ui = new BrowserExtensionUi({ session, resolve: () => null, owner: () => null,
+    windows: () => windows, activeOwner: () => windows[0], activeTabs: new BrowserExtensionActiveTabs(() => false) });
+  try {
+    for (const i of [1, 0, 2]) app.emit('browser-window-focus', {} as Electron.Event, windows[i]);
+    expect(ui.recentlyFocusedWindows().map(owner => owner.id)).toEqual([3, 1, 2]);
+    ui.forgetWindow(windows[2]);
+    expect(ui.lastFocusedWindow()).toBe(windows[0]);
+  } finally { ui.dispose(); }
 });
 
 it('closes a configured panel before worker startup can overwrite its action behavior', async () => {

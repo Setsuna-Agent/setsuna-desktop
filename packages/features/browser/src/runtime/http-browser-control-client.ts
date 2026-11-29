@@ -1,6 +1,6 @@
 import type {
   BrowserControlPort,
-  DesktopBrowserControlCommand,
+  BrowserControlRequest,
   DesktopBrowserControlResult,
 } from '../contracts/index.js';
 
@@ -33,7 +33,7 @@ export class HttpBrowserControlClient implements BrowserControlPort {
     return new HttpBrowserControlClient(url, token);
   }
 
-  async execute(command: DesktopBrowserControlCommand, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
+  async execute(command: BrowserControlRequest, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
     const timeout = AbortSignal.timeout(command.kind === 'install-extension' ? 120_000 : 30_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await this.fetchImpl(`${this.baseUrl}/v1/browser/command`, {

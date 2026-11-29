@@ -9,7 +9,6 @@ import type {
 import type { WorkspacePanelSlotProps } from '@setsuna-desktop/renderer-contracts/workspace';
 import { createContext, useContext, type ReactNode } from 'react';
 import { BrowserPanel } from './BrowserPanel.js';
-import { BrowserExtensionPanelHost } from './extensions/BrowserExtensionPanelHost.js';
 import type {
   BrowserNotify,
   BrowserScreenshotAttachmentHandler,
@@ -45,9 +44,7 @@ export function BrowserWorkspacePanelHostProvider({
 }>) {
   return (
     <BrowserWorkspacePanelHostContext.Provider value={host}>
-      <BrowserExtensionPanelHost bridge={host.bridge} notify={host.notify}>
-        {children}
-      </BrowserExtensionPanelHost>
+      {children}
     </BrowserWorkspacePanelHostContext.Provider>
   );
 }
@@ -63,6 +60,7 @@ export function BrowserWorkspacePanel(props: WorkspacePanelSlotProps) {
       notify={host.notify}
       openExternal={host.openExternal}
       panel={binding.panel}
+      threadId={props.threadId}
       placement={props.placement}
       reloadShortcutBindings={host.reloadShortcutBindings}
       resizeHandle={binding.resizeHandle}
