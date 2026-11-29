@@ -7,8 +7,8 @@ import { latestBrowserFeatureOpenRequest } from '../../composition/BrowserWorksp
 import { usePluginManagementFeatureSnapshot } from '../../composition/PluginManagementFeatureBoundary.js';
 import { useSkillsFeatureSnapshot } from '../../composition/SkillsFeatureBoundary.js';
 import { markdownLinkOpenModeFromConfig } from '../../features/chat/markdown/markdownLinkPreference.js';
-import { BrowserTabMentionsProvider } from '../../features/chat/mentions/BrowserTabReference.js';
-import { browserTabReferences } from '../../features/chat/mentions/chatMentionItems.js';
+import { WorkspaceBrowserMentions } from '../../features/chat/mentions/WorkspaceBrowserMentions.js';
+import type { BrowserChildThreadKind } from '@setsuna-desktop/feature-browser/contracts';
 import { fileChangesFromToolRun } from '../../features/chat/tool-runs/runtimeFileChanges.js';
 import type {
   DesktopReviewFocusRequest,
@@ -111,21 +111,20 @@ export function ChatRouteAdapter({
   const reviewFocusRequest = scopedReviewFocusRequest?.ownerKey === reviewFocusOwnerKey
     ? scopedReviewFocusRequest.request
     : null;
-  const handledBrowserOpenRequestIdRef = useRef<string | null>(null);
+  const handledBrowserOpens = useRef(new Map<string, string>());
   const pendingBrowserOpenRequest = useMemo(
     () => latestBrowserFeatureOpenRequest(runtime.activityEvents),
     [runtime.activityEvents],
   );
-  const { openBrowserPanel } = workspacePanels;
-  const mentionedBrowserTabs = useMemo(() => browserTabReferences([
-    ...workspacePanels.sidePanelSlot.panels,
-    ...workspacePanels.bottomPanelSlot.panels,
-  ].filter((panel) => panel.type === 'browser')), [workspacePanels.sidePanelSlot.panels, workspacePanels.bottomPanelSlot.panels]);
-  const openBrowserUrl = useCallback((url: string) => openBrowserPanel(url), [openBrowserPanel]);
+  const { openBrowserPanel, openThreadBrowserPanel } = workspacePanels;
+  const openBrowserUrl = useCallback((url?: string, ownerThreadId?: string, ownerKind?: BrowserChildThreadKind) => {
+    if (url && ownerThreadId) openThreadBrowserPanel(ownerThreadId, url, undefined, runtime.currentThread?.id, ownerKind);
+    else openBrowserPanel(url);
+  }, [openBrowserPanel, openThreadBrowserPanel, runtime.currentThread?.id]);
   const markdownLinkOpenMode = markdownLinkOpenModeFromConfig(runtime.config);
-  const openMarkdownWebLink = useCallback((url: string) => {
+  const openMarkdownWebLink = useCallback((url: string, ownerThreadId?: string, ownerKind?: BrowserChildThreadKind) => {
     if (markdownLinkOpenMode === 'in-app') {
-      openBrowserUrl(url);
+      openBrowserUrl(url, ownerThreadId, ownerKind);
       return;
     }
     const openExternal = window.setsunaDesktop?.links.openExternal;
@@ -139,10 +138,12 @@ export function ChatRouteAdapter({
   }, [markdownLinkOpenMode, openBrowserUrl, runtime.setError]);
 
   useEffect(() => {
-    if (!pendingBrowserOpenRequest || handledBrowserOpenRequestIdRef.current === pendingBrowserOpenRequest.id) return;
-    handledBrowserOpenRequestIdRef.current = pendingBrowserOpenRequest.id;
-    openBrowserPanel(pendingBrowserOpenRequest.url);
-  }, [openBrowserPanel, pendingBrowserOpenRequest]);
+    if (!pendingBrowserOpenRequest) return;
+    const { id, threadId, url } = pendingBrowserOpenRequest;
+    if (handledBrowserOpens.current.get(threadId) === id) return;
+    handledBrowserOpens.current.set(threadId, id);
+    openThreadBrowserPanel(threadId, url);
+  }, [openThreadBrowserPanel, pendingBrowserOpenRequest]);
 
   const openFileReviewPanel: DesktopReviewOpenHandler = (filePath, line, finding) => {
     if (!activeWorkspace) return;
@@ -265,14 +266,12 @@ export function ChatRouteAdapter({
       runtimeClient: runtime.client,
       selectedWorkspaceApp: workspacePanels.selectedWorkspaceApp,
       skills: [...skills.skills],
-      threads: runtime.threads,
       workspaceApps: workspacePanels.workspaceApps,
     },
     panels: {
       bottomActivePanel: workspacePanels.bottomActivePanel,
       bottomPanelSlot: workspacePanels.bottomPanelSlot,
       bottomPanelVisible: workspacePanels.bottomPanelVisible,
-      browserPanelInstances: workspacePanels.browserPanelInstances,
       conversationDebugEnabled: workspacePanels.conversationDebugEnabled,
       sideActivePanel: workspacePanels.sideActivePanel,
       sidePanelPresent: workspacePanels.sidePanelPresent,
@@ -316,7 +315,7 @@ export function ChatRouteAdapter({
         workspacePanels.moveDesktopPanel('bottom', panelId, targetPlacement, targetPanelId, placement);
       },
       onNewTerminal: () => workspacePanels.openDesktopPanel('bottom', 'terminal'),
-      onOpenBrowser: workspacePanels.openBrowserPanel,
+      onOpenBrowser: openBrowserUrl,
       onOpenConversationDebug: () => workspacePanels.openDesktopPanel('side', 'conversation-debug'),
       onOpenChangesPanel: () => workspacePanels.openDesktopPanel('side', 'changes'),
       onOpenDesign: workspacePanels.openDesignPanel,
@@ -346,12 +345,12 @@ export function ChatRouteAdapter({
       onSelectModel: runtime.selectConversationModel,
       onSideChatError: runtime.setError,
       onStartThreadReview: startCurrentThreadReview,
-      onUpdateBrowserPanel: workspacePanels.updateBrowserPanel,
       onUpdateDesktopPanel: workspacePanels.updateDesktopPanel,
     },
   };
 
-  return <BrowserTabMentionsProvider value={mentionedBrowserTabs}>
+  return <WorkspaceBrowserMentions side={workspacePanels.sidePanelSlot.panels} bottom={workspacePanels.bottomPanelSlot.panels}
+    primaryThreadId={runtime.currentThread?.id ?? null}>
     <ChatForkProvider
       threadId={runtime.currentThread?.id ?? null}
       disabled={Boolean(runtime.activeTurnId) || runtime.contextCompacting}
@@ -361,5 +360,5 @@ export function ChatRouteAdapter({
     >
       <AppChatSurface conversation={conversation} onOpenPlugin={onOpenPlugin} workspace={workspace} />
     </ChatForkProvider>
-  </BrowserTabMentionsProvider>;
+  </WorkspaceBrowserMentions>;
 }

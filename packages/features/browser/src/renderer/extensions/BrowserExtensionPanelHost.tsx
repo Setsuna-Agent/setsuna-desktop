@@ -16,23 +16,25 @@ export function BrowserExtensionPanelHost({ bridge, notify, children }: {
   notify: BrowserNotify;
   children: ReactNode;
 }) {
-  const panel = useBrowserExtensionPanel(bridge);
-  const { extensions } = useInstalledBrowserExtensions(bridge);
-  const [slots, setSlots] = useState(() => new Map<string, BrowserExtensionPanelSlot>());
+  // null means the window has never hosted a tab. After first use, retain the panel and its port even between slots.
+  const [slots, setSlots] = useState<Map<string, BrowserExtensionPanelSlot> | null>(null);
+  const panelBridge = slots ? bridge : null;
+  const panel = useBrowserExtensionPanel(panelBridge);
+  const { extensions } = useInstalledBrowserExtensions(panelBridge);
   const [selectedId, setSelectedId] = useState<string>();
   const [width, setWidth] = useState(400);
   const emptyContentRef = useRef<HTMLDivElement>(null);
   const register = useCallback((slot: BrowserExtensionPanelSlot) => {
     setSlots((current) => new Map(current).set(slot.id, slot));
     return () => setSlots((current) => {
-      if (current.get(slot.id) !== slot) return current;
+      if (current?.get(slot.id) !== slot) return current;
       const next = new Map(current); next.delete(slot.id); return next;
     });
   }, []);
-  const candidates = [...slots.values()].filter((slot) => slot.visible
+  const candidates = Array.from(slots?.values() ?? []).filter((slot) => slot.visible
     && (panel?.webContentsId === undefined || panel.webContentsId === slot.webContentsId));
   const active = candidates.find((slot) => slot.id === selectedId) ?? candidates.at(-1);
-  const translate = active?.translate ?? slots.values().next().value?.translate ?? fallbackTranslate;
+  const translate = active?.translate ?? slots?.values().next().value?.translate ?? fallbackTranslate;
   const visible = Boolean(active && panel && extensions.some(({ id, enabled }) => enabled && id === panel.id));
   const position = useBrowserExtensionPanelPosition(visible ? active?.slotRef : undefined);
   const context = useMemo(() => ({ register, activate: setSelectedId,
@@ -45,7 +47,8 @@ export function BrowserExtensionPanelHost({ bridge, notify, children }: {
 
   return <BrowserExtensionPanelHostContext.Provider value={context}>
     {children}
-    {createPortal(<BrowserExtensionSidePanel panel={panel} extensions={extensions}
+    {panel && createPortal(<BrowserExtensionSidePanel panel={panel} extensions={extensions}
+      opener={panel.webContentsId ?? active?.webContentsId ?? active?.panelTarget ?? null} setOpener={bridge?.setExtensionPanelOpener}
       contentRef={active?.contentRef ?? emptyContentRef} visible={visible} position={position}
       translate={translate} onClose={close} onWidthChange={setWidth} />, document.body)}
   </BrowserExtensionPanelHostContext.Provider>;

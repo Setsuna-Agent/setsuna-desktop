@@ -13,7 +13,7 @@ import { configureBrowserWebPreview } from '../../src/main/web-preview.js';
 import { BROWSER_IPC_CHANNELS } from '../../src/contracts/bridge.js';
 import { DESKTOP_BROWSER_PREVIEW_PARTITION } from '../../src/contracts/browser-control.js';
 
-function windowFixture(isAllowedExtensionUrl?: (url: string) => boolean, tabId: string | null = null) {
+function windowFixture(isAllowedExtensionUrl?: (url: string) => boolean, tabId: string | null = null, shortcuts = new Set<string>()) {
   let destroyed = false;
   const contents = new EventEmitter();
   const window = Object.assign(new EventEmitter(), {
@@ -25,7 +25,7 @@ function windowFixture(isAllowedExtensionUrl?: (url: string) => boolean, tabId: 
   } });
   const dispose = installEmbeddedBrowserWebviews({
     mainWindow: window,
-    activeKeyboardShortcutBindings: () => new Set(),
+    activeKeyboardShortcutBindings: () => shortcuts,
     browserTabIdForWebContents: () => tabId,
     interfaceLanguage: () => 'zh-CN',
     contextMenus: new BrowserContextMenuSession(vi.fn()),
@@ -100,10 +100,10 @@ it('isolates live previews and applies their navigation policy instead of tab ho
 });
 
 it('routes Ctrl+F and Command+F to the focused guest instead of forwarding chat search, without requiring active chat bindings', () => {
-  const host = windowFixture(undefined, 'browser-tab');
+  const host = windowFixture(undefined, 'browser-tab', new Set(['Control+KeyT']));
   const send = vi.fn();
   const guest = Object.assign(new EventEmitter(), {
-    id: 42, setWindowOpenHandler: vi.fn(), hostWebContents: { isDestroyed: () => false, send },
+    id: 42, isFocused: vi.fn(() => true), setWindowOpenHandler: vi.fn(), hostWebContents: { isDestroyed: () => false, send },
   });
   host.contents.emit('did-attach-webview', {}, guest);
   const key = { type: 'keyDown', code: 'KeyF', key: 'f', alt: false, control: false, shift: false, meta: false,
@@ -122,6 +122,8 @@ it('routes Ctrl+F and Command+F to the focused guest instead of forwarding chat 
     guest.emit('before-input-event', event, { ...key, control: true, ...changes });
     expect(event.preventDefault).not.toHaveBeenCalled();
   }
+  guest.isFocused.mockReturnValue(false);
+  guest.emit('before-input-event', { preventDefault: vi.fn() }, { ...key, key: 't', code: 'KeyT', control: true });
   expect(send).toHaveBeenCalledTimes(2);
   host.close();
 });

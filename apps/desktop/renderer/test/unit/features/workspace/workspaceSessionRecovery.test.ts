@@ -12,12 +12,16 @@ it('recovers valid entries while excluding transient operations, unsafe URLs and
       null, { id: 'broken', type: 'file', filePath: 2 },
       { id: 'amend', type: 'commit-message', rootId: 'primary-root' },
       createBrowserPanel('script', 'javascript:alert(1)'), createBrowserPanel('local', 'file:///private/file'),
-      file, createBrowserPanel('tab', 'https://example.com/中文?q=1'), pr,
+      file, createBrowserPanel('tab', 'https://example.com/中文?q=1'),
+      { ...createBrowserPanel('legacy-side', 'https://example.com/side'), browserOwnerThreadId: 'side-fork' },
+      { ...createBrowserPanel('expired-side'), browserOwnerThreadId: 'side-fork', browserOwnerKind: 'side' },
+      { ...createBrowserPanel('child-tab'), browserOwnerThreadId: 'agent', browserOwnerKind: 'subagent' }, pr,
       { id: 'pull-request:../repo#12', type: 'pull-request' },
     ] },
     bottomPanelSlot: { active: 'terminal', panels: [file, { id: 'terminal', type: 'terminal', rootId: 'secondary-root', sessionId: 'expired-process' }] },
   });
-  expect(layout.sidePanelSlot.panels.map(({ id }) => id)).toEqual([file.id, 'tab', pr.id]);
+  expect(layout.sidePanelSlot.panels.map(({ id }) => id)).toEqual([file.id, 'tab', 'child-tab', pr.id]);
+  expect(layout.sidePanelSlot.panels.find(panel => panel.id === 'child-tab')?.browserOwnerThreadId).toBe('agent');
   expect(layout.sidePanelSlot.active).toBe(file.id);
   expect(layout.bottomPanelSlot).toEqual({ active: 'terminal', panels: [{ id: 'terminal', type: 'terminal', rootId: 'secondary-root' }] });
   expect(savedWorkspaceLayout(layout)).toEqual(layout);

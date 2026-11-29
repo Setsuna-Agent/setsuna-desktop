@@ -111,6 +111,7 @@ const appShellPlugin = defineRendererPlugin({
         declareRendererChildSlot(shellTopbarActionsSlot, { required: true }),
         declareRendererChildSlot(shellWorkspaceToolbarSlot, { required: true }),
         declareRendererChildSlot(shellRouteSlot, { requiredKeys: REQUIRED_APP_ROUTE_IDS }),
+        declareRendererChildSlot(workspacePanelSlot, { requiredKeys: ['browser'] }),
         declareRendererChildSlot(shellOverlaySlot, { required: true }),
       ],
       render: ({ renderDefault }, slots) => (

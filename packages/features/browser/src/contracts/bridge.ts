@@ -37,6 +37,10 @@ export const BROWSER_IPC_CHANNELS = Object.freeze({
   dismissContextMenu: 'browser:dismiss-context-menu',
   runContextMenuAction: 'browser:run-context-menu-action',
   openNewTab: 'browser:open-new-tab',
+  setActiveThread: 'browser:set-active-thread',
+  setSideThreadParent: 'browser:set-side-thread-parent',
+  setExtensionPanelOpener: 'browser:set-extension-panel-opener',
+  prepareCurrentTab: 'browser:prepare-current-tab',
   reloadTab: 'browser:reload-tab',
   getPageSleepState: 'browser:get-page-sleep-state',
   setPageSuspended: 'browser:set-page-suspended',
@@ -53,9 +57,22 @@ export const BROWSER_IPC_CHANNELS = Object.freeze({
   unregisterTab: 'browser:unregister-tab',
 } as const);
 
+export type BrowserChildThreadKind = 'side' | 'subagent';
+
+/** A workspace homepage has a tab identity even before it hosts a native guest. */
+export type BrowserPanelTarget = Readonly<{ tabId: string; threadId: string | null; windowOpenMode?: BrowserWindowOpenMode }>;
+export type BrowserExtensionPanelOpener = number | BrowserPanelTarget | null;
+
 export type BrowserOpenNewTabRequest = Readonly<{
   openerWebContentsId: number;
+  /** Registered workspace opener, including drafts. An explicit null identifies a window-level popup. */
+  openerTabId?: string | null;
   url: string;
+  /** Present for agent requests and child tabs opened by a conversation-owned guest. */
+  threadId?: string;
+  /** The parent workspace displays the child thread's tabs. Control always uses threadId. */
+  layoutThreadId?: string;
+  ownerKind?: BrowserChildThreadKind;
   /** Main-assigned workspace tab ID, bound to the guest when it registers. */
   tabId?: string;
 }>;
@@ -99,9 +116,13 @@ export interface BrowserDesktopBridge extends BrowserPasswordBridge, BrowserExte
   onPageSleepStateChanged(callback: (state: BrowserPageSleepState) => void): () => void;
   resolveFavicon(webContentsId: number, faviconUrls: readonly string[]): Promise<string | null>;
   getWebsiteFavicon(url: string): Promise<string | null>;
-  registerTab(tabId: string, webContentsId: number, windowOpenMode?: BrowserWindowOpenMode): Promise<boolean>;
+  registerTab(tabId: string, webContentsId: number, windowOpenMode?: BrowserWindowOpenMode, threadId?: string | null): Promise<boolean>;
   unregisterTab(tabId: string, webContentsId: number): Promise<boolean>;
-  setActiveTab(tabId: string | null): Promise<boolean>;
+  setActiveTab(tabId: string | null, threadId?: string | null): Promise<boolean>;
+  setActiveThread(threadId: string | null): Promise<void>;
+  setSideThreadParent(threadId: string, parentThreadId: string | null): Promise<void>;
+  setExtensionPanelOpener(webContentsId: number, opener: BrowserExtensionPanelOpener): Promise<void>;
+  onPrepareCurrentTab(callback: (tabId: string) => void): () => void;
   setDeviceEmulation(tabId: string, emulation: DesktopBrowserDeviceEmulation | null): Promise<boolean>;
   configureWebPreview(webContentsId: number, settings: BrowserWebPreviewSettings): Promise<boolean>;
   captureWebPreview(webContentsId: number): Promise<string | null>;

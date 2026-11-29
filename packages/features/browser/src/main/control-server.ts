@@ -1,12 +1,12 @@
 import type {
   BrowserControlConnection,
+  BrowserControlPort,
   DesktopBrowserControlCommand,
   DesktopBrowserKeyModifier,
 } from '../contracts/index.js';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
-import type { BrowserControlExecutor } from './control.js';
 
 const maxRequestBytes = 64 * 1024;
 
@@ -18,7 +18,7 @@ export class BrowserControlServer {
   private readonly token = randomBytes(32).toString('hex');
   private connection: BrowserControlConnection | null = null;
 
-  constructor(private readonly executor: BrowserControlExecutor) {}
+  constructor(private readonly executor: BrowserControlPort) {}
 
   async start(): Promise<BrowserControlConnection> {
     if (this.connection) return this.connection;
@@ -60,8 +60,11 @@ export class BrowserControlServer {
       if (!response.writableEnded) abort.abort(new Error('Browser control client disconnected.'));
     });
     try {
-      const command = parseBrowserControlCommand(await readJsonBody(request));
-      const result = await this.executor.execute(command, abort.signal);
+      const input = await readJsonBody(request);
+      const command = parseBrowserControlCommand(input);
+      const threadId = requiredString((input as Record<string, unknown>).threadId, 'threadId');
+      const parentThreadId = optionalString((input as Record<string, unknown>).parentThreadId, 'parentThreadId');
+      const result = await this.executor.execute({ ...command, threadId, ...(parentThreadId ? { parentThreadId } : {}) }, abort.signal);
       sendJson(response, 200, { result });
     } catch (error) {
       if (!response.headersSent) {

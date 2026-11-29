@@ -37,7 +37,7 @@ function browserToolDefinitions(language?: RuntimeInterfaceLanguage) {
   const optionalTabId = {
     tabId: {
       type: 'string',
-      description: text('Target tab ID from a user browser-tab:// mention or browser_tabs. Omit to use the active tab.', "用户 browser-tab:// 引用或 browser_tabs 返回的目标标签页 ID；省略时使用当前标签页。"),
+      description: text('Target tab ID in this conversation, from a browser-tab:// mention or browser_tabs. Omit to use this conversation’s selected tab.', '当前会话中 browser-tab:// 引用或 browser_tabs 返回的标签页 ID。省略时使用本会话选中的标签页。'),
     },
   };
 
@@ -71,7 +71,7 @@ function browserToolDefinitions(language?: RuntimeInterfaceLanguage) {
     },
     {
       name: BROWSER_TABS_TOOL_NAME,
-      description: text('List controllable side-browser tabs and identify the active tab.', "列出可控制的侧边浏览器标签页，并标识当前标签页。"),
+      description: text('List this conversation’s controllable side-browser tabs and identify its selected tab.', '列出本会话可控制的浏览器标签页，并标识本会话选中的标签页。'),
       inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     },
     {
@@ -141,7 +141,7 @@ function browserToolDefinitions(language?: RuntimeInterfaceLanguage) {
     },
     {
       name: BROWSER_KEY_TOOL_NAME,
-      description: text('Focus the selected side-browser page and dispatch a key such as Tab, Enter, Escape, an arrow key, or a keyboard shortcut. Success confirms dispatch, not the page handler outcome.', "聚焦选中的侧边浏览器页面，发送 Tab、Enter、Escape、方向键或快捷键。成功仅表示已发送按键，不代表页面处理结果。"),
+      description: text('Send Tab, Enter, Escape, an arrow key, or a keyboard shortcut to the selected page in this conversation. Success confirms dispatch, not the page handler outcome.', "向本会话选中的网页发送 Tab、Enter、Escape、方向键或快捷键。成功仅表示已发送按键，不代表页面处理结果。"),
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -295,11 +295,12 @@ export class BrowserRuntimeTools implements BrowserRuntimeToolService {
     return { argumentsPreview: JSON.stringify(safeCommand), resultPreview: browserCommandPreview(command) };
   }
 
-  async runTool(name: string, input: unknown, context: BrowserToolExecutionContext): Promise<BrowserToolExecutionResult> {
+  async runTool(name: string, input: unknown, context: BrowserToolExecutionContext & { threadId: string }): Promise<BrowserToolExecutionResult> {
+    const owner = { threadId: context.threadId, ...(context.parentThreadId ? { parentThreadId: context.parentThreadId } : {}) };
     if (name === OPEN_BROWSER_TOOL_NAME) {
       const url = normalizeBrowserToolUrl(input);
       if (this.control) {
-        const result = await this.control.execute({ kind: 'open', url }, context.signal);
+        const result = await this.control.execute({ kind: 'open', url, ...owner }, context.signal);
         return {
           content: formatBrowserControlResult(result),
           data: result,
@@ -323,7 +324,7 @@ export class BrowserRuntimeTools implements BrowserRuntimeToolService {
       command = { ...command, ...await resolveExtensionSource(command.directory, context.environment) };
       context.signal?.throwIfAborted();
     }
-    const result = await this.control.execute(command, context.signal);
+    const result = await this.control.execute({ ...command, ...owner }, context.signal);
     if (result.kind === 'screenshot') {
       const { dataUrl, ...metadata } = result;
       return {

@@ -18,7 +18,7 @@ export class BrowserExtensionCommands {
   track(contents: WebContents): () => void {
     const keyDown = (event: Electron.Event, input: Input) => {
       const owner = this.owner(contents);
-      if (!owner || input.type !== 'keyDown' || input.isAutoRepeat || event.defaultPrevented) return;
+      if (!owner || !contents.isFocused() || input.type !== 'keyDown' || input.isAutoRepeat || event.defaultPrevented) return;
       for (const extension of this.session.extensions.getAllExtensions()) {
         const command = this.getAll(extension).find(({ shortcut }) => shortcut && matchesShortcut(shortcut, input));
         if (!command) continue;

@@ -8,6 +8,7 @@ import {
 
 export type BrowserOpenRequest = {
   id: string;
+  threadId: string;
   url: string;
 };
 
@@ -18,7 +19,7 @@ export function browserOpenRequestFromEvent(event: RuntimeEvent): BrowserOpenReq
     || event.payload.status !== 'success'
   ) return null;
   const action = parseRuntimeBrowserOpenAction(event.payload.data);
-  return action ? { id: event.id, url: action.url } : null;
+  return action ? { id: event.id, threadId: event.threadId, url: action.url } : null;
 }
 
 export function latestBrowserOpenRequest(events: RuntimeEvent[]): BrowserOpenRequest | null {

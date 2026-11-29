@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type {
+  BrowserControlPort,
+  BrowserControlRequest,
   DesktopBrowserControlCommand,
   DesktopBrowserControlResult,
   DesktopBrowserDeviceEmulation,
@@ -15,7 +18,8 @@ import type {
   BrowserPageSleepResult,
 } from '../contracts/index.js';
 import type { WebContents } from 'electron';
-import { BROWSER_IPC_CHANNELS } from '../contracts/bridge.js';
+import { CurrentTabNavigations } from './current-tab-navigation.js';
+import { BROWSER_IPC_CHANNELS, type BrowserOpenNewTabRequest, type BrowserPanelTarget } from '../contracts/bridge.js';
 import {
   ElectronBrowserCdpAutomation,
   type BrowserAutomation,
@@ -26,7 +30,8 @@ import {
   resolveBrowserUserAgentOverride,
   type BrowserDeviceEmulator,
 } from './cdp/device-emulation.js';
-import { dispatchNativeBrowserKey } from './native-keyboard.js';
+import { dispatchNativeBrowserKey, typeNativeBrowserCharacters } from './native-keyboard.js';
+import { BrowserThreadTabs } from './thread-tabs.js';
 import { BrowserAnnotationSession } from './annotations/session.js';
 import { BrowserPasswordSession } from './passwords/session.js';
 import type { BrowserPasswordStore } from './passwords/store.js';
@@ -35,6 +40,7 @@ import type { BrowserPageLifecycle } from './page-lifecycle.js';
 import { createBrowserPageLifecycle } from './page-lifecycle-session.js';
 
 type RegisteredBrowserTab = {
+  threadId: string | null;
   windowOpenMode: BrowserWindowOpenMode;
   annotations: BrowserAnnotationSession;
   passwords: BrowserPasswordSession | null;
@@ -56,52 +62,72 @@ const desktopBrowserDeviceUserAgentProfiles = new Set<DesktopBrowserDeviceUserAg
   'windows-desktop',
 ]);
 
-export type BrowserControlExecutor = {
-  execute(command: DesktopBrowserControlCommand, signal?: AbortSignal): Promise<DesktopBrowserControlResult>;
-};
+type BrowserTarget = [tabId: string, entry: RegisteredBrowserTab];
+type OpenThreadTab = (request: Pick<BrowserOpenNewTabRequest, 'layoutThreadId' | 'ownerKind'> & {
+  threadId: string; tabId: string; url: string;
+}, preferredSender: number | null) => number | null;
+export type OpenGuestPopup = (threadId: string | null, openerTabId?: string, currentGuest?: WebContents) => void;
 
 /** 维护渲染进程标签页 ID 到 Electron 来宾 WebContents 的可信映射。 */
-export class DesktopBrowserController implements BrowserControlExecutor {
+export class DesktopBrowserController implements BrowserControlPort {
+  readonly threadTabs = new BrowserThreadTabs();
   private readonly selectedTabs = new Map<number, string | null>();
   private lastActiveSenderId: number | null = null;
   private readonly focusedSenderId?: () => number | null;
+  private readonly focusHistory: () => readonly number[];
   private readonly createAutomation: (contents: WebContents) => BrowserAutomation;
   private readonly createDeviceEmulator: (contents: WebContents) => BrowserDeviceEmulator;
-  private readonly openTab: ((url: string) => boolean | Promise<boolean>) | null;
+  private readonly openTab: OpenThreadTab | null;
   private readonly passwordStore: BrowserPasswordStore | null;
   private readonly preferences?: () => BrowserPreferences;
   private readonly snapshotRevisions = new Map<string, number>();
   private readonly tabs = new Map<string, RegisteredBrowserTab>();
+  private pendingPopups = new WeakMap<WebContents, OpenGuestPopup[]>();
+  private readonly currentTabNavigations = new CurrentTabNavigations();
+  private readonly extensionPanelOpeners = new WeakMap<WebContents, { native: WebContents | null; panelTarget?: BrowserPanelTarget }>();
 
   constructor(options: {
     createAutomation?: (contents: WebContents) => BrowserAutomation;
     createDeviceEmulator?: (contents: WebContents) => BrowserDeviceEmulator;
-    openTab?: (url: string) => boolean | Promise<boolean>;
+    openTab?: OpenThreadTab;
     passwordStore?: BrowserPasswordStore;
     preferences?: () => BrowserPreferences;
     focusedSenderId?: () => number | null;
+    focusHistory?: () => readonly number[];
   } = {}) {
     this.createAutomation = options.createAutomation ?? ((contents) =>
-      new ElectronBrowserCdpAutomation(contents.debugger as unknown as BrowserDebuggerTransport));
+      new ElectronBrowserCdpAutomation(contents.debugger as unknown as BrowserDebuggerTransport, {
+        isFocused: () => this.isVisibleGuest(contents) && contents.isFocused(),
+        typeCharacters: (text, signal) => typeNativeBrowserCharacters(contents, text, signal),
+        submit: () => { dispatchNativeBrowserKey(contents, { key: 'Enter', modifiers: [], repeat: 1 }); },
+      }));
     this.createDeviceEmulator = options.createDeviceEmulator ?? ((contents) =>
       new ElectronBrowserCdpDeviceEmulator(contents.debugger as unknown as BrowserDebuggerTransport));
     this.openTab = options.openTab ?? null;
     this.passwordStore = options.passwordStore ?? null;
     this.preferences = options.preferences;
     this.focusedSenderId = options.focusedSenderId;
+    this.focusHistory = options.focusHistory ?? (() => {
+      const focused = this.focusedSender();
+      return focused === null ? [] : [focused];
+    });
   }
 
-  registerTab(tabId: string, contents: WebContents, windowOpenMode: BrowserWindowOpenMode = 'tab'): void {
+  registerTab(tabId: string, contents: WebContents, windowOpenMode: BrowserWindowOpenMode = 'tab', threadId: string | null = null): boolean {
     const normalizedTabId = normalizeTabId(tabId);
     const current = this.tabs.get(normalizedTabId);
+    if (current && (current.contents.hostWebContents?.id !== contents.hostWebContents?.id
+      || (current.threadId !== null && current.threadId !== threadId))) return false;
     if (current?.contents.id === contents.id && !contents.isDestroyed()) {
       current.windowOpenMode = windowOpenMode;
-      return;
+      current.threadId = threadId;
+      this.threadTabs.registered(threadId, contents.hostWebContents?.id, normalizedTabId);
+      if (windowOpenMode === 'current-tab') this.currentTabNavigations.registered(normalizedTabId, contents);
+      return true;
     }
+    const existingId = this.tabIdForWebContents(contents.id);
+    if (existingId && existingId !== normalizedTabId) return false;
     this.unregisterTab(normalizedTabId);
-    for (const [existingId, entry] of this.tabs) {
-      if (entry.contents.id === contents.id) this.unregisterTab(existingId, contents.id);
-    }
     const automation = this.createAutomation(contents);
     const lifecycle = createBrowserPageLifecycle(normalizedTabId, contents, automation);
     const annotations = new BrowserAnnotationSession(contents);
@@ -126,6 +152,7 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     contents.on('render-process-gone', processGoneListener);
     contents.on('did-start-navigation', navigationListener);
     this.tabs.set(normalizedTabId, {
+      threadId,
       windowOpenMode,
       annotations,
       passwords: this.passwordStore ? new BrowserPasswordSession(normalizedTabId, contents, this.passwordStore, this.preferences) : null,
@@ -139,6 +166,12 @@ export class DesktopBrowserController implements BrowserControlExecutor {
       navigationListener,
     });
     this.snapshotRevisions.set(normalizedTabId, 0);
+    if (windowOpenMode === 'current-tab') this.currentTabNavigations.registered(normalizedTabId, contents);
+    this.threadTabs.registered(threadId, contents.hostWebContents?.id, normalizedTabId);
+    const popups = this.pendingPopups.get(contents);
+    this.pendingPopups.delete(contents);
+    for (const open of popups ?? []) this.routeGuestPopup(contents, open);
+    return true;
   }
 
   windowOpenModeForWebContents(webContentsId: number): BrowserWindowOpenMode {
@@ -161,10 +194,12 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     this.snapshotRevisions.delete(tabId);
   }
 
-  setActiveTab(tabId: string | null, senderId: number): boolean {
+  setActiveTab(tabId: string | null, senderId: number, threadId?: string | null): boolean {
     const selected = tabId ? normalizeTabId(tabId) : null;
-    const contents = selected ? this.tabs.get(selected)?.contents : undefined;
-    if (contents && contents.hostWebContents?.id !== senderId) return false;
+    const entry = selected ? this.tabs.get(selected) : undefined;
+    if (entry && (entry.contents.hostWebContents?.id !== senderId || (entry.threadId && threadId && entry.threadId !== threadId))) return false;
+    const owner = threadId ?? entry?.threadId;
+    if (owner) this.threadTabs.selectionFor(owner, senderId).setActive(selected, entry?.threadId === owner);
     // The renderer's selection can precede native registration or survive guest
     // replacement. Keep it per owner until that renderer clears it or closes.
     this.selectedTabs.set(senderId, selected);
@@ -178,7 +213,11 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     return contents && !contents.isDestroyed() && contents.hostWebContents?.id === senderId ? contents : null;
   }
 
-  forgetWindow(senderId: number): void { this.selectedTabs.delete(senderId); }
+  forgetWindow(senderId: number): void {
+    this.currentTabNavigations.clear(senderId);
+    this.selectedTabs.delete(senderId);
+    this.threadTabs.forgetWindow(senderId);
+  }
 
   getPageSleepState(tabId: string, senderId: number): BrowserPageSleepState | null {
     const entry = this.annotationTab(tabId, senderId);
@@ -190,9 +229,43 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     return entry?.lifecycle.setSuspended(suspended, signal) ?? Promise.resolve({ suspended: false, blocker: 'unavailable' });
   }
 
-  private activeTabId(): string | null {
-    const senderId = this.focusedSenderId ? this.focusedSenderId() : this.lastActiveSenderId;
-    return senderId !== null && this.activeTabContents(senderId) ? this.selectedTabs.get(senderId)! : null;
+  routeGuestPopup(contents: WebContents, open: OpenGuestPopup): void {
+    const source = this.extensionPanelOpeners.get(contents);
+    if (source) {
+      // A window-wide panel stays alive when all its slots are hidden. It has no conversation to open into then.
+      if (source.native && !source.native.isDestroyed()) this.routeGuestPopup(source.native, open);
+      else if (source.panelTarget?.windowOpenMode === 'current-tab') {
+        const host = contents.hostWebContents;
+        if (host) this.currentTabNavigations.prepare(host, source.panelTarget.tabId, guest => open(null, undefined, guest));
+      } else if (source.panelTarget) open(source.panelTarget.threadId, source.panelTarget.tabId);
+      return;
+    }
+    const tabId = this.tabIdForWebContents(contents.id);
+    if (tabId) {
+      const tab = this.tabs.get(tabId)!;
+      if (tab.windowOpenMode === 'current-tab') open(tab.threadId, undefined, contents);
+      else open(tab.threadId, tabId);
+      return;
+    }
+    // Inline scripts can request a popup before dom-ready registers the opener's owner.
+    const pending = this.pendingPopups.get(contents) ?? [];
+    pending.push(open);
+    this.pendingPopups.set(contents, pending);
+  }
+
+  setExtensionPanelOpener(guest: WebContents, opener: WebContents | null, panelTarget?: BrowserPanelTarget | null): void {
+    // Extension panels are never agent tabs. Resolve early popups once their host identifies them.
+    if (guest === opener || this.tabIdForWebContents(guest.id)) return;
+    if (opener && (this.extensionPanelOpeners.has(opener) || opener.hostWebContents?.id !== guest.hostWebContents?.id)) return;
+    this.extensionPanelOpeners.set(guest, { native: opener, panelTarget: !opener && panelTarget
+      ? { tabId: normalizeTabId(panelTarget.tabId), threadId: panelTarget.threadId ?? null, windowOpenMode: panelTarget.windowOpenMode } : undefined });
+    const pending = this.pendingPopups.get(guest);
+    this.pendingPopups.delete(guest);
+    for (const open of pending ?? []) this.routeGuestPopup(guest, open);
+  }
+
+  private focusedSender(): number | null {
+    return this.focusedSenderId ? this.focusedSenderId() : this.lastActiveSenderId;
   }
 
   passwordSession(tabId: string, senderId: number): BrowserPasswordSession | null {
@@ -327,56 +400,68 @@ export class DesktopBrowserController implements BrowserControlExecutor {
   }
 
   clear(): void {
+    this.currentTabNavigations.clear();
+    this.pendingPopups = new WeakMap();
     for (const tabId of [...this.tabs.keys()]) this.unregisterTab(tabId);
     this.selectedTabs.clear(); this.lastActiveSenderId = null;
+    this.threadTabs.clear();
   }
 
-  async execute(command: DesktopBrowserControlCommand, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
+  async execute(command: BrowserControlRequest, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
     throwIfAborted(signal);
-    if (command.kind === 'open' || command.kind === 'tabs' || command.kind === 'extensions' || command.kind === 'install-extension') {
-      return this.executeCommand(command, signal);
+    const { threadId } = command;
+    if (command.kind === 'extensions' || command.kind === 'install-extension') {
+      throw new Error('Extension commands require the browser extension service.');
     }
-    const [tabId, entry] = this.resolveTab(command.tabId);
+    // Losing OS focus must not change a command's default tab or grant foreground input.
+    if (command.parentThreadId) this.threadTabs.setSubagentParent(threadId, command.parentThreadId);
+    const senderId = this.threadTabs.windowFor(threadId, this.focusHistory(), command.kind === 'open' ? 'open' : 'control');
+    if (command.kind === 'open') return this.open(command, senderId, signal);
+    const selected = this.threadTabs.selected(threadId, senderId);
+    this.removeDestroyedTabs();
+    if (command.kind === 'tabs') return { kind: 'tabs', tabs: this.listTabs(threadId, selected) };
+    const tabId = command.tabId === undefined ? selected : normalizeTabId(command.tabId);
+    const entry = tabId ? this.tabs.get(tabId) : undefined;
+    if (!tabId || !entry || entry.threadId !== threadId) {
+      if (command.tabId === undefined) throw new Error('No controllable browser tab is selected in this conversation. Open or select a browser tab.');
+      throw new Error(`Browser tab ${tabId} is not available in this conversation.`);
+    }
     return entry.lifecycle.run(() => {
-      if (this.tabs.get(tabId) !== entry) throw new Error('Browser tab was replaced.');
-      return this.executeCommand({ ...command, tabId }, signal);
+      // Waking a guest is asynchronous. Its owner and registration must still match at dispatch.
+      if (this.tabs.get(tabId) !== entry || entry.threadId !== threadId) throw new Error('Browser tab was replaced.');
+      throwIfAborted(signal);
+      return this.executeOnTab(command, [tabId, entry], signal);
     });
   }
 
-  private async executeCommand(command: DesktopBrowserControlCommand, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
-    throwIfAborted(signal);
+  private executeOnTab(
+    command: Extract<DesktopBrowserControlCommand, { tabId?: string }>,
+    target: BrowserTarget,
+    signal?: AbortSignal,
+  ): Promise<DesktopBrowserControlResult> {
     switch (command.kind) {
-      case 'extensions':
-      case 'install-extension':
-        throw new Error('Extension commands require the browser extension service.');
-      case 'open':
-        return this.open(command.url, signal);
-      case 'tabs':
-        return { kind: 'tabs', tabs: this.listTabs() };
       case 'snapshot':
-        return this.snapshot(command.tabId, command.maxElements, signal);
+        return this.snapshot(target, command.maxElements, signal);
       case 'screenshot':
-        return this.screenshot(command.tabId, signal);
+        return this.screenshot(target, signal);
       case 'click':
-        return this.click(command.tabId, command.ref, signal);
+        return this.click(target, command.ref, signal);
       case 'type':
-        return this.type(command.tabId, command.ref, normalizeTextInput(command.text), command.clear, command.submit, signal);
+        return this.type(target, command.ref, normalizeTextInput(command.text), command.clear, command.submit, signal);
       case 'scroll':
-        return this.scroll(command.tabId, command.ref, command.deltaY, signal);
+        return this.scroll(target, command.ref, command.deltaY, signal);
       case 'key':
-        return this.key(command.tabId, command.key, command.modifiers, command.repeat, signal);
+        return this.key(target, command.key, command.modifiers, command.repeat, signal);
       case 'navigate':
-        return this.navigate(command.tabId, command.url, signal);
+        return this.navigate(target, command.url, signal);
       case 'wait':
-        return this.wait(command.tabId, command.text, command.timeoutMs, signal);
+        return this.wait(target, command.text, command.timeoutMs, signal);
     }
   }
 
-  private listTabs(): DesktopBrowserTab[] {
-    this.removeDestroyedTabs();
-    const activeId = this.activeTabId();
-    return [...this.tabs].map(([id, { contents }]) => ({
-      active: id === activeId,
+  private listTabs(threadId: string, selected: string | null): DesktopBrowserTab[] {
+    return [...this.tabs].filter(([, entry]) => entry.threadId === threadId).map(([id, { contents }]) => ({
+      active: id === selected,
       id,
       loading: contents.isLoading(),
       title: contents.getTitle() || browserHostLabel(contents.getURL()),
@@ -384,34 +469,39 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     }));
   }
 
-  private async open(rawUrl: string, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
-    if (!this.openTab) throw new Error('The desktop renderer cannot open browser tabs.');
-    const url = normalizeBrowserUrl(rawUrl);
-    this.removeDestroyedTabs();
-    const existingTabIds = new Set(this.tabs.keys());
-    if (!await this.openTab(url)) throw new Error('The desktop renderer is not available to open a browser tab.');
-    const deadline = Date.now() + 10_000;
-    do {
-      throwIfAborted(signal);
-      this.removeDestroyedTabs();
-      const openedTab = [...this.tabs].find(([tabId]) => !existingTabIds.has(tabId));
-      if (openedTab) {
-        const [tabId, entry] = openedTab;
-        const senderId = entry.contents.hostWebContents?.id;
-        if (senderId !== undefined) this.setActiveTab(tabId, senderId);
-        return { kind: 'action', message: `Opened ${url} in a new side-browser tab.`, tabId, url };
-      }
-      await abortableDelay(Math.min(50, deadline - Date.now()), signal);
-    } while (Date.now() < deadline);
-    throw new Error('Timed out waiting for the new browser tab to attach.');
+  private async open(command: Extract<BrowserControlRequest, { kind: 'open' }>, preferredSender: number | null, signal?: AbortSignal): Promise<DesktopBrowserControlResult> {
+    const { threadId, parentThreadId } = command;
+    const url = normalizeBrowserUrl(command.url);
+    const tabId = `browser-${randomUUID()}`;
+    const layoutThread = parentThreadId ?? (preferredSender === null ? threadId : this.threadTabs.layoutThread(preferredSender, threadId));
+    const sender = this.openTab?.({ threadId, tabId, url, ...(layoutThread !== threadId
+      ? { layoutThreadId: layoutThread, ownerKind: parentThreadId ? 'subagent' : 'side' } : {}) }, preferredSender);
+    if (sender == null) throw new Error('The desktop renderer is not available to open a browser tab.');
+    const selection = this.threadTabs.selectionFor(threadId, sender);
+    selection.expectOpen(tabId);
+    try {
+      // A manual open or another agent can register first. Only accept the guest for this request.
+      const deadline = Date.now() + 10_000;
+      do {
+        throwIfAborted(signal);
+        const entry = this.tabs.get(tabId);
+        if (entry?.threadId === threadId && entry.contents.hostWebContents?.id === sender && !entry.contents.isDestroyed()) {
+          selection.registered(tabId);
+          return { kind: 'action', message: `Opened ${url} in a new side-browser tab.`, tabId, url };
+        }
+        await abortableDelay(Math.min(50, deadline - Date.now()), signal);
+      } while (Date.now() < deadline);
+      throw new Error('Timed out waiting for the new browser tab to attach.');
+    } finally {
+      selection.finishOpen(tabId);
+    }
   }
 
   private async snapshot(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     requestedMaxElements: number | undefined,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     const { contents } = entry;
     const maxElements = clampInteger(requestedMaxElements ?? 150, 1, 300);
     const revision = (this.snapshotRevisions.get(tabId) ?? 0) + 1;
@@ -428,10 +518,9 @@ export class DesktopBrowserController implements BrowserControlExecutor {
   }
 
   private async screenshot(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     throwIfAborted(signal);
     const screenshot = await captureBrowserScreenshot(entry.contents);
     throwIfAborted(signal);
@@ -445,28 +534,26 @@ export class DesktopBrowserController implements BrowserControlExecutor {
   }
 
   private async click(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     ref: string,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     assertCurrentSnapshotRef(this.snapshotRevisions, tabId, ref);
-    this.focusForInput(entry, signal);
+    this.focusVisibleGuest(entry, signal);
     const message = await entry.automation.click(ref, signal);
     return { kind: 'action', message, tabId, url: entry.contents.getURL() };
   }
 
   private async type(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     ref: string,
     text: string,
     clear: boolean | undefined,
     submit: boolean | undefined,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     assertCurrentSnapshotRef(this.snapshotRevisions, tabId, ref);
-    this.focusForInput(entry, signal);
+    this.focusVisibleGuest(entry, signal);
     const message = await entry.automation.type(ref, {
       clear: clear ?? true,
       submit: submit ?? false,
@@ -476,42 +563,40 @@ export class DesktopBrowserController implements BrowserControlExecutor {
   }
 
   private async scroll(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     ref: string | undefined,
     requestedDeltaY: number | undefined,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     if (ref) assertCurrentSnapshotRef(this.snapshotRevisions, tabId, ref);
     const deltaY = clampInteger(requestedDeltaY ?? 600, -4_000, 4_000);
-    this.focusForInput(entry, signal);
+    this.focusVisibleGuest(entry, signal);
     const message = await entry.automation.scroll(ref, deltaY, signal);
     return { kind: 'action', message, tabId, url: entry.contents.getURL() };
   }
 
   private async key(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     rawKey: string,
     rawModifiers: DesktopBrowserKeyModifier[] | undefined,
     requestedRepeat: number | undefined,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
-    this.focusForInput(entry, signal);
-    const message = dispatchNativeBrowserKey(entry.contents, {
+    const options = {
       key: normalizeBrowserKey(rawKey),
       modifiers: normalizeKeyModifiers(rawModifiers),
       repeat: clampInteger(requestedRepeat ?? 1, 1, 20),
-    }, signal);
+    };
+    this.focusVisibleGuest(entry, signal);
+    const message = dispatchNativeBrowserKey(entry.contents, options, signal);
     return { kind: 'action', message, tabId, url: entry.contents.getURL() };
   }
 
   private async navigate(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     rawUrl: string,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     const { contents } = entry;
     const url = normalizeBrowserUrl(rawUrl);
     this.invalidateSnapshot(tabId, entry.automation);
@@ -522,12 +607,11 @@ export class DesktopBrowserController implements BrowserControlExecutor {
   }
 
   private async wait(
-    requestedTabId: string | undefined,
+    [tabId, entry]: BrowserTarget,
     rawText: string | undefined,
     requestedTimeoutMs: number | undefined,
     signal?: AbortSignal,
   ): Promise<DesktopBrowserControlResult> {
-    const [tabId, entry] = this.resolveTab(requestedTabId);
     const { contents } = entry;
     const timeoutMs = clampInteger(requestedTimeoutMs ?? 2_000, 0, 10_000);
     const text = rawText?.trim();
@@ -548,29 +632,23 @@ export class DesktopBrowserController implements BrowserControlExecutor {
     return { kind: 'wait', matched: false, tabId, url: contents.getURL() };
   }
 
-  private resolveTab(requestedTabId?: string): [string, RegisteredBrowserTab] {
-    this.removeDestroyedTabs();
-    const tabId = requestedTabId
-      ? normalizeTabId(requestedTabId)
-      : this.activeTabId();
-    // A home/closed-tab selection must not route an implicit action to a hidden guest.
-    if (!tabId) throw new Error('No controllable browser tab is selected. Specify a tabId or select a browser tab.');
-    const entry = this.tabs.get(tabId);
-    if (!entry) throw new Error(`Browser tab ${tabId} is not available.`);
-    return [tabId, entry];
-  }
-
   private invalidateSnapshot(tabId: string, automation: BrowserAutomation): void {
     this.snapshotRevisions.set(tabId, (this.snapshotRevisions.get(tabId) ?? 0) + 1);
     automation.invalidate();
   }
 
-  private focusForInput(entry: RegisteredBrowserTab, signal?: AbortSignal): void {
+  private isVisibleGuest(contents: WebContents): boolean {
+    const sender = this.focusedSender();
+    if (sender === null || this.activeTabContents(sender) !== contents) return false;
+    const entry = this.tabs.get(this.selectedTabs.get(sender)!);
+    return this.threadTabs.isVisible(sender, entry?.threadId ?? null);
+  }
+
+  private focusVisibleGuest(entry: RegisteredBrowserTab, signal?: AbortSignal): void {
     throwIfAborted(signal);
-    // 先恢复宿主页面焦点，再把焦点交给 webview guest，避免原生事件停在聊天输入框。
+    if (!this.isVisibleGuest(entry.contents)) return;
     entry.contents.hostWebContents?.focus();
     entry.contents.focus();
-    throwIfAborted(signal);
   }
 
   private removeDestroyedTabs(): void {

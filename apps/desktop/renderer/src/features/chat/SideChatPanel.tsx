@@ -22,6 +22,10 @@ import { WorkspaceResizeHandle } from '../workspace/WorkspaceResizeHandle.js';
 import { ChatWorkspace } from './ChatWorkspace.js';
 import type { ChatModelSelectionHandler } from './chatModelSelection.js';
 import { useSideChat } from './hooks/useSideChat.js';
+import { useBrowserAnnotationSend } from './hooks/useBrowserAnnotationSend.js';
+import { useChatImageAttachmentRequest } from './hooks/useChatImageAttachmentRequest.js';
+import { ChildBrowserMentions } from './mentions/WorkspaceBrowserMentions.js';
+import { useRegisterBrowserComposer } from '../workspace/WorkspaceBrowserComposers.js';
 import { MarkdownNavigationProvider } from './markdown/MarkdownNavigationProvider.js';
 import {
   openSideWorkspaceDirectoryAtRoot,
@@ -67,9 +71,9 @@ export function SideChatPanel({
   skills: RuntimeSkillSummary[];
   onAccessModeChange: (selection: RuntimeAccessModeSelection) => void;
   onError: Dispatch<SetStateAction<string | null>>;
-  onOpenInAppBrowser: (url: string) => void;
+  onOpenInAppBrowser: (url: string, ownerThreadId?: string) => void;
   onOpenFileReview?: DesktopReviewOpenHandler;
-  onOpenMarkdownWebLink: (url: string) => void;
+  onOpenMarkdownWebLink: (url: string, ownerThreadId?: string) => void;
   onOpenWorkspaceDirectory: (directoryPath: string) => void;
   onOpenWorkspaceFile: (filePath: string, line?: number) => void;
   onOpenSideChat: () => void;
@@ -90,6 +94,10 @@ export function SideChatPanel({
     reloadThreads: onReloadThreads,
     setError: onError,
   });
+  const sideThreadId = sideChat.currentThread?.id;
+  const images = useChatImageAttachmentRequest(sideChat.composerKey);
+  const sendAnnotations = useBrowserAnnotationSend({ identity: sideChat.composerKey, client, sendInput: sideChat.actions.sendInput });
+  useRegisterBrowserComposer(sideThreadId, images.requestImageAttachment, sendAnnotations);
   const sideWorkspaceState = useThreadWorkspace({
     client,
     projectWorkspace: activeProjectId ? activeWorkspace : undefined,
@@ -169,9 +177,9 @@ export function SideChatPanel({
           onResizeStep={onWorkspaceResizeStep}
         />
       ) : null}
-      <MarkdownNavigationProvider
-        onOpenInAppBrowser={onOpenInAppBrowser}
-        onOpenWebLink={onOpenMarkdownWebLink}
+      <ChildBrowserMentions threadId={sideThreadId}><MarkdownNavigationProvider
+        onOpenInAppBrowser={url => onOpenInAppBrowser(url, sideThreadId)}
+        onOpenWebLink={url => onOpenMarkdownWebLink(url, sideThreadId)}
         workspaceRoot={sideWorkspace?.path}
         onOpenWorkspaceDirectory={openSideWorkspaceDirectory}
         onOpenWorkspaceFile={openSideWorkspaceFile}
@@ -184,6 +192,8 @@ export function SideChatPanel({
           client={client}
           composerKey={sideChat.composerKey}
           attachmentStore={sideChat.attachmentStore}
+          imageAttachmentRequest={images.imageAttachmentRequest}
+          onImageAttachmentRequestConsumed={images.resolveImageAttachmentRequest}
           config={config}
           contextCompacting={sideChat.contextCompacting}
           currentThread={sideChat.currentThread}
@@ -214,7 +224,7 @@ export function SideChatPanel({
           onStartThreadReview={sideChat.startReview}
           onCapabilitySelectionRequestConsumed={() => undefined}
         />
-      </MarkdownNavigationProvider>
+      </MarkdownNavigationProvider></ChildBrowserMentions>
     </aside>
   );
 }

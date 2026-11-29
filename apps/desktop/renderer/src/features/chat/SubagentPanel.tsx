@@ -7,6 +7,7 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { DesktopPanelSlot } from '../workspace/model.js';
 import { WorkspaceResizeHandle } from '../workspace/WorkspaceResizeHandle.js';
 import { SubagentConversationPanel } from './SubagentConversationPanel.js';
+import { ChildBrowserMentions } from './mentions/WorkspaceBrowserMentions.js';
 
 type SubagentPanelProps = Omit<ComponentProps<typeof SubagentConversationPanel>, 'childThreadId' | 'onBack'> & {
   childThreadId: string | null;
@@ -39,12 +40,12 @@ export function SubagentPanel({
         />
       ) : null}
       {childThreadId ? (
-        <SubagentConversationPanel
+        <ChildBrowserMentions threadId={childThreadId}><SubagentConversationPanel
           {...conversation}
           key={childThreadId}
           childThreadId={childThreadId}
           onBack={() => navigation?.openList(conversation.parentThreadId)}
-        />
+        /></ChildBrowserMentions>
       ) : (
         <CollaborationFeatureTaskDirectory parentThreadId={conversation.parentThreadId} translate={t} active={!hidden} />
       )}

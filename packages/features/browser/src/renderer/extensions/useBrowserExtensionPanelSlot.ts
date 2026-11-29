@@ -1,10 +1,12 @@
 import { createContext, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
+import type { BrowserPanelTarget } from '../../contracts/index.js';
 import type { BrowserTranslate } from '../messages.js';
 
 export type BrowserExtensionPanelSlot = {
   id: string;
   visible: boolean;
   webContentsId?: number;
+  panelTarget?: BrowserPanelTarget;
   contentRef: RefObject<HTMLDivElement | null>;
   slotRef: RefObject<HTMLDivElement | null>;
   translate: BrowserTranslate;
@@ -22,9 +24,9 @@ export function useBrowserExtensionPanelSlot(input: Omit<BrowserExtensionPanelSl
   const host = useContext(BrowserExtensionPanelHostContext);
   const slotRef = useRef<HTMLDivElement>(null);
   const register = host?.register;
-  const { id, visible, webContentsId, contentRef, translate } = input;
-  useLayoutEffect(() => register?.({ id, visible, webContentsId, contentRef, slotRef, translate }),
-    [register, id, visible, webContentsId, contentRef, translate]);
+  const { id, visible, webContentsId, panelTarget, contentRef, translate } = input;
+  useLayoutEffect(() => register?.({ id, visible, webContentsId, panelTarget, contentRef, slotRef, translate }),
+    [register, id, visible, webContentsId, panelTarget, contentRef, translate]);
   return {
     slotRef,
     width: host?.activeId === id ? host.width : 0,

@@ -1,4 +1,5 @@
 import type { DesktopBrowserElement } from '../../contracts/index.js';
+import { dispatchBackgroundInput, type BackgroundChoiceInput, type BrowserNodeTarget } from './background-input.js';
 import { hasActiveMediaCapture } from './media-capture.js';
 import {
   browserSnapshotComputedStyles,
@@ -47,19 +48,18 @@ type CdpTarget = {
   url: string;
 };
 
-type NodeReference = {
-  backendNodeId: number;
+type NodeReference = BrowserNodeTarget & {
   bounds?: DesktopBrowserElement['bounds'];
   name: string;
   parentByBackendNodeId: ReadonlyMap<number, number>;
   role: string;
-  sessionId?: string;
   tag: string;
   viewport: CdpViewport;
 };
 
 type TargetCapture = {
   observation: CdpPageObservation;
+  targetFrameId?: string;
   parentByBackendNodeId: ReadonlyMap<number, number>;
   sessionId?: string;
   targetIndex: number;
@@ -68,6 +68,7 @@ type TargetCapture = {
 };
 
 type CdpPoint = { x: number; y: number };
+type BrowserGuestInput = { isFocused(): boolean; typeCharacters(text: string, signal?: AbortSignal): Promise<void>; submit(): void };
 
 const protocolVersion = '1.3';
 const clickProbeRatios: ReadonlyArray<readonly [number, number]> = [
@@ -126,7 +127,7 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
     if (method === 'Page.frameNavigated' || method === 'Page.frameDetached') this.references.clear();
   };
 
-  constructor(private readonly transport: BrowserDebuggerTransport) {
+  constructor(private readonly transport: BrowserDebuggerTransport, private readonly guestInput?: BrowserGuestInput) {
     transport.on('detach', this.handleDetach);
     transport.on('message', this.handleMessage);
   }
@@ -146,10 +147,12 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
 
     const selected = candidates.slice(0, maxElements);
     const elements = selected.map(({ capture, node }) => {
-      const { backendNodeId, frameId: _frameId, priority: _priority, ...element } = node;
+      const { backendNodeId, frameId, priority: _priority, ...element } = node;
       const ref = `s${revision}:t${capture.targetIndex}:n${backendNodeId}`;
       this.references.set(ref, {
         backendNodeId,
+        frameId,
+        targetFrameId: capture.targetFrameId,
         bounds: node.bounds,
         name: node.name,
         parentByBackendNodeId: capture.parentByBackendNodeId,
@@ -175,8 +178,9 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
     throwIfAborted(signal);
     await this.ensureAttached();
     const reference = this.reference(ref);
-    const point = await this.clickablePointForNode(reference, signal);
+    const { point, background } = await this.clickablePointForNode(reference, signal);
     const label = reference.name || reference.role || reference.tag;
+    if (background) return `Dispatched a DOM click to ${ref} (${label}) in the background tab.`;
     return `Dispatched a real browser click to ${ref} (${label}) at (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)}).`;
   }
 
@@ -185,11 +189,26 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
     await this.ensureAttached();
     const reference = this.reference(ref);
     await this.scrollNodeIntoView(reference);
+    const choice = reference.role === 'combobox' || reference.role === 'listbox';
+    if (this.guestInput && !this.guestInput.isFocused()) {
+      // Electron's key codes only express physical keys. Keep other text in the target frame.
+      let choiceInput: BackgroundChoiceInput | undefined;
+      if (choice && reference.tag !== 'select') choiceInput = /^[a-z0-9 ]+$/i.test(options.text) ? 'native' : 'frame';
+      const focusedChoice = await dispatchBackgroundInput(this.transport, reference, { kind: 'type', choiceInput, ...options }, signal);
+      throwIfAborted(signal);
+      if (focusedChoice && options.text) {
+        if (choiceInput === 'native') await this.guestInput.typeCharacters(options.text, signal);
+        throwIfAborted(signal);
+        this.guestInput.submit();
+      }
+      if (options.submit) this.guestInput.submit();
+      return `Dispatched text input to ${ref} in the background tab.`;
+    }
     await this.send('DOM.focus', { backendNodeId: reference.backendNodeId }, reference.sessionId);
     if (options.clear) await this.clearFocusedElement(reference.sessionId, signal);
     throwIfAborted(signal);
     if (options.text) {
-      if (reference.tag === 'select' || reference.role === 'combobox' || reference.role === 'listbox') {
+      if (reference.tag === 'select' || choice) {
         for (const character of options.text) await this.dispatchKey(character, 0, reference.sessionId);
         await this.dispatchKey('Enter', 0, reference.sessionId);
       } else {
@@ -348,6 +367,7 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
     const viewport = viewportFromMetrics(metricsValue, snapshot);
     return {
       observation: extractCdpPageObservation(snapshot, accessibility, viewport),
+      targetFrameId: snapshot.strings?.[snapshot.documents?.[0]?.frameId ?? -1],
       parentByBackendNodeId: snapshotParentByBackendNodeId(snapshot),
       sessionId: target.sessionId,
       targetIndex,
@@ -368,18 +388,23 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
     }, reference.sessionId);
   }
 
-  private async clickablePointForNode(reference: NodeReference, signal?: AbortSignal): Promise<CdpPoint> {
+  private async clickablePointForNode(reference: NodeReference, signal?: AbortSignal): Promise<{ point: CdpPoint; background: boolean }> {
     await this.scrollNodeIntoView(reference);
     const points = await this.candidatePointsForNode(reference);
     for (const point of points) {
       throwIfAborted(signal);
       // 先移动指针再命中测试，避免 hover 后出现的遮罩截获真正的按下事件。
-      await this.dispatchMouseMove(point, reference.sessionId);
+      if (!this.guestInput || this.guestInput.isFocused()) await this.dispatchMouseMove(point, reference.sessionId);
       const hitBackendNodeId = await this.backendNodeAtPoint(point, reference.sessionId);
-      if (!referenceContainsBackendNode(reference, hitBackendNodeId)) continue;
+      if (hitBackendNodeId === null || !referenceContainsBackendNode(reference, hitBackendNodeId)) continue;
       throwIfAborted(signal);
-      await this.dispatchMouseClick(point, reference.sessionId);
-      return point;
+      const background = this.guestInput?.isFocused() === false;
+      if (background) {
+        await dispatchBackgroundInput(this.transport, { ...reference, backendNodeId: hitBackendNodeId }, { kind: 'click', ...point }, signal);
+      } else {
+        await this.dispatchMouseClick(point, reference.sessionId);
+      }
+      return { point, background };
     }
     const label = reference.name || reference.role || reference.tag;
     throw new Error(`Browser element ${label || reference.backendNodeId} is covered, stale, or not pointer-interactable. Take a new browser snapshot.`);
@@ -487,6 +512,9 @@ export class ElectronBrowserCdpAutomation implements BrowserAutomation {
   }
 
   private async send(method: string, params?: unknown, sessionId?: string): Promise<unknown> {
+    if ((method === 'Input.dispatchKeyEvent' || method === 'Input.insertText') && this.guestInput?.isFocused() === false) {
+      throw new Error('Browser focus changed during text input. Check the field before continuing.');
+    }
     return this.transport.sendCommand(method, params, sessionId);
   }
 }
@@ -631,8 +659,7 @@ function uniquePoints(points: CdpPoint[]): CdpPoint[] {
   });
 }
 
-function referenceContainsBackendNode(reference: NodeReference, backendNodeId: number | null): boolean {
-  if (backendNodeId === null) return false;
+function referenceContainsBackendNode(reference: NodeReference, backendNodeId: number): boolean {
   const visited = new Set<number>();
   let current: number | undefined = backendNodeId;
   while (current !== undefined && !visited.has(current)) {

@@ -372,7 +372,7 @@ function DeclarativePluginPage({
           contribution.webpage ? (
             <Suspense fallback={null}>
               <PluginWebPageView key={`${plugin.id}:${contribution.id}:${contribution.webpage.url}`}
-                id={`plugin-web-${plugin.id}-${contribution.id}`} title={label} url={contribution.webpage.url}
+                title={label} url={contribution.webpage.url}
                 visible={visible} reloadRequest={reloadRequest} />
             </Suspense>
           ) : contribution.document || contribution.reactApp ? (

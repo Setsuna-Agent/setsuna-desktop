@@ -12,15 +12,20 @@ describe('renderer feature composition', () => {
 
   it.each([true, false])('activates the built-in feature graph with the desktop host bridges (development: %s)', async (development) => {
     vi.stubEnv('DEV', development);
-    const request = vi.fn(async ({ path }: { path: string }) => {
+    const setSideThreadParent = vi.fn(async () => undefined);
+    const request = vi.fn(async ({ path, method }: { path: string; method?: string }) => {
       if (path === '/v1/features/plugin-management/installed') {
         return { ok: true as const, value: { plugins: [] } };
       }
+      if (path === '/v1/features/side-conversation/threads/parent') return { ok: true, value: { threadId: 'fork' } };
+      if (path === '/v1/threads/fork?messageLimit=160') return { ok: true, value: { id: 'fork', kind: 'side', forkedFromId: 'parent' } };
+      if (method === 'DELETE' && path === '/v1/threads/fork') return undefined;
       throw new Error(`Unexpected Feature operation: ${path}`);
     });
     Object.defineProperty(window, 'setsunaDesktop', {
       configurable: true,
       value: {
+        browser: development ? { setSideThreadParent } : undefined,
         desktop: {
           platform: 'darwin',
           copyImageToClipboard: vi.fn(),
@@ -45,6 +50,17 @@ describe('renderer feature composition', () => {
     expect(request).toHaveBeenCalledWith(expect.objectContaining({
       path: '/v1/features/plugin-management/installed',
     }));
+    await expect(features.services.sideConversation.create('parent')).resolves.toMatchObject({ id: 'fork' });
+    if (development) {
+      expect(setSideThreadParent).toHaveBeenCalledWith('fork', 'parent');
+      setSideThreadParent.mockRejectedValueOnce(new Error('Browser is shutting down'));
+    }
+    const discarded = vi.fn();
+    const unsubscribe = features.services.sideConversation.onDiscarded(discarded);
+    await expect(features.services.sideConversation.discard('fork')).resolves.toBeUndefined();
+    expect(discarded).toHaveBeenCalledExactlyOnceWith('fork');
+    unsubscribe();
+    if (development) expect(setSideThreadParent).toHaveBeenLastCalledWith('fork', null);
 
     const artifact = {
       id: 'artifact_legacy',

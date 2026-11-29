@@ -5,7 +5,7 @@ import { browserOpenRequestFromEvent } from '../../src/renderer/runtimeBrowserAc
 describe('browserOpenRequestFromEvent', () => {
   it('accepts successful open_browser actions', () => {
     const event = toolCompletedEvent({ kind: 'browser.open', url: 'https://www.baidu.com' });
-    expect(browserOpenRequestFromEvent(event)).toEqual({ id: 'event_1', url: 'https://www.baidu.com/' });
+    expect(browserOpenRequestFromEvent(event)).toEqual({ id: 'event_1', threadId: 'thread_1', url: 'https://www.baidu.com/' });
   });
 
   it('rejects failed tools and unsafe action URLs', () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useSessionWriter } from '../../../shared/preferences/sessionStorage.js';
-import { readWorkspaceLayout, savedWorkspaceLayout } from '../workspaceSessionRecovery.js';
+import { mergeEarlyWorkspacePanels, readWorkspaceLayout, savedWorkspaceLayout } from '../workspaceSessionRecovery.js';
 import {
   chatComposerTargetIdentity,
   chatComposerNewThreadTarget,
@@ -9,7 +9,7 @@ import {
 import {
   createEmptyPanelSlot,
   reconcilePanelRoots,
-  removePanelFromSlotState,
+  removePanelsFromSlotState,
   type DesktopPanelSlot,
   type DesktopPanelSlotState,
   type DesktopPanelTab,
@@ -140,13 +140,19 @@ export function useDesktopWorkspacePanelSession(
   const targetIdentityRef = useRef(targetIdentity);
   targetIdentityRef.current = targetIdentity;
   const writer = useSessionWriter(windowKey, 'panels');
-  const [stored, setStored] = useState(() => ({ windowKey, layouts: {
+  const [stored, setStored] = useState(() => ({ windowKey, pendingRecovery: new Map<ChatComposerTargetIdentity, ReadonlySet<DesktopPanelSlot>>(), layouts: {
     [targetIdentity]: windowKey ? readWorkspaceLayout(windowKey, targetIdentity) : EMPTY_PANEL_LAYOUT,
   } as DesktopWorkspacePanelLayouts }));
   // If the user opens or closes tabs before deferred recovery, their edits win.
   // Unvisited/untouched empty placeholders must still be eligible for recovery.
   let layouts = stored.windowKey === windowKey ? stored.layouts
     : Object.fromEntries(Object.entries(stored.layouts).filter(([, layout]) => layout !== EMPTY_PANEL_LAYOUT));
+  if (windowKey && windowKey !== stored.windowKey) {
+    for (const [id, replaced] of stored.pendingRecovery) {
+      const live = layouts[id];
+      if (live) layouts[id] = mergeEarlyWorkspacePanels(readWorkspaceLayout(windowKey, id), live, replaced);
+    }
+  }
   if (!layouts[targetIdentity]) {
     layouts = { ...layouts, [targetIdentity]: windowKey ? readWorkspaceLayout(windowKey, targetIdentity) : EMPTY_PANEL_LAYOUT };
   }
@@ -162,11 +168,25 @@ export function useDesktopWorkspacePanelSession(
   // active tabs so preview/terminal effects never consume removed directory bindings.
   if (layout !== currentLayout) layouts = { ...layouts, [targetIdentity]: layout };
   if (layouts !== stored.layouts) {
-    setStored({ windowKey, layouts });
+    setStored({ windowKey, layouts, pendingRecovery: windowKey === stored.windowKey ? stored.pendingRecovery : new Map() });
   }
   const setLayouts = useCallback<Dispatch<SetStateAction<DesktopWorkspacePanelLayouts>>>((update) => {
-    setStored((current) => ({ ...current, layouts: typeof update === 'function' ? update(current.layouts) : update }));
+    setStored((current) => {
+      const next = typeof update === 'function' ? update(current.layouts) : update;
+      return next === current.layouts ? current : { ...current, layouts: next };
+    });
   }, []);
+  const updateLayoutContainingPanel = useCallback((panelId: string,
+    update: (layout: DesktopWorkspacePanelLayout, source: DesktopPanelTab) => DesktopWorkspacePanelLayout) => {
+    setLayouts(current => {
+      for (const [identity, layout] of Object.entries(current)) {
+        if (!layout) continue;
+        const source = layout.sidePanelSlot.panels.find(tab => tab.id === panelId) ?? layout.bottomPanelSlot.panels.find(tab => tab.id === panelId);
+        if (source) return { ...current, [identity]: update(layout, source) };
+      }
+      return current;
+    });
+  }, [setLayouts]);
   const previousLayoutsRef = useRef({ windowKey, layouts });
   useEffect(() => {
     const previous = previousLayoutsRef.current;
@@ -174,7 +194,7 @@ export function useDesktopWorkspacePanelSession(
     for (const identity of Object.keys(layouts) as ChatComposerTargetIdentity[]) {
       const layout = layouts[identity];
       const changed = previous.windowKey === windowKey ? layout !== previous.layouts[identity]
-        : layout === previous.layouts[identity] && layout !== EMPTY_PANEL_LAYOUT;
+        : Boolean(previous.layouts[identity] && previous.layouts[identity] !== EMPTY_PANEL_LAYOUT);
       if (layout && changed) writer.write(identity, savedWorkspaceLayout(layout));
     }
     if (previous.windowKey === windowKey) {
@@ -184,25 +204,36 @@ export function useDesktopWorkspacePanelSession(
   const updateLayoutForIdentity = useCallback((
     identity: ChatComposerTargetIdentity,
     updater: (current: DesktopWorkspacePanelLayout) => DesktopWorkspacePanelLayout,
+    earlyEdit?: 'append' | DesktopPanelSlot,
   ) => {
-    setLayouts((current) => {
+    setStored((current) => {
       // Cross-thread opens can arrive before navigation renders that thread. Restore
       // its saved tabs first so adding one panel does not replace an unvisited layout.
-      const restored = current[identity] || !windowKey ? current
-        : { ...current, [identity]: readWorkspaceLayout(windowKey, identity) };
-      return updateDesktopWorkspacePanelLayout(restored, identity, updater);
+      const existing = current.layouts[identity];
+      const restored = existing || !current.windowKey ? current.layouts
+        : { ...current.layouts, [identity]: readWorkspaceLayout(current.windowKey, identity) };
+      const layouts = updateDesktopWorkspacePanelLayout(restored, identity, updater);
+      if (layouts === current.layouts) return current;
+      let pendingRecovery = current.pendingRecovery;
+      if (!current.windowKey && earlyEdit === 'append' && (!existing || existing === EMPTY_PANEL_LAYOUT)) {
+        pendingRecovery = new Map(pendingRecovery).set(identity, new Set());
+      } else if (earlyEdit && earlyEdit !== 'append' && pendingRecovery.has(identity)) {
+        // Replacing a slot (including closing it) is authoritative even if another slot still needs recovery.
+        pendingRecovery = new Map(pendingRecovery).set(identity, new Set(pendingRecovery.get(identity)).add(earlyEdit));
+      }
+      return { ...current, layouts, pendingRecovery };
     });
-  }, [setLayouts, windowKey]);
+  }, []);
 
-  const updateLayout = useCallback((updater: (current: DesktopWorkspacePanelLayout) => DesktopWorkspacePanelLayout) => {
-    updateLayoutForIdentity(targetIdentity, updater);
+  const updateLayout = useCallback((updater: (current: DesktopWorkspacePanelLayout) => DesktopWorkspacePanelLayout, replaceSlot?: DesktopPanelSlot) => {
+    updateLayoutForIdentity(targetIdentity, updater, replaceSlot);
   }, [targetIdentity, updateLayoutForIdentity]);
 
   const setSidePanelSlot = useCallback<Dispatch<SetStateAction<DesktopPanelSlotState>>>((value) => {
     updateLayout((current) => {
       const sidePanelSlot = typeof value === 'function' ? value(current.sidePanelSlot) : value;
       return sidePanelSlot === current.sidePanelSlot ? current : { ...current, sidePanelSlot };
-    });
+    }, typeof value === 'function' ? undefined : 'side');
   }, [updateLayout]);
 
   const setSidePanelExpanded = useCallback<Dispatch<SetStateAction<boolean>>>((value) => {
@@ -216,7 +247,7 @@ export function useDesktopWorkspacePanelSession(
     updateLayout((current) => {
       const bottomPanelSlot = typeof value === 'function' ? value(current.bottomPanelSlot) : value;
       return bottomPanelSlot === current.bottomPanelSlot ? current : { ...current, bottomPanelSlot };
-    });
+    }, typeof value === 'function' ? undefined : 'bottom');
   }, [updateLayout]);
 
   const setBottomPanelExpanded = useCallback<Dispatch<SetStateAction<boolean>>>((value) => {
@@ -234,16 +265,22 @@ export function useDesktopWorkspacePanelSession(
   const resetForIdentity = useCallback((identity: ChatComposerTargetIdentity) => {
     writer.write(identity, null);
     // Keep a visited empty entry so a same-render revisit cannot reload a queued old save.
-    setLayouts((current) => resetDesktopWorkspacePanelLayout(current, identity));
-  }, [setLayouts, writer]);
+    setStored((current) => {
+      const layouts = resetDesktopWorkspacePanelLayout(current.layouts, identity);
+      if (layouts === current.layouts) return current;
+      const pendingRecovery = new Map(current.pendingRecovery);
+      pendingRecovery.delete(identity);
+      return { ...current, layouts, pendingRecovery };
+    });
+  }, [writer]);
 
-  const removePanel = useCallback((panelId: string) => {
+  const removePanels = useCallback((matches: (panel: DesktopPanelTab) => boolean) => {
     setLayouts((current) => {
       let next = current;
       for (const identity of Object.keys(current) as ChatComposerTargetIdentity[]) {
         next = updateDesktopWorkspacePanelLayout(next, identity, (layout) => {
-          const sidePanelSlot = removePanelFromSlotState(layout.sidePanelSlot, panelId);
-          const bottomPanelSlot = removePanelFromSlotState(layout.bottomPanelSlot, panelId);
+          const sidePanelSlot = removePanelsFromSlotState(layout.sidePanelSlot, matches);
+          const bottomPanelSlot = removePanelsFromSlotState(layout.bottomPanelSlot, matches);
           if (sidePanelSlot === layout.sidePanelSlot && bottomPanelSlot === layout.bottomPanelSlot) return layout;
           return {
             ...layout, sidePanelSlot, bottomPanelSlot,
@@ -255,6 +292,7 @@ export function useDesktopWorkspacePanelSession(
       return next;
     });
   }, [setLayouts]);
+  const removePanel = useCallback((id: string) => removePanels(panel => panel.id === id), [removePanels]);
 
   const claimForThread = useCallback((threadId: string) => {
     setLayouts((current) => {
@@ -271,6 +309,8 @@ export function useDesktopWorkspacePanelSession(
     layoutForIdentity,
     layouts,
     removePanel,
+    removePanels,
+    updateLayoutContainingPanel,
     resetForIdentity,
     setBottomPanelExpanded,
     setBottomPanelSlot,

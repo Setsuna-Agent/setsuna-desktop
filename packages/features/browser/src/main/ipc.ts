@@ -35,6 +35,9 @@ const handlerChannels = [
   BROWSER_IPC_CHANNELS.resolveFavicon,
   BROWSER_IPC_CHANNELS.getWebsiteFavicon,
   BROWSER_IPC_CHANNELS.registerTab,
+  BROWSER_IPC_CHANNELS.setActiveThread,
+  BROWSER_IPC_CHANNELS.setSideThreadParent,
+  BROWSER_IPC_CHANNELS.setExtensionPanelOpener,
   BROWSER_IPC_CHANNELS.unregisterTab,
   BROWSER_IPC_CHANNELS.setActiveTab,
   BROWSER_IPC_CHANNELS.setDeviceEmulation,
@@ -118,13 +121,14 @@ export function registerBrowserIpc(
     return loadWebsiteFavicon(session.fromPartition(DESKTOP_BROWSER_PARTITION), input.url, signal);
   }));
   ipcMain.handle(BROWSER_IPC_CHANNELS.registerTab, (event, input) => scope.runOperation(() => {
+    if (event.senderFrame !== event.sender.mainFrame || !validOptionalThread(input?.threadId)) return false;
     const webContentsId = Number(input?.webContentsId);
     const tabId = String(input?.tabId ?? '');
     const windowOpenMode = input?.windowOpenMode ?? 'tab';
     if (windowOpenMode !== 'tab' && windowOpenMode !== 'current-tab') return false;
     const guest = resolveEmbeddedBrowserGuest(event.sender, webContentsId, windows);
     if (!guest) return false;
-    controller.registerTab(tabId, guest, windowOpenMode);
+    if (!controller.registerTab(tabId, guest, windowOpenMode, input?.threadId ?? null)) return false;
     onTabRegistered?.(tabId, guest);
     // Selection can arrive before dom-ready registers the native guest.
     if (controller.activeTabContents(event.sender.id) === guest) {
@@ -133,21 +137,40 @@ export function registerBrowserIpc(
     return true;
   }));
   ipcMain.handle(BROWSER_IPC_CHANNELS.unregisterTab, (event, input) => scope.runOperation(() => {
-    if (!isDesktopRendererSender(event.sender, windows)) return false;
+    if (event.senderFrame !== event.sender.mainFrame) return false;
     const webContentsId = Number(input?.webContentsId);
+    if (!resolveEmbeddedBrowserGuest(event.sender, webContentsId, windows)) return false;
     const active = controller.activeTabContents(event.sender.id);
-    controller.unregisterTab(
-      String(input?.tabId ?? ''),
-      Number.isSafeInteger(webContentsId) ? webContentsId : undefined,
-    );
+    controller.unregisterTab(String(input?.tabId ?? ''), webContentsId);
     if (active && !controller.activeTabContents(event.sender.id)) {
       onActiveTabChanged?.(windows.get(event.sender.id)!.window, null);
     }
     return true;
   }));
+  ipcMain.handle(BROWSER_IPC_CHANNELS.setActiveThread, (event, threadId) => scope.runOperation(() => {
+    if (event.senderFrame !== event.sender.mainFrame || !isDesktopRendererSender(event.sender, windows) || !validOptionalThread(threadId)) return;
+    controller.threadTabs.visit(event.sender.id, threadId ?? null);
+  }));
+  ipcMain.handle(BROWSER_IPC_CHANNELS.setSideThreadParent, (event, input) => scope.runOperation(() => {
+    if (event.senderFrame !== event.sender.mainFrame || !isDesktopRendererSender(event.sender, windows)) return;
+    const { threadId, parentThreadId } = input ?? {};
+    if (!threadId || !validOptionalThread(threadId) || !validOptionalThread(parentThreadId) || threadId === parentThreadId) return;
+    controller.threadTabs.setSideParent(event.sender.id, threadId, parentThreadId ?? null);
+  }));
+  ipcMain.handle(BROWSER_IPC_CHANNELS.setExtensionPanelOpener, (event, input) => scope.runOperation(() => {
+    if (event.senderFrame !== event.sender.mainFrame) return;
+    const guest = resolveEmbeddedBrowserGuest(event.sender, input?.webContentsId, windows);
+    if (!guest) return;
+    const opener = resolveEmbeddedBrowserGuest(event.sender, input?.openerWebContentsId, windows);
+    if (input.openerWebContentsId != null && !opener) return;
+    const panelTarget = input.panelTarget;
+    if (panelTarget != null && (opener || typeof panelTarget.tabId !== 'string' || !validOptionalThread(panelTarget.threadId))) return;
+    if (panelTarget?.windowOpenMode != null && panelTarget.windowOpenMode !== 'tab' && panelTarget.windowOpenMode !== 'current-tab') return;
+    controller.setExtensionPanelOpener(guest, opener, panelTarget);
+  }));
   ipcMain.handle(BROWSER_IPC_CHANNELS.setActiveTab, (event, input) => scope.runOperation(() => {
-    if (!isDesktopRendererSender(event.sender, windows)) return false;
-    if (!controller.setActiveTab(typeof input?.tabId === 'string' ? input.tabId : null, event.sender.id)) return false;
+    if (event.senderFrame !== event.sender.mainFrame || !isDesktopRendererSender(event.sender, windows) || !validOptionalThread(input?.threadId)) return false;
+    if (!controller.setActiveTab(typeof input?.tabId === 'string' ? input.tabId : null, event.sender.id, input?.threadId)) return false;
     onActiveTabChanged?.(windows.get(event.sender.id)!.window, controller.activeTabContents(event.sender.id));
     return true;
   }));
@@ -209,6 +232,10 @@ function resolveOwnedGuest(sender: WebContents, webContentsId: number, windows: 
 function isDesktopRendererSender(sender: WebContents, windows: ReadonlyMap<number, BrowserWindowSession>): boolean {
   const window = windows.get(sender.id)?.window;
   return Boolean(window && !window.isDestroyed());
+}
+
+function validOptionalThread(value: unknown): boolean {
+  return value == null || (typeof value === 'string' && value.length > 0 && value.length <= 2048 && value.trim() === value);
 }
 
 function normalizeReloadShortcutBindings(value: unknown): Readonly<{

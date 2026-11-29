@@ -1,12 +1,14 @@
 import { IconButton, ResizeHandle } from '@setsuna-desktop/renderer-ui';
 import { X } from 'lucide-react';
-import { useLayoutEffect, type CSSProperties, type RefObject } from 'react';
-import { DESKTOP_BROWSER_PARTITION, type BrowserExtension, type BrowserExtensionPanel } from '../../contracts/index.js';
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { DESKTOP_BROWSER_PARTITION, type BrowserDesktopBridge, type BrowserExtension, type BrowserExtensionPanel, type BrowserExtensionPanelOpener } from '../../contracts/index.js';
 import type { BrowserTranslate } from '../messages.js';
 import { useBrowserExtensionPanelResize } from './useBrowserExtensionPanelResize.js';
 import './side-panel.css';
 
-export function BrowserExtensionSidePanel({ panel, extensions, contentRef, visible, position, translate, onClose, onWidthChange }: {
+type SetOpener = BrowserDesktopBridge['setExtensionPanelOpener'];
+
+export function BrowserExtensionSidePanel({ panel, extensions, contentRef, visible, position, translate, onClose, onWidthChange, opener = null, setOpener }: {
   panel: BrowserExtensionPanel | null;
   extensions: readonly BrowserExtension[];
   contentRef: RefObject<HTMLDivElement | null>;
@@ -15,6 +17,8 @@ export function BrowserExtensionSidePanel({ panel, extensions, contentRef, visib
   translate: BrowserTranslate;
   onClose(): void;
   onWidthChange(width: number): void;
+  opener?: BrowserExtensionPanelOpener;
+  setOpener?: SetOpener;
 }) {
   const extension = extensions.find(({ id, enabled }) => enabled && id === panel?.id);
   const resize = useBrowserExtensionPanelResize(Boolean(extension && panel && visible), contentRef);
@@ -33,7 +37,24 @@ export function BrowserExtensionSidePanel({ panel, extensions, contentRef, visib
       <span>{extension.name}</span>
       <IconButton label={translate('feature.browser.extension.closePanel')} onClick={onClose}><X size={14} /></IconButton>
     </div>
-    <webview key={`${panel.id}:${panel.webContentsId ?? 'window'}:${panel.url}`} className="browser-extension-panel__content" src={panel.url}
-      partition={DESKTOP_BROWSER_PARTITION} allowpopups={'true' as unknown as boolean} />
+    <ExtensionPanelGuest key={`${panel.id}:${panel.webContentsId ?? 'window'}:${panel.url}`} url={panel.url}
+      opener={opener} setOpener={setOpener} />
   </aside>;
+}
+
+function ExtensionPanelGuest({ url, opener, setOpener }: { url: string; opener: BrowserExtensionPanelOpener; setOpener?: SetOpener }) {
+  const ref = useRef<Electron.WebviewTag>(null);
+  useLayoutEffect(() => {
+    const guest = ref.current;
+    if (!guest || !setOpener) return;
+    const bind = () => {
+      try { void setOpener(guest.getWebContentsId(), opener).catch(() => undefined); }
+      catch { /* Electron exposes the guest ID after attachment. */ }
+    };
+    guest.addEventListener('dom-ready', bind);
+    bind();
+    return () => { guest.removeEventListener('dom-ready', bind); };
+  }, [opener, setOpener]);
+  return <webview ref={ref} className="browser-extension-panel__content" src={url}
+    partition={DESKTOP_BROWSER_PARTITION} allowpopups={'true' as unknown as boolean} />;
 }

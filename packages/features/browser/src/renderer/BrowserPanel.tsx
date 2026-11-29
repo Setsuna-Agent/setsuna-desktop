@@ -15,6 +15,7 @@ import { ArrowLeft, ArrowRight, House, RefreshCw, SquareDashedMousePointer, X } 
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -30,6 +31,7 @@ import { BrowserWindowMenu } from './BrowserWindowMenu.js';
 import { BrowserPasswords } from './passwords/BrowserPasswords.js';
 import { BrowserExtensions } from './extensions/BrowserExtensions.js';
 import { useBrowserExtensionPanelSlot } from './extensions/useBrowserExtensionPanelSlot.js';
+import { useBrowserPanelRegistration } from './useBrowserPanelRegistration.js';
 import { useBrowserExtensions } from './extensions/useBrowserExtensions.js';
 import { isExtensionNewTab, useBrowserNewTab } from './extensions/useBrowserNewTab.js';
 import { isBrowserBookmarked } from './browserBookmarks.js';
@@ -136,6 +138,7 @@ export function BrowserPanel({
   notify,
   openExternal,
   panel,
+  threadId = null,
   placement = 'side',
   reloadShortcutBindings,
   onPanelMetadataChange,
@@ -151,6 +154,7 @@ export function BrowserPanel({
   notify: BrowserNotify;
   openExternal?: (url: string) => void;
   panel: BrowserPanelDescriptor;
+  threadId?: string | null;
   placement?: 'bottom' | 'side';
   reloadShortcutBindings?: BrowserReloadShortcutBindings;
   onPanelMetadataChange: (panelId: string, patch: BrowserPanelMetadataPatch) => void;
@@ -165,14 +169,19 @@ export function BrowserPanel({
   const annotationSurfaceRef = useRef<HTMLDivElement>(null);
   const browserContentRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<BrowserWebviewElement | null>(null);
-  const registeredTabIdRef = useRef<string | null>(null);
   const menuButtonRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<BrowserTab>(() => createBrowserTab(panel, translate));
   const contextMenu = useBrowserContextMenu({ bridge, active: !hidden && !tab.showingHome, webviewRef });
-  const [extensionWebContentsId, setExtensionWebContentsId] = useState<number>();
+  const prepareGuest = useCallback(() => setTab(current => ({
+    ...current, showingHome: false, initialUrl: 'about:blank', loading: true, error: null,
+  })), []);
+  const { extensionWebContentsId, registeredTabIdRef, updateBrowserRegistration } =
+    useBrowserPanelRegistration(bridge, tab.id, threadId, windowOpenMode, webviewRef, prepareGuest);
   const extensions = useBrowserExtensions(bridge, notify, translate, extensionWebContentsId);
+  const panelTarget = useMemo(() => ({ tabId: panel.id, threadId, windowOpenMode }),
+    [panel.id, threadId, windowOpenMode]);
   const extensionPanelSlot = useBrowserExtensionPanelSlot({ id: panel.id, visible: !hidden,
-    webContentsId: extensionWebContentsId, contentRef: browserContentRef, translate });
+    webContentsId: tab.showingHome ? undefined : extensionWebContentsId, panelTarget, contentRef: browserContentRef, translate });
   const { preferences, ready: preferencesReady } = useBrowserPreferences(bridge);
   const settingsNavigation = useBrowserSettingsNavigation();
   const records = useBrowserRecordsPanel(hidden);
@@ -229,15 +238,6 @@ export function BrowserPanel({
   const setWebview = useCallback((node: BrowserWebviewElement | null) => {
     webviewRef.current = node;
   }, []);
-  const updateBrowserRegistration = useCallback((tabId: string, registered: boolean) => {
-    if (registered) {
-      registeredTabIdRef.current = tabId;
-      setExtensionWebContentsId(webviewRef.current?.getWebContentsId());
-    } else if (registeredTabIdRef.current === tabId) {
-      registeredTabIdRef.current = null;
-      setExtensionWebContentsId(undefined);
-    }
-  }, []);
   const reportBrowserActionFailure = useCallback((message: string, error?: unknown) => {
     console.warn('[browser] embedded page action failed', error);
     notify('warning', message);
@@ -264,11 +264,11 @@ export function BrowserPanel({
 
   useEffect(() => {
     if (hidden) return undefined;
-    void bridge?.setActiveTab(tab.showingHome ? null : tab.id);
+    void bridge?.setActiveTab(tab.showingHome ? null : tab.id, threadId);
     return () => {
       void bridge?.setActiveTab(null);
     };
-  }, [bridge, hidden, tab.id, tab.showingHome]);
+  }, [bridge, hidden, tab.id, tab.showingHome, threadId]);
 
   useEffect(() => {
     if (hidden || !tab.showingHome) return;
@@ -566,6 +566,7 @@ export function BrowserPanel({
           ) : (
             <BrowserWebview
               active={!hidden}
+              threadId={threadId}
               suspended={pageSleep.suspended}
               bridge={bridge}
               tab={tab}
@@ -604,6 +605,7 @@ export function BrowserPanel({
 
 function BrowserWebview({
   active,
+  threadId,
   suspended,
   bridge,
   onDeviceEmulationFailure,
@@ -618,11 +620,12 @@ function BrowserWebview({
   windowOpenMode,
 }: {
   active: boolean;
+  threadId: string | null;
   suspended: boolean;
   bridge: BrowserDesktopBridge | null;
   onDeviceEmulationFailure: (error?: unknown) => void;
   onPageChange: () => void;
-  onRegistrationChange: (tabId: string, registered: boolean) => void;
+  onRegistrationChange: (tabId: string, registered: boolean) => boolean;
   onRef: (node: BrowserWebviewElement | null) => void;
   onUpdate: (tabId: string, patch: Partial<BrowserTab>) => void;
   onVisit: (visit: BrowserHistoryVisit, updateOnly?: boolean) => void;
@@ -633,9 +636,18 @@ function BrowserWebview({
 }) {
   const nodeRef = useRef<BrowserWebviewElement | null>(null);
   const registeredRef = useRef(false);
+  const ownerRef = useRef(threadId);
+  const registerGuest = useRef<(() => void) | null>(null);
   const initialPageWebContentsIdRef = useRef<number | null>(null);
   const deviceEmulationRef = useRef(tab.deviceEmulation);
   deviceEmulationRef.current = tab.deviceEmulation;
+
+  useEffect(() => {
+    if (ownerRef.current === threadId) return;
+    ownerRef.current = threadId;
+    // Claim the draft's existing guest without disposing its annotations or CDP session.
+    registerGuest.current?.();
+  }, [threadId]);
 
   useEffect(() => {
     const node = nodeRef.current;
@@ -731,14 +743,14 @@ function BrowserWebview({
         const webContentsId = node.getWebContentsId();
         if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) return;
         registeredWebContentsId = webContentsId;
-        void bridge?.registerTab(tab.id, webContentsId, windowOpenMode).then(async (registered) => {
+        void bridge?.registerTab(tab.id, webContentsId, windowOpenMode, ownerRef.current).then(async (registered) => {
           if (!registered || disposed) return;
           registeredRef.current = true;
-          onRegistrationChange(tab.id, true);
+          const nativeNavigation = onRegistrationChange(tab.id, true);
           if (windowOpenMode === 'current-tab' && initialPageWebContentsIdRef.current !== webContentsId) {
             // The blank guest cannot run website scripts before main knows its opening mode.
             initialPageWebContentsIdRef.current = webContentsId;
-            void node.loadURL(tab.initialUrl).catch(() => undefined);
+            if (!nativeNavigation && tab.initialUrl !== 'about:blank') void node.loadURL(tab.initialUrl).catch(() => undefined);
           }
           const deviceEmulation = deviceEmulationRef.current;
           try {
@@ -757,9 +769,11 @@ function BrowserWebview({
       }
     };
     node.addEventListener('dom-ready', register);
+    registerGuest.current = register;
     register();
     return () => {
       disposed = true;
+      registerGuest.current = null;
       registeredRef.current = false;
       onRegistrationChange(tab.id, false);
       node.removeEventListener('dom-ready', register);

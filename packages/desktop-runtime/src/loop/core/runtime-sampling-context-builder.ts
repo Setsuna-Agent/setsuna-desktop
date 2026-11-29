@@ -267,6 +267,7 @@ export class RuntimeSamplingContextBuilder {
       ...(goalExecution ? { goalExecution } : {}),
       threadId,
       projectId: thread.projectId,
+      ...(thread.kind !== 'side' && thread.parentThreadId ? { parentThreadId: thread.parentThreadId } : {}),
       featureId: thread.featureId,
       mainConversation: !thread.parentThreadId && thread.kind !== 'side',
       ...(threadMessaging ? { threadMessaging } : {}),

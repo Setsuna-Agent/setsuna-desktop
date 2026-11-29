@@ -210,12 +210,21 @@ async function verifyPanelHost(service: BrowserExtensionService, owner: BrowserW
     const guest = await attached;
     const guestId = guest.id;
     await until(() => guest.executeJavaScript('document.body.dataset.ready'), 'window panel loads');
+    const openerIs = (id: number | null) => owner.webContents.executeJavaScript(
+      `window.panelOpener?.guestId === ${guestId} && window.panelOpener.openerId === ${id}`);
+    await until(() => openerIs(101), 'panel binds to the first page');
     await guest.executeJavaScript(`document.querySelector('textarea').value = 'unsaved draft'; window.retained = 42;
       window.scrollTo(0, 200); window.fixturePort.postMessage('before-switch');`);
     await until(() => guest.executeJavaScript('document.body.dataset.portAnswer === "before-switch"'), 'panel port connects');
     const scroll = await guest.executeJavaScript('window.scrollY');
-    for (const selection of ['second', null, 'first', 'second']) {
+    for (const selection of ['second', 'home', null, 'first', 'second']) {
       await owner.webContents.executeJavaScript(`window.panelFixture.select(${JSON.stringify(selection)})`);
+      if (selection === 'home') {
+        await until(() => owner.webContents.executeJavaScript(`window.panelOpener?.guestId === ${guestId}
+          && window.panelOpener.openerId?.tabId === 'home' && window.panelOpener.openerId.threadId === 'home-thread'`), 'panel binds to the homepage');
+      } else {
+        await until(() => openerIs(selection === 'first' ? 101 : selection === 'second' ? 102 : null), 'panel follows the current page');
+      }
       assert.equal(webContents.fromId(guestId), guest);
       assert.deepEqual(await guest.executeJavaScript(`({ draft:document.querySelector('textarea').value, retained:window.retained, scroll:window.scrollY })`),
         { draft: 'unsaved draft', retained: 42, scroll });

@@ -10,6 +10,7 @@ import {
   writePreferredWorkspaceAppId,
 } from '../../../composition/workspace-apps-feature-adapter.js';
 import { useReviewFeatureState } from '../../../composition/review-feature-adapter.js';
+import { createBrowserPanelTab, useWorkspaceBrowserPanels } from './useWorkspaceBrowserPanels.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { isConversationView } from '../../../app/mainViews.js';
 import type { MainView } from '../../../app/types.js';
@@ -21,7 +22,6 @@ import {
   activatePanelInSlotState,
   activePanelInSlot,
   addPanelToSlotState,
-  createBrowserPanel,
   createChangesPanel,
   createConversationDebugPanel,
   createDefaultSidePanelSlot,
@@ -97,6 +97,7 @@ export function useDesktopWorkspacePanels({
       ? new Set(workspaceProjectRoots(activeProject).map((root) => root.id)) : undefined,
     [activeProject, workspaceStatus],
   );
+  const session = useDesktopWorkspacePanelSession(targetIdentity, windowSessionKey, rootIds);
   const {
     bottomPanelExpanded,
     bottomPanelSlot,
@@ -112,7 +113,7 @@ export function useDesktopWorkspacePanels({
     sidePanelExpanded,
     sidePanelSlot,
     updateLayoutForIdentity,
-  } = useDesktopWorkspacePanelSession(targetIdentity, windowSessionKey, rootIds);
+  } = session;
   const {
     loadReviewState,
     reviewError,
@@ -128,7 +129,6 @@ export function useDesktopWorkspacePanels({
   const [workspaceApps, setWorkspaceApps] = useState<DesktopWorkspaceApp[]>([]);
   const [selectedWorkspaceAppId, setSelectedWorkspaceAppId] = useState<string | null>(() => readPreferredWorkspaceAppId() || null);
   const pendingTerminalSessionsRef = useRef(new Map<string, { projectId: string; rootId: string }>());
-  const browserPanelSeqRef = useRef(0);
   const terminalPanelSeqRef = useRef(0);
   const sideChatPanelSeqRef = useRef(0);
 
@@ -168,9 +168,9 @@ export function useDesktopWorkspacePanels({
   const browserPanelInstances = useMemo(
     () => desktopWorkspaceBrowserPanelInstances(layouts, targetIdentity, {
       bottomVisible: bottomPanelVisible,
-      sideVisible: sidePanelPresent,
+      sideVisible: workspaceViewVisible && sidePanelPresent,
     }),
-    [bottomPanelVisible, layouts, sidePanelPresent, targetIdentity],
+    [bottomPanelVisible, layouts, sidePanelPresent, targetIdentity, workspaceViewVisible],
   );
   const bottomTerminalPanelOpen = slotHasPanelType(bottomPanelSlot, 'terminal');
   const terminalRoot = useCallback((rootId?: string) => activeProject
@@ -309,11 +309,6 @@ export function useDesktopWorkspacePanels({
     );
   }, [t]);
 
-  const createBrowserPanelTab = useCallback((url?: string, tabId?: string): DesktopPanelTab => {
-    browserPanelSeqRef.current += 1;
-    return createBrowserPanel(tabId ?? `browser-${Date.now()}-${browserPanelSeqRef.current}`, url);
-  }, []);
-
   const addPanelToDesktopSlot = useCallback((slot: DesktopPanelSlot, panel: DesktopPanelTab) => {
     const updater = (current: DesktopPanelSlotState) => addPanelToSlotState(current, panel);
     if (slot === 'side') {
@@ -325,10 +320,7 @@ export function useDesktopWorkspacePanels({
     setBottomPanelSlot(updater);
   }, [setBottomPanelExpanded, setBottomPanelSlot, setSidePanelExpanded, setSidePanelSlot]);
 
-  const openBrowserPanel = useCallback((url?: string, slot: DesktopPanelSlot = 'side', tabId?: string) => {
-    closeWorkspaceMenus();
-    addPanelToDesktopSlot(slot, createBrowserPanelTab(url, tabId));
-  }, [addPanelToDesktopSlot, closeWorkspaceMenus, createBrowserPanelTab]);
+  const { openBrowserPanel, openRequestedBrowserPanel, openThreadBrowserPanel } = useWorkspaceBrowserPanels(addPanelToDesktopSlot, closeWorkspaceMenus, session);
 
   const openTerminalSessionForPanel = useCallback(
     async (panelId: string, rootId?: string, command?: TerminalCommand) => {
@@ -448,7 +440,6 @@ export function useDesktopWorkspacePanels({
       addPanelToDesktopSlot,
       bottomPanelSlot,
       closeWorkspaceMenus,
-      createBrowserPanelTab,
       createChatPanel,
       createTerminalPanel,
       conversationDebugEnabled,
@@ -747,6 +738,8 @@ export function useDesktopWorkspacePanels({
       loadReviewState,
       moveDesktopPanel,
       openBrowserPanel,
+      openRequestedBrowserPanel,
+      openThreadBrowserPanel,
       openCommitMessageEditor,
       openDesktopPanel,
       canRunTerminalAction,
@@ -807,6 +800,8 @@ export function useDesktopWorkspacePanels({
       loadReviewState,
       moveDesktopPanel,
       openBrowserPanel,
+      openRequestedBrowserPanel,
+      openThreadBrowserPanel,
       openCommitMessageEditor,
       openDesktopPanel,
       canRunTerminalAction,

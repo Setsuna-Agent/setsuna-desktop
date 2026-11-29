@@ -123,7 +123,7 @@ async function main() {
     assert.deepEqual(await health.json(), { ok: true });
     const tabs = await fetch(`${connection.url}/v1/browser/command`, { method: 'POST',
       headers: { authorization: `Bearer ${connection.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'tabs' }) });
+      body: JSON.stringify({ kind: 'tabs', threadId: 'startup-thread' }) });
     assert.equal(tabs.status, 200); assert.deepEqual(await tabs.json(), { result: { kind: 'tabs', tabs: [] } });
     assert.equal(browser.extensions.getAllExtensions().length, 0);
     console.log(`BROWSER_READY_WITH_RESTORE_PENDING_MS ${readyMs.toFixed(1)}`);

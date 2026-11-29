@@ -14,7 +14,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ChatComposer } from '../../../../src/features/chat/ChatComposer.js';
 import { useChatComposerSession, type ChatComposerTargetIdentity } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
 import type { ChatQueuedTurnActions } from '../../../../src/features/chat/hooks/useQueuedTurnInputActions.js';
-import { BrowserTabMentionsProvider } from '../../../../src/features/chat/mentions/BrowserTabReference.js';
+import { ChildBrowserMentions, WorkspaceBrowserMentions } from '../../../../src/features/chat/mentions/WorkspaceBrowserMentions.js';
+import { createBrowserPanel } from '../../../../src/features/workspace/model.js';
+import { BrowserTabMentionsProvider, useBrowserTabMentions } from '../../../../src/features/chat/mentions/BrowserTabReference.js';
 import { CHAT_COMPOSER_CLIPBOARD_TYPE } from '../../../../src/features/chat/composer/chatComposerClipboard.js';
 import { MAX_INLINE_PASTE_CHARACTERS } from '../../../../src/features/chat/composer/useChatComposerClipboard.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
@@ -311,6 +313,25 @@ it('sends the picked board from its source draft and drops a gesture started in 
   const content = String(send.mock.calls[0][0]);
   expect(content).toContain('调整间距');
   expect(parseDesignSelectionMentions(content).map((entry) => entry.reference)).toEqual([{ ...board, ref: { ...owner.ref, storageId } }]);
+});
+
+it.each(['primary', 'side'])('sends an @ reference owned by the %s composer in a shared layout', async (owner) => {
+  const panels = ['primary', 'side', 'sibling'].map(id => ({
+    ...createBrowserPanel(id, `https://${id}.example/`), title: 'Results',
+    browserOwnerThreadId: id === 'primary' ? undefined : id,
+  }));
+  const send = vi.fn(async () => false);
+  const composer = <Harness initialDraft="@" threadId={owner} send={send} />;
+  render(<WorkspaceBrowserMentions side={panels.slice(0, 2)} bottom={panels.slice(2)} primaryThreadId="primary">
+    {owner === 'primary' ? composer : <ChildBrowserMentions threadId={owner}>{composer}</ChildBrowserMentions>}
+  </WorkspaceBrowserMentions>);
+  const input = screen.getByRole('textbox');
+  act(() => { placeCaret(input, 1); fireEvent.focus(input); });
+  await screen.findByRole('listbox');
+  expect(screen.getAllByRole('option')).toHaveLength(1);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+  expect(send).toHaveBeenCalledWith(`${browserTabMentionText({ id: owner, url: `https://${owner}.example/`, title: 'Results' })} `, expect.anything());
 });
 
 it('selects a specific browser tab with the keyboard and sends its identity without a project', async () => {
@@ -678,7 +699,7 @@ function SessionHarness({ target, client, send, skills, windowKey, queuedTurnInp
     queuedTurnInputs={queuedTurnInputs} queuedTurnActions={queuedTurnActions} />;
 }
 
-function Harness({ presentation, preferenceKey, project, newThread = false, initialDraft = '', activeTurnId = null, client = {} as DesktopRuntimeClient, messages = [], skills = [], plugins = [], tabs = [], threadId = 'thread-1', send = async () => false, session, queuedTurnInputs = [], queuedTurnActions }: {
+function Harness({ presentation, preferenceKey, project, newThread = false, initialDraft = '', activeTurnId = null, client = {} as DesktopRuntimeClient, messages = [], skills = [], plugins = [], tabs, threadId = 'thread-1', send = async () => false, session, queuedTurnInputs = [], queuedTurnActions }: {
   presentation?: Parameters<typeof ChatComposer>[0]['presentation'];
   preferenceKey?: string; project?: WorkspaceProject; newThread?: boolean;
   initialDraft?: string;
@@ -695,7 +716,8 @@ function Harness({ presentation, preferenceKey, project, newThread = false, init
   queuedTurnActions?: ChatQueuedTurnActions;
 }) {
   const [draft, setDraft] = useState(initialDraft);
-  return <RendererPluginTestHost><BrowserTabMentionsProvider value={tabs}><ChatComposer
+  const inheritedTabs = useBrowserTabMentions();
+  return <RendererPluginTestHost><BrowserTabMentionsProvider value={tabs ?? inheritedTabs}><ChatComposer
     presentation={presentation}
     key={session?.composerKey} attachmentStore={session?.attachmentStore}
     draftSkillReferences={session?.draftSkillReferences}

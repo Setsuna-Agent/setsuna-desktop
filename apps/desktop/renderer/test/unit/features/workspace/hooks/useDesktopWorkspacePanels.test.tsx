@@ -2,6 +2,8 @@
 
 import { composeRendererMessages } from '@setsuna-desktop/feature-core/renderer';
 import type { WorkspaceProject } from '@setsuna-desktop/contracts';
+import { createNoopSideConversationRendererService } from '@setsuna-desktop/feature-side-conversation/contracts';
+import { SideConversationFeatureServiceBoundary } from '../../../../../src/composition/SideConversationFeatureBoundary.js';
 import type { DesktopReviewBridge, DesktopReviewState } from '@setsuna-desktop/feature-review/contracts';
 import { reviewRendererFeature } from '@setsuna-desktop/feature-review/renderer';
 import { WorkspaceGitCommitProvider, useWorkspaceGitCommitDialog } from '@setsuna-desktop/feature-review/renderer/git';
@@ -653,9 +655,76 @@ it('waits for an unresolved project directory instead of opening a home-director
   await waitFor(() => expect(terminal.open).toHaveBeenCalledExactlyOnceWith('/repo', 100, 24));
 });
 
+it('opens a late browser request in its issuing conversation while the viewed draft keeps its own selected tab', () => {
+  const { view } = renderTerminalWorkspace('thread:A', null);
+  act(() => view.result.current.openBrowserPanel('https://first.example', 'side', 'original'));
+  view.rerender({ targetIdentity: 'new-thread-slot:global' });
+  act(() => view.result.current.openBrowserPanel('https://draft.example', 'side', 'draft'));
+  const draftLayout = view.result.current.sidePanelSlot;
+  act(() => view.result.current.openThreadBrowserPanel('A', 'https://baidu.com', 'issued'));
+  expect(view.result.current.sidePanelSlot).toBe(draftLayout);
+  expect(view.result.current.browserPanelInstances.filter(tab => tab.active).map(tab => tab.panel.id)).toEqual(['draft']);
+  view.rerender({ targetIdentity: 'thread:A' });
+  expect(view.result.current.sidePanelSlot.panels.map(tab => tab.id)).toEqual(['original', 'issued']);
+  expect(view.result.current.sidePanelSlot.active).toBe('issued');
+});
+
+it('opens a delayed draft popup in its source workspace even when its owner is claimed or its opener is closed', () => {
+  const draft = 'new-thread-draft:first:';
+  const { view } = renderTerminalWorkspace(draft, null);
+  const showChat = vi.fn();
+  act(() => view.result.current.openBrowserPanel('https://draft.example', 'side', 'opener'));
+  view.rerender({ targetIdentity: 'thread:B' });
+  act(() => view.result.current.openBrowserPanel('https://b.example', 'side', 'b'));
+  const openPopup = (tabId: string, openerTabId = 'opener') => view.result.current.openRequestedBrowserPanel({
+    openerWebContentsId: 42, openerTabId, url: 'https://popup.example', tabId,
+  }, showChat);
+  const foreground = view.result.current.sidePanelSlot;
+  act(() => openPopup('first-popup'));
+  expect(view.result.current.sidePanelSlot).toBe(foreground);
+  view.rerender({ targetIdentity: draft });
+  expect(view.result.current.sidePanelSlot.active).toBe('first-popup');
+  act(() => { view.result.current.claimForThread('A'); openPopup('after-claim'); });
+  view.rerender({ targetIdentity: 'thread:A' });
+  expect(view.result.current.sidePanelSlot.panels.map(p => p.id)).toEqual(['opener', 'first-popup', 'after-claim']);
+  act(() => openPopup('orphan', 'closed'));
+  act(() => view.result.current.openRequestedBrowserPanel({ openerWebContentsId: 42, url: 'https://unknown.example' }, showChat));
+  expect(view.result.current.sidePanelSlot.active).toBe('after-claim');
+  expect(showChat).not.toHaveBeenCalled();
+});
+
+it('discards side conversation pages and their popups without removing the parent or subagent pages', () => {
+  let discarded!: (id: string) => void;
+  const service = { ...createNoopSideConversationRendererService(), onDiscarded(listener: typeof discarded) {
+    discarded = listener; return () => undefined;
+  } };
+  const { view } = renderTerminalWorkspace('thread:A', null, null, service);
+  act(() => view.result.current.openBrowserPanel('https://parent.example', 'side', 'parent-tab'));
+  view.rerender({ targetIdentity: 'thread:B' });
+  act(() => view.result.current.openThreadBrowserPanel('side-A', 'https://side.example', 'side-tab', 'A'));
+  act(() => view.result.current.openRequestedBrowserPanel({
+    openerWebContentsId: 42, openerTabId: 'side-tab', threadId: 'side-A', url: 'https://popup.example', tabId: 'popup',
+  }, vi.fn()));
+  expect(view.result.current.sidePanelSlot.panels).toEqual([]);
+  view.rerender({ targetIdentity: 'thread:A' });
+  expect(view.result.current.sidePanelSlot.panels.map(p => [p.id, p.browserOwnerThreadId])).toEqual([
+    ['parent-tab', undefined], ['side-tab', 'side-A'], ['popup', 'side-A'],
+  ]);
+  expect(view.result.current.sideActivePanel?.id).toBe('popup');
+  act(() => view.result.current.moveDesktopPanel('side', 'side-tab', 'bottom', null, 'after'));
+  act(() => view.result.current.openThreadBrowserPanel('agent-A', 'https://agent.example', 'agent-tab', 'A', 'subagent'));
+  view.rerender({ targetIdentity: 'thread:B' });
+  act(() => discarded('side-A'));
+  view.rerender({ targetIdentity: 'thread:A' });
+  expect(view.result.current.bottomPanelSlot.panels).toEqual([]);
+  expect(view.result.current.sidePanelSlot.panels.map(p => [p.id, p.browserOwnerThreadId])).toEqual([
+    ['parent-tab', undefined], ['agent-tab', 'agent-A'],
+  ]);
+});
+
 function renderTerminalWorkspace(targetIdentity: ChatComposerTargetIdentity = 'thread:A',
   project: WorkspaceProject | null = { id: 'project', path: '/repo', name: 'Repository', createdAt: '', updatedAt: '' },
-  windowSessionKey: string | null = null) {
+  windowSessionKey: string | null = null, sideConversations = createNoopSideConversationRendererService()) {
   const listeners = new Map<string, Set<(event: DesktopTerminalEvent) => void>>();
   let sequence = 0;
   const terminal = {
@@ -680,7 +749,9 @@ function renderTerminalWorkspace(targetIdentity: ChatComposerTargetIdentity = 't
   }), {
     initialProps,
     wrapper: ({ children }) => <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}>
-      <ToastProvider><ReviewFeatureHostBoundary>{children}</ReviewFeatureHostBoundary></ToastProvider>
+      <ToastProvider><SideConversationFeatureServiceBoundary service={sideConversations}>
+        <ReviewFeatureHostBoundary>{children}</ReviewFeatureHostBoundary>
+      </SideConversationFeatureServiceBoundary></ToastProvider>
     </I18nProvider>,
   });
   return { view, terminal, emit: (sessionId: string, event: DesktopTerminalEvent) => listeners.get(sessionId)?.forEach((listener) => listener(event)) };

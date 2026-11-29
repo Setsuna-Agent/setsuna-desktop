@@ -2,7 +2,9 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useWorkspaceRecoveryKey } from '../../../../../src/features/workspace/hooks/useWorkspaceRecoveryKey.js';
+import type { ChatComposerTargetIdentity } from '../../../../../src/features/chat/hooks/useChatComposerSession.js';
 import { useDesktopWorkspacePanelSession } from '../../../../../src/features/workspace/hooks/useDesktopWorkspacePanelSession.js';
+import { useWorkspaceBrowserPanels } from '../../../../../src/features/workspace/hooks/useWorkspaceBrowserPanels.js';
 import { createBrowserPanel } from '../../../../../src/features/workspace/model.js';
 import { writeSessionRecord } from '../../../../../src/shared/preferences/sessionStorage.js';
 
@@ -24,10 +26,12 @@ function scheduledRecovery() {
     sidePanelExpanded: true, sidePanelSlot: { active: 'saved-tab', panels: [createBrowserPanel('saved-tab', 'https://example.com')] },
   });
   const reads = vi.spyOn(window.localStorage, 'getItem');
-  const view = renderHook(() => {
+  const view = renderHook((identity: ChatComposerTargetIdentity) => {
     const key = useWorkspaceRecoveryKey(scope);
-    return { key, panels: useDesktopWorkspacePanelSession('thread:A', key) };
-  });
+    const panels = useDesktopWorkspacePanelSession(identity, key);
+    const { openThreadBrowserPanel } = useWorkspaceBrowserPanels(vi.fn(), vi.fn(), panels);
+    return { key, panels, openThreadBrowserPanel };
+  }, { initialProps: 'thread:A' as ChatComposerTargetIdentity });
   return { view, reads, paint, frames };
 }
 
@@ -42,6 +46,38 @@ it('paints the shell before reading saved panels and cancels deferred work on wi
   act(() => vi.runAllTimers());
   expect(frames.size).toBe(0);
   expect(reads).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('restores both saved slots around early background opens, respecting a subsequent close (%s)', (closeSide) => {
+  const { view, reads, paint } = scheduledRecovery();
+  writeSessionRecord('primary:0', 'panels', 'thread:B', {
+    sidePanelExpanded: true, sidePanelSlot: { active: 'file', panels: [{ id: 'file', type: 'file', filePath: 'notes.md' }] },
+    bottomPanelExpanded: true, bottomPanelSlot: { active: 'terminal', panels: [{ id: 'terminal', type: 'terminal' }] },
+  });
+  act(() => {
+    view.result.current.openThreadBrowserPanel('B', 'https://example.org/one', 'one');
+    view.result.current.openThreadBrowserPanel('B', 'https://example.org/two', 'two');
+  });
+  expect(view.result.current.panels.layoutForIdentity('thread:B').sidePanelSlot.panels.map(p => p.id)).toEqual(['one', 'two']);
+  if (closeSide) {
+    view.rerender('thread:B');
+    act(() => {
+      view.result.current.panels.setSidePanelExpanded(false);
+      view.result.current.panels.setSidePanelSlot({ active: null, panels: [] });
+    });
+    view.rerender('thread:A');
+  }
+  paint(); paint();
+  expect(reads).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(0));
+  expect(view.result.current.panels.sidePanelSlot.active).toBe('saved-tab');
+  view.unmount();
+  const restarted = renderHook(() => useDesktopWorkspacePanelSession('thread:B', 'primary:0'));
+  expect(restarted.result.current.sidePanelSlot.panels.map(p => p.id)).toEqual(closeSide ? [] : ['file', 'one', 'two']);
+  expect(restarted.result.current.sidePanelSlot.active).toBe(closeSide ? null : 'two');
+  expect(restarted.result.current.sidePanelExpanded).toBe(!closeSide);
+  expect(restarted.result.current.bottomPanelSlot.active).toBe('terminal');
+  expect(restarted.result.current.bottomPanelExpanded).toBe(true);
 });
 
 it.each(['saved', 'opened', 'closed'] as const)('restores after paint while respecting early user actions (%s)', (action) => {

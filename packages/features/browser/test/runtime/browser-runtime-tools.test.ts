@@ -79,10 +79,10 @@ describe('BrowserRuntimeTools', () => {
       'browser_navigate',
       'browser_wait',
     ]);
-    await expect(host.runTool('open_browser', { url: 'example.com' }, { threadId: 'thread_1' })).resolves.toMatchObject({
+    await expect(host.runTool('open_browser', { url: 'example.com', threadId: 'other-thread' }, { threadId: 'thread_1' })).resolves.toMatchObject({
       data: { kind: 'tabs', tabs: [] },
     });
-    await expect(host.runTool('browser_snapshot', { tabId: 'tab-1' }, { threadId: 'thread_1' })).resolves.toMatchObject({
+    await expect(host.runTool('browser_snapshot', { tabId: 'tab-1', threadId: 'other-thread' }, { threadId: 'thread_1' })).resolves.toMatchObject({
       containsExternalContext: true,
       content: expect.stringContaining('[s1:t0:n1] textbox "Search"'),
     });
@@ -142,9 +142,9 @@ describe('BrowserRuntimeTools', () => {
       data: expect.not.objectContaining({ dataUrl: expect.anything() }),
     });
     expect(calls).toEqual([
-      { kind: 'open', url: 'https://example.com/' },
-      { kind: 'snapshot', maxElements: undefined, tabId: 'tab-1' },
-      { kind: 'screenshot', tabId: 'tab-1' },
+      { threadId: 'thread_1', kind: 'open', url: 'https://example.com/' },
+      { threadId: 'thread_1', kind: 'snapshot', maxElements: undefined, tabId: 'tab-1' },
+      { threadId: 'thread_1', kind: 'screenshot', tabId: 'tab-1' },
     ]);
   });
 
@@ -181,14 +181,14 @@ describe('BrowserRuntimeTools', () => {
     await mkdir(source, { recursive: true }); await mkdir(outside);
     const execute = vi.fn<BrowserControlPort['execute']>(async () => ({ kind: 'extension-install', status: 'failed', reason: 'load-failed' }));
     const host = new BrowserRuntimeTools({ execute });
-    const context = { environment: { id: 'local', cwd: workspace, workspaceRoot: workspace, workspaceRoots: [workspace] } };
+    const context = { threadId: 'thread_1', environment: { id: 'local', cwd: workspace, workspaceRoot: workspace, workspaceRoots: [workspace] } };
     try {
       await expect(host.approvalForTool('browser_install_extension', { directory: 'extension' })).resolves.toMatchObject({ reason: expect.stringContaining('持久运行扩展代码') });
       await expect(host.runTool('browser_install_extension', { directory: 'extension' }, context)).resolves.toMatchObject({
         data: { kind: 'extension-install', status: 'failed', reason: 'load-failed' },
         content: expect.stringContaining('failed'), containsExternalContext: true,
       });
-      expect(execute).toHaveBeenCalledExactlyOnceWith({ kind: 'install-extension', directory: await realpath(source),
+      expect(execute).toHaveBeenCalledExactlyOnceWith({ threadId: 'thread_1', kind: 'install-extension', directory: await realpath(source),
         workspaceRoot: await realpath(workspace) }, undefined);
       execute.mockClear();
       await expect(host.runTool('browser_install_extension', { directory: '../outside' }, context)).rejects.toThrow('inside the current workspace');
@@ -196,7 +196,7 @@ describe('BrowserRuntimeTools', () => {
         await symlink(outside, path.join(workspace, 'linked'));
         await expect(host.runTool('browser_install_extension', { directory: 'linked' }, context)).rejects.toThrow('inside the current workspace');
       }
-      await expect(host.runTool('browser_install_extension', { directory: source }, {})).rejects.toThrow('workspace is required');
+      await expect(host.runTool('browser_install_extension', { directory: source }, { threadId: 'thread_1' })).rejects.toThrow('workspace is required');
       await expect(host.runTool('browser_install_extension', { directory: source }, { ...context, readOnly: true })).rejects.toThrow('read-only');
       expect((await host.listTools({ readOnly: true })).map(({ name }) => name)).not.toContain('browser_install_extension');
       expect(execute).not.toHaveBeenCalled();
