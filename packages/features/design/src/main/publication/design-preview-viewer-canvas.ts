@@ -9,6 +9,7 @@ function createPreviewCanvas(stage, onPick, onZoomChange) {
   const pointers = new Map();
   const maxScale = 8;
   let artboards = [];
+  let annotations = [];
   let canvasBounds;
   let selectionBounds;
   let stageOrigin;
@@ -41,7 +42,7 @@ function createPreviewCanvas(stage, onPick, onZoomChange) {
 
   function updateCanvasBounds() {
     const visible = artboards.filter(({ frame }) => !frame.hidden);
-    canvasBounds = previewBounds((visible.length ? visible : artboards).flatMap(({ bounds }) =>
+    canvasBounds = previewBounds([...(visible.length ? visible : artboards), ...annotations].flatMap(({ bounds }) =>
       [[bounds.x, bounds.y], [bounds.x + bounds.width, bounds.y + bounds.height]]));
   }
 
@@ -165,15 +166,16 @@ function createPreviewCanvas(stage, onPick, onZoomChange) {
 
   return {
     setTool, zoom, zoomTo, fit,
-    setBoards(boards) {
+    setArtwork(boards, marks) {
       artboards = createPreviewArtboards(boards, artwork, onPick);
+      annotations = createPreviewAnnotations(marks, artwork);
       updateCanvasBounds();
       click = undefined;
       pointers.clear();
       stage.removeAttribute('data-dragging');
       artwork.hidden = !canvasBounds;
       fit();
-      return artboards;
+      return { artboards, annotations };
     },
     replaceBoard(index, frame, image) {
       const board = artboards[index];

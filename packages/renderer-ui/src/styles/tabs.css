@@ -25,8 +25,13 @@
 }
 
 .sd-tabs[data-variant='segment'] .sd-tabs__trigger:hover:not(:disabled),
+.sd-tabs[data-variant='segment'][data-static-indicator] .sd-tabs__trigger[aria-selected='true'],
 .sd-tabs[data-variant='segment'] [data-tabs-label] {
   color: var(--app-text);
+}
+
+.sd-tabs[data-variant='pill'][data-static-indicator] .sd-tabs__trigger[aria-selected='true'] {
+  color: var(--app-primary-text);
 }
 
 .sd-tabs[data-variant='segment'] [data-tabs-indicator] {

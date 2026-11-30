@@ -6,8 +6,8 @@ import { loadDesignLayoutEngine } from '../../../src/renderer/canvas/design-layo
 import type { DesignClient } from '../../../src/renderer/client.js';
 import { publishDesignPreview } from '../../../src/renderer/publication/publish-design-preview.js';
 
-const { render } = vi.hoisted(() => ({ render: vi.fn() }));
-vi.mock('../../../src/renderer/export/export-design-png.js', () => ({ renderDesignPreviewPng: render }));
+const { render, renderAnnotation } = vi.hoisted(() => ({ render: vi.fn(), renderAnnotation: vi.fn() }));
+vi.mock('../../../src/renderer/export/export-design-png.js', () => ({ renderDesignPreviewPng: render, renderDesignAnnotationPng: renderAnnotation }));
 
 const ref = { storageId: 'local', path: 'screen.design.json' };
 const signal = new AbortController().signal;
@@ -40,10 +40,30 @@ function fixture(saved: DesignSnapshot) {
   const published = { id: 'release', designKey: 'test', documentId: saved.document.documentId, revision: saved.revision,
     urls: ['http://127.0.0.1/#test'], access: 'password' as const };
   const bridge = { beginPreview: vi.fn().mockResolvedValue('ticket'), appendPreviewBoard: vi.fn().mockResolvedValue(undefined),
+    appendPreviewAnnotation: vi.fn<DesignPublicationBridge['appendPreviewAnnotation']>().mockResolvedValue(undefined),
     appendPreviewVariant: vi.fn<DesignPublicationBridge['appendPreviewVariant']>().mockResolvedValue(undefined),
     publishPreview: vi.fn().mockResolvedValue(published), cancelPreview: vi.fn().mockResolvedValue(undefined) };
   return { client, bridge, fetchWeb, published };
 }
+
+it('publishes a callout across two boards and an annotation in the space between them', async () => {
+  const saved: DesignSnapshot = { ...snapshot, document: { ...snapshot.document, annotations: [
+    { id: 'arrow', kind: 'note', text: '', anchor: { x: 200, y: 20, frameId: 'overview' },
+      target: { x: 40, y: 100, frameId: 'detail' }, leader: { mode: 'tail' } },
+    { id: 'highlight', kind: 'highlight', anchor: { x: 350, y: -30 }, size: { width: 160, height: 72 } },
+  ] } };
+  const { client, bridge, published } = fixture(saved);
+  const layout = await loadDesignLayoutEngine();
+  render.mockReset().mockResolvedValue(new Blob(['board image']));
+  renderAnnotation.mockReset().mockResolvedValue(new Blob(['annotation image']));
+  await expect(publishDesignPreview(client, bridge, ref, saved, layout, { kind: 'link' }, signal, translate)).resolves.toEqual(published);
+  const release = parseBeginDesignPreview(bridge.beginPreview.mock.calls[0][0]);
+  const [callout, highlight] = release.annotations!;
+  expect(callout.bounds[0]).toBeLessThan(300);
+  expect(callout.bounds[0] + callout.bounds[2]).toBeGreaterThanOrEqual(640);
+  expect(highlight.bounds).toEqual([350, -30, 160, 72]);
+  expect(bridge.appendPreviewAnnotation.mock.calls.map(([, index]) => index)).toEqual([0, 1]);
+});
 
 it('publishes all visible artboards with clipped, artboard-local layer data and keeps web sources private', async () => {
   const saved: DesignSnapshot = { ...snapshot, document: { ...snapshot.document, nodes: {

@@ -3,19 +3,25 @@ import { isFeatureOperationCancelled } from '@setsuna-desktop/feature-core/opera
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import type { Yoga } from 'yoga-layout/load';
+import type { DesignDocument } from '../../contracts/document.js';
 import type { DesignDocumentRef, DesignSnapshot } from '../../contracts/operations.js';
 import type { DesignPreviewAccess, DesignPublicationBridge } from '../../contracts/design-publication.js';
+import type { DesignAnnotationScheme } from '../annotations/design-annotation-output-shapes.js';
 import type { DesignClient } from '../client.js';
 import { DesignExportPreviewContext } from '../export/DesignExportPreviewProvider.js';
 import type { DesignExportRequest } from '../export/use-design-exports.js';
+import { hasIndependentPreviewInputs } from './design-preview-revision.js';
 
 export type DesignPublicationSource = Readonly<{
   client: DesignClient;
   documentRef: DesignDocumentRef;
-  documentId: string;
+  document: DesignDocument;
+  savedRevision: string | undefined;
   layout: Yoga;
+  annotationScheme: DesignAnnotationScheme;
   synchronize(signal: AbortSignal): Promise<DesignSnapshot>;
-  exportDocument?(request: DesignExportRequest): void;
+  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
+  exportSketch?(): void;
 }>;
 
 type JobKind = 'package' | 'preview';
@@ -33,7 +39,7 @@ export function useDesignPublication(source: DesignPublicationSource, bridge: De
   async function savedSnapshot(signal: AbortSignal) {
     const snapshot = await source.synchronize(signal);
     signal.throwIfAborted();
-    if (snapshot.document.documentId !== source.documentId) throw new Error(t('feature.design.publication.changed'));
+    if (snapshot.document.documentId !== source.document.documentId) throw new Error(t('feature.design.publication.changed'));
     return snapshot;
   }
 
@@ -67,11 +73,12 @@ export function useDesignPublication(source: DesignPublicationSource, bridge: De
     }, signal);
   });
 
-  const publish = (access: DesignPreviewAccess) => run('preview', async (signal) => {
+  const publish = (access: DesignPreviewAccess, publishedRevision?: string) => run('preview', async (signal) => {
     const snapshot = await savedSnapshot(signal);
+    if (snapshot.revision === publishedRevision && !hasIndependentPreviewInputs(snapshot.document)) return;
     const { publishDesignPreview } = await import('./publish-design-preview.js');
     signal.throwIfAborted();
-    return publishDesignPreview(source.client, bridge, source.documentRef, snapshot, source.layout, access, signal, t);
+    return publishDesignPreview(source.client, bridge, source.documentRef, snapshot, source.layout, access, signal, t, source.annotationScheme);
   });
 
   return { job, exportPackage, publish, cancel(kind: JobKind) {

@@ -66,6 +66,8 @@ export function registerDesignPublication(host: Pick<DesignMcpWindows, 'windowFo
   register(channels.previewStatus, () => previews.status());
   register(channels.beginPreview, ({ sender }, signal, input) => previews.begin(sender.id, parseBeginDesignPreview(input), signal));
   register(channels.appendPreviewBoard, ({ sender }, _signal, ticket, index, png) => previews.append(sender.id, requireTicket(ticket), index, png));
+  register(channels.appendPreviewAnnotation, ({ sender }, _signal, ticket, index, png) =>
+    previews.appendAnnotation(sender.id, requireTicket(ticket), index, png));
   register(channels.appendPreviewVariant, ({ sender }, _signal, ticket, board, variant, frame, png) =>
     previews.appendVariant(sender.id, requireTicket(ticket), board, variant, frame, png));
   register(channels.publishPreview, ({ sender }, signal, ticket) =>

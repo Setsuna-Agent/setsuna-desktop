@@ -1,6 +1,7 @@
 export const designAnnotationMessages = {
   'zh-CN': {
     'feature.design.annotationTools': '标注工具',
+    'feature.design.annotation.layers': '标注',
     'feature.design.tool.note': '便签',
     'feature.design.tool.callout': '箭头便签',
     'feature.design.tool.number': '序号标记',
@@ -54,6 +55,7 @@ export const designAnnotationMessages = {
   },
   'en-US': {
     'feature.design.annotationTools': 'Annotation tools',
+    'feature.design.annotation.layers': 'Annotations',
     'feature.design.tool.note': 'Sticky note',
     'feature.design.tool.callout': 'Callout note',
     'feature.design.tool.number': 'Number marker',

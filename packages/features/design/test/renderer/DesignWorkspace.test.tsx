@@ -40,7 +40,7 @@ it('can revoke a published snapshot from the catalog when its source draft is go
   const publication: DesignPublicationBridge = {
     previewStatus: async () => active,
     stopPreview: vi.fn(async () => { active = null; }),
-    beginPreview: vi.fn(), appendPreviewBoard: vi.fn(), appendPreviewVariant: vi.fn(), publishPreview: vi.fn(), cancelPreview: vi.fn(),
+    beginPreview: vi.fn(), appendPreviewBoard: vi.fn(), appendPreviewAnnotation: vi.fn(), appendPreviewVariant: vi.fn(), publishPreview: vi.fn(), cancelPreview: vi.fn(),
     importPackage: vi.fn(), prepareExport: vi.fn(), useExportFile: vi.fn(), closeExport: vi.fn(),
   };
   const client = testClient({});

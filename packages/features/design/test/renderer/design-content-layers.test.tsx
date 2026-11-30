@@ -2,6 +2,7 @@
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { strFromU8, unzipSync } from 'fflate';
 import { Util } from 'konva/lib/Util.js';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
@@ -25,7 +26,7 @@ function prototypeWebImage(preview: ReturnType<typeof within>, board: string) {
 function publicationForExports(prepareExport: DesignPublicationBridge['prepareExport'],
   useExportFile: DesignPublicationBridge['useExportFile'] = async () => 'saved'): DesignPublicationBridge {
   return { prepareExport, useExportFile, closeExport: vi.fn().mockResolvedValue(undefined),
-    previewStatus: vi.fn().mockResolvedValue(null), beginPreview: vi.fn(), appendPreviewBoard: vi.fn(), appendPreviewVariant: vi.fn(),
+    previewStatus: vi.fn().mockResolvedValue(null), beginPreview: vi.fn(), appendPreviewBoard: vi.fn(), appendPreviewAnnotation: vi.fn(), appendPreviewVariant: vi.fn(),
     publishPreview: vi.fn(), cancelPreview: vi.fn(), stopPreview: vi.fn() };
 }
 
@@ -229,6 +230,62 @@ it('navigates both HTML exports and saves a fitted PNG of a wide canvas', async 
     kind: 'png', name: `test-${saved.width}x${saved.height}.png`, content: 'data:image/png;base64,iVBORw0KGgo=',
   });
   expect(useExportFile).toHaveBeenCalledWith(prepare.mock.lastCall?.[0], 'save');
+});
+
+it('exports a draft containing only saved annotations through every visual format', async () => {
+  vi.spyOn(Util, 'isCanvasFarblingActive').mockReturnValue(false);
+  const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(metrics as unknown as CanvasRenderingContext2D);
+  const prepare = vi.fn<DesignPublicationBridge['prepareExport']>(async (_, input) => ({ name: input.kind === 'zip' ? 'test.zip' : input.name }));
+  const { read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'annotated-export', rootIds: [], nodes: {}, annotations: [
+    { id: 'callout', kind: 'note', anchor: { x: 8, y: 12 }, size: { width: 180, height: 84 },
+      text: 'Review before launch', target: { x: 250, y: 100 }, leader: { mode: 'tail' } },
+    { id: 'number', kind: 'number', anchor: { x: 212, y: 36 }, number: 17 },
+    { id: 'highlight', kind: 'highlight', anchor: { x: 8, y: 124 }, size: { width: 100, height: 44 }, stroke: { style: 'dashed' } },
+    { id: 'transparent-highlight', kind: 'highlight', anchor: { x: 8, y: 184 }, size: { width: 100, height: 44 }, fillOpacity: 0 },
+  ] }, undefined, { publication: publicationForExports(prepare) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'feature.design.publication.share' }));
+  const share = within(await screen.findByRole('dialog', { name: 'feature.design.publication.share' }));
+  await user.click(share.getByRole('tab', { name: 'feature.design.layerExport' }));
+  for (const format of ['SVG', 'HTML', 'HTML + Tailwind', 'Sketch', 'PNG']) {
+    const previous = prepare.mock.calls.length;
+    const previousEncodes = drawing.encodePng.mock.calls.length;
+    await user.click(share.getByRole('button', { name: format, exact: true }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'feature.design.exportPreview.title' }));
+    await dialog.findByRole('button', { name: 'feature.design.exportPreview.saveAs' });
+    expect(prepare.mock.calls.length).toBe(previous + 1);
+    const input = prepare.mock.lastCall![1];
+    if (format === 'Sketch') {
+      if (input.kind !== 'sketch') throw new Error('Expected the Sketch archive.');
+      const files = unzipSync(input.bytes);
+      const document = JSON.parse(strFromU8(files['document.json']));
+      const page = JSON.parse(strFromU8(files[document.pages[0]._ref + '.json']));
+      const overlay = page.layers[0];
+      expect(overlay).toMatchObject({ _class: 'group', layers: [
+        { _class: 'group', layers: [{ _class: 'shapePath' }, { _class: 'group', layers: [expect.anything(),
+          { _class: 'text', attributedString: { string: 'Review before launch' } }] }] },
+        { _class: 'group', layers: [{ _class: 'rectangle' }, { _class: 'group', layers: [expect.anything(),
+          { _class: 'text', attributedString: { string: '17' } }] }] },
+        { _class: 'shapePath', style: { borderOptions: { dashPattern: [8, 6] },
+          fills: [{ color: { alpha: 0.24 }, contextSettings: { opacity: 1 } }], borders: [{ color: { alpha: 1 } }] } },
+        { _class: 'rectangle', style: { fills: [{ color: { alpha: 0 }, contextSettings: { opacity: 1 } }], borders: [{ color: { alpha: 1 } }] } },
+      ] });
+    } else if (format === 'PNG') {
+      expect(input.kind).toBe('png');
+      const [raster] = drawing.encodePng.mock.calls[previousEncodes];
+      expect(raster.width).toBeGreaterThanOrEqual(242);
+    } else {
+      if (input.kind !== 'svg' && input.kind !== 'html') throw new Error('Expected text-based artwork.');
+      const text = input.kind === 'svg'
+        ? [...new DOMParser().parseFromString(input.content, 'image/svg+xml').querySelectorAll('text')].map(({ textContent }) => textContent).join(' ')
+        : input.content;
+      expect(text).toContain('Review before launch');
+      expect(input.content).toMatch(/>17</u);
+    }
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+  }
+  expect((await read()).document.rootIds).toEqual([]);
 });
 
 function exerciseHtmlExportCanvas(html: Document) {

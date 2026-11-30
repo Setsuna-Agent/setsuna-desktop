@@ -12,7 +12,7 @@ import type { DesignFieldUpdates } from './inspector/design-inspector-edit.js';
 import { pendingEditsFor } from './document/pending-design-edits.js';
 
 type LayerInsertion = Extract<DesignEdit, { kind: 'insert' }>;
-export type DesignEditorSnapshot = DesignSnapshot & Readonly<{ drawingRevision: string }>;
+export type DesignEditorSnapshot = DesignSnapshot & Readonly<{ drawingRevision: string; savedRevision: string | undefined }>;
 
 export function useDesignDocument({ client, documentRef, fileRevision, expectedDocumentId, readOnly = false, libraryPreview, watchAssetDirectories: boundWatch, watchDirectories, shouldRefresh, onDocumentMissing, translate }: DesignDocumentSurfaceProps) {
   const [snapshot, setSnapshot] = useState<DesignEditorSnapshot>();
@@ -50,6 +50,11 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
     if (mounted.current) setSnapshot(next);
   }
 
+  function publishSaved(next: DesignSnapshot, revision = next.revision, drawingRevision = revision) {
+    // The editor can retain an edit token after saving to keep active canvas interactions valid.
+    publish({ ...next, revision, drawingRevision, savedRevision: next.revision });
+  }
+
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -83,7 +88,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
         setLinkedProjectId(next.linkedProjectId);
         if (saved.current?.revision === next.revision && saved.current.canUndo === next.canUndo && saved.current.canRedo === next.canRedo) return;
         saved.current = next;
-        publish({ ...next, drawingRevision: next.revision });
+        publishSaved(next);
       } catch (error) {
         if (!controller.signal.aborted && generation === readGeneration.current && !isFeatureOperationCancelled(error)) {
           toast.error(translate('feature.design.loadFailed', { error: errorMessage(error) }));
@@ -132,11 +137,8 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
       const acknowledged = saved.current;
       const current = shown.current;
       if (acknowledged && current) {
-        if (ok && !exclusive) publish({ ...acknowledged, revision: current.revision, drawingRevision: current.drawingRevision });
-        else {
-          const revision = ok ? acknowledged.revision : `edit:${++editSequence.current}`;
-          publish({ ...acknowledged, revision, drawingRevision: revision });
-        }
+        if (ok && !exclusive) publishSaved(acknowledged, current.revision, current.drawingRevision);
+        else publishSaved(acknowledged, ok ? acknowledged.revision : `edit:${++editSequence.current}`);
       }
       if (exclusive) {
         blocking.current = false;
@@ -160,7 +162,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
         submitted = input.edits;
         const document = applyDesignEdits(current.document, submitted);
         const revision = `edit:${++editSequence.current}`;
-        publish({ ...current, document, revision, drawingRevision: drawingRevision ?? revision, canRedo: false });
+        publish({ ...current, document, revision, drawingRevision: drawingRevision ?? revision, savedRevision: undefined, canRedo: false });
       } catch (error: unknown) {
         toast.error(translate('feature.design.saveFailed', { error: errorMessage(error) }));
         return Promise.resolve(false);
@@ -198,7 +200,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
     const current = shown.current;
     if (!current || saved.current?.revision !== next.revision) {
       saved.current = next;
-      flushSync(() => publish({ ...next, drawingRevision: next.revision }));
+      flushSync(() => publishSaved(next));
     } else {
       // A watcher may have advanced the refs before React paints that revision.
       flushSync(() => setSnapshot(current));

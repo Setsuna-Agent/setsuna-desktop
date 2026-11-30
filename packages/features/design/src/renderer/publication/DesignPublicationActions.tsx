@@ -18,9 +18,10 @@ export function DesignPublicationActions({ source, bridge, disabled, translate: 
   return <>
     <IconButton size="small" label={t('feature.design.publication.share')} aria-haspopup="dialog" aria-expanded={sharing}
       onClick={() => setSharing(true)}><Share2 size={15} /></IconButton>
-    {sharing ? <DesignShareDialog bridge={bridge} documentId={source.documentId} designKey={designFileKey(source.documentRef)}
-      disabled={disabled} publishing={job === 'preview'} packaging={job === 'package'} publish={publish} copy={source.client.assets.output.copyText}
-      exportPackage={() => { void exportPackage(); }} exportDocument={source.exportDocument}
+    {sharing ? <DesignShareDialog bridge={bridge} draft={source.document} designKey={designFileKey(source.documentRef)}
+      savedRevision={source.savedRevision} disabled={disabled} publishing={job === 'preview'} packaging={job === 'package'}
+      publish={publish} copy={source.client.assets.output.copyText}
+      exportPackage={() => { void exportPackage(); }} exportDocument={source.exportDocument} exportSketch={source.exportSketch}
       onClose={() => { cancel('preview'); setSharing(false); }} translate={t} /> : null}
   </>;
 }

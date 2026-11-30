@@ -155,7 +155,7 @@ async function applyPreviewVariant(index, base, slot) {
     if (!response.ok) throw new Error('Preview unavailable');
     frame = await response.json();
   }
-  const image = await readPreviewArtboardImage(fetchPreview, path + '.png');
+  const image = await readPreviewImage(fetchPreview, path + '.png');
   canvas.replaceBoard(index, frame, image);
   panels.replaceBoard(index, frame.layers);
   error.hidden = true;
@@ -216,14 +216,14 @@ async function initialize() {
       return;
     }
     if (!response.ok) throw new Error('Preview unavailable');
-    const { boards, start, variables: catalog } = await response.json();
+    const { boards, start, variables: catalog, annotations: marks = [] } = await response.json();
     viewer.hidden = false;
-    const artboards = canvas.setBoards(boards);
+    const { artboards, annotations } = canvas.setArtwork(boards, marks);
     panels.load(boards, start);
     variableTable.load(catalog);
     boardModes.load(boards, catalog);
     stage.focus({ preventScroll: true });
-    if (!await loadPreviewArtboardImages(artboards, fetchPreview)) unavailable();
+    if (!await loadPreviewArtworkImages(artboards, annotations, fetchPreview)) unavailable();
   } catch {
     unavailable();
   }

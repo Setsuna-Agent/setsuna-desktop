@@ -5,9 +5,9 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { dialog, type BrowserWindow } from 'electron';
 import { detectWorkspacePreviewImageMimeType, isValidWorkspaceEntryName, MAX_DESKTOP_IMAGE_BYTES } from '@setsuna-desktop/contracts';
-import type { DesignExportInput, DesignPreparedExport } from '../../contracts/design-export.js';
+import { maxDesignSketchExportBytes, type DesignExportInput, type DesignPreparedExport } from '../../contracts/design-export.js';
 import { designPackageStagingFile, designPackageStagingPrefix, parseDesignSavedVersion,
-  type DesignPackageReceipt, type DesignSavedVersion, type PrepareDesignPackageInput } from '../../contracts/design-package.js';
+  maxDesignPackagePreviewEntries, type DesignPackageReceipt, type DesignSavedVersion, type PrepareDesignPackageInput } from '../../contracts/design-package.js';
 import { designDocumentFileExtension } from '../../contracts/design-resource-id.js';
 
 const maxTextBytes = 32 * 1024 ** 2;
@@ -26,7 +26,7 @@ export async function prepareDesignExport(value: unknown, host: DesignPackageMai
     const target = path.join(directory, input.name);
     const archive = input.kind === 'zip'
       ? await preparePackage(input.version, host, target, signal)
-      : undefined;
+      : input.kind === 'sketch' ? input.archive : undefined;
     if (input.kind !== 'zip') await writeFile(target, input.bytes, { flag: 'wx', mode: 0o600, signal });
     signal.throwIfAborted();
     return { directory, path: target, name: input.name, extension: input.kind, archive };
@@ -42,6 +42,15 @@ function parseExport(value: unknown) {
     const version = parseDesignSavedVersion(input.version);
     const filename = version.ref.path.split('/').at(-1)!;
     return { kind: input.kind, version, name: filename.slice(0, -designDocumentFileExtension.length) + 'zip' };
+  }
+  if (input?.kind === 'sketch') {
+    const { name, bytes, archive } = input;
+    if (!isValidWorkspaceEntryName(name) || !name.toLowerCase().endsWith('.sketch') || !(bytes instanceof Uint8Array)
+      || bytes.byteLength > maxDesignSketchExportBytes || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4
+      || !archive || !Array.isArray(archive.entries) || archive.entries.length > maxDesignPackagePreviewEntries
+      || !archive.entries.every((entry) => typeof entry === 'string' && entry.length <= 256)
+      || !Number.isSafeInteger(archive.remaining) || archive.remaining < 0) throw new Error('Invalid Sketch export.');
+    return { kind: input.kind, name, bytes, archive };
   }
   if (!input || (input.kind !== 'png' && input.kind !== 'html' && input.kind !== 'svg')
     || !isValidWorkspaceEntryName(input.name) || !input.name.toLowerCase().endsWith('.' + input.kind)

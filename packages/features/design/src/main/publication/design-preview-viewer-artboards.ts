@@ -67,29 +67,51 @@ function previewBounds(points) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-async function loadPreviewArtboardImages(artboards, fetchPreview) {
+function createPreviewAnnotations(annotations, artwork) {
+  const content = document.createDocumentFragment();
+  const items = annotations.map(({ bounds: [x, y, width, height] }) => {
+    const element = document.createElement('div');
+    element.className = 'preview-annotation';
+    Object.assign(element.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
+    content.append(element);
+    return { bounds: { x, y, width, height }, element };
+  });
+  artwork.append(content);
+  return items;
+}
+
+async function loadPreviewArtworkImages(artboards, annotations, fetchPreview) {
   let next = 0;
   let failed = false;
-  async function load() {
-    while (next < artboards.length) {
-      const artboard = artboards[next++];
-      if (artboard.image) continue;
+  const tasks = [
+    ...artboards.map((artboard) => async () => {
+      if (artboard.image) return;
       try {
-        const image = await readPreviewArtboardImage(fetchPreview, '/api/boards/' + artboard.index + '.png');
+        const image = await readPreviewImage(fetchPreview, '/api/boards/' + artboard.index + '.png');
         // A mode change can finish before the initial queue gets to a given artboard.
         if (artboard.image) URL.revokeObjectURL(image.src);
         else setPreviewArtboardImage(artboard, image);
       } catch {
         if (!artboard.image) failed = true;
       }
-    }
+    }),
+    ...annotations.map(({ element }, index) => async () => {
+      try {
+        const image = await readPreviewImage(fetchPreview, '/api/annotations/' + index + '.png');
+        image.alt = '';
+        element.append(image);
+      } catch { failed = true; }
+    }),
+  ];
+  async function load() {
+    while (next < tasks.length) await tasks[next++]();
   }
-  // The full layout can contain hundreds of boards. Limit requests and decoding work in flight.
-  await Promise.all(Array.from({ length: Math.min(4, artboards.length) }, load));
+  // Share the request queue between boards and annotation artwork.
+  await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, load));
   return !failed;
 }
 
-async function readPreviewArtboardImage(fetchPreview, path) {
+async function readPreviewImage(fetchPreview, path) {
   const response = await fetchPreview(path);
   if (!response.ok) throw new Error('Preview unavailable');
   const image = document.createElement('img');

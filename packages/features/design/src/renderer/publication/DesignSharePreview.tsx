@@ -1,4 +1,4 @@
-import { ChevronRight, Copy, ExternalLink, Link, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Copy, ExternalLink, Link, LockKeyhole } from 'lucide-react';
 import type { FormEvent } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, IconButton, TextField } from '@setsuna-desktop/renderer-ui';
@@ -25,28 +25,37 @@ export function DesignShareAccessRow({ id, access, disabled, onEdit, translate: 
   </Button>;
 }
 
-export function DesignShareAccessForm({ id, access, password, disabled, onAccess, onPassword, onSubmit, translate: t }: Readonly<{
+export function DesignShareAccessForm({ id, access, password, disabled, onBack, onAccess, onPassword, onSubmit, translate: t }: Readonly<{
   id: string;
   access: DesignPreviewAccess['kind'];
   password: string;
   disabled: boolean;
+  onBack?(): void;
   onAccess(access: DesignPreviewAccess['kind']): void;
   onPassword(password: string): void;
   onSubmit(event: FormEvent<HTMLFormElement>): void;
   translate: RendererTranslate;
 }>) {
+  const labelId = `${id}-label`;
   return <form id={id} className="design-share-access-form" onSubmit={onSubmit}>
-    <fieldset disabled={disabled}>
-      <legend>{t('feature.design.publication.accessMode')}</legend>
-      <div className="design-share-access-options">
-        {accessModes.map(({ kind, Icon, label }) => <label key={kind} className="design-share-access-option">
-          <Icon size={16} aria-hidden="true" />
-          <span>{t(label)}</span>
-          <input id={`${id}-${kind}`} type="radio" name={`${id}-access`} value={kind} checked={access === kind}
-            onChange={() => onAccess(kind)} />
-        </label>)}
+    <div className="design-share-access-fields">
+      <div className="design-share-access-heading">
+        {onBack ? <IconButton size="small" label={t('feature.design.publication.backToPreview')} disabled={disabled} onClick={onBack}>
+          <ArrowLeft size={15} aria-hidden="true" />
+        </IconButton> : null}
+        <span id={labelId}>{t('feature.design.publication.accessMode')}</span>
       </div>
-    </fieldset>
+      <fieldset disabled={disabled} aria-labelledby={labelId}>
+        <div className="design-share-access-options">
+          {accessModes.map(({ kind, Icon, label }) => <label key={kind} className="design-share-access-option">
+            <Icon size={16} aria-hidden="true" />
+            <span>{t(label)}</span>
+            <input id={`${id}-${kind}`} type="radio" name={`${id}-access`} value={kind} checked={access === kind}
+              onChange={() => onAccess(kind)} />
+          </label>)}
+        </div>
+      </fieldset>
+    </div>
     {access === 'password' ? <label className="design-share-password" htmlFor={`${id}-password-field`}>
       {t('feature.design.publication.password')}
       <TextField id={`${id}-password-field`} type="password" value={password} autoComplete="new-password" maxLength={maxDesignPreviewPasswordLength}
