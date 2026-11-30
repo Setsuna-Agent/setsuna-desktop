@@ -14,7 +14,7 @@
 
 .design-workspace__editing {
   --design-file-bar-space: calc(var(--design-toolbar-height) + var(--design-tool-gap));
-  --design-file-bar-max-width: min(40%, 384px);
+  --design-file-bar-max-width: min(40%, 416px);
   --design-file-bar-max-end: calc(var(--design-panel-edge) + var(--design-file-bar-max-width) + var(--design-tool-gap));
   position: relative;
   grid-template-rows: minmax(0, 1fr);

@@ -97,6 +97,15 @@
   max-width: 100%;
 }
 
+.sd-message__content-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .sd-message__content {
   min-width: 0;
   overflow-wrap: anywhere;

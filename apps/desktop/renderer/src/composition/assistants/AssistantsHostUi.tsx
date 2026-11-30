@@ -1,19 +1,22 @@
 import type { AssistantAvatarFieldProps, AssistantAvatarProps, AssistantModelPickerProps, AssistantsHostUi } from '@setsuna-desktop/feature-assistants/renderer';
-import { IconButton, normalizeIconColor, Popover, ToastNotice } from '@setsuna-desktop/renderer-ui';
+import { BlobatarAvatar, IconButton, normalizeIconColor, Popover, ToastNotice } from '@setsuna-desktop/renderer-ui';
 import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconAvatarPicker } from '../../shared/ui/icon-avatars/IconAvatarPicker.js';
-import { PresetAvatar } from '../../shared/ui/icon-avatars/PresetAvatar.js';
+import { PresetAvatar, type PresetAvatarImageProps } from '../../shared/ui/icon-avatars/PresetAvatar.js';
 import { ProjectIcon } from '../../shared/ui/ProjectIcon.js';
 import { useIconAvatarDraft } from '../../shared/ui/icon-avatars/useIconAvatarDraft.js';
 import { FeatureModelPicker } from '../feature-ui/FeatureModelPicker.js';
-import { ASSISTANT_AVATAR_PRESETS, DEFAULT_ASSISTANT_AVATAR } from './assistant-avatar-presets.js';
+import { ASSISTANT_AVATAR_PRESET_KEYS, assistantAvatarSeed, DEFAULT_ASSISTANT_AVATAR } from './assistant-avatar-presets.js';
 
-/** Unconfigured assistants use the robot identity across the sidebar, editor and conversation. */
+function AssistantAvatarImage({ presetKey, color, className }: PresetAvatarImageProps) {
+  return <BlobatarAvatar seed={assistantAvatarSeed(presetKey)} color={color} className={className} />;
+}
+
 export function AssistantAvatar({ assistant, size = 'menu', className }: AssistantAvatarProps) {
-  return <PresetAvatar avatar={assistant.avatar ?? DEFAULT_ASSISTANT_AVATAR} presets={ASSISTANT_AVATAR_PRESETS} color={normalizeIconColor(assistant.avatarColor) ?? 'text'}
-    variant={size} className={className} />;
+  return <PresetAvatar avatar={assistant.avatar ?? DEFAULT_ASSISTANT_AVATAR} PresetImage={AssistantAvatarImage}
+    color={normalizeIconColor(assistant.avatarColor)} variant={size} className={className} />;
 }
 
 function AssistantAvatarField({ value, seed, label, disabled, onBusyChange, onChange }: AssistantAvatarFieldProps) {
@@ -32,7 +35,8 @@ function AssistantAvatarField({ value, seed, label, disabled, onBusyChange, onCh
   return <>
     <Popover open={open && !disabled} onOpenChange={setOpen} placement="bottomLeft" className="assistant-avatar-picker" contentLabel={label} content={
       <IconAvatarPicker compact draft={draft} disabled={disabled} label={label} color={normalizeIconColor(value.avatarColor)}
-        presets={ASSISTANT_AVATAR_PRESETS} presetLabel={(key) => t(`feature.assistants.avatarPreset.${key}`)}
+        presetKeys={ASSISTANT_AVATAR_PRESET_KEYS} PresetImage={AssistantAvatarImage}
+        textColorLabel={t('feature.assistants.avatarNeutralColor')}
         onReset={() => { draft.setAvatar(undefined); onChange({}); setOpen(false); }}
         onColorChange={(avatarColor) => onChange({ ...value, avatarColor })} />
     }>

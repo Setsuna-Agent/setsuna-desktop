@@ -60,6 +60,7 @@ Vision Recognition 拥有视觉模型选择、附件识别服务、测试操作�
 
 - Settings 只保存 provider/model 引用，并校验所选模型具备图片能力。
 - Runtime host 注入附件读取、模型采样、usage 记录、thread 状态和 Plugin 安装状态。
+- 支持图片输入的当前模型直接读取会话图片。用户在该轮选中视觉识别插件或其 Skill 时，可以调用已配置的外部视觉模型。文本模型可通过插件识图。
 - Renderer 只展示可用视觉模型，并通过 typed operations 读取/更新/测试。
 - Plugin 未安装时业务入口不可被 UI contribution 误开放。
 - 模型错误、附件错误与 Feature settings 错误要保持可区分，不能统一吞成“识别失败”。

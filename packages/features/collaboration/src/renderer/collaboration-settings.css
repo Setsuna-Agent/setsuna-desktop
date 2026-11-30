@@ -1,8 +1,69 @@
-.collaboration-settings__roles-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.collaboration-settings__role-groups {
+  display: grid;
+  gap: 24px;
+}
+
+.collaboration-settings__role-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collaboration-settings__role-group > h2 {
+  margin: 0;
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.collaboration-settings__roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 12px;
+}
+
+.collaboration-settings__role-card.sd-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+  height: auto;
+  padding: 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-container);
+  background: var(--app-surface);
+  color: var(--app-text);
+  text-align: left;
+}
+
+.collaboration-settings__role-card.sd-button:not(:disabled):hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-subtle);
+}
+
+.collaboration-settings__role-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-muted);
+}
+
+.collaboration-settings__role-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collaboration-settings__role-chevron {
+  color: var(--app-text-muted);
 }
 
 .collaboration-role-dialog__form {

@@ -15,7 +15,7 @@ import type {
 import { defineCapability, type CapabilityToken } from '@setsuna-desktop/feature-core/capability';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import type { CollaborationStateSnapshot } from './state.js';
-import type { CollaborationAgentConfiguration, CollaborationModelOption } from './agents.js';
+import type { CollaborationAgentConfiguration, CollaborationAgentSummary, CollaborationModelOption } from './agents.js';
 import type { CollaborationActionResult, CollaborationUserAction } from './actions.js';
 
 export type CollaborationActiveTask = Readonly<{
@@ -161,6 +161,11 @@ export function createNoopCollaborationControl(): CollaborationControl {
 
 export interface CollaborationRendererStateService {
   readonly available: boolean;
+  readonly agentRoles: Readonly<{
+    snapshot(): readonly CollaborationAgentSummary[] | undefined;
+    subscribe(listener: () => void): () => void;
+    load(options?: Readonly<{ refresh?: boolean }>): Promise<void>;
+  }>;
   controller(threadId: string): CollaborationRendererStateController;
   act(input: CollaborationUserAction): Promise<CollaborationActionResult>;
 }
@@ -200,6 +205,7 @@ export function createNoopCollaborationRendererStateService(): CollaborationRend
       return () => undefined;
     },
   });
-  return Object.freeze({ available: false, controller: () => controller,
+  const agentRoles = Object.freeze({ snapshot: () => undefined, subscribe: () => () => undefined, load: async () => undefined });
+  return Object.freeze({ available: false, agentRoles, controller: () => controller,
     act: async () => { throw new Error('Collaboration Feature is unavailable.'); } });
 }

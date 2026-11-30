@@ -71,6 +71,10 @@ export type ChatToolResultViewProps<TPayload> = Readonly<{
   translate: RendererTranslate;
 }>;
 
+export type ChatToolResultGroupPreviewProps<TPayload> = Readonly<{
+  payloads: readonly TPayload[];
+}>;
+
 export type ChatToolResultPlacement =
   /** Keep the result inside its ordinary tool-run surface. */
   | 'inline'
@@ -95,6 +99,8 @@ export type ChatToolResultRegistration<TPayload> = Readonly<{
   presentation?: 'details' | 'replace';
   placement?: ChatToolResultPlacement;
   workHistoryPresentation?: 'persistent';
+  /** Leading preview for a collapsed group of results from this contribution. */
+  groupPreview?: ComponentType<ChatToolResultGroupPreviewProps<TPayload>>;
   render: ComponentType<ChatToolResultViewProps<TPayload>>;
 }>;
 
@@ -113,6 +119,7 @@ export type ErasedChatToolResultRegistration = Readonly<{
   presentation?: 'details' | 'replace';
   placement?: ChatToolResultPlacement;
   workHistoryPresentation?: 'persistent';
+  groupPreview?: ComponentType<ChatToolResultGroupPreviewProps<unknown>>;
   render: ComponentType<ChatToolResultViewProps<unknown>>;
 }>;
 
@@ -194,12 +201,13 @@ function validateToolResultContribution<TPayload>(
 function eraseToolResultContribution<TPayload>(
   contribution: ChatToolResultRegistration<TPayload>,
 ): ErasedChatToolResultRegistration {
-  const { identity, legacy, sourceToolNames, ...base } = contribution;
+  const { groupPreview, identity, legacy, sourceToolNames, ...base } = contribution;
   return Object.freeze({
     ...base,
     ...(sourceToolNames ? { sourceToolNames: Object.freeze([...sourceToolNames]) } : {}),
     payload: Object.freeze({ parse: (value: unknown) => contribution.payload.parse(value) as unknown }),
     ...(identity ? { identity: (payload: unknown) => identity(payload as TPayload) } : {}),
+    ...(groupPreview ? { groupPreview: groupPreview as ComponentType<ChatToolResultGroupPreviewProps<unknown>> } : {}),
     ...(legacy ? {
       legacy: Object.freeze({
         matches: legacy.matches,

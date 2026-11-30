@@ -8,7 +8,7 @@ export function collaborationToolDefinitions(language?: RuntimeInterfaceLanguage
   return [
     {
       name: 'list_agent_profiles',
-      description: text('List configured agent roles, their allowed models, and supported reasoning efforts. Each role uses its user-configured model, then global agent settings, then the current parent conversation model. Other configured provider models are not authorized for agents. Settings never change inherited permissions or approval policy.', '列出代理角色、各角色允许使用的模型和支持的思考强度。模型由用户的角色设置、全局子代理设置、当前主对话依次确定；供应商中配置的其他模型不代表获准用于子代理。角色不能更改继承的权限和审批策略。'),
+      description: text('List agent role identifiers (name), user-facing display names (displayName), allowed models, and supported reasoning efforts. Each role uses its configured model or inherits the current parent conversation model. Other configured provider models are not authorized for agents. Settings never change inherited permissions or approval policy.', '列出代理角色的标识（name）、显示名称（displayName）、允许使用的模型和支持的思考强度。模型优先使用角色设置，未指定时沿用当前主对话模型；供应商中配置的其他模型不代表获准用于子代理。角色不能更改继承的权限和审批策略。'),
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     },
     {
@@ -18,12 +18,12 @@ export function collaborationToolDefinitions(language?: RuntimeInterfaceLanguage
         type: 'object',
         properties: {
           context_mode: { type: 'string', enum: ['fresh', 'snapshot'], description: text('Both modes inherit user constraints, selected skills, and current input attachment references. fresh omits assistant history; snapshot adds a bounded conversation excerpt. Tool calls and private reasoning are never copied.', '两种模式均继承用户约束、所选技能和当前输入的附件引用。fresh 不带助手历史；snapshot 增加有长度上限的对话摘录，不复制工具调用或私有推理。') },
-          role: { type: 'string', description: text('Configured role name; defaults to default. Discover roles with list_agent_profiles.', '已配置的角色名称，默认 default；通过 list_agent_profiles 查询。') },
+          role: { type: 'string', description: text('Configured role identifier (name from list_agent_profiles). Defaults to default.', '角色标识，对应 list_agent_profiles 返回的 name 字段。默认使用 default。') },
           model: { type: 'object', description: text('Usually omit. If supplied, must exactly match this role\'s model from list_agent_profiles; it cannot override user model settings or select another provider model.', '通常省略。如填写，必须与 list_agent_profiles 中该角色的模型完全一致；不能覆盖用户模型设置或选择其他供应商模型。'), properties: { providerId: { type: 'string' }, modelId: { type: 'string' } }, required: ['providerId', 'modelId'], additionalProperties: false },
           reasoning_effort: { type: 'string', description: text('Optional supported effort from list_agent_profiles, or none to disable thinking.', '可选的模型支持的思考强度，none 表示关闭思考。') },
           prompt: { type: 'string', description: text('Task prompt for the child agent.', "交给子代理的任务提示词。") },
           title: { type: 'string', description: text('Optional child thread title.', "可选子任务标题。") },
-          name: { type: 'string', description: text('Optional short display name for the child agent.', "可选子代理的简短显示名称。") },
+          name: { type: 'string', description: text('Optional short display name for roles without a configured display name.', '角色未配置显示名称时，可为子代理指定简短的显示名称。') },
         },
         required: ['prompt'],
       },

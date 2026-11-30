@@ -3,13 +3,14 @@ import { normalizeRuntimeMessagePatch } from '../../../src/adapters/store/runtim
 
 describe('normalizeRuntimeMessagePatch', () => {
   it('preserves selected Skill IDs but clears stale ranges when content changes', () => {
-    expect(normalizeRuntimeMessagePatch({
+    const message = {
       content: 'Review original',
       skillIds: ['skill_review'],
       skillReferences: [{ skillId: 'skill_review', start: 0, end: 6 }],
-    }, {
-      content: 'prefix Review original',
-    })).toEqual({
+    };
+    const patch = normalizeRuntimeMessagePatch(message, { content: 'prefix Review original' });
+    expect(patch).not.toHaveProperty('skillIds');
+    expect({ ...message, ...patch }).toEqual({
       content: 'prefix Review original',
       skillIds: ['skill_review'],
       skillReferences: [],

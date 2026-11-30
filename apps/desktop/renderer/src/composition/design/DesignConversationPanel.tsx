@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { designFileKey, type DesignDocumentRef } from '@setsuna-desktop/feature-design/contracts';
 import { resolveDesignInputSelection } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { DesignSelectionProvider } from '../../features/chat/mentions/DesignSelectionReference.js';
@@ -22,6 +22,11 @@ type Props = DesignChatProps & {
 
 export function DesignConversationPanel({ binding, conversations, project, runtime, readOnly, threadId, create, onCreated, reload, onBusy }: Props) {
   const { client, config } = runtime;
+  // Keep an open file search across chat and canvas renders.
+  const searchProjectEntries = useCallback(
+    (query?: string, parent?: string | null) => searchWorkspaceMentions(client, project, query, parent),
+    [client, project],
+  );
   const { locale, t } = useI18n();
   const toast = useToast();
   const { onBusyChange } = binding;
@@ -38,8 +43,11 @@ export function DesignConversationPanel({ binding, conversations, project, runti
   const consumeComposerFocus = useCallback((request: number) => {
     setComposerFocusRequest((current) => current === request ? 0 : current);
   }, []);
-  const skills = useSkillsFeatureSnapshot();
-  const plugins = usePluginManagementFeatureSnapshot();
+  const { skills } = useSkillsFeatureSnapshot();
+  const { plugins } = usePluginManagementFeatureSnapshot();
+  // Streaming transcript updates should not invalidate composer catalogs.
+  const chatSkills = useMemo(() => [...skills], [skills]);
+  const chatPlugins = useMemo(() => [...plugins], [plugins]);
   const review = useReviewFeatureService();
   const [submitting, setSubmitting] = useState(false);
   const owned = useRef(false);
@@ -118,9 +126,9 @@ export function DesignConversationPanel({ binding, conversations, project, runti
     draftSendIntent={composer.draftSendIntent} retrievingQueuedInput={composer.retrievingQueuedInput} onDraftChange={composer.setDraft}
     focusComposerRequest={composerFocusRequest} onFocusComposerRequestConsumed={consumeComposerFocus}
     starterPresentation={threadId === null ? { content: <DesignChatStarter onChoose={choosePrompt} />, visible: !busy } : undefined}
-    skills={[...skills.skills]} plugins={[...plugins.plugins]} capabilitySelectionRequest={null}
+    skills={chatSkills} plugins={chatPlugins} capabilitySelectionRequest={null}
     onCapabilitySelectionRequestConsumed={() => undefined} onAccessModeChange={(selection) => { void runtime.saveRuntimePreferences(selection); }}
-    onSelectModel={runtime.selectConversationModel} onSearchProjectEntries={(query, parent) => searchWorkspaceMentions(client, project, query, parent)}
+    onSelectModel={runtime.selectConversationModel} onSearchProjectEntries={searchProjectEntries}
     onAnswerApproval={observed.answerApproval} queuedTurnActions={{ ...actions, sendQueuedTurnInputNow: (id) => submit(() => actions.sendQueuedTurnInputNow(id)) }} onDeleteMessages={actions.deleteMessages}
     onSend={(value, options) => submit(() => actions.sendInput(value, options))}
     onEditUserMessage={(id, patch) => submit(() => actions.editUserMessage(id, patch))}

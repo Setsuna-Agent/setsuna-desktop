@@ -3,10 +3,13 @@ import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureSettingsBundle, defineFeatureSettingsDocument } from '@setsuna-desktop/feature-core/settings';
 import { collaborationFeature } from './definition.js';
 import { BUILTIN_COLLABORATION_ROLES, LEGACY_COLLABORATION_ROLE_TEXT } from './agent-role-text.js';
+import { isCollaborationDisplayName, isCollaborationRoleName } from './agent-mention.js';
 import { collaborationAgentAvatarCodec, type CollaborationAgentAvatar } from './avatar.js';
 
 export type CollaborationAgentRole = Readonly<{
+  /** Stable identifier used in references and tool calls. */
   name: string;
+  displayName?: string;
   avatar?: CollaborationAgentAvatar;
   /** null uses localized built-in text; strings are user-authored overrides. */
   description: string | null;
@@ -15,15 +18,16 @@ export type CollaborationAgentRole = Readonly<{
   reasoningEffort: string | null;
 }>;
 
+export type CollaborationAgentSummary = Pick<CollaborationAgentRole, 'name' | 'displayName' | 'avatar'>;
+
 export type CollaborationAgentSettings = Readonly<{
-  model: RuntimeConfiguredModelReference | null;
-  reasoningEffort: string | null;
   roles: readonly CollaborationAgentRole[];
 }>;
 
 /** Captured at dispatch so resuming an existing agent keeps its original configuration. */
 export type CollaborationAgentConfiguration = Readonly<{
   role: string;
+  displayName?: string;
   /** Role description at dispatch; older tasks may not have captured it. */
   description?: string;
   instructions: string;
@@ -60,24 +64,27 @@ export function agentReasoningEffort(value: unknown): string | null {
 export const collaborationAgentSettingsCodec = defineRuntimeCodec<CollaborationAgentSettings>((value) => {
   const record = agentRecord(value);
   if (!Array.isArray(record.roles)) throw new Error('Agent roles must be an array.');
+  // Materialize legacy shared settings in the roles that inherited them.
+  const inheritedModel = collaborationModelSelectionCodec.parse(record.model);
+  const inheritedEffort = agentReasoningEffort(record.reasoningEffort);
   const names = new Set<string>();
   const roles = record.roles.map((value) => {
     const role = agentRecord(value);
     const name = agentText(role.name, 64);
-    if (!/^[a-z][a-z0-9_-]*$/u.test(name) || names.has(name)) throw new Error('Agent role names must be unique identifiers.');
+    if (!isCollaborationRoleName(name) || names.has(name)) throw new Error('Agent role names must be unique identifiers.');
     names.add(name);
     return Object.freeze({ name,
+      ...(role.displayName !== undefined ? { displayName: agentDisplayNameText(role.displayName) } : {}),
       ...(role.avatar != null ? { avatar: collaborationAgentAvatarCodec.parse(role.avatar) } : {}),
       description: role.description === null ? null : agentText(role.description, 1000, true),
       instructions: role.instructions === null ? null : agentText(role.instructions, 16000, true),
-      model: collaborationModelSelectionCodec.parse(role.model),
-      reasoningEffort: agentReasoningEffort(role.reasoningEffort),
+      model: collaborationModelSelectionCodec.parse(role.model) ?? inheritedModel,
+      reasoningEffort: agentReasoningEffort(role.reasoningEffort) ?? inheritedEffort,
     });
   });
   if (!names.has('default')) throw new Error('The default agent role is required.');
   roles.sort((left, right) => left.name === 'default' ? -1 : right.name === 'default' ? 1 : 0);
-  return Object.freeze({ model: collaborationModelSelectionCodec.parse(record.model),
-    reasoningEffort: agentReasoningEffort(record.reasoningEffort), roles: Object.freeze(roles) });
+  return Object.freeze({ roles: Object.freeze(roles) });
 });
 
 export const collaborationAgentConfigurationCodec = defineRuntimeCodec<CollaborationAgentConfiguration>((value) => {
@@ -85,6 +92,7 @@ export const collaborationAgentConfigurationCodec = defineRuntimeCodec<Collabora
   const binding = record.modelBinding === undefined ? undefined : agentRecord(record.modelBinding);
   if (record.thinking !== undefined && typeof record.thinking !== 'boolean') throw new Error('Invalid agent thinking setting.');
   return { role: agentText(record.role, 64), instructions: agentText(record.instructions, 16000, true),
+    ...(record.displayName !== undefined ? { displayName: agentDisplayNameText(record.displayName) } : {}),
     ...(record.description !== undefined ? { description: agentText(record.description, 1000, true) } : {}),
     ...(binding ? { modelBinding: { providerId: agentText(binding.providerId, 256), modelId: agentText(binding.modelId, 256), modelCode: agentText(binding.modelCode, 256) } } : {}),
     ...(record.thinking !== undefined ? { thinking: record.thinking as boolean } : {}),
@@ -93,7 +101,7 @@ export const collaborationAgentConfigurationCodec = defineRuntimeCodec<Collabora
 });
 
 export function defaultCollaborationAgentSettings(): CollaborationAgentSettings {
-  return { model: null, reasoningEffort: null, roles: BUILTIN_COLLABORATION_ROLES.map((name) => ({
+  return { roles: BUILTIN_COLLABORATION_ROLES.map((name) => ({
     name, description: null, instructions: null, model: null, reasoningEffort: null,
   })) };
 }
@@ -129,5 +137,10 @@ export function agentRecord(value: unknown): Record<string, unknown> {
 
 export function agentText(value: unknown, max: number, allowEmpty = false): string {
   if (typeof value !== 'string' || (!allowEmpty && !value.trim()) || value.length > max) throw new Error('Invalid agent configuration text.');
+  return value.trim();
+}
+
+function agentDisplayNameText(value: unknown): string {
+  if (!isCollaborationDisplayName(value)) throw new Error('Invalid agent display name.');
   return value.trim();
 }

@@ -252,7 +252,7 @@ describe('RuntimePromptContextAssembler', () => {
     });
   });
 
-  it('injects proactive collaboration policy only when spawn_agent is advertised', async () => {
+  it('passes the selected role to the model when spawn_agent is available', async () => {
     const assembler = new RuntimePromptContextAssembler({
       memoryControl: () => ({ contextMessages: async () => [] }),
     });
@@ -273,31 +273,29 @@ describe('RuntimePromptContextAssembler', () => {
       signal: new AbortController().signal,
     };
 
-    const enabled = await assembler.build({
+    const input = {
       config: null,
       hookContextMessages: [],
       skillIds: [],
+      collaborationRoles: ['patch-reviewer'],
       thread,
       toolContext,
       toolRouter: null,
-      tools: [{ name: 'spawn_agent', description: 'Spawn child', inputSchema: { type: 'object' } }],
-    });
+    };
+    const enabled = await assembler.build({ ...input, tools: [{ name: 'spawn_agent', description: 'Spawn child', inputSchema: { type: 'object' } }] });
     const unavailable = await assembler.build({
-      config: null,
-      hookContextMessages: [],
-      skillIds: [],
-      thread,
-      toolContext,
-      toolRouter: null,
+      ...input,
       tools: [],
     });
 
-    expect(enabled.fragments.find((fragment) => fragment.id === 'desktop_collaboration_mode')).toMatchObject({
+    const policy = enabled.fragments.find((fragment) => fragment.id === 'desktop_collaboration_mode');
+    expect(policy).toMatchObject({
       role: 'developer',
       source: 'tool_policy',
       trust: 'runtime',
       lifecycle: 'turn',
     });
+    expect(policy?.content).toContain('["patch-reviewer"]');
     expect(unavailable.fragments.some((fragment) => fragment.id === 'desktop_collaboration_mode')).toBe(false);
   });
 

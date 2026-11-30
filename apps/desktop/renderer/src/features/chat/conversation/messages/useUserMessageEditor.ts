@@ -40,6 +40,7 @@ export type UserMessageEditorStateProps = {
 export type UserMessageEditorProps = UserMessageEditorStateProps & {
   client: ChatAttachmentClient;
   activeProject?: WorkspaceProject;
+  allowAgentMentions?: boolean;
   designProjectId?: string;
   skills: RuntimeSkillSummary[];
   plugins: RuntimePluginSummary[];
@@ -50,7 +51,7 @@ export type UserMessageEditorProps = UserMessageEditorStateProps & {
 export function useUserMessageEditor({
   message,
   client,
-  activeProject, designProjectId,
+  activeProject, allowAgentMentions, designProjectId,
   disabled,
   submitting,
   skills,
@@ -80,7 +81,8 @@ export function useUserMessageEditor({
 
   const getEditor = useCallback(() => editorRef.current, []);
   const getInputElement = useCallback(() => editorRef.current?.inputElement ?? null, []);
-  const commands = useChatCommandController({ activeProject, designProjectId, draft, plugins, getInputElement, onSearchProjectEntries, slashMenuBlocked: locked, t });
+  const commands = useChatCommandController({ activeProject, allowAgentMentions, designProjectId,
+    draft, plugins, getInputElement, onSearchProjectEntries, slashMenuBlocked: locked, t });
   const selectedSkills = useMemo(() => filterSelectedSkillsBySlots(skills, slots), [skills, slots]);
   const slashEntries = useMemo(() => {
     const query = commands.slashQuery;

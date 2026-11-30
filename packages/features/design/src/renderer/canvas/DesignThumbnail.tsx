@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { DesignDocumentRef } from '../../contracts/index.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { designExportBounds, designExportImagePaths, type DesignExportSelection } from '../export/design-export-scene.js';
@@ -6,9 +6,10 @@ import type { DesignShaderSources } from '../shaders/design-shader-renderer.js';
 import { DesignShaderAssetsContext } from '../shaders/use-design-shader-assets.js';
 import './design-thumbnail.css';
 
-type ThumbnailPreview = Readonly<{ src?: string; libraries?: readonly DesignDocumentRef[] }>;
+type ThumbnailPreview = Readonly<{ src?: string; libraries?: readonly DesignDocumentRef[]; revalidateOnOpen?: boolean }>;
 type Thumbnail = Readonly<{ source: object; src?: string; libraries?: readonly { ref: DesignDocumentRef; revision?: string }[] }>;
-type ThumbnailUpdate = (src: string | undefined) => void;
+export type DesignThumbnailCache = Map<string, Thumbnail>;
+type ThumbnailUpdate = (src: string | undefined, fromCache?: boolean) => void;
 type ObserveThumbnail = (id: string, element: HTMLSpanElement, update: ThumbnailUpdate) => () => void;
 type RenderThumbnail = (id: string, signal: AbortSignal) => Promise<ThumbnailPreview | undefined>;
 export type DesignThumbnailSelection = (id: string) => DesignExportSelection | undefined;
@@ -25,7 +26,10 @@ export function DesignThumbnail({ id, observe, fallback, waitForDecode }: Readon
   const unobserve = useRef<() => void>();
   const ref = useCallback((element: HTMLSpanElement | null) => {
     unobserve.current?.();
-    unobserve.current = element ? observe(id, element, setSrc) : undefined;
+    unobserve.current = element ? observe(id, element, (next, fromCache) => {
+      setSrc(next);
+      if (fromCache) setDecodedSrc(next);
+    }) : undefined;
   }, [id, observe]);
   const decodeImage = useCallback((image: HTMLImageElement | null) => {
     if (!image || !src) return;
@@ -52,20 +56,26 @@ export function useDesignThumbnails(list: RefObject<HTMLDivElement>, select: Des
   return useDesignThumbnailRenderer(list, render, open);
 }
 
-export function useDesignThumbnailRenderer(list: RefObject<HTMLElement>, render: RenderThumbnail, open: boolean, source: object = render,
-  libraryRevision?: (ref: DesignDocumentRef) => string | undefined,
+export function useDesignThumbnailRenderer(list: RefObject<HTMLElement>, render: RenderThumbnail, open: boolean,
+  { source = render, libraryRevision, cache: retained }: Readonly<{
+    source?: object;
+    libraryRevision?(ref: DesignDocumentRef): string | undefined;
+    cache?: DesignThumbnailCache;
+  }> = {},
 ) {
   const rows = useRef(new Map<string, Map<Element, ThumbnailUpdate>>());
   const observer = useRef<IntersectionObserver>();
   const [nearby, setNearby] = useState<ReadonlySet<Element>>(() => new Set());
-  const cache = useRef(new Map<string, Thumbnail>());
+  const local = useRef<DesignThumbnailCache>();
+  const cache = retained ?? (local.current ??= new Map<string, Thumbnail>());
+  const visit = useMemo(() => ({ source, open }), [source, open]);
   const queue = useRef(Promise.resolve());
 
   const observe = useCallback<ObserveThumbnail>((id, element, update) => {
     const group = rows.current.get(id) ?? new Map<Element, ThumbnailUpdate>();
     group.set(element, update);
     rows.current.set(id, group);
-    update(cache.current.get(id)?.src);
+    update(cache.get(id)?.src, true);
     observer.current?.observe(element);
     return () => {
       observer.current?.unobserve(element);
@@ -78,7 +88,7 @@ export function useDesignThumbnailRenderer(list: RefObject<HTMLElement>, render:
         return next;
       });
     };
-  }, []);
+  }, [cache]);
 
   useEffect(() => {
     const root = list.current;
@@ -110,25 +120,28 @@ export function useDesignThumbnailRenderer(list: RefObject<HTMLElement>, render:
       for (const id of ids) {
         if (signal.aborted) return;
         if (!id || !rows.current.has(id)) continue;
-        const cached = cache.current.get(id);
-        if (cached?.source === source && !cached.libraries?.some(({ ref, revision }) => libraryRevision?.(ref) !== revision)) continue;
+        const cached = cache.get(id);
+        if (cached && (cached.source === source || cached.source === visit)
+          && !cached.libraries?.some(({ ref, revision }) => libraryRevision?.(ref) !== revision)) continue;
         await waitForIdle(signal);
         if (signal.aborted) return;
         let preview: ThumbnailPreview | undefined;
         try {
           preview = await render(id, signal);
         } catch {
-          // A failed preview must leave the row operable and the rest of the queue running.
+          // Keep the last image and let a later visit retry a transient failure.
+          continue;
         }
         if (signal.aborted) return;
-        const thumbnails = cache.current;
-        thumbnails.delete(id);
+        cache.delete(id);
         const libraries = preview?.libraries?.map((ref) => ({ ref, revision: libraryRevision?.(ref) }));
-        thumbnails.set(id, { source, src: preview?.src, libraries });
-        if (thumbnails.size > thumbnailCacheSize) {
-          const oldest = thumbnails.keys().next().value;
+        // Show the saved pixels immediately, but re-read dependencies without a file revision on the next visit.
+        const revalidateOnOpen = preview?.revalidateOnOpen || libraries?.some(({ revision }) => revision === undefined);
+        cache.set(id, { source: revalidateOnOpen ? visit : source, src: preview?.src, libraries });
+        if (cache.size > thumbnailCacheSize) {
+          const oldest = cache.keys().next().value;
           if (oldest !== undefined) {
-            thumbnails.delete(oldest);
+            cache.delete(oldest);
             rows.current.get(oldest)?.forEach((update) => update(undefined));
           }
         }
@@ -139,7 +152,7 @@ export function useDesignThumbnailRenderer(list: RefObject<HTMLElement>, render:
     // Scroll changes cancel obsolete work without starting a second render while it is unwinding.
     queue.current = queue.current.then(renderNearby).catch(() => undefined);
     return () => controller.abort();
-  }, [nearby, open, render, source, libraryRevision]);
+  }, [nearby, open, render, source, visit, libraryRevision, cache]);
 
   return observe;
 }

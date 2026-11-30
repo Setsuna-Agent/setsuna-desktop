@@ -1,11 +1,18 @@
-import { defineRendererMessageBundle } from '@setsuna-desktop/feature-core/renderer';
+import { defineRendererMessageBundle, type RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
-import { BUILTIN_COLLABORATION_ROLES, builtinCollaborationRoleText } from '../contracts/index.js';
+import { BUILTIN_COLLABORATION_ROLES, builtinCollaborationRoleText, isBuiltinCollaborationRole } from '../contracts/index.js';
+
+export function translateCollaborationRoleName(name: string, displayName: string | undefined, t: RendererTranslate): string {
+  return displayName ?? (isBuiltinCollaborationRole(name)
+    ? t(`feature.collaboration.roles.${name}.displayName`)
+    : name);
+}
 
 function builtinRoleMessages(language: RuntimeInterfaceLanguage): Record<`feature.collaboration.roles.${string}`, string> {
   return Object.fromEntries(BUILTIN_COLLABORATION_ROLES.flatMap((name) => {
     const text = builtinCollaborationRoleText(name, language)!;
     return [
+      [`feature.collaboration.roles.${name}.displayName`, text.displayName],
       [`feature.collaboration.roles.${name}.description`, text.description],
       [`feature.collaboration.roles.${name}.instructions`, text.instructions],
     ];
@@ -22,7 +29,7 @@ export const collaborationMessages = defineRendererMessageBundle({
       'feature.collaboration.avatar.reset': '重置头像',
       'feature.collaboration.avatar.colors': '头像颜色',
       'feature.collaboration.avatar.color': '使用 {color} 颜色',
-      'feature.collaboration.avatar.textColor': '文字颜色',
+      'feature.collaboration.avatar.textColor': '中性色',
       'feature.collaboration.avatar.presets': '内置头像',
       'feature.collaboration.avatar.preset': '头像 {index}',
       'feature.collaboration.avatar.uploaded': '已上传头像',
@@ -59,25 +66,24 @@ export const collaborationMessages = defineRendererMessageBundle({
       'feature.collaboration.time.minutesAgo': '{count} 分钟前',
       'feature.collaboration.time.hoursAgo': '{count} 小时前',
       'feature.collaboration.time.daysAgo': '{count} 天前',
-      'feature.collaboration.settings.title': '子代理配置',
       'feature.collaboration.settings.enabled': '允许 Agent 协作',
       'feature.collaboration.settings.enabledDescription': '允许 Agent 主动调用子代理进行团队协作',
-      'feature.collaboration.settings.model': '模型',
-      'feature.collaboration.settings.effort': '思考强度',
       'feature.collaboration.settings.inherit': '跟随当前对话模型',
       'feature.collaboration.settings.unavailable': '模型不可用',
-      'feature.collaboration.settings.role': '子代理智能体',
-      'feature.collaboration.settings.name': '名称',
+      'feature.collaboration.settings.role': '子智能体',
+      'feature.collaboration.settings.customRoles': '我创建的',
+      'feature.collaboration.settings.builtinRoles': '内置子智能体',
+      'feature.collaboration.settings.name': '显示名称',
       'feature.collaboration.settings.description': '说明',
       'feature.collaboration.settings.instructions': '指令',
       'feature.collaboration.settings.roleModel': '模型',
       'feature.collaboration.settings.roleEffort': '思考强度',
-      'feature.collaboration.settings.add': '添加子代理智能体',
-      'feature.collaboration.settings.edit': '编辑子代理智能体',
-      'feature.collaboration.settings.close': '关闭子代理智能体编辑',
+      'feature.collaboration.settings.add': '添加子智能体',
+      'feature.collaboration.settings.edit': '编辑子智能体',
+      'feature.collaboration.settings.close': '关闭子智能体编辑',
       'feature.collaboration.settings.cancel': '取消',
-      'feature.collaboration.settings.remove': '删除子代理智能体',
-      'feature.collaboration.settings.removeConfirm': '删除子代理智能体“{name}”？',
+      'feature.collaboration.settings.remove': '删除子智能体',
+      'feature.collaboration.settings.removeConfirm': '删除子智能体“{name}”？',
       'feature.collaboration.settings.save': '保存',
       'feature.collaboration.settings.noThinking': '关闭思考',
     },
@@ -87,7 +93,7 @@ export const collaborationMessages = defineRendererMessageBundle({
       'feature.collaboration.avatar.reset': 'Reset avatar',
       'feature.collaboration.avatar.colors': 'Avatar colors',
       'feature.collaboration.avatar.color': 'Use {color}',
-      'feature.collaboration.avatar.textColor': 'Text color',
+      'feature.collaboration.avatar.textColor': 'Neutral',
       'feature.collaboration.avatar.presets': 'Built-in avatars',
       'feature.collaboration.avatar.preset': 'Avatar {index}',
       'feature.collaboration.avatar.uploaded': 'Uploaded avatar',
@@ -124,15 +130,14 @@ export const collaborationMessages = defineRendererMessageBundle({
       'feature.collaboration.time.minutesAgo': '{count}m ago',
       'feature.collaboration.time.hoursAgo': '{count}h ago',
       'feature.collaboration.time.daysAgo': '{count}d ago',
-      'feature.collaboration.settings.title': 'Subagent configuration',
       'feature.collaboration.settings.enabled': 'Allow agent collaboration',
       'feature.collaboration.settings.enabledDescription': 'Allow the agent to proactively delegate tasks to subagents for team collaboration',
-      'feature.collaboration.settings.model': 'Model',
-      'feature.collaboration.settings.effort': 'Thinking effort',
       'feature.collaboration.settings.inherit': 'Follow the current conversation model',
       'feature.collaboration.settings.unavailable': 'Model unavailable',
       'feature.collaboration.settings.role': 'Subagents',
-      'feature.collaboration.settings.name': 'Name',
+      'feature.collaboration.settings.customRoles': 'Created by me',
+      'feature.collaboration.settings.builtinRoles': 'Built-in subagents',
+      'feature.collaboration.settings.name': 'Display name',
       'feature.collaboration.settings.description': 'Description',
       'feature.collaboration.settings.instructions': 'Instructions',
       'feature.collaboration.settings.roleModel': 'Model',

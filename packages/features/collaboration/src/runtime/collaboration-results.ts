@@ -42,7 +42,7 @@ export function resultPage(content: string, offset = 0, limit = COLLABORATION_RE
 export function resultSummary(thread: RuntimeThread | null, task: CollaborationTask, execution: CollaborationExecution) {
   const content = executionOutput(thread, execution);
   return {
-    childThreadId: task.childThreadId, turnId: execution.turnId, status: execution.status,
+    childThreadId: task.childThreadId, displayName: task.identity.displayName, turnId: execution.turnId, status: execution.status,
     ...resultPage(content, 0, content.length <= COLLABORATION_RESULT_PAGE_CHARS ? COLLABORATION_RESULT_PAGE_CHARS : RESULT_PREVIEW_CHARS),
     resultRef: { thread_id: task.childThreadId, turn_id: execution.turnId },
   };

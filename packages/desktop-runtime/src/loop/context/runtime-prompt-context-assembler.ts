@@ -70,6 +70,7 @@ export class RuntimePromptContextAssembler {
     responseLanguage,
     skillCatalogContextWindowTokens,
     skillActivationText = '',
+    collaborationRoles,
     referenceMessages = [],
     skillIds,
     builtinSkillIds,
@@ -84,6 +85,7 @@ export class RuntimePromptContextAssembler {
     responseLanguage?: RuntimeInterfaceLanguage;
     skillCatalogContextWindowTokens?: number;
     skillActivationText?: string;
+    collaborationRoles?: readonly string[];
     referenceMessages?: RuntimeMessage[];
     skillIds: string[];
     builtinSkillIds?: readonly string[];
@@ -133,7 +135,8 @@ export class RuntimePromptContextAssembler {
         ...(toolPolicy ? [toolPolicyFragment(toolPolicy)] : []),
         ...(thread.kind !== 'side' && thread.parentThreadId
           ? [collaborationModeFragment(language, thread.parentThreadId)]
-          : tools.some((tool) => tool.name === 'spawn_agent') ? [collaborationModeFragment(language)] : []),
+          : tools.some((tool) => tool.name === 'spawn_agent')
+            ? [collaborationModeFragment(language, undefined, collaborationRoles)] : []),
         environmentFragment(environment, language),
         permissionsFragment(config, toolContext, permissionToolNames),
         ...personalizationFragments(config, language),
@@ -313,14 +316,14 @@ function toolPolicyFragment(content: string): RuntimePromptFragment {
   };
 }
 
-function collaborationModeFragment(language: RuntimeInterfaceLanguage, parentThreadId?: string): RuntimePromptFragment {
+function collaborationModeFragment(language: RuntimeInterfaceLanguage, parentThreadId?: string, selectedRoles?: readonly string[]): RuntimePromptFragment {
   return {
     id: parentThreadId ? 'desktop_collaboration_child' : 'desktop_collaboration_mode',
     role: 'developer',
     source: 'tool_policy',
     trust: 'runtime',
     lifecycle: 'turn',
-    content: parentThreadId ? runtimeCollaborationChildPrompt(parentThreadId, language) : runtimeCollaborationPrompt(language),
+    content: parentThreadId ? runtimeCollaborationChildPrompt(parentThreadId, language) : runtimeCollaborationPrompt(language, selectedRoles),
   };
 }
 

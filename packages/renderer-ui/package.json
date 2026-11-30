@@ -19,7 +19,9 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@blobatar/react": "2.7.0",
     "@react-symbols/icons": "^1.4.1",
+    "blobatar": "2.7.0",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.17",
     "lucide-react": "^0.468.0",

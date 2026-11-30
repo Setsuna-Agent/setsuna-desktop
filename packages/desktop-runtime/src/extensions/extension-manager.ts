@@ -60,6 +60,7 @@ import {
 } from './extension-renderer-ui-policy.js';
 import { stateScope } from './extension-state-scope.js';
 import { normalizeExtensionToolResult } from './extension-tool-result.js';
+import { allowsExtensionToolsForTurn } from './extension-tool-policy.js';
 import { projectRendererUiState } from './extension-renderer-ui.js';
 import { readExtensionRendererUiData } from './extension-renderer-ui-data.js';
 import type { ExtensionSecretStore } from './extension-secret-store.js';
@@ -192,7 +193,7 @@ export class ExtensionManager implements ExtensionRuntime {
     const language = context.interfaceLanguage ?? await this.options.getLanguage?.() ?? 'en-US';
     const records = (await this.plugins.listInstalledRecords()).sort((left, right) => left.id.localeCompare(right.id));
     for (const plugin of records) {
-      if (!plugin.extension?.capabilities.includes('tools')) continue;
+      if (!plugin.extension?.capabilities.includes('tools') || !allowsExtensionToolsForTurn(plugin, context)) continue;
       try {
         if (!await this.hostCapabilitiesAvailable(plugin)) continue;
         const active = await this.ensureActive(plugin);
@@ -240,6 +241,7 @@ export class ExtensionManager implements ExtensionRuntime {
     }
     const tool = active?.tools.find((candidate) => candidate.name === name);
     if (!active || !tool) throw new Error(`Unknown extension tool: ${name}`);
+    if (!allowsExtensionToolsForTurn(active.plugin, context)) throw new Error(`Select the vision recognition plugin or its Skill to use ${name} with an image-capable model.`);
     try {
       const result = await active.client.request(
         'tool.execute',

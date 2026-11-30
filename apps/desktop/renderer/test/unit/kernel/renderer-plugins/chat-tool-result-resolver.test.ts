@@ -12,8 +12,9 @@ import {
   chatToolResultResolverSlot,
   registerChatToolResult,
 } from '@setsuna-desktop/renderer-contracts/chat';
-import { settingsPageExtensionSlot } from '@setsuna-desktop/renderer-contracts/settings';
+import { settingsPageSlot } from '@setsuna-desktop/renderer-contracts/settings';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { collapsedFeatureToolGroupPreview } from '../../../../src/features/chat/tool-runs/runtimeFeatureToolResults.js';
 import {
   createRendererPluginRuntime,
   type RendererPluginSnapshot,
@@ -105,7 +106,7 @@ describe('Chat tool-result resolver Slot', () => {
 
   it('recovers Collaboration legacy results registered during Feature activation', async () => {
     const runtime = createToolResultRuntime();
-    runtime.declareRoot({ pluginId: 'core.settings-host', scopeId: 'fixture:settings' }, { slot: settingsPageExtensionSlot });
+    runtime.declareRoot({ pluginId: 'core.settings-host', scopeId: 'fixture:settings' }, { slot: settingsPageSlot });
     const transport: FeatureOperationTransport = {
       call: vi.fn(async () => {
         throw new Error('State reads are not expected in this resolver test.');
@@ -126,7 +127,7 @@ describe('Chat tool-result resolver Slot', () => {
       ],
     });
     const snapshot = runtime.commitInitial();
-    const spawnResultView = resolve(snapshot, {
+    const legacyResult = {
       tool: 'spawn_agent',
       senderThreadId: 'thread_parent',
       childThreadId: 'thread_child',
@@ -134,9 +135,10 @@ describe('Chat tool-result resolver Slot', () => {
       turnId: 'turn_child',
       title: 'Repository scan',
       objective: 'Inspect the repository.',
-      identity: { displayName: 'Scout', avatarSeed: 'seed_1' },
+      identity: { displayName: 'Scout', avatarSeed: 'seed_1', avatar: { type: 'preset', key: 'leaf', color: '#123456' } },
       status: 'running',
-    });
+    };
+    const spawnResultView = resolve(snapshot, legacyResult);
 
     expect(spawnResultView).toMatchObject({
       featureId: 'collaboration',
@@ -148,6 +150,15 @@ describe('Chat tool-result resolver Slot', () => {
       },
     });
     expect(spawnResultView?.contribution.workHistoryPresentation).toBeUndefined();
+    const preview = collapsedFeatureToolGroupPreview(
+      ({ data, name, plugin }) => snapshot.resolveChain(chatToolResultResolverSlot, { value: data, toolName: name, plugin }),
+      [
+        { id: 'read', name: 'read_file', status: 'success' },
+        { id: 'spawn', name: 'spawn_agent', status: 'success', data: legacyResult },
+        { id: 'command', name: 'exec_command', status: 'success' },
+      ],
+    );
+    expect(preview).toMatchObject({ featureId: 'collaboration', payloads: [spawnResultView?.payload] });
     await composition.dispose();
     await runtime.dispose();
   });

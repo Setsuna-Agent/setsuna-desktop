@@ -2,11 +2,13 @@
 import type { ReactNode } from 'react';
 import { cn } from './utils.js';
 
-export function MessageBubble({ content, footer, align = 'start', variant = 'ghost', className }: {
-  content: ReactNode; footer?: ReactNode; align?: 'start' | 'end'; variant?: 'soft' | 'ghost'; className?: string;
+export function MessageBubble({ header, content, footer, align = 'start', variant = 'ghost', className }: {
+  header?: ReactNode; content: ReactNode; footer?: ReactNode; align?: 'start' | 'end'; variant?: 'soft' | 'ghost'; className?: string;
 }) {
+  const bubble = <div className={cn('sd-message__content', `sd-message__content--${variant}`)}>{content}</div>;
   return <div className={cn('sd-message', `sd-message--${align}`, className)}>
-    <div className="sd-message__body"><div className={cn('sd-message__content', `sd-message__content--${variant}`)}>{content}</div>
+    <div className="sd-message__body">
+      {header ? <div className="sd-message__content-group">{header}{bubble}</div> : bubble}
       {footer ? <div className="sd-message__footer">{footer}</div> : null}
     </div>
   </div>;

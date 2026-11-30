@@ -64,6 +64,8 @@ export type RuntimeMessage = {
   streamParts?: RuntimeMessageStreamPart[];
   /** 该条用户输入显式选择的 Skill；用于历史消息恢复结构化引用样式。 */
   skillIds?: string[];
+  /** Skills carried into a resumed child for execution and replay, independently of the user's choices. */
+  inheritedSkillIds?: string[];
   /** 精确记录序列化 Skill 词槽的位置，避免把同名普通正文误渲染成引用。 */
   skillReferences?: RuntimeSkillReference[];
   createdAt: string;

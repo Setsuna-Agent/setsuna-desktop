@@ -31,6 +31,25 @@ export function useRuntimeFeatureToolResultResolver(): RuntimeFeatureToolResultR
   );
 }
 
+/** The first preview in a collapsed group receives only successful results from its own contribution. */
+export function collapsedFeatureToolGroupPreview(
+  resolve: RuntimeFeatureToolResultResolver,
+  runs: readonly RuntimeToolRun[],
+) {
+  let result: ResolvedChatToolResult | null = null;
+  const payloads: unknown[] = [];
+  for (const run of runs) {
+    if (run.status !== 'success') continue;
+    const next = resolveRuntimeFeatureToolResult(resolve, run);
+    if (!next?.contribution.groupPreview) continue;
+    result ??= next;
+    if (next.contribution === result.contribution) payloads.push(next.payload);
+  }
+
+  const View = result?.contribution.groupPreview;
+  return result && View ? { featureId: result.featureId, View, payloads } : null;
+}
+
 /** Keeps the latest position and payload when a persistent result republishes the same identity. */
 export function assistantTailFeatureToolResults(
   resolve: RuntimeFeatureToolResultResolver,

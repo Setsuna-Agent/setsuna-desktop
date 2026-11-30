@@ -340,7 +340,10 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
       }
       if (event.payload.skillIds !== undefined) {
         message.skillIds = event.payload.skillIds.length ? [...event.payload.skillIds] : undefined;
+        // An explicit edit, including clearing all skills, replaces this input's inherited execution context.
+        if (message.inheritedSkillIds) message.inheritedSkillIds = [];
       }
+      if (event.payload.inheritedSkillIds !== undefined) message.inheritedSkillIds = [...event.payload.inheritedSkillIds];
       if (event.payload.skillReferences !== undefined) {
         const references = cloneRuntimeSkillReferences(event.payload.skillReferences);
         message.skillReferences = references?.length ? references : undefined;

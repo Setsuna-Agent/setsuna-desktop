@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { workspaceFilePathKey, workspaceProjectRoots, workspaceRootName, type WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { DesignCatalog, DesignDirectory, DesignDocumentRef } from '../../contracts/index.js';
 import type { DesignClient } from '../client.js';
+import { useDesignCatalogSessionState } from './design-catalog-session.js';
 import { designListingKey, type DesignListingScope } from './use-design-document-lists.js';
 
 const emptyCatalog: DesignCatalog & { ready: boolean } = { directories: [], associations: [], ready: false };
 
 export function useDesignCatalog(client: DesignClient, projects: readonly WorkspaceProject[], translate: RendererTranslate, onError: (error: unknown) => void) {
-  const [catalog, setCatalog] = useState(emptyCatalog);
+  const [catalog, setCatalog] = useDesignCatalogSessionState('design:catalog', client, emptyCatalog);
   const request = useRef<AbortController>();
   const refresh = useCallback(async () => {
     request.current?.abort();
@@ -21,7 +22,7 @@ export function useDesignCatalog(client: DesignClient, projects: readonly Worksp
           entry.id === previous.directories[index].id && entry.path === previous.directories[index].path) ? previous.directories : next.directories,
       }));
     } catch (error) { if (!controller.signal.aborted) onError(error); }
-  }, [client, onError]);
+  }, [client, onError, setCatalog]);
   useEffect(() => {
     void refresh();
     window.addEventListener('focus', refresh);

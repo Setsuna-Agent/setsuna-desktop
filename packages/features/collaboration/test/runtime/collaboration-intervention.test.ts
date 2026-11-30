@@ -1,18 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { builtinCollaborationRoleText, defaultCollaborationAgentSettings, type CollaborationAgentRole } from '../../src/contracts/index.js';
+import { builtinCollaborationRoleText, collaborationAgentSettingsCodec, defaultCollaborationAgentSettings, type CollaborationAgentRole } from '../../src/contracts/index.js';
 import { context, createHarness, thread } from './collaboration-harness.js';
 
 describe('user intervention and delegated context', () => {
   it('persists the selected avatar across replay and resume without adding image bytes to model results', async () => {
     const settings = defaultCollaborationAgentSettings();
     const avatar = { type: 'custom' as const, dataUrl: 'data:image/png;base64,iVBORw0KGgo=' };
-    let role: CollaborationAgentRole = { ...settings.roles[0]!, avatar };
+    let role: CollaborationAgentRole = { ...settings.roles[0]!, displayName: '资深设计师', avatar };
     const h = createHarness(async () => ({ ...settings, roles: [role] }));
     const result = await h.coordinator.execute('spawn_agent', { prompt: 'Work' }, context());
     expect(result.data.payload).toMatchObject({ identity: { avatar } });
     expect(JSON.parse(result.content).identity).not.toHaveProperty('avatar');
     const original = (await h.coordinator.readState('parent')).state.tasks[0]!;
     await h.finish(original.childThreadId, 'completed', 'Done');
+    const [report] = await h.coordinator.collectPendingChildren('parent', 'parent_turn', context().signal);
+    expect(JSON.parse(report!.content.split('\n')[1]!)).toMatchObject({
+      childThreadId: original.childThreadId, displayName: role.displayName, output: 'Done',
+    });
+    expect(report!.content).not.toContain(avatar.dataUrl);
     role = { ...role, avatar: { type: 'preset', key: 'leaf', color: '#123456' } };
     h.restart();
     await h.coordinator.execute('resume_agent', { thread_id: original.childThreadId, prompt: 'Continue' }, context());
@@ -103,10 +108,12 @@ describe('user intervention and delegated context', () => {
     expect(snapshot.userInitiated).toBeUndefined();
   });
 
-  it('uses user role and global model settings and snapshots the role for later user resumes', async () => {
+  it('uses explicit and migrated role settings and snapshots them for later user resumes', async () => {
     const settings = defaultCollaborationAgentSettings();
     const role = { ...settings.roles[1]!, description: 'Implementation checks', instructions: 'Verify changes', model: { providerId: 'role', modelId: 'worker' }, reasoningEffort: 'high' };
-    const h = createHarness(async () => ({ ...settings, model: { providerId: 'global', modelId: 'default' }, roles: [settings.roles[0]!, role] }));
+    const h = createHarness(async () => collaborationAgentSettingsCodec.parse({
+      model: { providerId: 'global', modelId: 'default' }, roles: [settings.roles[0]!, role],
+    }));
     await h.coordinator.execute('spawn_agent', { prompt: 'Work', role: 'worker', reasoning_effort: 'low' }, context());
     expect(h.host.resolveAgentConfiguration).toHaveBeenLastCalledWith(expect.anything(), {
       role: 'worker', instructions: 'Verify changes', model: role.model, reasoningEffort: 'low',

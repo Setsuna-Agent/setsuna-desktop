@@ -4,6 +4,7 @@ import type { CollaborationAgentRole } from './agents.js';
 export const BUILTIN_COLLABORATION_ROLES = ['default', 'worker', 'explorer'] as const;
 type BuiltinRole = typeof BUILTIN_COLLABORATION_ROLES[number];
 type RoleText = Readonly<{ description: string; instructions: string }>;
+type BuiltinRoleText = RoleText & Readonly<{ displayName: string }>;
 
 /** Keep the shipped v1 text stable so migrations recognize defaults without replacing user edits. */
 export const LEGACY_COLLABORATION_ROLE_TEXT: Readonly<Record<BuiltinRole, RoleText>> = {
@@ -18,23 +19,33 @@ export const LEGACY_COLLABORATION_ROLE_TEXT: Readonly<Record<BuiltinRole, RoleTe
   },
 };
 
-const ROLE_TEXT: Readonly<Record<RuntimeInterfaceLanguage, Readonly<Record<BuiltinRole, RoleText>>>> = {
-  'en-US': LEGACY_COLLABORATION_ROLE_TEXT,
+const ROLE_TEXT: Readonly<Record<RuntimeInterfaceLanguage, Readonly<Record<BuiltinRole, BuiltinRoleText>>>> = {
+  'en-US': {
+    default: { ...LEGACY_COLLABORATION_ROLE_TEXT.default, displayName: 'Default' },
+    worker: { ...LEGACY_COLLABORATION_ROLE_TEXT.worker, displayName: 'Worker' },
+    explorer: { ...LEGACY_COLLABORATION_ROLE_TEXT.explorer, displayName: 'Explorer' },
+  },
   'zh-CN': {
-    default: { description: '通用代理', instructions: '' },
+    default: { displayName: '默认', description: '通用代理', instructions: '' },
     worker: {
+      displayName: '执行者',
       description: '实现并验证范围明确的改动',
       instructions: '在约定的文件分工范围内完成所分配的改动。编辑共享文件前先协调，并汇报改动、验证结果和剩余阻碍。',
     },
     explorer: {
+      displayName: '探索者',
       description: '调查代码并提供依据',
       instructions: '调查所分配的问题，简明汇报结论并附上文件引用。遵守任务范围；此角色不会改变运行时权限。',
     },
   },
 };
 
-export function builtinCollaborationRoleText(name: string, language: RuntimeInterfaceLanguage): RoleText | undefined {
-  return BUILTIN_COLLABORATION_ROLES.find((role) => role === name) ? ROLE_TEXT[language][name as BuiltinRole] : undefined;
+export function isBuiltinCollaborationRole(name: string): name is BuiltinRole {
+  return BUILTIN_COLLABORATION_ROLES.some((role) => role === name);
+}
+
+export function builtinCollaborationRoleText(name: string, language: RuntimeInterfaceLanguage): BuiltinRoleText | undefined {
+  return isBuiltinCollaborationRole(name) ? ROLE_TEXT[language][name] : undefined;
 }
 
 /** null follows the interface language; any string, including an empty one, is a user override. */

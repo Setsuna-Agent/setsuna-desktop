@@ -281,6 +281,8 @@
 
 /* A row-sized button: resets native button chrome and keeps the settings row geometry. */
 .sd-settings-navigation-row {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -291,16 +293,36 @@
   color: var(--app-text);
   background: transparent;
   text-align: start;
-  transition: background 140ms ease;
 }
 
-.sd-settings-navigation-row:hover:not(:disabled) {
-  background: var(--desktop-agent-control-hover-bg);
+/* Leave clear space between the highlight, row dividers, and group border. */
+.sd-settings-navigation-row::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border-radius: var(--app-radius-sm);
+  pointer-events: none;
+  transition: background-color var(--app-duration-fast) var(--app-ease-out);
+}
+
+.sd-settings-navigation-row:not(:disabled):is(:hover, :focus-visible)::before {
+  background-color: var(--desktop-agent-control-hover-bg);
 }
 
 .sd-settings-navigation-row:focus-visible {
+  outline: none;
+}
+
+.sd-settings-navigation-row:focus-visible::before {
   outline: 2px solid var(--app-focus-outline);
   outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-settings-navigation-row::before {
+    transition: none;
+  }
 }
 
 .sd-settings-navigation-row:disabled {

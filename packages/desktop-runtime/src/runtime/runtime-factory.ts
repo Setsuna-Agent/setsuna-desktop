@@ -251,7 +251,7 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
   const assistantToolHost = new AssistantToolHost();
   const notificationToolHost = new NotificationToolHost();
   const pullRequestToolHost = new PullRequestToolHost();
-  const designToolHost = new DesignToolHost();
+  const designToolHost = new DesignToolHost({ attachments: attachmentStore, threads: threadStore });
   const browserToolHost = new BrowserToolHost();
   const computerToolHost = new ComputerToolHost();
   const memoryToolHost = new MemoryToolHost();

@@ -16,6 +16,7 @@ export type DesignEditorSnapshot = DesignSnapshot & Readonly<{ drawingRevision: 
 
 export function useDesignDocument({ client, documentRef, fileRevision, expectedDocumentId, readOnly = false, libraryPreview, watchAssetDirectories: boundWatch, watchDirectories, shouldRefresh, onDocumentMissing, translate }: DesignDocumentSurfaceProps) {
   const [snapshot, setSnapshot] = useState<DesignEditorSnapshot>();
+  const [loading, setLoading] = useState(true);
   const [linkedProjectId, setLinkedProjectId] = useState<string | null>();
   const [busy, setBusy] = useState(false);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>();
@@ -76,6 +77,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
   useEffect(() => {
     const controller = new AbortController();
     const refresh = async () => {
+      if (!saved.current) setLoading(true);
       // A reopened editor waits for submitted writes from the previous mount as well.
       for (let task = pending.get(documentKey); task && !controller.signal.aborted; task = pending.get(documentKey)) await task;
       if (controller.signal.aborted || (!watchAssetDirectories && saved.current && saved.current.revision === fileRevision)) return;
@@ -94,6 +96,8 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
           toast.error(translate('feature.design.loadFailed', { error: errorMessage(error) }));
           if (error instanceof FeatureOperationFailure && error.code === 'DESIGN_NOT_FOUND') onDocumentMissing?.();
         }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
     void refresh();
@@ -215,6 +219,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
 
   return {
     snapshot,
+    loading: !snapshot && loading,
     watchAssetDirectories,
     linkedProjectId,
     synchronize,

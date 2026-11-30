@@ -56,7 +56,7 @@ export async function renderDesignCatalogPreview(client: DesignClient, ref: Desi
     signal.throwIfAborted();
     const scene = resolveDesignScene(layout, document, measureDesignText, { rootIds: ids });
     const src = await renderDesignThumbnail({ document, scene, ids }, loadImage, 512, signal);
-    return { src, libraries };
+    return { src, libraries, revalidateOnOpen: Boolean(imageLoader) };
   } finally {
     if (!previewFonts) fonts.dispose();
   }

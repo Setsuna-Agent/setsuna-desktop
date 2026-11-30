@@ -1,14 +1,22 @@
-import type { RuntimeMessage } from '@setsuna-desktop/contracts';
+import { parsePluginMentions, type RuntimeMessage } from '@setsuna-desktop/contracts';
+import { parseCollaborationAgentMentions } from '@setsuna-desktop/feature-collaboration/contracts';
 
-/** Route capabilities from task input, never from reports encoded as user-role context. */
-export function currentTurnSkillActivationText(messages: RuntimeMessage[], turnId: string): string {
-  const requests = messages.filter(isTaskInput);
-  const currentInputs = requests.filter((message) => message.turnId === turnId);
-  // Only legacy inputs lack a turn ID. A different turn's request must not activate this turn's plugins.
-  const legacyInput = currentInputs.length ? undefined : [...requests].reverse().find((message) => !message.turnId);
-  const inputs = currentInputs.length ? currentInputs : legacyInput ? [legacyInput] : [];
-  // Attachment metadata cannot stand in for an explicit Plugin reference in the request.
-  return inputs.map((message) => message.content.trim()).filter(Boolean).join('\n');
+/** Read the persisted transcript before hooks or compaction rewrite the model's copy of the request. */
+export function currentTurnCapabilityInputs(messages: readonly RuntimeMessage[], turnId: string, regeneratedInputId?: string) {
+  const requests = messages.filter((message) => isTaskInput(message) && !message.threadMessage);
+  const current = requests.filter((message) => message.turnId === turnId || message.id === regeneratedInputId);
+  // Legacy requests and assigned child tasks can route ordinary tools. Only the current user's own inputs carry explicit choices.
+  const legacyInput = current.length ? undefined : requests.reverse().find((message) => !message.turnId);
+  const inputs = legacyInput ? [legacyInput] : current;
+  const userInputs = current.filter((message) => !message.promptSource && message.inputKind !== 'subagent_task');
+  return {
+    taskText: inputs.map((message) => message.content.trim()).filter(Boolean).join('\n'),
+    userSelections: {
+      pluginIds: [...new Set(userInputs.flatMap((message) => parsePluginMentions(message.content).map(({ pluginId }) => pluginId)))],
+      skillIds: [...new Set(userInputs.flatMap((message) => message.skillIds ?? []))],
+    },
+    collaborationRoles: [...new Set(userInputs.flatMap((message) => parseCollaborationAgentMentions(message.content).map(({ role }) => role)))],
+  };
 }
 
 export function isTaskInput(message: RuntimeMessage): boolean {

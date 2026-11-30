@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { parsePluginMentions, type DesktopRuntimeClient, type RuntimeThread, type SendTurnInput, type WorkspaceProject } from '@setsuna-desktop/contracts';
+import { createNoopCollaborationRendererStateService, parseCollaborationAgentMentions } from '@setsuna-desktop/feature-collaboration/contracts';
 import { parseDesignSelectionMentions, type DesignSelectionReference } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { DesignChatFullscreenContext } from '@setsuna-desktop/feature-design/renderer';
 import { appReadySlot } from '@setsuna-desktop/renderer-contracts/shell';
@@ -11,6 +12,7 @@ import { RendererKernelProvider, RendererOwnedKeyedSlot, RendererRootSingleSlot 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppRouteSurface } from '../../../../src/app/layout/AppRouteSurface.js';
+import { CollaborationFeatureServiceBoundary } from '../../../../src/composition/CollaborationFeatureBoundary.js';
 import { DesignRouteBusyContext } from '../../../../src/composition/design/DesignChatHost.js';
 import DesignChatSidebar from '../../../../src/composition/design/DesignChatSidebar.js';
 
@@ -30,7 +32,12 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   });
   const features = await activateBuiltinRendererFeatures();
   onTestFinished(() => features.composition.dispose());
-  const project = { id: 'project', path: '/project', name: 'Design' } as WorkspaceProject;
+  const designer = { name: 'design-reviewer', displayName: '资深设计师' };
+  const roles = [designer];
+  const emptyCollaboration = createNoopCollaborationRendererStateService();
+  const collaboration = { ...emptyCollaboration, available: true, agentRoles: { ...emptyCollaboration.agentRoles, snapshot: () => roles } };
+  const project = { id: 'project', path: '/project', name: 'Design',
+    createdAt: '2026-01-05T00:00:00.000Z', updatedAt: '2026-01-05T00:00:00.000Z' } satisfies WorkspaceProject;
   let beginPick: (() => ((reference: DesignSelectionReference) => void) | undefined) | undefined;
   const reference = { documentId: 'canvas', boards: ['sidebar'], ids: ['active:rail', 'line/2'], label: '菜单短线 +1' };
   const binding = { subscribePicks(listener: NonNullable<typeof beginPick>) { beginPick = listener; return () => { beginPick = undefined; }; }, reveal: vi.fn(),
@@ -70,10 +77,14 @@ it('finishes a design turn across main-page navigation and reopens the conversat
     const target = id === earlier.id ? earlierThread : thread;
     return Object.assign(target, patch);
   });
+  const searchProjectEntries = vi.fn<DesktopRuntimeClient['searchProjectEntries']>(async (_target, query = '') => ({
+    entries: [{ name: 'README.md', kind: 'file', path: 'docs/README.md', parent: 'docs' }],
+    query, workspaceRoot: project.path, scanned: 1, truncated: true,
+  }));
   const client = { sendTurn, sendQueuedTurnInputNow, updateThread, getThread: async (id: string) => structuredClone(id === earlier.id ? earlierThread : thread), linkAttachment: vi.fn(async () => attachment),
     subscribeEvents,
     deleteAttachment: vi.fn(), getThreadIfChanged: async () => null,
-    searchProjectEntries: vi.fn(async () => ({ entries: [] })) } as unknown as DesktopRuntimeClient;
+    searchProjectEntries } as unknown as DesktopRuntimeClient;
   const renderChat = (onBusyChange?: (busy: boolean) => void) => <DesignChatSidebar binding={{ ...binding, onBusyChange }} project={project} conversations={conversations}
     runtime={{ client, config: null, selectConversationModel: vi.fn(), saveRuntimePreferences: vi.fn() }} />;
   const renderFile = () => <RendererOwnedKeyedSlot slot={workspacePanelSlot} entryKey="file" instanceKey="file" props={{
@@ -82,7 +93,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   }} />;
   type Route = 'design' | 'chat' | 'settings';
   const tree = (activeView: Route) => (
-    <I18nProvider initialLocale="zh-CN" messageCatalog={features.messages}><ToastProvider>
+    <I18nProvider initialLocale="zh-CN" messageCatalog={features.messages}><ToastProvider><CollaborationFeatureServiceBoundary service={collaboration}>
       <RendererKernelProvider runtime={features.rendererPlugins}>
         <RendererRootSingleSlot slot={appReadySlot} props={{
           renderDefault: () => <AppRouteSurface activeView={activeView} pluginProps={{ selectedViewKey: null, onBack: () => {} }}
@@ -93,7 +104,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
               : routeId === 'chat' ? renderFile() : null} />,
         }} />
       </RendererKernelProvider>
-    </ToastProvider></I18nProvider>
+    </CollaborationFeatureServiceBoundary></ToastProvider></I18nProvider>
   );
   const mount = (routeId: Route) => render(tree(routeId));
   const sidebar = mount('design');
@@ -109,6 +120,12 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   fireEvent.mouseDown(await screen.findByRole('option', { name: /Layout/ }));
   paste('/');
   fireEvent.mouseDown(await screen.findByRole('option', { name: /Tables/ }));
+  paste('@');
+  await screen.findByRole('option', { name: /README\.md/ });
+  const searchCount = searchProjectEntries.mock.calls.length;
+  await act(async () => { sidebar.rerender(tree('design')); });
+  expect(searchProjectEntries).toHaveBeenCalledTimes(searchCount);
+  fireEvent.mouseDown(await screen.findByRole('option', { name: designer.displayName }));
   paste('Use this card');
   const canvasFocus = screen.getByRole('button', { name: '新建设计对话' });
   canvasFocus.focus();
@@ -139,6 +156,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   expect(binding.bind).toHaveBeenLastCalledWith(id, reference.ids, sent.clientId);
   expect(parseDesignSelectionMentions(sent.input).map((mention) => mention.reference)).toEqual([reference]);
   expect(parsePluginMentions(sent.input)).toMatchObject([{ pluginId: 'tables' }]);
+  expect(parseCollaborationAgentMentions(sent.input)).toMatchObject([{ role: designer.name, displayName: designer.displayName }]);
   expect(sent).toMatchObject({ attachments: [attachment], skillReferences: [{ skillId: 'layout' }] });
   await waitFor(() => expect(subscribeEvents).toHaveBeenCalledWith(chat.id, expect.any(Number), expect.any(Function)));
   const firstTurnEvent = { threadId: chat.id, turnId: 'turn', createdAt: thread.createdAt };

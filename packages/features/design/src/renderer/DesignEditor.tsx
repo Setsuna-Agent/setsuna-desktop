@@ -47,6 +47,7 @@ import {
   movePositions, orderDesignBranches, planDesignLayerUpdate, transformDesignLayer,
 } from './design-canvas-edits.js';
 import type { Point } from './design-geometry.js';
+import { DesignDocumentLoading } from './document/DesignDocumentLoading.js';
 import { clipboardDesignImage, importLocalDesignImage, useDesignImageLoader, type LoadDesignImage } from './design-images.js';
 import { centerDesignLayer, designDrawingPlacement, resolveDesignInsertion, type DesignInsertionTarget } from './design-insertion.js';
 import type { DesignNodeEdit, InspectorCanvasPreview, InspectorFieldEdits } from './inspector/design-inspector-edit.js';
@@ -108,19 +109,19 @@ function isEditorEvent({ target, currentTarget }: SyntheticEvent<HTMLElement>) {
 }
 
 export default function DesignEditor({ layoutEngine, ...props }: DesignDocumentSurfaceProps & { layoutEngine: Yoga }) {
-  const { client, documentRef, libraryPreview } = props;
+  const { client, documentRef, libraryPreview, translate, visible } = props;
   const session = useDesignDocument(props);
   const source = session.snapshot?.document;
   const resources = useDesignLibraryResources(client, documentRef, source, session.watchAssetDirectories);
   const projected = useMemo(() => source ? projectDesignSurface(source, resources, libraryPreview) : null,
     [libraryPreview, resources, source]);
-  const fonts = useDesignFonts(client.fonts, projected, props.translate);
+  const fonts = useDesignFonts(client.fonts, projected, translate);
   // Reflow auto-sized text once its actual faces are available to the canvas.
   const scene = useMemo(() => projected ? resolveDesignScene(layoutEngine, projected, measureDesignText) : null,
     [layoutEngine, projected, fonts.revision]);
   const loadImage = useDesignImageLoader(client.assets, documentRef, projected, session.watchAssetDirectories);
   const shaders = useDesignShaderAssets(client, documentRef, projected, session.watchAssetDirectories);
-  if (!session.snapshot || !scene || !projected) return null;
+  if (!session.snapshot || !scene || !projected) return session.loading ? <DesignDocumentLoading translate={translate} visible={visible} /> : null;
   return <DesignFontsContext.Provider value={fonts}>
     <DesignShaderAssetsContext.Provider value={shaders}>
       <OpenDesignEditor {...props} {...session} key={session.snapshot.document.documentId} snapshot={session.snapshot}
@@ -152,8 +153,8 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     canvas.current?.focus();
   }, []);
   const clearWebMode = useCallback(() => setWebMode(undefined), []);
-  const { selectedIds, selectLayers, annotation, selectAnnotation, noteText, annotationPreview, previewAnnotation, inspectorCollapsed,
-    setInspectorCollapsed } = useDesignEditorSelection(snapshot.document, snapshot.revision, clearWebMode);
+  const { selectedIds, selectLayers, annotation, selectAnnotation, noteText, annotationPreview, previewAnnotation, inspectorOpen,
+    collapseInspector } = useDesignEditorSelection(snapshot.document, snapshot.revision, clearWebMode);
   const [tool, setTool] = useState<DesignTool>('select');
   const [drawingMode, setDrawingMode] = useState(false);
   const [drawingInks, setDrawingInks] = useState(initialDrawingInks);
@@ -209,7 +210,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   }), [document, openVariables, resources, styles]);
   const boards = useMemo(() => designPrototypeBoards(document, scene), [document, scene]);
   const drawingInk = drawingMode && isDrawingInkTool(tool) ? drawingInks[tool] : undefined;
-  const showInspector = (Boolean(annotation) || selectedIds.length > 0) && !inspectorCollapsed && !drawingInk;
+  const showInspector = inspectorOpen && !drawingInk;
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const node = selectedId ? document.nodes[selectedId] : undefined;
   const box = selectedId ? scene[selectedId] : undefined;
@@ -780,7 +781,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
     view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, projects, settings, toggleSetting, completeFileAction: onFileAction, scripts: currentScripts,
-        translate: t, canvas: () => canvas.current, select: selectLayers, refreshFonts: () => fontCatalog?.updateCatalog() ?? Promise.resolve(),
+        translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'), refreshFonts: () => fontCatalog?.updateCatalog() ?? Promise.resolve(),
         deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
     }} /> : undefined;
 
@@ -800,7 +801,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       exportSketch: !exportActions.busy && canExportSketch
         ? () => exportSelection({ kind: 'sketch', action: 'save' }, 'document') : undefined }}
     prototype={{ interactive: prototypeInteractive, play: startBoard ? () => playPrototype(startBoard) : undefined }} />;
-  const closeInspector = () => { setInspectorCollapsed(true); canvas.current?.focus(); };
+  const closeInspector = () => { collapseInspector(); canvas.current?.focus(); };
   return <DesignStyleContext.Provider value={styleCatalog}><DesignGradientSessionProvider>
     <section className="design-editor" aria-label={t('feature.design.workspace')} aria-busy={busy || importingAsset}
     onKeyDown={handleKeyDown} onPaste={handlePaste} onPointerDownCapture={mcp.activate} onFocusCapture={mcp.activate}>

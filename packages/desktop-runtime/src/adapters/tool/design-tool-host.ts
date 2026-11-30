@@ -3,6 +3,8 @@ import { chatDesignTool, type ChatDesignTools, designToolNames, type DesignToolS
 import { resolveDesignInputSelection } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { recordInput } from '../../shared/unknown.js';
 import type { ToolExecutionContext, ToolHost } from '../../ports/tool-host.js';
+import type { ThreadAttachmentImageSource } from '../../utils/thread-attachment-image.js';
+import { cropDesignImage, designCropImageDefinition, DESIGN_CROP_IMAGE_TOOL_NAME } from './design-crop-image.js';
 
 // The PC host executes these with the same workspace, sandbox and process ownership as ordinary chat.
 const workspaceReads = new Set(['list_directory', 'read_file', 'find_files', 'search_text']);
@@ -19,9 +21,11 @@ function canWriteDesign(context: ToolExecutionContext) {
 
 export class DesignToolHost implements ToolHost {
   private service?: DesignToolService;
-  private readonly names = new Set<string>(designToolNames);
+  private readonly names = new Set<string>([...designToolNames, DESIGN_CROP_IMAGE_TOOL_NAME]);
 
   private chat?: ChatDesignTools;
+
+  constructor(private readonly referenceImages: ThreadAttachmentImageSource) {}
 
   bind(service: DesignToolService, chat?: ChatDesignTools) {
     this.chat = chat;
@@ -86,7 +90,8 @@ export class DesignToolHost implements ToolHost {
     const launcher = this.chat && canLaunchCanvas(context) && canvas !== 'participant' ? [this.chat.definition(writable, canvas === 'owner')] : [];
     const scope = !canvas && context.featureId === 'design' ? this.service.scope(context.threadId, context.turnId, context.inputClientId) : undefined;
     if (!scope && !canvas) return launcher;
-    return [...launcher, ...this.service.definitions.filter(({ name }) => {
+    const crop = context.modelCapabilities?.supportsImages === true ? [designCropImageDefinition(context.interfaceLanguage)] : [];
+    return [...launcher, ...crop, ...this.service.definitions.filter(({ name }) => {
       if (name === 'design_document') return writable && scope?.kind === 'document';
       if (name === 'design_preview') return context.modelCapabilities?.supportsImages === true;
       return writable || ['design_inspect', 'design_resources', 'design_prototype'].includes(name);
@@ -122,8 +127,9 @@ export class DesignToolHost implements ToolHost {
       return this.chat.execute(args, { projectId: context.projectId, threadId: context.threadId, turnId: context.turnId },
         { writable: canWriteDesign(context), networkAccess }, context.signal);
     }
-    const tool = designToolNames.find((item) => item === name);
+    const tool = name === DESIGN_CROP_IMAGE_TOOL_NAME ? name : designToolNames.find((item) => item === name);
     if (!tool || !context.signal || !(await this.listTools(context)).some((item) => item.name === tool)) throw new Error('Design tool unavailable.');
+    if (tool === DESIGN_CROP_IMAGE_TOOL_NAME) return cropDesignImage(this.referenceImages, args, context);
     const input = recordInput(args);
     if (tool === 'design_asset' && input.action === 'linkedImage'
       && !networkAccess) {

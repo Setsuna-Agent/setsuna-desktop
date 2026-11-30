@@ -1,6 +1,6 @@
 import type { RuntimeMessage } from '@setsuna-desktop/contracts';
 import { describe, expect, it } from 'vitest';
-import { currentTurnSkillActivationText } from '../../../src/loop/context/runtime-skill-activation-context.js';
+import { currentTurnCapabilityInputs } from '../../../src/loop/context/runtime-skill-activation-context.js';
 
 describe('current turn capability activation', () => {
   it('ignores runtime and agent context even when it uses the user role', () => {
@@ -15,10 +15,10 @@ describe('current turn capability activation', () => {
       { role: 'tool' },
     ];
     const input = message('Check git status.');
-    expect(currentTurnSkillActivationText([
+    expect(currentTurnCapabilityInputs([
       input,
       ...contexts.map((context) => message('Found report.docx and [$Vercel](plugin://vercel)', context)),
-    ], 'turn_current')).toBe(input.content);
+    ], 'turn_current').taskText).toBe(input.content);
   });
 
   it('keeps assigned tasks and user steering but excludes attachment metadata from Plugin selection', () => {
@@ -30,7 +30,7 @@ describe('current turn capability activation', () => {
         { id: 'output', name: 'generated.png', type: 'image/png', size: 10, source: 'generated', assetId: 'asset' },
       ],
     });
-    expect(currentTurnSkillActivationText([task, correction], 'turn_current'))
+    expect(currentTurnCapabilityInputs([task, correction], 'turn_current').taskText)
       .toBe('Create a docx report.\nAlso inspect the attachment.');
   });
 
@@ -38,9 +38,24 @@ describe('current turn capability activation', () => {
     const legacy = message('Inspect code.', { turnId: undefined });
     const hidden = message('Use PDF.', { turnId: undefined, visibility: 'model' });
     const previous = message('Create a docx report.', { turnId: 'turn_previous' });
-    expect(currentTurnSkillActivationText([legacy, hidden], 'turn_current')).toBe('Inspect code.');
-    expect(currentTurnSkillActivationText([previous, hidden], 'turn_current')).toBe('');
-    expect(currentTurnSkillActivationText([legacy, message('Check git status.')], 'turn_current')).toBe('Check git status.');
+    expect(currentTurnCapabilityInputs([legacy, hidden], 'turn_current').taskText).toBe('Inspect code.');
+    expect(currentTurnCapabilityInputs([previous, hidden], 'turn_current').taskText).toBe('');
+    expect(currentTurnCapabilityInputs([legacy, message('Check git status.')], 'turn_current').taskText).toBe('Check git status.');
+  });
+
+  it('preserves the original user choices on regeneration and adds only the user’s own steering', () => {
+    const original = message('[$Camera](plugin://camera) [@Reviewer](agent://reviewer)', { turnId: 'old', skillIds: ['capture'] });
+    const other = '[$Other](plugin://other) [@Other](agent://other)';
+    const steered = currentTurnCapabilityInputs([
+      message(other, { turnId: 'old', skillIds: ['earlier'] }),
+      original,
+      message(other, { turnId: 'regenerated', promptSource: 'collaboration', inputKind: 'subagent_task', skillIds: ['inherited'] }),
+      message(other, { turnId: 'regenerated', visibility: 'model', skillIds: ['from-context'] }),
+      message('[@Detail](agent://detail)', { turnId: 'regenerated', skillIds: ['inspect'] }),
+    ], 'regenerated', original.id);
+    expect(steered.taskText).toContain(other);
+    expect(steered.userSelections).toEqual({ pluginIds: ['camera'], skillIds: ['capture', 'inspect'] });
+    expect(steered.collaborationRoles).toEqual(['reviewer', 'detail']);
   });
 });
 

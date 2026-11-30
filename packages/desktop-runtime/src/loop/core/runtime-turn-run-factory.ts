@@ -15,6 +15,7 @@ import type { Clock } from '../../ports/clock.js';
 import type { ConfigStore } from '../../ports/config-store.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
 import type { ThreadStore } from '../../ports/thread-store.js';
+import { isTaskInput } from '../context/runtime-skill-activation-context.js';
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
 import type { RuntimeModelInputGuard } from './runtime-model-input-guard.js';
@@ -56,6 +57,7 @@ export type RuntimeTurnExecutionInput = {
   samplingModel?: RuntimeResolvedTurnModel;
   signal: AbortSignal;
   skillIds: string[];
+  inheritedSkillIds?: readonly string[];
   skillReferences?: RuntimeMessage['skillReferences'];
   text: string;
   turnModel?: RuntimeResolvedTurnModel;
@@ -216,7 +218,8 @@ export class RuntimeTurnRunFactory {
     }, (task) => this.options.runTurn({
       attachments,
       signal: task.controller.signal,
-      skillIds: [...(input.skillIds ?? [...thread.messages].reverse().find((message) => message.role === 'user' && message.skillIds?.length)?.skillIds ?? [])],
+      skillIds: [...(input.skillIds ?? [])],
+      inheritedSkillIds: input.skillIds === undefined ? lastInputSkillIds(thread) : undefined,
       text,
       turnModel,
       thinkingOptions: input.configuration ? {
@@ -368,7 +371,6 @@ export class RuntimeTurnRunFactory {
     }
 
     const text = typeof input.content === 'string' ? input.content.trim() : originalMessage.content.trim();
-    const skillIds = input.skillIds ?? originalMessage.skillIds ?? [];
     let attachments = this.options.normalizeAttachments(input.attachments ?? originalMessage.attachments);
     if (!text && !attachments.length) throw new Error('Message content is required.');
     const config = await this.options.configStore?.getConfig().catch(() => null);
@@ -389,16 +391,21 @@ export class RuntimeTurnRunFactory {
     await this.options.inputGuard.assertAttachmentsSupported(attachments, (samplingModel ?? turnModel)?.model);
     // Validate ownership before editing or truncating history; a rejected asset must leave it intact.
     attachments = await this.options.claimAttachments(threadId, attachments);
+    const legacySkills = legacyChildResumeSkills(originalThread, originalMessage);
+    const selectedSkillIds = input.skillIds ?? legacySkills?.skillIds;
+    const inheritedSkillIds = legacySkills && input.skillIds !== undefined ? [] : legacySkills?.inheritedSkillIds;
     if (
       text !== originalMessage.content
       || input.attachments !== undefined
       || input.skillIds !== undefined
       || input.skillReferences !== undefined
+      || legacySkills
     ) {
       await this.options.threadStore.updateMessage(threadId, messageId, {
         content: text,
         ...(input.attachments !== undefined ? { attachments: attachments.filter(isRuntimeInputMessageAttachment) } : {}),
-        skillIds,
+        ...(selectedSkillIds !== undefined ? { skillIds: selectedSkillIds } : {}),
+        ...(inheritedSkillIds !== undefined ? { inheritedSkillIds } : {}),
         ...(input.skillReferences !== undefined ? { skillReferences: input.skillReferences } : {}),
       });
     }
@@ -420,6 +427,7 @@ export class RuntimeTurnRunFactory {
       samplingModel,
       signal: task.controller.signal,
       skillIds: userMessage.skillIds ?? [],
+      inheritedSkillIds: userMessage.inheritedSkillIds,
       skillReferences: userMessage.skillReferences,
       text,
       turnModel,
@@ -501,6 +509,25 @@ function reviewTurnOptions(
 
 function isCollaborationChildThread(thread: RuntimeThread): boolean {
   return thread.kind !== 'side' && Boolean(thread.parentThreadId);
+}
+
+function lastInputSkillIds(thread: RuntimeThread) {
+  const previous = [...thread.messages].reverse().find((message) =>
+    message.role === 'user' && (message.skillIds !== undefined || message.inheritedSkillIds !== undefined));
+  return [...new Set([...(previous?.skillIds ?? []), ...(previous?.inheritedSkillIds ?? [])])];
+}
+
+/** Older manual child resumes copied the preceding skills into the first user message. Steers made later in that turn are genuine choices. */
+function legacyChildResumeSkills(thread: RuntimeThread, message: RuntimeMessage) {
+  if (!isCollaborationChildThread(thread) || !message.turnId || message.promptSource || message.inputKind
+    || message.inheritedSkillIds !== undefined || !message.skillIds?.length) return;
+  const firstInput = thread.messages.find((item) => item.turnId === message.turnId && !item.threadMessage && isTaskInput(item));
+  if (firstInput?.id !== message.id) return;
+  const referenced = new Set(message.skillReferences?.map(({ skillId }) => skillId));
+  return {
+    skillIds: message.skillIds.filter((id) => referenced.has(id)),
+    inheritedSkillIds: message.skillIds.filter((id) => !referenced.has(id)),
+  };
 }
 
 function turnThinkingOptions(input: { thinking?: boolean; thinkingEffort?: string }): RuntimeTurnThinkingOptions {

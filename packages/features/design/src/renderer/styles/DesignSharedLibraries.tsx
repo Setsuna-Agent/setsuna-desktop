@@ -61,7 +61,7 @@ export function DesignSharedLibraries({ client, document, documentRef, watchDire
     });
   }, [byPath, document.libraries, documentRef, fileRevision]);
   const byThumbnail = useMemo(() => new Map(sources.map(({ thumbnailId, ref }) => [thumbnailId, ref])), [sources]);
-  const observe = useDesignDocumentThumbnails(scrollRef, client, byThumbnail, true, fileRevision);
+  const observe = useDesignDocumentThumbnails(scrollRef, client, byThumbnail, true, { fileRevision });
   const items = sources.map((source) => ({ ...source,
     thumbnail: <DesignThumbnail id={source.thumbnailId} observe={observe} fallback={<File size={25} strokeWidth={1.5} />} />,
   }));

@@ -104,7 +104,7 @@ describe('bundled media extensions', () => {
     }
   });
 
-  it('keeps vision tool behavior in the bundle and passes only attachment ids to the host bridge', async () => {
+  it('uses the vision bridge for text models or explicit selections, even when the worker is already active', async () => {
     const root = path.resolve('plugins/openai-vision-recognition');
     const manifest = await readPluginManifest(root);
     expect(manifest.extension?.capabilities).toEqual(['tools', 'vision-recognition']);
@@ -134,19 +134,26 @@ describe('bundled media extensions', () => {
       turnId: 'turn_1',
       toolCallId: 'call_1',
       modelCapabilities: { supportsImages: true },
+      selectedPluginIds: [OPENAI_VISION_RECOGNITION_PLUGIN_ID],
     };
+    const args = { attachment_id: 'attachment_asset_1', prompt: 'Describe the dialog.' };
 
     try {
-      await expect(host.listTools(context)).resolves.toEqual([
+      const textModel = { ...context, modelCapabilities: { supportsImages: false } };
+      await expect(host.listTools(textModel)).resolves.toEqual([
         expect.objectContaining({
           name: OPENAI_VISION_RECOGNITION_TOOL_NAME,
           description: expect.stringContaining('call this tool only when the user explicitly asks'),
         }),
       ]);
-      await expect(host.runTool(OPENAI_VISION_RECOGNITION_TOOL_NAME, {
-        attachment_id: 'attachment_asset_1',
-        prompt: 'Describe the dialog.',
-      }, context)).resolves.toMatchObject({
+      await expect(host.listTools(context)).resolves.toEqual([]);
+      await expect(host.runTool(OPENAI_VISION_RECOGNITION_TOOL_NAME, args, context)).rejects.toThrow('Select the vision recognition plugin or its Skill');
+      expect(analyze).not.toHaveBeenCalled();
+
+      const pluginSelected = { ...context, userSelections: { pluginIds: [OPENAI_VISION_RECOGNITION_PLUGIN_ID], skillIds: [] } };
+      const skillSelected = { ...context, userSelections: { pluginIds: [], skillIds: manifest.skillEntries.map(({ id }) => id) } };
+      await expect(host.listTools(pluginSelected)).resolves.toEqual([expect.objectContaining({ name: OPENAI_VISION_RECOGNITION_TOOL_NAME })]);
+      await expect(host.runTool(OPENAI_VISION_RECOGNITION_TOOL_NAME, args, skillSelected)).resolves.toMatchObject({
         content: 'Vision model analysis for settings.png:\nThe screenshot contains a settings dialog.',
         preview: 'The screenshot contains a settings dialog.',
         data: {
@@ -156,10 +163,7 @@ describe('bundled media extensions', () => {
         },
         containsExternalContext: true,
       });
-      expect(analyze).toHaveBeenCalledWith({
-        attachment_id: 'attachment_asset_1',
-        prompt: 'Describe the dialog.',
-      }, expect.objectContaining({ threadId: 'thread_1', turnId: 'turn_1' }));
+      expect(analyze).toHaveBeenCalledExactlyOnceWith(args, expect.objectContaining({ threadId: 'thread_1', turnId: 'turn_1' }));
     } finally {
       await manager.shutdown();
     }
@@ -275,7 +279,7 @@ async function installedRecord(
     installPath: root,
     manifestPath: manifest.manifestPath,
     skills: [],
-    skillEntries: [],
+    skillEntries: manifest.skillEntries.map(({ id, relativePath }) => ({ id, relativePath })),
     mcpServers: [],
     mcpServerInputs: [],
     hooks: [],

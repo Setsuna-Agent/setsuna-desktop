@@ -16,7 +16,8 @@ import { useDesignClient } from '../../../composition/design/DesignClientContext
 import type { Translate } from '../../../shared/i18n/I18nProvider.js';
 import { useBrowserTabMentions } from '../mentions/BrowserTabReference.js';
 import { usePluginAppCatalog } from '../../../kernel/declarative-plugin-ui/app-appearance/usePluginAppCatalog.js';
-import { chatMentionItems, type ChatMentionItem } from '../mentions/chatMentionItems.js';
+import { chatMentionItemKey, chatMentionItems, type ChatMentionItem } from '../mentions/chatMentionItems.js';
+import { useChatAgentMentions } from '../mentions/useChatAgentMentions.js';
 import type { SlashCommandMenuItem } from './ChatSlashCommandMenu.js';
 import {
   createChatComposerCommandState,
@@ -30,6 +31,7 @@ import {
 
 export function useChatCommandController({
   activeProject,
+  allowAgentMentions = false,
   designProjectId,
   draft,
   plugins,
@@ -39,6 +41,7 @@ export function useChatCommandController({
   t,
 }: {
   activeProject?: WorkspaceProject;
+  allowAgentMentions?: boolean;
   designProjectId?: string;
   draft: string;
   plugins: readonly RuntimePluginSummary[];
@@ -47,7 +50,7 @@ export function useChatCommandController({
   slashMenuBlocked: boolean;
   t: Translate;
 }) {
-  const [activeMentionIndex, setActiveMentionIndex] = useState(0);
+  const [activeMentionKey, setActiveMentionKey] = useState<string | null>(null);
   const [activeSlashIndex, setActiveSlashIndex] = useState(0);
   const [cursorOffset, setCursorOffset] = useState<number | null>(null);
   const [dismissedMentionDraft, setDismissedMentionDraft] = useState('');
@@ -89,11 +92,16 @@ export function useChatCommandController({
     return () => controller.abort();
   }, [client, projectId, toast]);
   const designs = projectId && designList?.projectId === projectId ? designList.owners : undefined;
-  const mentionItems = useMemo(() => chatMentionItems(browserTabs, searchState.entries, state.mentionQuery, apps, designs),
-    [browserTabs, searchState.entries, state.mentionQuery, apps, designs]);
-  const browserTabIds = browserTabs.map((tab) => tab.id).join('\n');
-  useEffect(() => { setActiveMentionIndex(0); }, [state.mentionQuery, browserTabIds]);
-  const mentionIndex = Math.min(activeMentionIndex, Math.max(0, mentionItems.length - 1));
+  const agents = useChatAgentMentions(allowAgentMentions && state.mentionMenuOpen);
+  const mentionItems = useMemo(() => chatMentionItems(browserTabs, searchState.entries, state.mentionQuery, { apps, designs, agents }),
+    [browserTabs, searchState.entries, state.mentionQuery, apps, designs, agents]);
+  // A late role or file listing can insert options ahead of the user's selection.
+  const mentionIndex = activeMentionKey === null ? 0 : Math.max(0, mentionItems.findIndex((item) => chatMentionItemKey(item) === activeMentionKey));
+  const setActiveMentionIndex = useCallback((index: number) => {
+    const item = mentionItems[index];
+    setActiveMentionKey(item ? chatMentionItemKey(item) : null);
+  }, [mentionItems]);
+  useEffect(() => { setActiveMentionKey(null); }, [activeProject?.id, state.mentionCommand?.start, state.mentionMenuOpen, state.mentionQuery]);
 
   useEffect(() => {
     if (!state.mentionMenuOpen || !activeProject) {
@@ -101,7 +109,6 @@ export function useChatCommandController({
       return undefined;
     }
 
-    setActiveMentionIndex(0);
     return startProjectEntrySearch({
       onStateChange: setSearchState,
       query: state.mentionQuery,
@@ -205,7 +212,7 @@ export function useChatCommandController({
       return false;
     }
     return undefined;
-  }, [mentionIndex, draft, mentionItems]);
+  }, [mentionIndex, draft, mentionItems, setActiveMentionIndex]);
 
   const handleSlashKeyDown = useCallback((
     event: ReactKeyboardEvent,

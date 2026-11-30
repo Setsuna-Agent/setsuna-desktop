@@ -75,8 +75,10 @@ export function useDesktopNavigation({
   const [renamingThread, setRenamingThread] = useState<RuntimeThreadSummary | null>(null);
   const [renameThreadTitle, setRenameThreadTitle] = useState('');
   const navigationRequests = useLatestRequestGuard();
+  const currentThreadId = currentThread?.id ?? null;
   const currentProjectId = currentThread ? currentThread.projectId ?? null : activeProjectId;
   const currentWorkspaceId = currentThread?.workspaceId ?? currentThread?.projectId ?? currentThread?.id ?? activeProjectId;
+  const canRememberChatSelection = !currentThread || isHomeConversationThread(currentThread);
   const openSidebarSearch = useCallback((category: SidebarSearchCategory = 'all') => {
     setSidebarSearchValue('');
     setSidebarSearchTarget({ category, projectId: currentProjectId });
@@ -95,7 +97,7 @@ export function useDesktopNavigation({
     const isLatest = navigationRequests.begin();
     if (isFeatureConversationView(activeViewRef.current) && !isFeatureConversationView(nextView)) {
       const previous = chatBeforeFeatureView.current ?? { threadId: null, projectId: null };
-      if ((currentThread?.id ?? null) !== previous.threadId || currentProjectId !== previous.projectId) {
+      if (currentThreadId !== previous.threadId || currentProjectId !== previous.projectId) {
         if (!await confirmDiscardProjectFile() || !isLatest()) return;
         let thread: RuntimeThread | null = null;
         if (previous.threadId) {
@@ -118,15 +120,14 @@ export function useDesktopNavigation({
     if (isFeatureConversationView(nextView) && !isFeatureConversationView(activeViewRef.current)) {
       // Feature views borrow the conversation surface, not the chat destination.
       // Preserve null as well: a new-chat draft must return to its own slot.
-      const isChat = !currentThread || isHomeConversationThread(currentThread);
       chatBeforeFeatureView.current = {
-        threadId: isChat ? currentThread?.id ?? null : null,
-        projectId: isChat ? currentProjectId : null,
+        threadId: canRememberChatSelection ? currentThreadId : null,
+        projectId: canRememberChatSelection ? currentProjectId : null,
       };
     }
     activeViewRef.current = nextView;
     setActiveView(nextView);
-  }, [client, confirmDiscardProjectFile, currentProjectId, currentThread, currentWorkspaceId, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
+  }, [canRememberChatSelection, client, confirmDiscardProjectFile, currentProjectId, currentThreadId, currentWorkspaceId, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
 
   const closeNavigationMenus = useCallback(() => {
     setProjectActionMenuId(null);

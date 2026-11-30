@@ -4,11 +4,12 @@ import type { DesignDocument } from '../../contracts/index.js';
 import type { DesignNoteTextDraft, DesignNoteTextFieldState } from '../annotations/design-note-text.js';
 
 const noLayers: readonly string[] = [];
-type Selection = Readonly<{ kind: 'layers'; ids: readonly string[] }> | Readonly<{ kind: 'annotation'; id: string }>;
+type Selection = Readonly<{ inspectorOpen: boolean } & (
+  { kind: 'layers'; ids: readonly string[] } | { kind: 'annotation'; id: string }
+)>;
 
 export function useDesignEditorSelection(document: DesignDocument, revision: string, clearWebMode: () => void) {
-  const [selection, setSelection] = useState<Selection>({ kind: 'layers', ids: noLayers });
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [selection, setSelection] = useState<Selection>({ kind: 'layers', ids: noLayers, inspectorOpen: false });
   // A blur save can fail after selection has moved to another inspector.
   const [noteDrafts, setNoteDrafts] = useState<ReadonlyMap<string, DesignNoteTextDraft>>(() => new Map());
   const [preview, setPreview] = useState<Readonly<{ id: string; patch: DesignAnnotationUpdate; owner: string; revision: string }>>();
@@ -34,24 +35,28 @@ export function useDesignEditorSelection(document: DesignDocument, revision: str
     },
   };
 
-  const selectLayers = useCallback((next: SetStateAction<readonly string[]>) => {
-    setSelection((current) => ({
-      kind: 'layers', ids: typeof next === 'function' ? next(current.kind === 'layers' ? current.ids : noLayers) : next,
-    }));
+  const selectLayers = useCallback((next: SetStateAction<readonly string[]>, source: 'user' | 'agent' = 'user') => {
+    setSelection((current) => {
+      const ids = typeof next === 'function' ? next(current.kind === 'layers' ? current.ids : noLayers) : next;
+      // A design command can move the selection while the user keeps the inspector closed.
+      return { kind: 'layers', ids, inspectorOpen: ids.length > 0 && (source === 'user' || current.inspectorOpen) };
+    });
     clearWebMode();
-    setInspectorCollapsed(false);
     setPreview(undefined);
   }, [clearWebMode]);
 
   const selectAnnotation = useCallback((id: string | undefined) => {
-    setSelection(id === undefined ? { kind: 'layers', ids: noLayers } : { kind: 'annotation', id });
+    setSelection(id === undefined ? { kind: 'layers', ids: noLayers, inspectorOpen: false } : { kind: 'annotation', id, inspectorOpen: true });
     clearWebMode();
-    setInspectorCollapsed(false);
     setPreview(undefined);
   }, [clearWebMode]);
 
+  const collapseInspector = useCallback(() => {
+    setSelection((current) => current.inspectorOpen ? { ...current, inspectorOpen: false } : current);
+  }, []);
+  const inspectorOpen = selection.inspectorOpen && (Boolean(annotation) || selectedIds.length > 0);
   return {
-    selectedIds, selectLayers, annotation, selectAnnotation, noteText, inspectorCollapsed, setInspectorCollapsed,
+    selectedIds, selectLayers, annotation, selectAnnotation, noteText, inspectorOpen, collapseInspector,
     annotationPreview: preview && preview.revision === revision && preview.id === annotation?.id ? preview.patch : undefined,
     previewAnnotation(patch: DesignAnnotationUpdate | undefined, owner: string) {
       if (!annotation) return;

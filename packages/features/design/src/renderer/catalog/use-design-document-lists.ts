@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { workspaceFilePathKey, type WorkspaceProjectRoot } from '@setsuna-desktop/contracts';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { designDocumentFileExtension, type DesignDocumentListEntry, type DesignWorkspace } from '../../contracts/index.js';
 import type { DesignClient } from '../client.js';
 import type { WatchDesignDirectories } from '../design-images.js';
+import { useDesignCatalogSessionState } from './design-catalog-session.js';
 
 export type DesignListingScope = Readonly<{ scope: DesignWorkspace; root: WorkspaceProjectRoot; source: readonly string[] }>;
 export type WatchDesignRootDirectories = (root: string, ...args: Parameters<WatchDesignDirectories>) => ReturnType<WatchDesignDirectories>;
@@ -14,10 +15,11 @@ export function designListingKey({ root }: DesignListingScope): string {
 
 const concurrentListings = 4;
 const emptyListing: readonly DesignDocumentListEntry[] = [];
+const emptyListings: ReadonlyMap<string, readonly DesignDocumentListEntry[] | null> = new Map();
 
 export function useDesignDocumentLists(client: DesignClient, scopes: readonly DesignListingScope[],
   watchDirectories: WatchDesignRootDirectories | undefined, onError: (error: unknown) => void) {
-  const [lists, setLists] = useState<ReadonlyMap<string, readonly DesignDocumentListEntry[] | null>>(() => new Map());
+  const [lists, setLists] = useDesignCatalogSessionState('design:listings', client, emptyListings);
   const scheduleRefresh = useRef<() => void>();
   useEffect(() => {
     if (!scopes.length) return;
@@ -90,6 +92,6 @@ export function useDesignDocumentLists(client: DesignClient, scopes: readonly De
       window.removeEventListener('focus', refresh);
       for (const stop of watchers.values()) stop();
     };
-  }, [client, scopes, watchDirectories, onError]);
+  }, [client, scopes, watchDirectories, onError, setLists]);
   return { lists, refresh: () => scheduleRefresh.current?.() };
 }

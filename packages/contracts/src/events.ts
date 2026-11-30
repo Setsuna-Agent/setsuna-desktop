@@ -166,6 +166,7 @@ export type CoreRuntimeEvent =
         content: string;
         attachments?: RuntimeMessage['attachments'];
         skillIds?: string[];
+        inheritedSkillIds?: string[];
         skillReferences?: RuntimeSkillReference[];
       }
     >

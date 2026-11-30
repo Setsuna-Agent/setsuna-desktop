@@ -47,6 +47,7 @@ import { memoryCitationEntriesFromMessages } from './chatMemoryCitations.js';
 import { visibleMarkdownContent } from './chatThinkingContent.js';
 import { ChatMessageAttachments } from './ChatMessageAttachments.js';
 import { UserMessageContent } from './messages/ChatUserMessageContent.js';
+import { UserMessageMetadata } from './messages/UserMessageMetadata.js';
 import { ChatErrorMessage } from './ChatErrorMessage.js';
 import { ChatMessageFooter } from './ChatMessageFooter.js';
 import { ChatReviewSummaryCard } from './review/ChatReviewSummaryCard.js';
@@ -171,6 +172,7 @@ export const MessageItem = memo(function MessageItem({
       <div className="chat-user-turn">
         <MessageBubble
           className={`chat-user-bubble ${hasAttachments ? 'chat-user-bubble--with-attachments' : ''}`}
+          header={<UserMessageMetadata message={message} />}
           content={<UserMessageContent message={message} streaming={streaming} />}
           footer={pending ? undefined : (
             <ChatMessageFooter
@@ -524,12 +526,14 @@ function GuidanceMessageList({ handledMessageIds, markerMode = 'none', messages 
 
 function GuidanceMessage({ message }: { message: RuntimeMessage }) {
   return (
-    <div className="chat-guidance-message">
-      <div className="chat-guidance-message__bubble">
-        <UserMessageContent message={message} streaming={false} />
-      </div>
-      <ChatMessageFooter align="end" message={message} forkMessageId={null} timePosition="none" />
-    </div>
+    <MessageBubble
+      className="chat-guidance-message"
+      header={<UserMessageMetadata message={message} />}
+      content={<UserMessageContent message={message} streaming={false} />}
+      footer={<ChatMessageFooter align="end" message={message} forkMessageId={null} timePosition="none" />}
+      align="end"
+      variant="soft"
+    />
   );
 }
 

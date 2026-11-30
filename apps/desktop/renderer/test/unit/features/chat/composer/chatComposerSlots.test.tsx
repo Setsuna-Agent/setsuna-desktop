@@ -1,7 +1,10 @@
 import type { ComposerSlot } from '../../../../../src/features/chat/composer/editor/types.js';
 import type { WorkspaceEntrySearchItem } from '@setsuna-desktop/contracts';
 import { describe, expect, it } from 'vitest';
+import { chatMentionItems } from '../../../../../src/features/chat/mentions/chatMentionItems.js';
+import { createChatComposerClipboardPastePlan } from '../../../../../src/features/chat/composer/chatComposerClipboard.js';
 import {
+  createChatMentionSlots,
   createSelectedSkillReferences,
   createSelectedSkillSlot,
   createReferenceDraftSlots,
@@ -12,6 +15,26 @@ import {
   filterSelectedSkillsBySlots,
   getChatComposerSlotReference,
 } from '../../../../../src/features/chat/composer/chatComposerSlots.js';
+
+it('preserves a custom agent display name and its separate ID through draft recovery and paste', () => {
+  const displayName = '代码审阅[日常] 🐙';
+  const builtinAgent = { name: 'explorer', displayName };
+  const agents = [builtinAgent, { name: 'patch-reviewer', displayName }];
+  expect(chatMentionItems([], [], '', { agents: [builtinAgent] })).toEqual([]);
+  const matches = chatMentionItems([], [], '审阅', { agents });
+  expect(matches).toHaveLength(1);
+  const [match] = matches;
+  if (!match) throw new Error('Expected to find the saved role');
+  const [slot] = createChatMentionSlots(match);
+  if (slot?.type !== 'tag') throw new Error('Expected a selected role');
+  expect(slot.props.value).toBe('[@代码审阅\\[日常\\] 🐙](agent://patch-reviewer)');
+
+  const role = { type: 'agent', role: 'patch-reviewer', displayName };
+  const restored = createReferenceDraftSlots(`${slot.props.value} 和 [@default](agent://default) 检查 @审阅`, []);
+  expect(restored.map(getChatComposerSlotReference).filter(Boolean)).toEqual([role, { type: 'agent', role: 'default' }]);
+  const clipboard = JSON.stringify({ version: 1, parts: [getChatComposerSlotReference(slot)] });
+  expect(createChatComposerClipboardPastePlan(clipboard, [])?.slots.map(getChatComposerSlotReference)).toEqual([role]);
+});
 
 const entry: WorkspaceEntrySearchItem = {
   kind: 'file',

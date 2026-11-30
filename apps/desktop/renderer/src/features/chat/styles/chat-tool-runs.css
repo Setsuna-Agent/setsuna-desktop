@@ -541,6 +541,16 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   flex-basis: var(--desktop-inline-icon-size);
 }
 
+.chat-tool-run__icon:has(> .chat-tool-run__group-preview) {
+  width: auto;
+  flex-basis: auto;
+}
+
+.chat-tool-run__group-preview {
+  display: inline-flex;
+  align-items: center;
+}
+
 .chat-tool-run__summary-text {
   display: flex;
   flex: 0 1 auto;
