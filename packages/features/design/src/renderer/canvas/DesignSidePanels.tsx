@@ -53,7 +53,7 @@ export function DesignPanelLayout({ layersOpen, inspectorOpen, hasChat, toolbarP
   const availableSidebarSpace = Math.max(0, availableWidth - 160);
   const sidebarLimit = Math.max(0, availableSidebarSpace - (inspectorOpen ? inspectorWidth : 0));
   const sidebarSpace = Math.floor(availableWidth * (inspectorOpen ? 0.55 : 0.72));
-  const initialLayersWidth = hasChat ? 384 : workspace ? 312 : standard.initial;
+  const initialLayersWidth = hasChat ? 416 : workspace ? 312 : standard.initial;
   const layersMax = Math.min(sidebarLimit, hasChat ? Math.min(520, sidebarSpace) : standard.max);
   const bounds = {
     inspector: standard,

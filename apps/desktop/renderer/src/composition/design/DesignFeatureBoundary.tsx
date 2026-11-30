@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import type { DesktopWorkspaceEntriesWatchOptions, WorkspaceFileRead } from '@setsuna-desktop/contracts';
 import { DesignDocumentSurface } from '@setsuna-desktop/feature-design/renderer';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -16,7 +16,7 @@ export { DesignFeatureServiceBoundary, useDesignClient } from './DesignClientCon
 export { listDesignStorageResources, cleanDesignStorageResources, designStorageResourceKey, type DesignStorageResource, type DesignClient }
   from '@setsuna-desktop/feature-design/renderer';
 
-export function WorkspaceDesignFile({ file, workspaceRoot }: Readonly<{ file: WorkspaceFileRead; workspaceRoot?: string }>) {
+export const WorkspaceDesignFile = memo(function WorkspaceDesignFile({ file, workspaceRoot }: Readonly<{ file: WorkspaceFileRead; workspaceRoot?: string }>) {
   const client = useDesignClient();
   const { t } = useI18n();
   const { projectId, rootId, path } = file;
@@ -27,4 +27,4 @@ export function WorkspaceDesignFile({ file, workspaceRoot }: Readonly<{ file: Wo
   if (!client) return <FeatureRecoveryShell candidateFeatureIds={['design']} reason="view-missing" />;
   return <DesignDocumentSurface client={client} renderChat={renderDesignChat} documentRef={documentRef}
     fileRevision={file.revision} watchAssetDirectories={watchAssetDirectories} translate={t} />;
-}
+});

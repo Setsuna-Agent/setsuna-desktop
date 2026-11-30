@@ -13,6 +13,15 @@
   border-end-end-radius: inherit;
 }
 
+.design-editor__layers:not([data-fullscreen]):has(> .design-layers-chat:not([hidden])) {
+  --design-chat-composer-inset: 8px;
+  --design-chat-composer-radius: var(--app-radius-container);
+  /* The composer inset starts inside the panel's 1px border. */
+  --design-chat-bottom-radius: calc(var(--design-chat-composer-radius) + var(--design-chat-composer-inset) + 1px);
+  border-end-start-radius: var(--design-chat-bottom-radius);
+  border-end-end-radius: var(--design-chat-bottom-radius);
+}
+
 .design-chat-sidebar {
   background: var(--app-surface);
 }
@@ -28,6 +37,21 @@
 
 .design-chat-sidebar > .desktop-chat-panel--side {
   --chat-content-inline-padding: 10px;
+}
+
+.design-chat-sidebar:not([data-fullscreen]) .chat-sender {
+  --chat-content-inline-padding: var(--design-chat-composer-inset);
+  --chat-composer-bottom-inset: var(--design-chat-composer-inset);
+}
+
+.design-chat-sidebar:not([data-fullscreen]) .chat-sender > .chat-prompt {
+  --chat-composer-footer-inset: 6px;
+  border-radius: var(--design-chat-composer-radius);
+}
+
+.design-chat-sidebar:not([data-fullscreen]) .chat-sender .chat-prompt__input {
+  min-height: 44px;
+  padding-block-start: 8px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

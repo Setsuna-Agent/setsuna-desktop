@@ -8,6 +8,7 @@ import type { DesignClient } from './client.js';
 import type { WatchDesignRootDirectories } from './catalog/use-design-document-lists.js';
 import type { WatchDesignDirectories } from './design-images.js';
 import { loadDesignLayoutEngine } from './canvas/design-layout-engine.js';
+import { DesignDocumentLoading } from './document/DesignDocumentLoading.js';
 import { DesignExportPreviewProvider } from './export/DesignExportPreviewProvider.js';
 
 const LazyDesignEditor = lazy(async () => {
@@ -43,6 +44,8 @@ export type DesignDocumentSurfaceProps = Readonly<{
 export function DesignDocumentSurface(props: DesignDocumentSurfaceProps) {
   return <DesignExportPreviewProvider key={designFileKey(props.documentRef)} assets={props.client.assets}
     visible={props.visible !== false} translate={props.translate}>
-    <Suspense fallback={null}><LazyDesignEditor {...props} /></Suspense>
+    <Suspense fallback={<DesignDocumentLoading translate={props.translate} visible={props.visible} />}>
+      <LazyDesignEditor {...props} />
+    </Suspense>
   </DesignExportPreviewProvider>;
 }

@@ -49,7 +49,7 @@ export function DesignWorkspaceHome({
   const entries = useMemo(() => files.map((file) => ({ ...file, thumbnailId: JSON.stringify([file.pathKey, file.revision ?? file.modifiedAt]) }))
     .sort((left, right) => (right.modifiedAt ?? '').localeCompare(left.modifiedAt ?? '') || left.ref.path.localeCompare(right.ref.path)), [files]);
   const byThumbnail = useMemo(() => new Map(entries.map(({ thumbnailId, ref }) => [thumbnailId, ref])), [entries]);
-  const observeThumbnail = useDesignDocumentThumbnails(scroll, client, byThumbnail, visible, fileRevision);
+  const observeThumbnail = useDesignDocumentThumbnails(scroll, client, byThumbnail, visible, { fileRevision, reuseCachedPreviews: true });
   const recent = entries.slice(0, recentLimit).filter(({ modifiedAt }) => modifiedAt !== undefined);
   const sections = [
     { id: 'recent', title: t('feature.design.catalog.recent'), entries: recent },

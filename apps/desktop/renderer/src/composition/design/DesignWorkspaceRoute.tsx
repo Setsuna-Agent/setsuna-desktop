@@ -1,4 +1,4 @@
-import { useContext } from 'react';
+import { memo, useContext } from 'react';
 import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import { DesignWorkspaceSurface, type DesignWorkspaceLocation } from '@setsuna-desktop/feature-design/renderer';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -8,7 +8,7 @@ import { DesignRouteBusyContext, useDesignChat } from './DesignChatHost.js';
 import { useDesignClient } from './DesignFeatureBoundary.js';
 import { watchDesignDirectories } from './design-assets.js';
 
-export function DesignWorkspaceRoute({ projects, visible, location, onLocationChange }: Readonly<{
+export const DesignWorkspaceRoute = memo(function DesignWorkspaceRoute({ projects, visible, location, onLocationChange }: Readonly<{
   projects: readonly WorkspaceProject[];
   visible: boolean;
   location: DesignWorkspaceLocation | null;
@@ -26,4 +26,4 @@ export function DesignWorkspaceRoute({ projects, visible, location, onLocationCh
       locale={locale} colorScheme={colorScheme} translate={t} />
       : <FeatureRecoveryShell candidateFeatureIds={['design']} reason="view-missing" />}
   </section>;
-}
+});
