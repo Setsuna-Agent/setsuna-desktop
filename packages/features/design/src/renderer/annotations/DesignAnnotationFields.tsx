@@ -9,7 +9,7 @@ import { designFontWeights } from '../../contracts/design-fonts.js';
 import { InspectorSection, NumberField } from '../inspector/DesignInspectorFields.js';
 import { ColorField } from '../inspector/DesignPaintField.js';
 import { useDesignTextSubmission } from '../text/use-design-text-submission.js';
-import { designAnnotationColorPresets, designNoteInk, designNoteLeaderColor } from './design-annotation-appearance.js';
+import { designAnnotationColorPresets, designNoteLeaderColor, designNoteTextColor } from './design-annotation-appearance.js';
 import { designNoteTextChange, type DesignNoteTextFieldState } from './design-note-text.js';
 
 export type AnnotationFieldEdits = Readonly<{
@@ -158,7 +158,7 @@ export function AnnotationNoteFields({ annotation, noteText, scheme, edits }: Re
       </div>
     </div>
     <AnnotationColorField edits={edits} label={t('feature.design.annotation.textColor')}
-      value={annotation.typography?.color ?? designNoteInk(scheme, annotation.style === 'outline' ? undefined : annotation.color)}
+      value={designNoteTextColor(annotation, scheme)}
       patch={(color) => ({ typography: { color } })} />
   </InspectorSection>;
 }
