@@ -1,8 +1,8 @@
-import { ArrowUpRight, Check, ChevronDown, Circle, CodeXml, Copy, Ellipsis, Frame, Globe, Group, Hand, ImageIcon, LibraryBig, ListChecks,
-  MousePointer2, Paintbrush, Pencil, Pentagon, PenTool, Shapes, Signature, Slash, Square, Star, Trash2, Type, Ungroup, Variable, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, Circle, CodeXml, Copy, Ellipsis, Eye, Frame, Globe, Group, Hand, Hash, ImageIcon, LibraryBig, ListChecks,
+  MessageSquare, MousePointer2, Paintbrush, Pencil, Pentagon, PenTool, Scan, Shapes, Signature, Slash, Square, Star, StickyNote, Trash2, Type, Ungroup, Variable, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactElement, type ReactNode, type Ref, type WheelEvent } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { Dropdown, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Dropdown, IconButton, type MenuItem } from '@setsuna-desktop/renderer-ui';
 import { DesignToolWindow } from './canvas/DesignToolWindow.js';
 import type { DesignToolbarPosition } from './context/design-canvas-settings.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
@@ -25,6 +25,10 @@ const shapeTools = [
 ] as const;
 const pen = { id: 'pen', icon: PenTool } as const;
 const text = { id: 'text', icon: Type } as const;
+const annotationTools = [
+  { id: 'note', icon: StickyNote }, { id: 'callout', icon: MessageSquare },
+  { id: 'number', icon: Hash }, { id: 'highlight', icon: Scan },
+] as const;
 const freehandTools = [
   { id: 'brush', icon: Paintbrush },
   { id: 'pencil', icon: Pencil },
@@ -70,12 +74,13 @@ export function scrollDesignToolbar(event: WheelEvent<HTMLDivElement>) {
     && !event.deltaX && !event.shiftKey && !event.ctrlKey && !event.metaKey) currentTarget.scrollLeft += event.deltaY;
 }
 
-export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, drawingMode, onToggleDrawing, onChange, toolPanels, selectionActions, position, shortcuts, translate: t }: ToolControls & Readonly<{
+export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, drawingMode, onToggleDrawing, onChange, toolPanels, annotations, selectionActions, position, shortcuts, translate: t }: ToolControls & Readonly<{
   toolbarRef?: Ref<HTMLDivElement>;
   drawingMode: boolean;
   navigationDisabled: boolean;
   onToggleDrawing(): void;
   toolPanels: DesignToolPanels;
+  annotations: Readonly<{ visible: boolean; toggle(): void }>;
   selectionActions?: DesignToolSelectionActions;
   position: DesignToolbarPosition;
 }>) {
@@ -95,6 +100,11 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
     <ToolButton {...controls} item={frame} />
     {!drawingMode ? <ToolButton {...controls} item={pen} /> : null}
     <ToolButton {...controls} item={text} />
+    {!drawingMode ? <ToolGroup {...controls} choices={annotationTools} anchor={anchor} label={t('feature.design.annotationTools')}
+      menuDisabled={navigationDisabled} action={{
+        key: 'annotation-visibility', label: t('feature.design.annotation.show'), checked: annotations.visible,
+        icon: <ToolMenuIcon icon={Eye} />, onClick: annotations.toggle,
+      }} /> : null}
     {!drawingMode ? panels.map((panel) => <ToolPanelPopover key={panel.id} definition={panel} state={toolPanels} anchor={anchor} translate={t}>
       <IconButton size="small" label={t(panel.label)} disabled={panel.id === 'audit' ? navigationDisabled : disabled}><panel.icon size={17} strokeWidth={1.8} /></IconButton>
     </ToolPanelPopover>) : null}
@@ -121,10 +131,12 @@ function ToolButton({ item: { id, icon: Icon }, tool, disabled, onChange, shortc
   </IconButton>;
 }
 
-function ToolGroup({ choices, label, panel, anchor, ...controls }: ToolControls & Readonly<{
+function ToolGroup({ choices, label, panel, action, menuDisabled, anchor, ...controls }: ToolControls & Readonly<{
   choices: readonly [ToolDefinition, ...ToolDefinition[]];
   label: string;
   panel?: Readonly<{ definition: ToolPanelDefinition; state: DesignToolPanels }>;
+  action?: MenuItem;
+  menuDisabled?: boolean;
   anchor: ReturnType<typeof designToolPopoverPosition>;
 }>) {
   const { tool, disabled, onChange, shortcuts, translate: t } = controls;
@@ -135,29 +147,32 @@ function ToolGroup({ choices, label, panel, anchor, ...controls }: ToolControls 
   if (active && active !== last) setLast(active);
   const primary = active ?? last;
   const panelOpen = Boolean(panel && panel.state.active === panel.definition.id);
+  const menuUnavailable = menuDisabled ?? disabled;
 
-  const menu = <Dropdown open={menuOpen} disabled={disabled || panelOpen} placement={anchor.placement}
+  const menu = <Dropdown open={menuOpen} disabled={menuUnavailable || panelOpen} placement={anchor.placement}
     align={{ offset: [0, anchor.sideOffset] }} rootClassName="sd-menu-surface--neutral"
     onOpenChange={(open) => {
       setMenuOpen(open);
       if (open) picked.current = false;
     }}
     onCloseAutoFocus={(event) => { if (picked.current) event.preventDefault(); }}
-    menu={{ selectedKeys: [primary.id], onClick: () => { picked.current = true; }, items: [
+    menu={{ selectedKeys: [primary.id], items: [
       ...choices.map(({ id, icon: Icon }) => ({
         key: id, label: t(`feature.design.tool.${id}`), disabled,
         icon: <ToolMenuIcon icon={Icon} selected={id === primary.id} />,
         extra: <ToolMenuShortcut shortcut={shortcuts.label(`tool.${id}`)} />,
-        onClick: () => onChange(id),
+        onClick: () => { picked.current = true; onChange(id); },
       })),
       panel ? {
         key: panel.definition.id, label: t(panel.definition.label), disabled,
         icon: <ToolMenuIcon icon={panel.definition.icon} />,
         extra: <ToolMenuShortcut shortcut={shortcuts.label(panel.definition.id)} />,
-        onClick: () => panel.state.onOpenChange(panel.definition.id, true),
+        onClick: () => { picked.current = true; panel.state.onOpenChange(panel.definition.id, true); },
       } : null,
+      action ? { key: 'tool-action-divider', type: 'divider' } : null,
+      action ?? null,
     ] }}>
-    <IconButton className="design-tools__menu-trigger" size="small" label={label} disabled={disabled}
+    <IconButton className="design-tools__menu-trigger" size="small" label={label} disabled={menuUnavailable}
       aria-expanded={menuOpen || panelOpen} aria-haspopup={panelOpen ? 'dialog' : 'menu'}><ChevronDown size={12} /></IconButton>
   </Dropdown>;
 

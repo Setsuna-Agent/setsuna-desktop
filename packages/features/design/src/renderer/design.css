@@ -624,26 +624,23 @@
   scrollbar-width: none;
 }
 
-:is(.design-tools, .design-canvas__actions) .sd-icon-button,
-.design-tools__split {
+:is(.design-tools, .design-canvas__actions) .sd-icon-button {
   --design-tool-state-bg: transparent;
   position: relative;
   isolation: isolate;
-}
-
-:is(.design-tools, .design-canvas__actions) .sd-icon-button {
+  display: grid;
+  place-items: center;
   flex: 0 0 var(--design-tool-button-size);
   width: var(--design-tool-button-size);
   height: var(--design-tool-button-size);
   min-width: 0;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--app-toolbar-control-radius);
   color: var(--app-text-secondary);
 }
 
-:is(.design-tools, .design-canvas__actions) .sd-icon-button::before,
-.design-tools__split::before {
-  /* Inset the state color without shrinking either split button's hit area. */
+:is(.design-tools, .design-canvas__actions) .sd-icon-button::before {
+  /* Center the state surface within the button while keeping the full hit area. */
   position: absolute;
   z-index: -1;
   inset: 2px;
@@ -652,12 +649,6 @@
   transition: inherit;
   pointer-events: none;
   content: '';
-}
-
-.design-tools__split::before,
-.design-tools > .sd-icon-button[aria-pressed='true']::before {
-  inset: 0;
-  border-radius: var(--app-radius-full);
 }
 
 :is(.design-tools, .design-canvas__actions) .sd-icon-button:is(:hover, :active, [aria-expanded='true'], [data-overlay-open]):not(:disabled) {
@@ -670,17 +661,12 @@
 }
 
 :is(.design-tools, .design-canvas__actions) .sd-icon-button:is([aria-expanded='true'], [data-overlay-open]):not(:disabled),
-.design-tools > .sd-icon-button[aria-pressed='true'],
-.design-tools__split:has(> .sd-icon-button[aria-pressed='true']) {
-  --design-tool-state-bg: var(--app-accent-soft);
+.design-tools .sd-icon-button[aria-pressed='true'] {
+  --design-tool-state-bg: var(--app-toolbar-control-active-bg);
 }
 
 .design-tools .sd-icon-button[aria-pressed='true'] {
   color: var(--app-text);
-}
-
-.design-tools__split:has(> .sd-icon-button[aria-pressed='true']) > .design-tools__menu-trigger {
-  --design-tool-state-bg: transparent;
 }
 
 .design-tools__split {
@@ -690,17 +676,10 @@
   align-items: center;
 }
 
-.design-tools__split > .sd-icon-button:first-child {
-  border-end-start-radius: 3px;
-  border-end-end-radius: 3px;
-}
-
 .design-tools .design-tools__menu-trigger {
   flex-basis: 16px;
   min-height: 16px;
   height: 16px;
-  border-start-start-radius: 3px;
-  border-start-end-radius: 3px;
 }
 
 .design-canvas__toolbars {
@@ -811,14 +790,9 @@
   flex-direction: row;
 }
 
-.design-tools[aria-orientation='horizontal'] .design-tools__split > .sd-icon-button:first-child {
-  border-radius: 9px 3px 3px 9px;
-}
-
 .design-tools[aria-orientation='horizontal'] .design-tools__menu-trigger {
   width: 16px;
   height: var(--design-tool-button-size);
-  border-radius: 3px 9px 9px 3px;
 }
 
 .design-tools__menu-icon {
@@ -879,7 +853,6 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .sd-popover.design-form-popover {

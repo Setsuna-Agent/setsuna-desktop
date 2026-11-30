@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type SetStateAction, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { Yoga } from 'yoga-layout/load';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import type { DesignContentOverride, DesignDocument, DesignEdit, DesignNode, DesignScript, DesignStyle } from '../contracts/index.js';
@@ -18,6 +18,8 @@ import { useDesignChatPicks } from './agent/use-design-chat-picks.js';
 import { DesignChatBridge } from './agent/DesignChatBridge.js';
 import { useDesignAgentActivity } from './agent/use-design-agent-activity.js';
 import { useDesignMcpCanvas } from './mcp/use-design-mcp-canvas.js';
+import { DesignAnnotationInspector } from './annotations/DesignAnnotationInspector.js';
+import { useDesignEditorSelection } from './context/use-design-editor-selection.js';
 import { DesignInspectorPresence, DesignPanelLayout } from './canvas/DesignSidePanels.js';
 import { useDesignToolbarSlide } from './canvas/use-design-toolbar-slide.js';
 import { DesignCanvas, type CanvasViewport, type DesignCanvasHandle } from './DesignCanvas.js';
@@ -144,18 +146,14 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   const assetImport = useRef<AbortController>();
   const toast = useToast();
   const publishInspectorPreview = useCallback((value: InspectorCanvasPreview | undefined) => inspector.current?.preview(value), []);
-  const [selection, setSelection] = useState<readonly string[]>([]);
   const [webMode, setWebMode] = useState<'inline' | 'expanded'>();
   const closeWeb = useCallback(() => {
     setWebMode(undefined);
     canvas.current?.focus();
   }, []);
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
-  const selectLayers = useCallback((next: SetStateAction<readonly string[]>) => {
-    setSelection(next);
-    setWebMode(undefined);
-    setInspectorCollapsed(false);
-  }, []);
+  const clearWebMode = useCallback(() => setWebMode(undefined), []);
+  const { selectedIds, selectLayers, annotation, selectAnnotation, noteText, annotationPreview, previewAnnotation, inspectorCollapsed,
+    setInspectorCollapsed } = useDesignEditorSelection(snapshot.document, snapshot.revision, clearWebMode);
   const [tool, setTool] = useState<DesignTool>('select');
   const [drawingMode, setDrawingMode] = useState(false);
   const [drawingInks, setDrawingInks] = useState(initialDrawingInks);
@@ -209,12 +207,8 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       collection.name ? [[key, collection.name]] : [])),
   }), [document, openVariables, resources, styles]);
   const boards = useMemo(() => designPrototypeBoards(document, scene), [document, scene]);
-  const selectedIds = useMemo(() => {
-    const existing = selection.filter((id) => Object.hasOwn(document.nodes, id));
-    return existing.length === selection.length ? selection : existing;
-  }, [document.nodes, selection]);
   const drawingInk = drawingMode && isDrawingInkTool(tool) ? drawingInks[tool] : undefined;
-  const showInspector = selectedIds.length > 0 && !inspectorCollapsed && !drawingInk;
+  const showInspector = (Boolean(annotation) || selectedIds.length > 0) && !inspectorCollapsed && !drawingInk;
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null;
   const node = selectedId ? document.nodes[selectedId] : undefined;
   const box = selectedId ? scene[selectedId] : undefined;
@@ -561,6 +555,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
 
   function finishGesture(action: CanvasAction, base: string) {
     if (controlsDisabled) return Promise.resolve(false);
+    if (action.kind === 'annotation') return commitEdits([action.edit], base);
     if (action.kind === 'gradient') {
       return selectedId === action.id && !scene[action.id]?.locked && currentRevision() === base
         ? commitEdits([{ kind: 'update', nodeId: action.id, node: action.node }], base) : Promise.resolve(false);
@@ -803,6 +798,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     publication={libraryPreview ? undefined : { client, documentRef, documentId: document.documentId, layout: layoutEngine, synchronize,
       exportDocument: !exportActions.busy && documentExportIds.length ? (request) => exportSelection(request, 'document') : undefined }}
     prototype={{ interactive: prototypeInteractive, play: startBoard ? () => playPrototype(startBoard) : undefined }} />;
+  const closeInspector = () => { setInspectorCollapsed(true); canvas.current?.focus(); };
   return <DesignStyleContext.Provider value={styleCatalog}><DesignGradientSessionProvider>
     <section className="design-editor" aria-label={t('feature.design.workspace')} aria-busy={busy || importingAsset}
     onKeyDown={handleKeyDown} onPaste={handlePaste} onPointerDownCapture={mcp.activate} onFocusCapture={mcp.activate}>
@@ -834,15 +830,17 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
           revision: snapshot.drawingRevision, onToggle: toggleDrawingMode, onChangeInk: changeDrawingInk, onCommit: saveFreehandStroke }}
         libraryPreview={Boolean(libraryPreview)} toolbarActions={toolbarActions} selectionActions={selectionActions}
         toolPanels={{ active: visible ? toolPanel?.kind : undefined, content: toolPanelContent, onOpenChange: changeToolPanel }}
-        onSelect={selectLayers} beginPick={chatPicks.beginPick} translate={t} onEditText={(nodeId, text) => {
+        annotationSelection={{ id: annotation?.id, preview: annotationPreview, onSelect: selectAnnotation }} onSelect={selectLayers}
+        beginPick={chatPicks.beginPick} translate={t} onEditText={(nodeId, text) => {
           if (!controlsDisabled && !text.variableIds?.text) setDraft({ documentId: document.documentId, nodeId, text: text.text, revision });
         }}
         onAction={finishGesture} renderTextInput={renderTextInput} />
-      <DesignInspectorPresence>{showInspector ? <DesignStyleContext.Provider value={inspectorCatalog}><DesignInspector ref={inspector} selection={inspectorSelection} selectedCount={selectedIds.length} revision={revision}
-        onClose={() => {
-          setInspectorCollapsed(true);
-          canvas.current?.focus();
-        }}
+      <DesignInspectorPresence>{showInspector && annotation ? <DesignAnnotationInspector key={annotation.id} annotation={annotation} scene={canvasScene} noteText={noteText}
+        scheme={settings.appearance === 'system' ? colorScheme ?? 'light' : settings.appearance} disabled={controlsDisabled} translate={t}
+        onClose={closeInspector} onPreview={previewAnnotation} onSave={(patch) => commitEdits([{ kind: 'updateAnnotation', annotationId: annotation.id, ...patch }])}
+        onDelete={() => { void commitEdits([{ kind: 'removeAnnotation', annotationId: annotation.id }]); }} /> :
+        showInspector ? <DesignStyleContext.Provider value={inspectorCatalog}><DesignInspector ref={inspector} selection={inspectorSelection} selectedCount={selectedIds.length} revision={revision}
+        onClose={closeInspector}
         components={components} contentSource={contentSource} onAddLayout={actions.addLayout} exportDisabled={exportDisabled} onExport={exportSelection}
         boardModes={selectedId && boardId === selectedId && node?.kind === 'frame' && !node.group
           ? <DesignBoardModes modeIds={inspectorCatalog.modeIds} document={document} resources={resources} disabled={controlsDisabled || Boolean(box?.locked)}

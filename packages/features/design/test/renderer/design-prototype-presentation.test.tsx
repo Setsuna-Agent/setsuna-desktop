@@ -38,10 +38,10 @@ it('restores the edit selection and drawing coordinates after fullscreen navigat
     const canvas = screen.getByRole<HTMLDivElement>('region', { name: 'feature.design.canvas' });
     canvas.setPointerCapture = () => undefined;
     await user.click(screen.getByRole('button', { name: 'feature.design.zoomIn' }));
-    const pan = { pointerId: 1, button: 1, clientX: 30, clientY: 40 };
+    const pan = { pointerId: 1, button: 1, pointerType: 'mouse', buttons: 4, clientX: 30, clientY: 40 };
     fireEvent.pointerDown(canvas, pan);
-    fireEvent.pointerMove(canvas, { ...pan, clientX: 70, clientY: 60 });
-    fireEvent.pointerUp(canvas, { ...pan, clientX: 70, clientY: 60 });
+    fireEvent.pointerMove(canvas, { ...pan, clientX: 60, clientY: 55 });
+    fireEvent.pointerUp(canvas.ownerDocument.body, { ...pan, buttons: 0, clientX: 70, clientY: 60 });
 
     const launch = screen.getByRole('button', { name: 'feature.design.prototype.preview' });
     await user.click(launch);

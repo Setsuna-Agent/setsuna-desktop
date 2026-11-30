@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent, type SetStateAction } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
 import type Konva from 'konva';
 import type { DesignDocument, DesignEdit, DesignLayout, DesignNode, DesignPathAnchor, DesignText, DesignVector, DesignVectorGeometry } from '../contracts/index.js';
+import type { DesignAnnotationEdit } from '../contracts/design-annotations.js';
+import { isDesignAnnotationTool, type DesignAnnotationDrawing, type DesignAnnotationTool } from './annotations/design-annotation-placement.js';
 import { isFreehandTool, type FreehandTool } from './canvas/design-drawing.js';
-import { trackDesignDrawingPointer } from './canvas/design-drawing-pointer.js';
+import { trackDesignPointer } from './canvas/design-pointer.js';
 import { designDrawnVector, isSegmentDrawingTool, type VectorDrawingTool } from './canvas/design-shape-drawing.js';
 import { applyDesignSnap, designDrawingBounds, designSnapGuides, designSnapTargets, resizeSnapAnchors, snapDesignBounds,
   type DesignGuide, type DesignSnapTargets } from './canvas/design-snapping.js';
@@ -23,7 +25,7 @@ import type { DesignLayerBox, DesignScene } from './design-layout.js';
 export type CanvasInteraction = 'edit' | 'navigate' | 'inspect' | 'disabled';
 export type CanvasViewport = Point & Readonly<{ scale: number }>;
 export type DrawingTool = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'web' | 'script' | VectorDrawingTool;
-export type DesignTool = 'select' | 'hand' | 'pen' | FreehandTool | DrawingTool;
+export type DesignTool = 'select' | 'hand' | 'pen' | FreehandTool | DrawingTool | DesignAnnotationTool;
 export type LayerPlacements = Readonly<Record<string, LayerPlacement>>;
 
 type Anchor = Readonly<{ x: number; y: number }>;
@@ -34,20 +36,25 @@ export const designAnchors: readonly Anchor[] = [
 ];
 
 export type BeginCanvasPick = (additive: boolean) => ((ids: readonly string[]) => void) | undefined;
-type Start = Readonly<{ pick?: ReturnType<BeginCanvasPick>; pointerId: number; revision: string; screen: Point; world: Point; viewport: CanvasViewport }>;
+type Start = Readonly<{ pick?: ReturnType<BeginCanvasPick>; surface: HTMLElement; events: AbortController;
+  revision: string; screen: Point; world: Point; viewport: CanvasViewport }>;
 type LayoutGesture = Start & Readonly<{ kind: 'layout'; id: string; handle: LayoutHandle; layout: DesignLayout; value: number; box: DesignLayerBox }>;
 type MoveSnap = Readonly<{ outline: Bounds; targets: DesignSnapTargets }>;
 type ResizeSnap = Readonly<{ anchors: ReturnType<typeof resizeSnapAnchors>; targets: DesignSnapTargets }>;
 type ResizeGesture = Start & Readonly<{ kind: 'resize'; id: string; anchor: Anchor; snap?: ResizeSnap }>;
-type DrawGesture = Start & Readonly<{ kind: 'draw'; tool: DrawingTool; parentId: string | null; snap?: DesignSnapTargets; events: AbortController }>;
+type DrawGesture = Start & Readonly<{ kind: 'draw' }> & (
+  Readonly<{ tool: DrawingTool; parentId: string | null; snap?: DesignSnapTargets }>
+  | Readonly<{ tool: DesignAnnotationTool }>
+);
 type Gesture = Start & (
   | { kind: 'pan' }
   | { kind: 'marquee'; additive: boolean; clickedId: string | null }
   | { kind: 'move'; id: string; ids: readonly string[]; selection: readonly string[]; additive: boolean; fromHandle: boolean; snapBounds?: Bounds; snap?: MoveSnap }
   | { kind: 'rotate'; id: string }
   | { kind: 'crop'; id: string; crop: Point; overhang: Point; box: DesignLayerBox }
-) | LayoutGesture | ResizeGesture;
+) | LayoutGesture | ResizeGesture | DrawGesture;
 export type CanvasAction =
+  | Readonly<{ kind: 'annotation'; edit: DesignAnnotationEdit }>
   | Readonly<{ kind: 'draw'; tool: DrawingTool; parentId: string | null; bounds: Bounds; click: boolean; geometry?: DesignVectorGeometry }>
   | Readonly<{ kind: 'path'; parentId: string | null; anchors: readonly DesignPathAnchor[]; closed: boolean }>
   | Readonly<{ kind: 'edit-path'; id: string; node: DesignVector }>
@@ -59,6 +66,7 @@ export type CanvasAction =
   | Readonly<{ kind: 'crop'; id: string; crop: Point }>;
 export type CanvasLayoutPreview = Readonly<{ id: string; handle: LayoutHandle; layout: DesignLayout; value: number }>;
 type Preview = Readonly<{
+  annotation?: DesignAnnotationDrawing;
   placements?: LayerPlacements;
   guides?: readonly DesignGuide[];
   marquee?: Bounds;
@@ -70,7 +78,7 @@ type Preview = Readonly<{
 
 export function useDesignCanvasGestures({
   hitTest, document, projected = document, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId, interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction,
-  settings = defaultDesignCanvasSettings,
+  onPlaceAnnotation, settings = defaultDesignCanvasSettings,
 }: Readonly<{
   hitTest(point: Point): Konva.Shape | null;
   document: DesignDocument;
@@ -88,10 +96,11 @@ export function useDesignCanvasGestures({
   beginPick?: BeginCanvasPick;
   onSelect(ids: readonly string[]): void;
   onEditText(id: string, node: DesignText): void;
+  onPlaceAnnotation?(tool: DesignAnnotationTool, point: Point, start?: Point): void;
   onAction(action: CanvasAction, revision: string): Promise<boolean>;
 }>) {
-  const gesture = useRef<Gesture | DrawGesture>();
-  const drawingHandlers = useRef({ calculateDrawing, commit });
+  const gesture = useRef<Gesture>();
+  const handlers = useRef({ moveGesture, finishGesture });
   const lastTextClick = useRef<{ id: string; at: number; screen: Point; revision: string }>();
   const finishing = useRef(false);
   const [preview, setPreview] = useState<Preview & { revision: string }>();
@@ -100,23 +109,20 @@ export function useDesignCanvasGestures({
   const canEdit = interaction === 'edit';
   const inspecting = interaction === 'inspect';
   useLayoutEffect(() => {
-    drawingHandlers.current = { calculateDrawing, commit };
+    handlers.current = { moveGesture, finishGesture };
     const active = gesture.current;
     if (active && !isCurrent(active)) cancel();
   });
   useLayoutEffect(() => () => {
-    const active = gesture.current;
-    if (active?.kind === 'draw') {
-      active.events.abort();
-      gesture.current = undefined;
-    }
+    gesture.current?.events.abort();
+    gesture.current = undefined;
   }, []);
 
   function canSelectLayer(box: DesignLayerBox | undefined) {
     return box?.visible && (inspecting ? box.parentId === null : !box.locked);
   }
 
-  function onPointerDown(event: PointerEvent<HTMLElement>, handle?: Readonly<{ id: string; surface: HTMLDivElement }>) {
+  function onPointerDown(event: ReactPointerEvent<HTMLElement>, handle?: Readonly<{ id: string; surface: HTMLDivElement }>) {
     if (interaction === 'disabled' || finishing.current || gesture.current || (event.button !== 0 && event.button !== 1)) return;
     const surface = handle?.surface ?? event.currentTarget;
     const wantsPan = space || tool === 'hand' || event.button === 1;
@@ -124,11 +130,11 @@ export function useDesignCanvasGestures({
       surface.focus({ preventScroll: true });
       return;
     }
-    const screen = toCanvasScreen(surface, { x: event.clientX, y: event.clientY });
+    const screen = pointer(surface, event);
     const world = toCanvasWorld(viewport, screen);
     // Capture the draft caret before focusing the canvas. Only a completed pick consumes it.
     const pick = !handle && !wantsPan && tool === 'select' ? beginPick?.(event.shiftKey) : undefined;
-    const start: Start = { pointerId: event.pointerId, revision, screen, world, viewport, pick };
+    const start: Start = { surface, events: new AbortController(), revision, screen, world, viewport, pick };
     const hit = handle || wantsPan ? null : hitTest(screen);
     const hitId = handle?.id ?? hit?.findAncestor('.design-hit-layer', true)?.id();
     const layerId = hitId && Object.hasOwn(document.nodes, hitId) && canSelectLayer(scene[hitId]) ? hitId : null;
@@ -148,11 +154,13 @@ export function useDesignCanvasGestures({
       gesture.current = { ...start, kind: 'marquee', additive: event.shiftKey, clickedId: layerId };
     } else if (tool === 'pen' || isFreehandTool(tool)) {
       return;
+    } else if (isDesignAnnotationTool(tool)) {
+      gesture.current = { ...start, kind: 'draw', tool };
     } else if (tool !== 'select') {
       const parentId = findDesignFrameAtPoint(projected, scene, world);
       const snap = tool !== 'text' && settings.snapToObjects
         ? designSnapTargets(projected, scene, parentId, [], designCanvasSnapRange(surface, viewport)) : undefined;
-      gesture.current = { ...start, kind: 'draw', tool, parentId, snap, events: new AbortController() };
+      gesture.current = { ...start, kind: 'draw', tool, parentId, snap };
     } else if (layoutGesture) {
       gesture.current = layoutGesture;
       surface.style.cursor = layoutCursor(layoutGesture.layout, layoutGesture.handle, layoutGesture.box);
@@ -202,29 +210,10 @@ export function useDesignCanvasGestures({
     event.preventDefault();
     surface.focus({ preventScroll: true });
     const active = gesture.current;
-    if (active?.kind === 'draw') trackDrawing(active, surface, event);
-    surface.setPointerCapture(event.pointerId);
-  }
-
-  function trackDrawing(active: DrawGesture, surface: HTMLElement, event: PointerEvent<HTMLElement>) {
-    const view = surface.ownerDocument.defaultView;
-    if (!view) { cancel(); return; }
-    const start = event.nativeEvent;
-    let last: Preview | undefined;
-    const sample = (input: typeof start) => drawingHandlers.current.calculateDrawing(active,
-      toCanvasScreen(surface, { x: input.clientX, y: input.clientY }), input);
-    trackDesignDrawingPointer(view, active.pointerId, active.events.signal, {
-      move(input) {
-        last = sample(input);
-        setPreview(last && { ...last, revision: active.revision });
-      },
-      finish(release) {
-        active.events.abort();
-        gesture.current = undefined;
-        lastTextClick.current = undefined;
-        const next = release ? sample(release) : last ?? sample(start);
-        drawingHandlers.current.commit(next?.drawing, next, active.revision);
-      },
+    if (!active) return;
+    trackDesignPointer(surface, event.nativeEvent, active.events, {
+      move: (input) => handlers.current.moveGesture(active, input),
+      finish: (input) => handlers.current.finishGesture(active, input),
       cancel,
     });
   }
@@ -243,6 +232,10 @@ export function useDesignCanvasGestures({
   function calculateDrawing(active: DrawGesture, screen: Point, event: Pick<PointerEvent, 'altKey' | 'shiftKey'>): Preview | undefined {
     const world = toCanvasWorld(active.viewport, screen);
     const click = Math.hypot(screen.x - active.screen.x, screen.y - active.screen.y) < 4;
+    if (!('parentId' in active)) {
+      return click || active.tool !== 'number'
+        ? { annotation: { tool: active.tool, end: world, start: click ? undefined : active.world } } : undefined;
+    }
     const parent = active.parentId === null ? undefined : scene[active.parentId];
     const corners = { start: toLocal(parent, active.world), end: toLocal(parent, world) };
     const fallback = settings.snapToPixelGrid && !event.altKey
@@ -257,8 +250,8 @@ export function useDesignCanvasGestures({
     return { drawing: { kind: 'draw', tool: active.tool, parentId: active.parentId, click, ...placement }, guides };
   }
 
-  function calculate(active: Gesture, event: PointerEvent<HTMLDivElement>): Preview | undefined {
-    const screen = pointer(event);
+  function calculate(active: Gesture, screen: Point, event: PointerEvent): Preview | undefined {
+    if (active.kind === 'draw') return calculateDrawing(active, screen, event);
     const world = toCanvasWorld(active.viewport, screen);
     const delta = { x: world.x - active.world.x, y: world.y - active.world.y };
     if (active.kind === 'pan') {
@@ -319,7 +312,7 @@ export function useDesignCanvasGestures({
     return resize(active, box, parent, delta, event);
   }
 
-  function resize(active: ResizeGesture, box: DesignLayerBox, parent: DesignLayerBox | undefined, delta: Point, event: PointerEvent<HTMLDivElement>): Preview {
+  function resize(active: ResizeGesture, box: DesignLayerBox, parent: DesignLayerBox | undefined, delta: Point, event: PointerEvent): Preview {
     const { id, anchor, snap } = active;
     const node = projected.nodes[id];
     const canSnap = !event.altKey && !event.shiftKey;
@@ -339,46 +332,47 @@ export function useDesignCanvasGestures({
     return { placements: { [id]: placement }, guides: designSnapGuides(layerOutline(placement, orientation), matches, parent) };
   }
 
-  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
-    const active = gesture.current;
-    if (!active) {
-      const hit = tool === 'select' && !space && canEdit && selectedIds.length ? hitTest(pointer(event)) : null;
-      const index = designAnchors.findIndex((_, index) => hit?.hasName(`design-anchor-${index}`));
-      const anchor = designAnchors[index];
-      const pose = selectedIds.length === 1 ? scene[selectedIds[0]] : undefined;
-      const handle = layoutAdjustmentId ? canvasLayoutHandle(hit) : undefined;
-      const frame = handle && layoutAdjustmentId ? document.nodes[layoutAdjustmentId] : undefined;
-      if (handle && pose && hasEditableLayout(frame)) {
-        event.currentTarget.style.cursor = layoutCursor(frame.layout, handle, pose);
-        return;
-      }
-      if (croppingId && hit?.hasName('design-image-pixels') && hit.findAncestor('.design-hit-layer', true)?.id() === croppingId) {
-        event.currentTarget.style.cursor = 'grab';
-      } else event.currentTarget.style.cursor = anchor ? resizeCursor(toWorldVector(pose, anchor)) : hit?.hasName('design-rotate') ? 'crosshair' : '';
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (gesture.current) return;
+    const hit = tool === 'select' && !space && canEdit && selectedIds.length ? hitTest(pointer(event.currentTarget, event)) : null;
+    const index = designAnchors.findIndex((_, index) => hit?.hasName(`design-anchor-${index}`));
+    const anchor = designAnchors[index];
+    const pose = selectedIds.length === 1 ? scene[selectedIds[0]] : undefined;
+    const handle = layoutAdjustmentId ? canvasLayoutHandle(hit) : undefined;
+    const frame = handle && layoutAdjustmentId ? document.nodes[layoutAdjustmentId] : undefined;
+    if (handle && pose && hasEditableLayout(frame)) {
+      event.currentTarget.style.cursor = layoutCursor(frame.layout, handle, pose);
       return;
     }
-    if (active.kind === 'draw' || active.pointerId !== event.pointerId) return;
-    if (!isCurrent(active)) { onPointerCancel(event); return; }
-    const next = calculate(active, event);
+    if (croppingId && hit?.hasName('design-image-pixels') && hit.findAncestor('.design-hit-layer', true)?.id() === croppingId) {
+      event.currentTarget.style.cursor = 'grab';
+    } else event.currentTarget.style.cursor = anchor ? resizeCursor(toWorldVector(pose, anchor)) : hit?.hasName('design-rotate') ? 'crosshair' : '';
+  }
+
+  function moveGesture(active: Gesture, event: PointerEvent) {
+    const next = calculate(active, pointer(active.surface, event), event);
     if (active.kind === 'move' && !active.fromHandle && (next?.placements || next?.layerDrop) && selectedIds !== active.selection) onSelect(active.selection);
     setPreview((current) => current?.revision === active.revision && next?.layout && current.layout?.value === next.layout.value
       ? current : next && { ...next, revision: active.revision });
   }
 
-  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
-    const active = gesture.current;
-    if (!active || active.kind === 'draw' || active.pointerId !== event.pointerId) return;
+  function finishGesture(active: Gesture, event: PointerEvent) {
     gesture.current = undefined;
     setPanning(false);
-    if (!isCurrent(active)) {
-      event.currentTarget.style.cursor = '';
-      setPreview(undefined);
+    if (active.kind === 'crop') active.surface.style.cursor = 'grab';
+    if (active.kind === 'move' && active.fromHandle) active.surface.style.cursor = '';
+    const screen = pointer(active.surface, event);
+    const next = calculate(active, screen, event);
+    if (active.kind === 'draw') {
+      lastTextClick.current = undefined;
+      if (next?.annotation) {
+        const { tool, end, start } = next.annotation;
+        setPreview(undefined);
+        onPlaceAnnotation?.(tool, end, start);
+      } else commit(next?.drawing, next, active.revision);
       return;
     }
-    if (active.kind === 'crop') event.currentTarget.style.cursor = 'grab';
-    if (active.kind === 'move' && active.fromHandle) event.currentTarget.style.cursor = '';
-    const next = calculate(active, event);
-    commit(finish(active, next, event), next, active.revision);
+    commit(finish(active, next, screen, event.timeStamp), next, active.revision);
   }
 
   function commit(action: CanvasAction | undefined, next: Preview | undefined, base: string) {
@@ -393,7 +387,7 @@ export function useDesignCanvasGestures({
     });
   }
 
-  function finish(active: Gesture, next: Preview | undefined, event: PointerEvent<HTMLDivElement>): CanvasAction | undefined {
+  function finish(active: Exclude<Gesture, DrawGesture>, next: Preview | undefined, screen: Point, at: number): CanvasAction | undefined {
     const lastClick = lastTextClick.current;
     lastTextClick.current = undefined;
     if (active.kind === 'layout') return next?.layout ? { kind: 'layout', id: active.id, layout: next.layout.layout } : undefined;
@@ -432,13 +426,11 @@ export function useDesignCanvasGestures({
       if (active.fromHandle) return;
       const selection = active.additive ? toggleSelection(selectedIds, active.id) : [active.id];
       onSelect(selection);
-      const screen = pointer(event);
       if (Math.hypot(screen.x - active.screen.x, screen.y - active.screen.y) >= 4) return;
       active.pick?.(selection);
       const node = document.nodes[active.id];
       if (node.kind === 'text' && !active.additive) {
-        const at = event.timeStamp;
-        // Pointer capture routes release to the canvas surface, so detect the second click here.
+        // Match completed canvas presses to detect a double-click on the same text layer.
         if (lastClick?.id === active.id && lastClick.revision === revision && at - lastClick.at < 460
           && Math.hypot(screen.x - lastClick.screen.x, screen.y - lastClick.screen.y) < 6) onEditText(active.id, node);
         else lastTextClick.current = { id: active.id, at, screen, revision };
@@ -450,36 +442,31 @@ export function useDesignCanvasGestures({
     }
   }
 
-  function isCurrent(active: Gesture | DrawGesture) {
+  function isCurrent(active: Gesture) {
     if (interaction === 'disabled') return false;
     // Panning changes only the viewport and can continue across an AI commit.
     if (active.kind === 'pan') return true;
     if (active.revision !== revision || (!canEdit && active.kind !== 'marquee')) return false;
     if (active.kind === 'draw') return active.tool === tool;
+    if (tool !== 'select') return false;
     if (active.kind !== 'layout' && active.kind !== 'crop') return true;
-    return tool === 'select' && selectedIds.length === 1 && selectedIds[0] === active.id
+    return selectedIds.length === 1 && selectedIds[0] === active.id
       && active.id === (active.kind === 'crop' ? croppingId : layoutAdjustmentId);
   }
 
   function cancel() {
     const active = gesture.current;
     if (!active) return;
-    if (active.kind === 'draw') active.events.abort();
+    active.events.abort();
+    active.surface.style.cursor = '';
     gesture.current = undefined;
     lastTextClick.current = undefined;
     setPanning(false);
     setPreview(undefined);
   }
 
-  function onPointerCancel(event: PointerEvent<HTMLDivElement>) {
-    const active = gesture.current;
-    if (!active || active.kind === 'draw' || active.pointerId !== event.pointerId) return;
-    event.currentTarget.style.cursor = '';
-    cancel();
-  }
-
   return { preview: preview?.revision === revision ? preview : undefined,
-    space, setSpace, panning, cancel, onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
+    space, setSpace, panning, cancel, onPointerDown, onPointerMove,
     isAdjustingProperties: () => {
       const kind = gesture.current?.kind;
       return kind === 'layout' || kind === 'crop' || kind === 'move' || kind === 'resize' || kind === 'rotate';
@@ -496,8 +483,8 @@ function layoutCursor(layout: DesignLayout, handle: LayoutHandle, box: DesignLay
   return resizeCursor(toWorldVector(box, direction));
 }
 
-function pointer(event: PointerEvent<HTMLDivElement>): Point {
-  return toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY });
+function pointer(surface: HTMLElement, event: Pick<MouseEvent, 'clientX' | 'clientY'>): Point {
+  return toCanvasScreen(surface, { x: event.clientX, y: event.clientY });
 }
 
 export function toCanvasScreen(surface: HTMLElement, point: Point): Point {

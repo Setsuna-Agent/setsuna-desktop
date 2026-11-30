@@ -1,0 +1,271 @@
+.design-annotations {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+.design-annotation {
+  position: absolute;
+}
+
+.design-annotation--draft {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.design-annotation[data-kind='number'] {
+  translate: -50% -50%;
+}
+
+.design-annotation__content {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+}
+
+.design-annotations[data-interactive='true'] .design-annotation__content,
+.design-annotation__handle,
+.design-annotation__delete,
+.design-annotation__draft {
+  pointer-events: auto;
+}
+
+.design-annotations[data-interactive='true'] .design-annotation__content {
+  cursor: grab;
+}
+
+.design-annotation[data-dragging='true'] .design-annotation__content {
+  cursor: grabbing;
+}
+
+.design-annotation[data-kind='note'] .design-annotation__content,
+.design-annotations .design-annotation__draft {
+  width: 100%;
+  height: 100%;
+  padding: calc(14px * var(--design-annotation-scale));
+  border-radius: calc(var(--app-radius-control) * var(--design-annotation-scale));
+  color: var(--design-note-text-color, var(--design-annotation-ink));
+  background: var(--design-annotation-fill);
+  box-shadow:
+    inset 0 0 0 calc(1px * var(--design-annotation-scale)) color-mix(in srgb, var(--design-annotation-ink) var(--design-note-edge-opacity, 12%), transparent),
+    var(--app-shadow-card),
+    0 4px 12px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 22%));
+  font-size: calc(var(--design-note-font-size, 14px) * var(--design-annotation-scale));
+  font-weight: var(--design-note-font-weight, inherit);
+  line-height: var(--design-note-line-height, 1.5);
+  text-align: var(--design-note-alignment, start);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.design-annotation[data-kind='note'] .design-annotation__content {
+  display: flex;
+  align-items: start;
+}
+
+.design-annotation[data-kind='note'] .design-annotation__content:enabled:hover {
+  --design-note-edge-opacity: 19%;
+}
+
+.design-annotation__text {
+  min-width: 0;
+  width: 100%;
+}
+
+.design-annotation__content {
+  overflow: hidden;
+}
+
+.design-annotations .design-annotation__draft {
+  inset: 0;
+  min-height: 0;
+  outline: none;
+  overflow: auto;
+}
+
+.design-annotation[data-kind='number'] .design-annotation__content {
+  --design-marker-size: calc(var(--design-marker-diameter) * var(--design-annotation-scale));
+  min-width: var(--design-marker-size);
+  height: var(--design-marker-size);
+  padding: 0 calc(var(--design-marker-size) / 5);
+  border-radius: var(--app-radius-full);
+  color: var(--design-annotation-ink);
+  background: var(--design-annotation-fill);
+  box-shadow: 0 0 0 calc(1px * var(--design-annotation-scale)) light-dark(#ffffff, #1b1b1b), var(--app-shadow-card);
+  font-size: calc(var(--design-marker-size) / 2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.design-annotation[data-style='square'] .design-annotation__content {
+  border-radius: min(calc(var(--app-radius-xs) * var(--design-annotation-scale)), calc(var(--design-marker-size) / 3));
+}
+
+.design-annotation[data-kind='highlight'] .design-annotation__content {
+  width: 100%;
+  height: 100%;
+  border: var(--design-highlight-stroke-width, 2px) var(--design-highlight-stroke-style, solid) var(--design-annotation-stroke);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--design-annotation-fill) var(--design-highlight-fill-opacity, 24%), transparent);
+}
+
+.design-annotation[data-style='outline']:not([data-kind='highlight']) :is(.design-annotation__content, .design-annotation__draft) {
+  color: var(--design-note-text-color, var(--design-note-default-ink, var(--app-text)));
+  background: var(--design-note-paper, var(--design-panel));
+  box-shadow: inset 0 0 0 calc(2px * var(--design-annotation-scale)) var(--design-annotation-stroke);
+}
+
+.design-annotation[data-kind='highlight'][data-style='outline'] .design-annotation__content {
+  background: transparent;
+}
+
+.design-annotation--drawing {
+  opacity: 0.72;
+}
+
+:is(.design-annotation__leader, .design-annotation__tail) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.design-annotation__leader {
+  color: var(--design-annotation-stroke);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.design-annotation[data-selected='true'] .design-annotation__content,
+.design-annotation__content:focus-visible {
+  outline: 2px solid var(--design-accent);
+  outline-offset: 2px;
+}
+
+.design-annotation[data-kind='note'][data-tail] :is(.design-annotation__content, .design-annotation__draft) {
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.design-annotation__tail {
+  fill: var(--design-annotation-fill);
+  stroke: color-mix(in srgb, var(--design-annotation-ink) 12%, transparent);
+  stroke-width: calc(1px * var(--design-annotation-scale));
+  stroke-linejoin: round;
+}
+
+.design-annotation[data-style='outline'] .design-annotation__tail {
+  fill: var(--design-note-paper);
+  stroke: var(--design-annotation-stroke);
+  stroke-width: calc(2px * var(--design-annotation-scale));
+}
+
+.design-annotation[data-selected='true'] .design-annotation__tail,
+.design-annotation[data-tail]:has(.design-annotation__content:focus-visible) .design-annotation__tail {
+  stroke: var(--design-accent);
+  stroke-width: 2px;
+}
+
+.design-annotation__handle {
+  position: absolute;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--design-accent);
+  border-radius: 3px;
+  background: var(--design-panel);
+}
+
+.design-annotation__handle[data-action='resize'] {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.design-annotation__handle:is([data-action='target'], [data-action='bend']) {
+  translate: -50% -50%;
+  cursor: grab;
+}
+
+.design-annotation__handle[data-action='target'] {
+  border-radius: 50%;
+}
+
+.design-annotation__handle[data-action='bend'] {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  rotate: 45deg;
+}
+
+.design-annotation__delete.sd-icon-button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  visibility: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-full);
+  background: var(--design-panel);
+}
+
+.design-annotation:is(:hover, :focus-within, [data-selected='true']) > .design-annotation__delete {
+  visibility: visible;
+}
+
+.design-annotation-inspector__select {
+  display: grid;
+  grid-template-columns: clamp(4.5em, 30%, 6em) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--design-inspector-gap);
+}
+
+.design-annotation-inspector__select > span {
+  overflow: hidden;
+  color: var(--app-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.design-annotation-inspector__palette {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.design-annotation-inspector__swatch.sd-icon-button {
+  width: 100%;
+  min-width: 0;
+  height: var(--design-inspector-control-height);
+  padding: 0;
+}
+
+.design-annotation-inspector__swatch .sd-color-picker__swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+.design-annotation-inspector__swatch[aria-pressed='true'] .sd-color-picker__swatch {
+  box-shadow: 0 0 0 2px var(--design-accent);
+}
+
+@container design-inspector (max-width: 218px) {
+  .design-annotation-inspector__palette {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

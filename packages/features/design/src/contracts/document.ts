@@ -1,5 +1,6 @@
 import { isValidWorkspaceEntryName, MAX_DESIGN_SVG_BYTES } from '@setsuna-desktop/contracts';
 import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
+import { parseDesignAnnotationEdit, parseDesignAnnotations, type DesignAnnotation, type DesignAnnotationEdit } from './design-annotations.js';
 import { parseDesignColor as color } from './design-color.js';
 import { parseDesignLayerContext, parseDesignScriptPath, parseDesignWebDevice, parseDesignWebUrl, parseDesignWebZoom } from './design-content-source.js';
 import { designFontStyles, designFontWeights, type DesignFontStyle, type DesignFontWeight } from './design-fonts.js';
@@ -173,13 +174,14 @@ export type DesignNode = DesignFrame | DesignText | DesignRectangle | DesignElli
 export type DesignLibraryLinks = Readonly<Record<string, string>>;
 export const maxDesignTreeDepth = 48;
 export const maxExpandedDesignLayers = 20_000;
-export const designDocumentVersion = 12;
+export const designDocumentVersion = 14;
 
 export type DesignDocument = Readonly<{
   schemaVersion: typeof designDocumentVersion;
   documentId: string;
   lastEditedLayerId?: string;
   prototypeStartId?: string;
+  annotations?: readonly DesignAnnotation[];
   rootIds: readonly string[];
   nodes: Readonly<Record<string, DesignNode>>;
   styles?: Readonly<Record<string, DesignStyle>>;
@@ -188,6 +190,7 @@ export type DesignDocument = Readonly<{
 }>;
 
 export type DesignEdit =
+  | DesignAnnotationEdit
   | Readonly<{ kind: 'insert'; nodeId: string; parentId: string | null; node: DesignNode }>
   | (Position & Readonly<{ kind: 'move'; nodeId: string }>)
   | Readonly<{ kind: 'updateText'; nodeId: string; text: string }>
@@ -216,6 +219,7 @@ export const designDocumentCodec = defineRuntimeCodec<DesignDocument>((input) =>
   const document = { schemaVersion: designDocumentVersion, documentId: nodeId(value.documentId), rootIds, nodes,
     lastEditedLayerId: typeof value.lastEditedLayerId === 'string' && Object.hasOwn(nodes, value.lastEditedLayerId) ? value.lastEditedLayerId : undefined,
     prototypeStartId: startId && rootIds.includes(startId) && isDesignPrototypeBoard(nodes[startId]) ? startId : undefined,
+    annotations: parseDesignAnnotations(value.annotations, (id) => nodes[id]?.kind === 'frame'),
     styles: optional(value.styles, (value) => Object.fromEntries(Object.entries(record(value)).map(([id, style]) => [nodeId(id), parseDesignStyle(style)]))),
     variableCollections: parseDesignVariableCollections(value.variableCollections, value.variableModes, shortName),
     libraries: optional(value.libraries, (value) => Object.fromEntries(Object.entries(record(value)).map(([id, source]) => {
@@ -287,6 +291,8 @@ export function validateDesignComponents({ nodes, rootIds, libraries }: DesignDo
 
 export function parseDesignEdit(input: unknown): DesignEdit {
   const value = record(input);
+  const annotation = parseDesignAnnotationEdit(value);
+  if (annotation) return annotation;
   if (value.kind === 'setPrototypeStart') return { kind: 'setPrototypeStart', boardId: nullableId(value.boardId) };
   if (value.kind === 'setStyle') return { kind: 'setStyle', styleId: nodeId(value.styleId), style: value.style === null ? null : parseDesignStyle(value.style) };
   if (value.kind === 'linkLibrary') return { kind: 'linkLibrary', ...parseDesignLibraryLink(value.documentId, value.path) };

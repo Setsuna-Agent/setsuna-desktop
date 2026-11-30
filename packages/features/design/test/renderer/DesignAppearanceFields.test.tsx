@@ -254,8 +254,7 @@ it('previews an angular stroke drag, discards a canceled gesture and restores th
   expect(tile().strokes?.[0]).toMatchObject(stroke);
 
   fireEvent.pointerDown(handle, pointer);
-  fireEvent.pointerMove(handle, move);
-  fireEvent.pointerUp(handle, move);
+  fireEvent.pointerUp(canvas.ownerDocument.body, move);
   await waitFor(() => expect(tile().strokes?.[0]).toMatchObject({ ...stroke,
     gradient: { ...gradient, axis: { ...gradient.axis, end: { x: 0.5, y: 1 } } } }));
   expect(currentRevision()).toBe(1);

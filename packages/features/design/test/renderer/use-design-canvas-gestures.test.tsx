@@ -33,8 +33,7 @@ function mountGestures(design: DesignDocument, scene: DesignScene, selected: rea
     useLayoutEffect(() => { preview = controls.preview; }, [controls.preview]);
     return <div tabIndex={0} role="region" aria-label="Canvas" ref={(element) => {
       if (element) element.setPointerCapture = () => undefined;
-    }} onPointerDown={controls.onPointerDown} onPointerMove={controls.onPointerMove}
-      onPointerUp={controls.onPointerUp} onPointerCancel={controls.cancel} />;
+    }} onPointerDown={controls.onPointerDown} onPointerMove={controls.onPointerMove} />;
   }
 
   const canvas = render(<CanvasGestureTarget />).getByRole('region', { name: 'Canvas' });
@@ -97,7 +96,7 @@ it('prefers the frame border over a nearer interior guide and bypasses it with A
   expect(commit).toHaveBeenCalledExactlyOnceWith({ kind: 'move', placements: { tile: { x: 0, y: 32 } } }, 'base');
 
   fireEvent.pointerDown(canvas, start);
-  await act(async () => { fireEvent.pointerUp(canvas, { ...end, altKey: true }); });
+  await act(async () => { fireEvent.pointerUp(canvas.ownerDocument.body, { ...end, altKey: true }); });
   expect(commit).toHaveBeenLastCalledWith({ kind: 'move', placements: { tile: { x: 9, y: 32 } } }, 'base');
 });
 
@@ -114,9 +113,9 @@ it('references a completed marquee as one group of editable layers inside its bo
   fireEvent.pointerDown(canvas, start);
   fireEvent.pointerUp(canvas, start);
   fireEvent.pointerDown(canvas, start);
-  fireEvent.pointerMove(canvas, end);
+  fireEvent(canvas, new PointerEvent('lostpointercapture', { bubbles: true, pointerId: start.pointerId }));
   expect(pick).not.toHaveBeenCalled();
-  fireEvent.pointerUp(canvas, end);
+  fireEvent.pointerUp(canvas.ownerDocument.body, end);
   expect(pick).toHaveBeenCalledExactlyOnceWith(['rail', 'other']);
   const extend = { ...start, clientY: 72, shiftKey: true };
   const extended = { ...extend, clientX: 24, clientY: 96 };
@@ -149,7 +148,7 @@ it('snaps a resized edge to the true outline of a rotated and reflected frame', 
   const top = toWorld(scene.board, { x: 1440, y: 0 });
   const bottom = toWorld(scene.board, { x: 1440, y: 400 });
   [top.x, top.y, bottom.x, bottom.y].forEach((value, index) => expect(guide?.points[index]).toBeCloseTo(value, 6));
-  await act(async () => { fireEvent.pointerUp(canvas, pointerAt(1424)); });
+  await act(async () => { fireEvent.pointerUp(canvas.ownerDocument.body, pointerAt(1424)); });
   expect(commit).toHaveBeenCalledExactlyOnceWith({
     kind: 'transform', id: 'tile', placement: { x: 0, y: 20, width: 1440, height: 166 },
   }, 'base');
@@ -175,9 +174,11 @@ it('distinguishes cancelled drags, batch moves in a reflected frame, and text ed
   expect(commit).not.toHaveBeenCalled();
 
   fireEvent.pointerDown(canvas, start);
-  fireEvent.pointerMove(canvas, end);
+  fireEvent.pointerMove(canvas, { ...end, pointerType: 'mouse', buttons: 1 });
   expect(commit).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.pointerUp(canvas, end); });
+  await act(async () => {
+    fireEvent.pointerMove(canvas.ownerDocument.body, { ...end, pointerType: 'mouse', buttons: 0, clientY: 92 });
+  });
   expect(commit).toHaveBeenCalledExactlyOnceWith({
     kind: 'move', placements: { primary: { x: 10, y: 40 }, secondary: { x: 50, y: 60 } },
   }, 'base');
