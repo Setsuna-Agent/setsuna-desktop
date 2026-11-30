@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { designDocumentVersion, type DesignDocument, type DesignFrame } from '../../src/contracts/index.js';
 import type { DesignAssets, DesignClient } from '../../src/renderer/client.js';
 import type { Point } from '../../src/renderer/design-geometry.js';
+import { loadDesignLucideCatalog } from '../../src/renderer/vectors/design-lucide-catalog.js';
 import { designDragEvent as layerDragEvent, designDragTransfer as layerTransfer, drawing, mountEditor } from './support/mount-design-editor.js';
 
 function number(label: string) {
@@ -166,6 +167,9 @@ it('saves polygon sides and can scroll, search, insert and replace a Lucide icon
   await waitFor(() => expect(library.disabled).toBe(false));
   fireEvent.click(library);
   expect(fireEvent.keyDown(screen.getByRole('dialog', { name: 'feature.design.library' }), { key: 'Delete' })).toBe(true);
+  // Load the real index and the two SVG fixtures before the interaction so cold imports do not consume DOM query timeouts.
+  const icons = await loadDesignLucideCatalog();
+  await Promise.all([icons.rocket(), icons.palette()]);
   fireEvent.click(screen.getByRole('button', { name: 'feature.design.addIcon' }));
   const picker = screen.getByRole('dialog', { name: 'feature.design.addIcon' });
   await within(picker).findByRole('button', { name: 'feature.design.icon.heart' });
