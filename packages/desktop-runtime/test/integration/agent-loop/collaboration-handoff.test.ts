@@ -1,6 +1,6 @@
 import type { ModelRequest, ModelStreamEvent, RuntimeConfigState } from '@setsuna-desktop/contracts';
 import { defaultCollaborationAgentSettings } from '@setsuna-desktop/feature-collaboration/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FileAttachmentStore } from '../../../src/adapters/store/file-attachment-store.js';
 import { InMemoryEventBus } from '../../../src/adapters/event/in-memory-event-bus.js';
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
@@ -8,9 +8,44 @@ import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
 import { systemClock } from '../../../src/ports/clock.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
 import { bindTestCollaborationFeature, MultiAgentConfigStore } from '../../support/agent-loop/collaboration.js';
-import { mkDataDir, stepSnapshotSkillRegistry, TestConfigStore, waitForTurnCompleted } from '../../support/agent-loop/shared.js';
+import { CapturingToolHost, mkDataDir, stepSnapshotSkillRegistry, TestConfigStore, waitForTurnCompleted } from '../../support/agent-loop/shared.js';
 
 describe('collaboration configuration and handoff through SQLite and AgentLoop', () => {
+  it('keeps skills inherited by an older manual resume available without treating them as user choices', async () => {
+    const ids = new RandomIdGenerator();
+    const store = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const parent = await store.createThread({ title: 'Parent' });
+    const child = await store.createThread({ title: 'Existing child', parentThreadId: parent.id });
+    const createdAt = systemClock.now().toISOString();
+    const message = { id: 'old-resume', turnId: 'old-turn', role: 'user' as const, content: 'Notes please continue.', createdAt,
+      skillIds: ['notes', 'skill_step'], skillReferences: [{ skillId: 'notes', start: 0, end: 5 }] };
+    await store.appendEvent(child.id, { id: ids.id('event'), threadId: child.id, turnId: message.turnId, createdAt, type: 'message.created', payload: { message } });
+    const toolHost = new CapturingToolHost([]);
+    const catalog = vi.spyOn(toolHost, 'listTools');
+    const loop = new AgentLoop({ threadStore: store, ids, clock: systemClock, eventBus: new InMemoryEventBus(), toolHost,
+      skillRegistry: stepSnapshotSkillRegistry(), modelClient: { async *stream() {
+        yield { type: 'text_delta', text: 'Done.' };
+        yield { type: 'done', finishReason: 'stop' };
+      } } });
+    try {
+      const replay = async (skillIds?: string[]) => {
+        const run = await loop.regenerateFromMessage(child.id, message.id, { skillIds });
+        await waitForTurnCompleted(store, child.id, run.turnId);
+        const step = (await store.getThread(child.id))?.turns?.find(({ id }) => id === run.turnId)?.stepSnapshots?.at(-1);
+        expect(step?.snapshot.selectedSkills.map(({ id }) => id)).toEqual(['skill_step']);
+        return catalog.mock.lastCall?.[0].userSelections?.skillIds;
+      };
+      expect(await replay()).toEqual(['notes']);
+      const resumed = await loop.startSubagentTurn(child.id, { prompt: 'Continue again.', userInitiated: true });
+      await waitForTurnCompleted(store, child.id, resumed.turnId!);
+      const next = (await store.getThread(child.id))?.messages.find((item) => item.content === 'Continue again.');
+      expect(next?.inheritedSkillIds).toEqual(['notes', 'skill_step']);
+      expect(catalog.mock.lastCall?.[0].userSelections?.skillIds).toEqual([]);
+      expect(await replay(['skill_step'])).toEqual(['skill_step']);
+      expect(await replay()).toEqual(['skill_step']);
+    } finally { await loop.shutdown(); await store.close(); }
+  });
+
   it('accepts real user steering during a child tool call and interrupts without losing partial results or blocking the parent', async () => {
     const ids = new RandomIdGenerator();
     const store = createTestThreadStore(await mkDataDir(), systemClock, ids);
@@ -75,6 +110,7 @@ describe('collaboration configuration and handoff through SQLite and AgentLoop',
     }] };
     const parent = await store.createThread({ title: 'Parent', modelBinding: { providerId: 'provider', modelId: 'parent', modelCode: 'parent-code' } });
     const requests: ModelRequest[] = [];
+    const hasStepSkill = (request: ModelRequest) => request.messages.some((message) => message.content.includes('id="skill_step"'));
     let roleInstructions = 'Verify task ownership before changing cleanup.';
     const loop = new AgentLoop({ threadStore: store, ids, clock: systemClock, eventBus: new InMemoryEventBus(),
       attachmentStore: attachments, configStore: new TestConfigStore(config), skillRegistry: stepSnapshotSkillRegistry(),
@@ -105,7 +141,7 @@ describe('collaboration configuration and handoff through SQLite and AgentLoop',
       const explicitRequest = requests.find((request) => request.model === 'child-code')!;
       expect(explicitRequest).toMatchObject({ providerId: 'provider', thinking: true, reasoningEffort: 'low' });
       expect(explicitRequest.messages.some((message) => message.role === 'developer' && message.content === roleInstructions)).toBe(true);
-      expect(explicitRequest.messages.some((message) => message.content.includes('Use the step snapshot fixture.'))).toBe(true);
+      expect(hasStepSkill(explicitRequest)).toBe(true);
       expect(explicitRequest.messages.some((message) => message.promptSource === 'collaboration' && message.content.includes('Do not publish.'))).toBe(true);
       expect(requests.find((request) => request.model === 'parent-code' && request.messages.some((message) => message.inputKind === 'subagent_task'))).toMatchObject({ thinking: true, reasoningEffort: 'high' });
       expect((await store.getThread(explicit.id))?.messages.find((message) => message.inputKind === 'subagent_task')).toMatchObject({ attachments: [asset], skillIds: ['skill_step'] });
@@ -117,11 +153,24 @@ describe('collaboration configuration and handoff through SQLite and AgentLoop',
       const continued = requests.filter((request) => request.model === 'child-code').at(-1)!;
       expect(continued).toMatchObject({ thinking: true, reasoningEffort: 'low' });
       expect(continued.messages.some((message) => message.role === 'developer' && message.content === 'Verify task ownership before changing cleanup.')).toBe(true);
-      expect(continued.messages.some((message) => message.content.includes('Use the step snapshot fixture.'))).toBe(true);
+      expect(hasStepSkill(continued)).toBe(true);
       const user = (await store.getThread(explicit.id))?.messages.find((message) => message.content === 'Verify cleanup once more.');
       expect(user?.role).toBe('user');
       expect(user?.promptSource).toBeUndefined();
       expect(user?.inputKind).toBeUndefined();
+      expect(user?.skillIds).toBeUndefined();
+      expect(user?.inheritedSkillIds).toEqual(['skill_step']);
+      const regenerated = await loop.regenerateFromMessage(explicit.id, user!.id, { content: 'Recheck cleanup.' });
+      await waitForTurnCompleted(store, explicit.id, regenerated.turnId);
+      const replay = requests.filter((request) => request.model === 'child-code').at(-1)!;
+      expect(hasStepSkill(replay)).toBe(true);
+      expect((await store.getThread(explicit.id))?.messages.find((message) => message.id === user!.id)?.skillIds).toBeUndefined();
+      for (const edit of [{ skillIds: [] }, {}]) {
+        const cleared = await loop.regenerateFromMessage(explicit.id, user!.id, edit);
+        await waitForTurnCompleted(store, explicit.id, cleared.turnId);
+        const request = requests.filter((request) => request.model === 'child-code').at(-1)!;
+        expect(hasStepSkill(request)).toBe(false);
+      }
       await attachments.releaseThread(parent.id);
       expect(await attachments.resolveForThread(explicit.id, [asset])).toHaveLength(1);
       await expect(loop.collaborationRuntimeHost().retainAttachments('unknown', explicit.id, [asset])).rejects.toThrow('not owned');

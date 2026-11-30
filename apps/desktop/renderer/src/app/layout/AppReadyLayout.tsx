@@ -19,6 +19,7 @@ import {
   BROWSER_HOME_URL,
   type BrowserReloadMode,
 } from '@setsuna-desktop/feature-browser/contracts';
+import { collaborationFeature } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { SettingsPageLocation } from '../../features/settings/settings-types.js';
 import type { DesktopAppController } from '../controller/useDesktopAppController.js';
 import type { ConversationOverviewVisibility } from '../types.js';
@@ -51,6 +52,8 @@ import { AppWorkspaceToolbar } from './AppWorkspaceToolbar.js';
 import { RuntimeErrorNotice, runtimeErrorNoticeMessage } from './RuntimeErrorNotice.js';
 import { MissingWorktreeDialog } from '../../features/workspace/MissingWorktreeDialog.js';
 import { ConversationExportOverlay } from '../../features/chat/export/ConversationExportOverlay.js';
+import { ThreadReferenceNavigation } from '../../features/chat/mentions/ThreadReference.js';
+import { CollaborationAgentReferenceNavigation } from '../../features/chat/mentions/CollaborationAgentReference.js';
 import { ShellFrame } from './ShellFrame.js';
 import { AppMenuBar } from './AppMenuBar.js';
 import { useSecondaryRoutePrefetch } from './useSecondaryRoutePrefetch.js';
@@ -258,6 +261,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     setActiveView('plugin');
   }, [setActiveView]);
   const openSettings = useCallback(() => {
+    setActiveView('settings');
+  }, [setActiveView]);
+  const openCollaborationRole = useCallback((role: string) => {
+    setSettingsLocation({ sectionId: collaborationFeature.id, path: [role] });
     setActiveView('settings');
   }, [setActiveView]);
   const openModelSettings = useCallback(() => {
@@ -527,7 +534,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   }), [setActiveView, workspacePanels.openRequestedBrowserPanel]);
 
   return (
-    <WorkspaceBrowserComposers><DesignChatHost.Provider value={designChat}><BrowserSettingsNavigationProvider value={browserSettingsNavigation}>
+    <WorkspaceBrowserComposers><ThreadReferenceNavigation value={navigation.selectThread}>
+    <CollaborationAgentReferenceNavigation value={openCollaborationRole}>
+    <DesignChatHost.Provider value={designChat}><BrowserSettingsNavigationProvider value={browserSettingsNavigation}>
     <TerminalActionsHostProvider host={terminalActionsHost}><ShellFrame
       applicationMenu={<AppMenuBar handlers={shortcutHandlers} />}
       rootRef={shellRef}
@@ -776,6 +785,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           ),
         }}
       />
-    </ShellFrame></TerminalActionsHostProvider></BrowserSettingsNavigationProvider></DesignChatHost.Provider></WorkspaceBrowserComposers>
+    </ShellFrame></TerminalActionsHostProvider></BrowserSettingsNavigationProvider></DesignChatHost.Provider>
+    </CollaborationAgentReferenceNavigation></ThreadReferenceNavigation></WorkspaceBrowserComposers>
   );
 }

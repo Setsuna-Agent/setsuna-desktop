@@ -20,6 +20,9 @@ import type {
 
 export type RuntimeThreadMetadata = Pick<RuntimeThread, 'id' | 'createdAt' | 'projectId' | 'workspaceId' | 'lastSeq' | 'featureId' | 'origin'>;
 
+/** Only the runtime can restore the execution context of a legacy child message. */
+export type StoredMessagePatch = MessagePatch & Pick<RuntimeMessage, 'inheritedSkillIds'>;
+
 export type ThreadStorePatch = Omit<ThreadPatch, 'modelSelection'> & {
   featureId?: string | null;
   origin?: RuntimeThreadSummary['origin'];
@@ -99,7 +102,7 @@ export type ThreadStore = {
   deleteThread(threadId: string): Promise<void>;
   updateThread(threadId: string, patch: ThreadStorePatch): Promise<RuntimeThread>;
   updateThreadMemoryMode(threadId: string, mode: RuntimeThreadMemoryMode, reason?: string): Promise<RuntimeThread>;
-  updateMessage(threadId: string, messageId: string, patch: MessagePatch): Promise<RuntimeThread>;
+  updateMessage(threadId: string, messageId: string, patch: StoredMessagePatch): Promise<RuntimeThread>;
   deleteMessages(threadId: string, input: MessageDeleteInput): Promise<RuntimeThread>;
   truncateMessagesAfter(threadId: string, messageId: string, includeSelf?: boolean): Promise<RuntimeThread>;
   clearThreadMessages(threadId: string): Promise<RuntimeThread>;

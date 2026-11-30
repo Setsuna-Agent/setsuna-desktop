@@ -1,4 +1,5 @@
 import { chatDesignProjectId } from './mentions/chatMentionItems.js';
+import { collaborationEnabledForConfig } from '@setsuna-desktop/feature-collaboration/contracts';
 import { UserMessageEditor } from './conversation/messages/UserMessageEditor.js';
 import type { WorkspaceDraftReference } from './session/chatDraftReferences.js';
 import type { ChatComposerSendIntent, SetChatComposerDraft } from './hooks/useChatComposerSession.js';
@@ -61,6 +62,7 @@ import { RendererOwnedSingleSlot } from '../../kernel/renderer-plugins/RendererK
 
 export function ChatWorkspace({
   readOnly = false,
+  allowAgentMentions = true,
   conversationInfo,
   composerHeader,
   presentation = 'workspace',
@@ -120,6 +122,7 @@ export function ChatWorkspace({
   variant = 'main',
 }: {
   readOnly?: boolean;
+  allowAgentMentions?: boolean;
   conversationInfo?: ReactNode;
   composerHeader?: ReactNode;
   presentation?: ChatPresentation;
@@ -182,6 +185,8 @@ export function ChatWorkspace({
   variant?: 'main' | 'side';
 }) {
   const messenger = presentation === 'messenger';
+  const canMentionAgents = allowAgentMentions && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId
+    && collaborationEnabledForConfig(config);
   const messageHistory = useThreadMessageHistory(client, currentThread);
   const messages = messageHistory.messages;
   const { pendingMessages, sendInput, submitting } = useChatSendPresentation({
@@ -278,6 +283,7 @@ export function ChatWorkspace({
             attachmentStore={attachmentStore}
             activeTurnId={activeTurnId}
             activeProject={activeProject}
+            allowAgentMentions={canMentionAgents}
             canClearContext={canClearContext}
             client={client}
             contextCompacting={contextCompactionRunning}
@@ -382,7 +388,8 @@ export function ChatWorkspace({
                 onDeleteMessages, onEditUserMessage, onFileChangesAction, onSelectionModeChange: setSelectionModeActive,
                 onExportMessages: currentThread ? (ids, format) => exportPreview.prepare(currentThread.id, format, ids) : undefined,
                 renderMessageEditor: (props) => <UserMessageEditor key={props.message.id} {...props} client={client}
-                  activeProject={activeProject} designProjectId={chatDesignProjectId(currentThread, activeProject)} skills={skills} plugins={plugins} onSearchProjectEntries={onSearchProjectEntries} />,
+                  activeProject={activeProject} allowAgentMentions={canMentionAgents} designProjectId={chatDesignProjectId(currentThread, activeProject)}
+                  skills={skills} plugins={plugins} onSearchProjectEntries={onSearchProjectEntries} />,
               })}
               onOpenFileReview={onOpenFileReview}
             />

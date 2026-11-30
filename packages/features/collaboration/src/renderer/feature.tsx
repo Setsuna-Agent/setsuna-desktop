@@ -6,7 +6,8 @@ import {
   rendererFeatureOperationTransportCapability,
 } from '@setsuna-desktop/feature-core/renderer';
 import { registerChatToolResult } from '@setsuna-desktop/renderer-contracts/chat';
-import { registerSettingsPageExtension } from '@setsuna-desktop/renderer-contracts/settings';
+import { registerSettingsPage } from '@setsuna-desktop/renderer-contracts/settings';
+import { BotMessageSquare } from 'lucide-react';
 import { CollaborationSettingsView } from './CollaborationSettingsView.js';
 import {
   collaborationFeature,
@@ -17,6 +18,7 @@ import {
 } from '../contracts/index.js';
 import { createCollaborationClient } from './client.js';
 import { CollaborationSpawnResultView } from './CollaborationSpawnResultView.js';
+import { CollaborationSpawnGroupPreview } from './CollaborationSpawnGroupPreview.js';
 import { collaborationMessages } from './messages.js';
 import { RendererCollaborationStateService } from './service.js';
 
@@ -38,9 +40,16 @@ export const collaborationRendererFeature = defineRendererFeature({
       scope: context.scope,
     });
     context.provide(declareCapabilityProvider(collaborationRendererStateCapability), service);
-    registerSettingsPageExtension(context.ui, {
-      entryId: 'collaboration.agent-settings', id: 'collaboration-agents', targetSectionId: 'taskModels', order: 300,
-      render: ({ translate, ui }) => <CollaborationSettingsView client={client} translate={translate} ui={ui} />,
+    registerSettingsPage(context.ui, {
+      entryId: 'collaboration.agent-settings',
+      sectionId: collaborationFeature.id,
+      icon: BotMessageSquare,
+      location: 'settings',
+      navigationGroupId: 'models-and-usage',
+      order: 250,
+      pageHeading: 'view',
+      titleKey: 'feature.collaboration.settings.role',
+      render: ({ translate, ui }) => <CollaborationSettingsView client={service.agentRoles} translate={translate} ui={ui} />,
     });
     registerChatToolResult(context.ui, {
         id: 'collaboration.spawn-result-view',
@@ -52,6 +61,7 @@ export const collaborationRendererFeature = defineRendererFeature({
           payload: collaborationLegacySpawnResultCodec,
         },
         presentation: 'replace',
+        groupPreview: CollaborationSpawnGroupPreview,
         render: CollaborationSpawnResultView,
     });
   },

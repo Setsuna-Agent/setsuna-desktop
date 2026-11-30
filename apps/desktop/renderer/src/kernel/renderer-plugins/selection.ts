@@ -334,10 +334,15 @@ function inspectionCandidate(
   });
 }
 
+// Registrations are immutable. Preserve the owner identity across resolutions of the same entry.
+const resolvedVisualEntries = new WeakMap<ErasedVisualRegistration, ResolvedRendererVisualEntry>();
+
 export function resolveVisualEntry<TProps extends object>(
   entry: ErasedVisualRegistration,
 ): ResolvedRendererVisualEntry<TProps> {
-  return Object.freeze({
+  const cached = resolvedVisualEntries.get(entry);
+  if (cached) return cached;
+  const resolved = Object.freeze({
     children: entry.children,
     entryId: entry.entryId,
     errorFallback: entry.errorFallback,
@@ -350,6 +355,8 @@ export function resolveVisualEntry<TProps extends object>(
     key: entry.key,
     when: entry.when,
   });
+  resolvedVisualEntries.set(entry, resolved);
+  return resolved;
 }
 
 export function isVisualRegistration(

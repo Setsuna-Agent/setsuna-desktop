@@ -33,12 +33,12 @@
   max-width: 90%;
 }
 
-.desktop-chat-panel--messenger .chat-ai-bubble .sd-message__body {
+.desktop-chat-panel--messenger .chat-ai-bubble > .sd-message__body {
   flex: 0 1 auto;
   width: auto;
 }
 
-.desktop-chat-panel--messenger .chat-ai-bubble .sd-message__content {
+.desktop-chat-panel--messenger .chat-ai-bubble > .sd-message__body > .sd-message__content {
   padding: var(--chat-message-padding-block) 16px;
   border-radius: 22px;
   background: var(--app-surface-muted);

@@ -1,25 +1,27 @@
-import { Button, IconButton, Tooltip } from '@setsuna-desktop/renderer-ui';
+import { Button, IconButton, IconColorPicker, Tooltip } from '@setsuna-desktop/renderer-ui';
 import { Download, RotateCcw, Upload } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type ComponentProps } from 'react';
 import { brandIconFileAccept } from '../../branding/brandIconUpload.js';
 import { useI18n } from '../../i18n/I18nProvider.js';
-import { IconColorPicker } from '../IconColorPicker.js';
 import type { IconColor } from '../icon-colors.js';
 import { PresetAvatar } from './PresetAvatar.js';
-import { ICON_AVATAR_PRESETS, type IconAvatarPreset } from './presets.js';
+import { ICON_AVATAR_PRESETS } from './presets.js';
 import type { useIconAvatarDraft } from './useIconAvatarDraft.js';
 import './picker.css';
 
+const DEFAULT_PRESET_KEYS = ICON_AVATAR_PRESETS.map(({ key }) => key);
+
 export function IconAvatarPicker({ draft, color: avatarColor, onColorChange: setAvatarColor, websiteUrl, label, disabled,
-  presets = ICON_AVATAR_PRESETS, presetLabel, compact = false, onReset }: Readonly<{
+  presetKeys = DEFAULT_PRESET_KEYS, PresetImage, textColorLabel, compact = false, onReset }: Readonly<{
   draft: ReturnType<typeof useIconAvatarDraft>;
   color?: IconColor;
   onColorChange(color: IconColor): void;
   websiteUrl?: string;
   label: string;
   disabled?: boolean;
-  presets?: readonly IconAvatarPreset[];
-  presetLabel?(key: string): string;
+  presetKeys?: readonly string[];
+  PresetImage?: ComponentProps<typeof PresetAvatar>['PresetImage'];
+  textColorLabel?: string;
   compact?: boolean;
   onReset?(): void;
 }>) {
@@ -27,8 +29,10 @@ export function IconAvatarPicker({ draft, color: avatarColor, onColorChange: set
   const fileInput = useRef<HTMLInputElement>(null);
   const { avatar, setAvatar, customAvatar, loading, upload, fetchWebsiteIcon } = draft;
   const reading = loading !== null;
-  const selectedKey = avatar?.type === 'preset' ? avatar.key : !avatar && compact ? presets[0]?.key : undefined;
-  const colors = <IconColorPicker value={avatarColor ?? 'text'} disabled={reading || disabled} onChange={setAvatarColor}
+  const selectedKey = avatar?.type === 'preset' ? avatar.key : !avatar && compact ? presetKeys[0] : undefined;
+  const color = avatarColor ?? (PresetImage ? undefined : 'text');
+  const colors = <IconColorPicker value={color} disabled={reading || disabled} onChange={setAvatarColor}
+    textColorLabel={textColorLabel ?? t('common.textColor')}
     label={t('pluginUi.avatarColors')} colorLabel={(color) => t('pluginUi.avatarColor', { color })} />;
   return (
     <fieldset className={['icon-avatar-picker__avatars', compact && 'icon-avatar-picker--compact'].filter(Boolean).join(' ')}
@@ -42,15 +46,15 @@ export function IconAvatarPicker({ draft, color: avatarColor, onColorChange: set
         {colors}
       </legend>}
       <div className="icon-avatar-picker__presets">
-        {presets.map((preset, index) => {
-          const title = presetLabel?.(preset.key) ?? t('pluginUi.avatarPreset', { index: index + 1 });
-          return <Tooltip key={preset.key} title={title}>
+        {presetKeys.map((key, index) => {
+          const title = t('pluginUi.avatarPreset', { index: index + 1 });
+          return <Tooltip key={key} title={title}>
             <Button type="button" variant="ghost" className="icon-avatar-picker__choice"
               aria-label={title}
-              aria-pressed={selectedKey === preset.key}
-              onClick={() => setAvatar({ type: 'preset', key: preset.key })}>
-              <PresetAvatar avatar={{ type: 'preset', key: preset.key }} color={avatarColor} presets={presets}
-                className={compact ? 'desktop-icon-avatar--glyph' : undefined} />
+              aria-pressed={selectedKey === key}
+              onClick={() => setAvatar({ type: 'preset', key })}>
+              <PresetAvatar avatar={{ type: 'preset', key }} color={avatarColor} PresetImage={PresetImage}
+                className={compact && !PresetImage ? 'desktop-icon-avatar--glyph' : undefined} />
             </Button>
           </Tooltip>;
         })}
@@ -59,7 +63,7 @@ export function IconAvatarPicker({ draft, color: avatarColor, onColorChange: set
             <Button type="button" variant="ghost" className="icon-avatar-picker__choice"
               aria-label={t('pluginUi.uploadedAvatar')} aria-pressed={avatar?.type === 'custom'}
               onClick={() => setAvatar(customAvatar)}>
-              <PresetAvatar avatar={customAvatar} presets={presets} />
+              <PresetAvatar avatar={customAvatar} PresetImage={PresetImage} />
             </Button>
           </Tooltip>
         ) : null}

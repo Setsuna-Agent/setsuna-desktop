@@ -41,8 +41,10 @@ import {
 } from './runtimeFileChanges.js';
 import {
   assistantTailFeatureToolResults,
+  collapsedFeatureToolGroupPreview,
   resolveRuntimeFeatureToolResult,
   useRuntimeFeatureToolResultResolver,
+  type RuntimeFeatureToolResultResolver,
 } from './runtimeFeatureToolResults.js';
 import {
   McpElicitationActions,
@@ -245,7 +247,7 @@ function ToolRunDisplayPanel({
   // 当流式运行项从单项变为分组或混合分组时，保持此组件及其根 DOM 节点稳定。
   // 展开状态只在本地保存；新的待授权请求会自动展开，普通流式更新不会覆盖用户选择。
   if (group.type === 'mixed') {
-    return mixedToolRunGroupPanelNode(group, onAnswerApproval, t, nestedDetails);
+    return mixedToolRunGroupPanelNode(group, onAnswerApproval, t, resolveFeatureToolResult, nestedDetails);
   }
   if (group.type === 'single') {
     const featureResult = resolveRuntimeFeatureToolResult(resolveFeatureToolResult, group.run);
@@ -444,6 +446,7 @@ function mixedToolRunGroupPanelNode(
   group: Extract<ToolRunDisplayGroup, { type: 'mixed' }>,
   onAnswerApproval: AnswerApprovalHandler,
   t: Translate,
+  resolveFeatureToolResult: RuntimeFeatureToolResultResolver,
   nestedDetails?: ReactNode,
 ): JSX.Element {
   const runs = group.groups.flatMap(toolRunGroupRuns);
@@ -453,14 +456,24 @@ function mixedToolRunGroupPanelNode(
     <ToolRunDisclosure
       autoOpenKey={pendingApprovalDisclosureKey(runs)}
       className={`chat-tool-run chat-tool-run--group chat-tool-run--mixed chat-tool-run--${status}`}
-      summary={(expanded) => (
-        <ToolRunGroupHeading
-          icon={firstRun ? toolRunIcon(firstRun) : null}
-          runs={runs}
-          status={status}
-          summary={mixedToolRunGroupSummary(group.groups, expanded ? 'aggregate' : group.summaryMode, t)}
-        />
-      )}
+      summary={(expanded) => {
+        const preview = expanded ? null : collapsedFeatureToolGroupPreview(resolveFeatureToolResult, runs);
+        const icon = firstRun ? toolRunIcon(firstRun) : null;
+        return (
+          <ToolRunGroupHeading
+            icon={preview ? (
+              <span className="chat-tool-run__group-preview" aria-hidden="true">
+                <FeatureContributionBoundary featureId={preview.featureId} resetKey={group.id} fallback={() => icon}>
+                  <preview.View payloads={preview.payloads} />
+                </FeatureContributionBoundary>
+              </span>
+            ) : icon}
+            runs={runs}
+            status={status}
+            summary={mixedToolRunGroupSummary(group.groups, expanded ? 'aggregate' : group.summaryMode, t)}
+          />
+        );
+      }}
     >
       <div className="chat-tool-run__body chat-tool-run__body--mixed-list">
         {/* Keep history mounted while tools run; activity only changes the summary. */}

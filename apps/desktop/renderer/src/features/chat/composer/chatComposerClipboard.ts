@@ -4,6 +4,7 @@ import { parseDesignSelectionMentions } from '@setsuna-desktop/feature-design/co
 import { designSelectionSlot } from '../mentions/DesignSelectionReference.js';
 import type { ComposerSlot } from './editor/types.js';
 import { isBrowserTabReference } from '@setsuna-desktop/feature-browser/contracts';
+import { isCollaborationDisplayName, isCollaborationRoleName } from '@setsuna-desktop/feature-collaboration/contracts';
 import { isRuntimeThreadReference } from '@setsuna-desktop/contracts';
 import type { RuntimePluginSummary, RuntimeSkillSummary } from '@setsuna-desktop/contracts';
 import {
@@ -11,6 +12,7 @@ import {
   createSelectedPluginSlot,
   createPluginAppMentionSlot,
   createBrowserTabMentionSlot,
+  createCollaborationAgentMentionSlot,
   createThreadMentionSlot,
   createTextSlot,
   createWorkspaceMentionReferenceSlot,
@@ -96,6 +98,10 @@ export function createChatComposerClipboardPastePlan(
     }
     if (part.type === 'browser-tab') {
       slots.push(createBrowserTabMentionSlot(part.tab));
+      continue;
+    }
+    if (part.type === 'agent') {
+      slots.push(createCollaborationAgentMentionSlot(part.role, part.displayName));
       continue;
     }
     if (part.type === 'thread') {
@@ -270,6 +276,8 @@ function isClipboardPart(value: unknown): value is ChatComposerClipboardPart {
   if (value.type === 'plugin') return typeof value.pluginId === 'string' && Boolean(value.pluginId)
     && (value.contributionId === undefined || (typeof value.contributionId === 'string' && Boolean(value.contributionId)));
   if (value.type === 'browser-tab') return isBrowserTabReference(value.tab);
+  if (value.type === 'agent') return isCollaborationRoleName(value.role)
+    && (value.displayName === undefined || isCollaborationDisplayName(value.displayName));
   if (value.type === 'thread') return isRuntimeThreadReference(value.thread);
   if (value.type !== 'workspace' || !isRecord(value.entry)) return false;
   return (value.entry.kind === 'file' || value.entry.kind === 'directory')

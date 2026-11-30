@@ -18,13 +18,14 @@ describe('agent loop extension lifecycle', () => {
     const thread = await threadStore.createThread({ title: 'Extension lifecycle', projectId: 'project_1' });
     const modelClient = new ToolCallingModelClient();
     const toolHost = new CapturingToolHost();
+    const listTools = vi.spyOn(toolHost, 'listTools');
     const extensionManager: Pick<ExtensionRuntime, 'dispatch'> = {
       dispatch: vi.fn(async (eventName, context) => {
         switch (eventName) {
           case 'session.start':
             return { context: ['session extension context'] };
           case 'prompt.before':
-            return { input: 'rewritten prompt', context: ['prompt extension context'] };
+            return { input: 'rewritten prompt [$Maps](plugin://maps)', context: ['prompt extension context'] };
           case 'tool.before':
             return { input: { path: 'CHANGED.md' }, context: ['before tool extension context'] };
           case 'tool.after':
@@ -47,11 +48,15 @@ describe('agent loop extension lifecycle', () => {
       extensionManager,
     });
 
-    await loop.sendTurn(thread.id, { input: 'original prompt' });
+    await loop.sendTurn(thread.id, { input: 'original prompt [$Notes](plugin://notes)', skillIds: ['review-notes'] });
 
     const firstRequest = modelClient.requests[0]?.messages.map((message) => message.content).join('\n') ?? '';
     const secondRequest = modelClient.requests[1]?.messages.map((message) => message.content).join('\n') ?? '';
     expect(firstRequest).toContain('rewritten prompt');
+    expect(listTools).toHaveBeenCalledWith(expect.objectContaining({
+      selectedPluginIds: ['notes'],
+      userSelections: { pluginIds: ['notes'], skillIds: ['review-notes'] },
+    }));
     expect(firstRequest).toContain('session extension context');
     expect(firstRequest).toContain('prompt extension context');
     expect(toolHost.calls).toEqual([{

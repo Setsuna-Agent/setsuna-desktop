@@ -114,6 +114,8 @@ export function RuntimeAccessModeMenu({
             variant="ghost"
             size="small"
             className={`chat-authorization-switch chat-approval-menu__trigger runtime-access-mode-trigger${triggerClassName}`}
+            aria-label={activeOption.label}
+            title={activeOption.label}
             disabled={disabled}
           >
             <ActiveIcon className="runtime-access-mode-trigger__icon" size={13} />

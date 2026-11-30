@@ -2,11 +2,12 @@
 
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  CollaborationRendererStateController,
-  CollaborationRendererStateService,
-  CollaborationSpawnResult,
-  CollaborationTask,
+import {
+  createNoopCollaborationRendererStateService,
+  type CollaborationRendererStateController,
+  type CollaborationRendererStateService,
+  type CollaborationSpawnResult,
+  type CollaborationTask,
 } from '../../src/contracts/index.js';
 import { CollaborationSpawnResultView } from '../../src/renderer/CollaborationSpawnResultView.js';
 import {
@@ -37,6 +38,7 @@ describe('CollaborationSpawnResultView', () => {
     };
     const controllerForThread = vi.fn(() => controller);
     const service: CollaborationRendererStateService = {
+      ...createNoopCollaborationRendererStateService(),
       available: true,
       act: vi.fn(),
       controller: controllerForThread,

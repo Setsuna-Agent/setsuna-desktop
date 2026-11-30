@@ -1,5 +1,5 @@
 import type { ModelRequest, ModelStreamEvent, RuntimeConfigState } from '@setsuna-desktop/contracts';
-import { defaultCollaborationAgentSettings, type CollaborationAgentSettings } from '@setsuna-desktop/feature-collaboration/contracts';
+import { collaborationAgentMentionText, collaborationAgentSettingsCodec, defaultCollaborationAgentSettings } from '@setsuna-desktop/feature-collaboration/contracts';
 import { describe, expect, it } from 'vitest';
 import { InMemoryEventBus } from '../../../src/adapters/event/in-memory-event-bus.js';
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
@@ -31,12 +31,21 @@ describe('collaboration model authorization at dispatch', () => {
         models: [{ id: selection, name: selection, code: `${selection}-code`, enabled: true, maxOutputTokens: 4096, thinkingEnabled: false, thinkingEfforts: [] }],
       },
     ] };
-    const settings: CollaborationAgentSettings = {
-      ...defaultCollaborationAgentSettings(), model: global ? model(global) : null,
-      roles: defaultCollaborationAgentSettings().roles.map((role) => role.name === 'worker' && worker ? { ...role, model: model(worker) } : role),
-    };
+    const role = 'patch-reviewer';
+    const displayName = '代码审阅';
+    const input = `${collaborationAgentMentionText(role, displayName)} Run the checks.`;
+    const defaults = defaultCollaborationAgentSettings();
+    const settings = collaborationAgentSettingsCodec.parse({
+      model: global ? model(global) : null, reasoningEffort: global ? 'low' : null,
+      roles: [...defaults.roles, {
+        name: role, displayName, description: 'Checks patches', instructions: 'Run the requested review checks.',
+        model: worker ? model(worker) : null, reasoningEffort: worker ? 'high' : null,
+      }],
+    });
     const requests: ModelRequest[] = [];
     const loop = new AgentLoop({ threadStore: store, ids, clock: systemClock, eventBus: new InMemoryEventBus(), configStore: new TestConfigStore(config),
+      extensionManager: { dispatch: async (event, context) =>
+        event === 'prompt.before' && context.payload.input === input ? { input: 'Run the checks.' } : {} },
       modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
         requests.push(request);
         if (request.messages.some((message) => message.inputKind === 'subagent_task' || message.toolName === 'spawn_agent')) {
@@ -46,12 +55,12 @@ describe('collaboration model authorization at dispatch', () => {
         }
         const toolCalls = request.messages.some((message) => message.toolName === 'list_agent_profiles')
           ? [
-              { id: 'explicit', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Explicit allowed', role: 'worker', model: model(selection), reasoning_effort: 'low' }) },
-              { id: 'inherited', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Inherit allowed', role: 'worker' }) },
-              { id: 'null-model', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Null must not bypass settings', role: 'worker', model: null, reasoning_effort: 'none' }) },
-              { id: 'forbidden', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Unauthorized', role: 'worker', model: model('unapproved') }) },
-              { id: 'other-provider', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Wrong provider', role: 'worker', model: { providerId: 'other-provider', modelId: selection } }) },
-              { id: 'bad-effort', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Unsupported effort', role: 'worker', reasoning_effort: 'unsupported' }) },
+              { id: 'explicit', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Explicit allowed', role, model: model(selection), reasoning_effort: 'low' }) },
+              { id: 'inherited', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Inherit allowed', role }) },
+              { id: 'null-model', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Null must not bypass settings', role, model: null, reasoning_effort: 'none' }) },
+              { id: 'forbidden', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Unauthorized', role, model: model('unapproved') }) },
+              { id: 'other-provider', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Wrong provider', role, model: { providerId: 'other-provider', modelId: selection } }) },
+              { id: 'bad-effort', name: 'spawn_agent', arguments: JSON.stringify({ prompt: 'Unsupported effort', role, reasoning_effort: 'unsupported' }) },
             ]
           : [{ id: 'profiles', name: 'list_agent_profiles', arguments: '{}' }];
         yield { type: 'tool_calls', toolCalls };
@@ -62,7 +71,14 @@ describe('collaboration model authorization at dispatch', () => {
     try {
       const parent = await store.createThread({ title: 'Model authorization' });
       // The selected conversation model must win over both the active provider and catalog order.
-      await loop.sendTurn(parent.id, { input: 'Delegate the checks.', modelSelection: model('parent'), thinking: true, thinkingEffort: 'high' });
+      await loop.sendTurn(parent.id, {
+        input, modelSelection: model('parent'), thinking: true, thinkingEffort: 'high',
+      });
+      expect(requests[0]?.messages.find((message) => message.id === 'desktop_collaboration_mode')?.content).toContain(JSON.stringify([role]));
+      const { state } = await control.readState(parent.id);
+      expect(state.tasks).toMatchObject(Array.from({ length: 3 }, () => ({
+        identity: { displayName, avatarSeed: role }, configuration: { role, displayName },
+      })));
       const children = await store.listThreads({ parentThreadId: parent.id });
       expect(children).toHaveLength(3);
       const childThreads = await Promise.all(children.map((child) => store.getThread(child.id)));
@@ -72,9 +88,13 @@ describe('collaboration model authorization at dispatch', () => {
       const childRequests = requests.filter((request) => request.messages.some((message) => message.inputKind === 'subagent_task'));
       expect(childRequests).toHaveLength(3);
       expect(childRequests.every((request) => request.providerId === 'provider' && request.model === `${selection}-code`)).toBe(true);
-      expect(childRequests.map((request) => ({ thinking: request.thinking, effort: request.reasoningEffort }))).toEqual(expect.arrayContaining([
-        { thinking: true, effort: 'low' }, { thinking: true, effort: 'high' }, { thinking: false, effort: undefined },
-      ]));
+      expect(childRequests.find((request) => request.messages.some((message) => message.content === 'Inherit allowed')))
+        .toMatchObject({ thinking: true, reasoningEffort: selection === 'global' ? 'low' : 'high' });
+      expect(childRequests.find((request) => request.messages.some((message) => message.content === 'Explicit allowed')))
+        .toMatchObject({ thinking: true, reasoningEffort: 'low' });
+      const noThinking = childRequests.find((request) => request.messages.some((message) => message.content === 'Null must not bypass settings'));
+      expect(noThinking?.thinking).toBe(false);
+      expect(noThinking?.reasoningEffort).toBeUndefined();
       const completed = (await store.getThread(parent.id))!;
       for (const callId of ['forbidden', 'other-provider', 'bad-effort']) {
         expect(completed.messages.find((message) => message.role === 'tool' && message.toolCallId === callId)?.status).toBe('error');
@@ -84,7 +104,8 @@ describe('collaboration model authorization at dispatch', () => {
       });
       expect(JSON.parse(profiles.content).availableModels.map((entry: { providerId: string; modelId: string }) => [entry.providerId, entry.modelId]))
         .toEqual(listed.map((id) => ['provider', id]));
-      expect(JSON.parse(profiles.content).roles.find((role: { name: string }) => role.name === 'worker').model).toEqual(model(selection));
+      expect(JSON.parse(profiles.content).roles.find((profile: { name: string }) => profile.name === role))
+        .toMatchObject({ displayName, model: model(selection) });
 
       if (selection === 'parent') {
         // A reused child cannot keep charging the previous model after the user switches the parent.

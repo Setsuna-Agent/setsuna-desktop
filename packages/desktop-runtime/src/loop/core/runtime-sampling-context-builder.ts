@@ -5,7 +5,7 @@ import { projectToolResultWorkingSet, restoreToolObservations } from '../context
 import { RUN_CODE_TOOL_NAME } from '../tools/programmatic-tool.js';
 import { SEARCH_TOOLS_TOOL_NAME } from '../tools/deferred-tools.js';
 import { selectedPluginIdsForInput } from '../context/runtime-plugin-selection-context.js';
-import { currentTurnSkillActivationText } from '../context/runtime-skill-activation-context.js';
+import { currentTurnCapabilityInputs } from '../context/runtime-skill-activation-context.js';
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS,
   DEFAULT_MODEL_MAX_OUTPUT_TOKENS,
@@ -257,6 +257,7 @@ export class RuntimeSamplingContextBuilder {
       : undefined;
     const readOnlyAllowsTool = (name: string) => isRuntimeReadOnlyTool(name)
       || Boolean(threadMessageTurn && threadMessaging && name === THREAD_MESSAGE_TOOL_NAME);
+    const capabilityInputs = currentTurnCapabilityInputs(snapshotThread?.messages ?? thread.messages, turnId, regeneratedInputId);
     const toolContext: RuntimeToolExecutionContext = {
       verificationModel: { ...modelForSampling.request, ...thinkingOptions,
         contextWindowTokens: modelForSampling.model?.contextWindowTokens, maxOutputTokens: modelForSampling.model?.maxOutputTokens },
@@ -278,6 +279,7 @@ export class RuntimeSamplingContextBuilder {
       modelCapabilities: {
         supportsImages: activeModelSupportsImages,
       },
+      userSelections: capabilityInputs.userSelections,
       permissionProfile: enforceReadOnly ? 'read-only' : configuredPermissionProfile,
       ...(enforceReadOnly ? { readOnly: true } : {}),
       sandboxWorkspaceWrite,
@@ -305,10 +307,9 @@ export class RuntimeSamplingContextBuilder {
     const collaborationControl = this.options.collaborationControl();
     const collaborationTools = collaborationControl.toolDefinitions(stepRuntimeConfig)
       .filter((tool) => taskKind !== 'subagent' || tool.name === 'send_input');
-    const skillActivationText = currentTurnSkillActivationText(orderedConversationMessages, turnId);
     // A Feature-owned conversation (e.g. an assistant) may confine the turn to its own tools.
     const exclusiveTools = toolAccess === 'none' ? null : await this.options.toolHost?.exclusiveToolScope?.(toolContext) ?? null;
-    const selectedPluginIds = selectedPluginIdsForInput(skillActivationText);
+    const selectedPluginIds = selectedPluginIdsForInput(capabilityInputs.taskText);
     const scopedPlugins = exclusiveTools?.includeSelectedPlugins && selectedPluginIds.length && toolContext.features?.plugins !== false
       ? new Set(selectedPluginIds) : undefined;
     const allowTool = runtimeToolFilter(toolAccess, exclusiveTools, scopedPlugins, readOnlyAllowsTool);
@@ -373,7 +374,8 @@ export class RuntimeSamplingContextBuilder {
       ],
       responseLanguage,
       skillCatalogContextWindowTokens: contextBudget?.maxContextTokens,
-      skillActivationText,
+      skillActivationText: capabilityInputs.taskText,
+      collaborationRoles: capabilityInputs.collaborationRoles,
       skillIds,
       builtinSkillIds: toolRouter ? this.options.toolHost?.builtinSkillIds?.(toolContext) : undefined,
       referenceMessages: orderedConversationMessages,

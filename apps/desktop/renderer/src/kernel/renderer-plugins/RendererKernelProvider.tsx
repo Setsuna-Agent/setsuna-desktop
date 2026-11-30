@@ -12,6 +12,7 @@ import {
   Fragment,
   useCallback,
   useContext,
+  useMemo,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -300,7 +301,7 @@ function renderResolution<TProps extends object>(
 
 function RendererSlotEntryBody<TProps extends object>({
   entry,
-  instance,
+  instance: { key, scope },
   props,
   snapshot,
 }: Readonly<{
@@ -309,8 +310,11 @@ function RendererSlotEntryBody<TProps extends object>({
   props: TProps;
   snapshot: RendererPluginSnapshot;
 }>) {
-  if (entry.when && !entry.when(props)) return null;
-  return entry.render(props, createOwnedSlotRenderer(snapshot, entry, instance)) as ReactNode;
+  const visible = !entry.when || entry.when(props);
+  // Props may change with the transcript while the entry still owns the same child slots.
+  const slots = useMemo(() => visible ? createOwnedSlotRenderer(snapshot, entry, { key, scope }) : null,
+    [entry, key, scope, snapshot, visible]);
+  return slots ? entry.render(props, slots) as ReactNode : null;
 }
 
 function createOwnedSlotRenderer(

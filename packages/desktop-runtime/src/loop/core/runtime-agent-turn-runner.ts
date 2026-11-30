@@ -91,6 +91,7 @@ export class RuntimeAgentTurnRunner {
     samplingModel,
     signal,
     skillIds,
+    inheritedSkillIds,
     skillReferences,
     text,
     thinkingOptions = {},
@@ -121,6 +122,7 @@ export class RuntimeAgentTurnRunner {
       promptSource: taskKind === 'subagent' && !options.userInitiated ? 'collaboration' : options.promptSource,
       content: text,
       skillIds: selectedSkillIds.length ? selectedSkillIds : undefined,
+      ...(inheritedSkillIds ? { inheritedSkillIds: [...inheritedSkillIds] } : {}),
       skillReferences: selectedSkillReferences.length ? selectedSkillReferences : undefined,
       attachments,
       createdAt,
@@ -146,7 +148,8 @@ export class RuntimeAgentTurnRunner {
       fallback: options.review?.language ?? 'zh-CN',
       interfaceLanguage: taskKind === 'review' ? undefined : runtimeConfig?.desktopSettings?.interfaceLanguage ?? 'zh-CN',
     });
-    let activeSkillIds = [...selectedSkillIds];
+    // A child can keep using earlier skills without recording them as fresh choices on a user's resume message.
+    let activeSkillIds = [...new Set([...selectedSkillIds, ...(inheritedSkillIds ?? [])])];
     let activeThinkingOptions = thinkingOptions;
     const runningTask = this.options.turnTasks.taskFor(threadId, turnId);
     if (runningTask) runningTask.thinkingOptions = activeThinkingOptions;

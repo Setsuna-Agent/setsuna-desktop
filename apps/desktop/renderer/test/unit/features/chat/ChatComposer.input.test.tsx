@@ -334,17 +334,19 @@ it.each(['primary', 'side'])('sends an @ reference owned by the %s composer in a
   expect(send).toHaveBeenCalledWith(`${browserTabMentionText({ id: owner, url: `https://${owner}.example/`, title: 'Results' })} `, expect.anything());
 });
 
-it('selects a specific browser tab with the keyboard and sends its identity without a project', async () => {
+it('sends the keyboard-selected tab even when another mention group arrives before it', async () => {
   const tabs = [
     { id: 'tab-one', title: '相同标题', url: 'https://one.example.com/' },
     { id: 'tab-two', title: '相同标题', url: 'https://two.example.com/' },
   ];
   const send = vi.fn(async () => false);
-  render(<Harness initialDraft="@" tabs={tabs} send={send} />);
+  const view = render(<Harness initialDraft="@" tabs={tabs} send={send} />);
   const input = screen.getByRole('textbox');
   act(() => { placeCaret(input, 1); fireEvent.focus(input); });
   await screen.findByRole('listbox');
   fireEvent.keyDown(input, { key: 'ArrowDown' });
+  view.rerender(<Harness initialDraft="@" tabs={tabs} plugins={[plugin]} send={send} />);
+  await screen.findByRole('option', { name: '我的表格' });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(send).not.toHaveBeenCalled();
   await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });

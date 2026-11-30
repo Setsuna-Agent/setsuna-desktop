@@ -243,12 +243,8 @@
   min-width: 0;
 }
 
-.chat-guidance-message {
-  display: grid;
-  justify-items: end;
-  gap: 3px;
+.chat-guidance-message.sd-message {
   max-width: min(680px, 100%);
-  min-width: 0;
 }
 
 .chat-guidance-marker {
@@ -259,16 +255,17 @@
   user-select: none;
 }
 
-.chat-guidance-message__bubble {
-  min-width: 0;
-  max-width: 100%;
-  padding: 10px 14px;
+.chat-guidance-message .sd-message__content {
   border: 1px solid var(--app-border);
-  border-radius: var(--chat-message-radius);
   color: var(--app-text);
-  background: var(--chat-message-user-bg);
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
+}
+
+.chat-guidance-message .sd-message__footer {
+  margin-top: 3px;
+}
+
+:is(.chat-user-bubble, .chat-guidance-message) .sd-message__content:empty {
+  display: none;
 }
 
 .chat-bubble-item--selecting {
@@ -339,17 +336,26 @@
 
 .chat-user-message-kind {
   display: inline-flex;
-  width: fit-content;
   align-items: center;
+  justify-self: end;
   gap: 4px;
+  min-width: 0;
+  max-width: min(100%, 32ch);
   color: var(--app-text-muted);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 16px;
 }
 
-.chat-user-message-kind--plan {
-  color: color-mix(in srgb, var(--app-primary) 76%, var(--app-text));
+.chat-user-message-kind > svg {
+  flex: none;
+}
+
+.chat-user-message-kind > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-user-message-kind--goal {
@@ -576,7 +582,8 @@
   max-width: 100%;
 }
 
-.chat-ai-bubble .sd-message__body {
+/* 助手时间线里也有用户气泡，助手样式只作用于自己的气泡结构。 */
+.chat-ai-bubble > .sd-message__body {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
@@ -587,7 +594,7 @@
   max-width: 100%;
 }
 
-.chat-user-bubble .sd-message__body {
+:is(.chat-user-bubble, .chat-guidance-message) .sd-message__body {
   align-items: flex-end;
   min-width: 0;
 }
@@ -609,7 +616,7 @@
   line-height: 1.72;
 }
 
-.chat-ai-bubble .sd-message__content {
+.chat-ai-bubble > .sd-message__body > .sd-message__content {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -621,17 +628,16 @@
   box-shadow: none;
 }
 
-.chat-ai-bubble .sd-message__footer {
+.chat-ai-bubble > .sd-message__body > .sd-message__footer {
   width: 100%;
 }
 
 .chat-user-bubble.sd-message .sd-message__footer,
-.chat-ai-bubble.sd-message .sd-message__footer {
+.chat-ai-bubble > .sd-message__body > .sd-message__footer {
   margin-block-start: calc(var(--chat-message-footer-gap) + 8px);
 }
 
 .chat-user-bubble .sd-message__content {
-  width: fit-content;
   min-width: 0;
   max-width: min(680px, 100%);
   padding-block: var(--chat-message-padding-block);
@@ -644,15 +650,14 @@
 }
 
 /* 夜间气泡和全局选区的浅主题色接近；使用亮底深字区分实际复制范围。 */
-:root[data-theme='dark'] :is(.chat-user-message-content, .chat-guidance-message__bubble)::selection,
-:root[data-theme='dark'] :is(.chat-user-message-content, .chat-guidance-message__bubble) *::selection {
+:root[data-theme='dark'] :is(.chat-user-message-content, .chat-guidance-message .sd-message__content)::selection,
+:root[data-theme='dark'] :is(.chat-user-message-content, .chat-guidance-message .sd-message__content) *::selection {
   color: var(--app-bg);
   background-color: color-mix(in srgb, var(--app-primary) 70%, #ffffff);
 }
 
 .chat-user-bubble--with-attachments .sd-message__content,
-.chat-user-bubble .sd-message__content:has(> .chat-user-message-content--annotations),
-.chat-guidance-message__bubble:has(> .chat-user-message-content--annotations) {
+:is(.chat-user-bubble, .chat-guidance-message) .sd-message__content:has(> .chat-user-message-content--annotations) {
   padding: 0;
   border: 0;
   background: transparent;

@@ -51,8 +51,10 @@ export type ToolExecutionContext = {
   /** Per-turn roots available to host file-reading tools but never delegated to a shell sandbox. */
   directToolReadableRoots?: string[];
   features?: Record<string, boolean>;
-  /** Explicit plugin selection affects shared-tool attribution, never availability or permissions. */
+  /** Plugin references from the assigned task used for routing and attribution. */
   selectedPluginIds?: readonly string[];
+  /** Choices from the user's own inputs in this turn, excluding delegated tasks and inherited skills. */
+  userSelections?: { pluginIds: readonly string[]; skillIds: readonly string[] };
   sandbox?: ToolSandboxAttempt;
   signal?: AbortSignal;
   onToolOutputDelta?(delta: ToolOutputDelta): void;

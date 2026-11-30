@@ -18,9 +18,7 @@ export class CollaborationAgentSettingsStore {
   async update(input: CollaborationSettingsUpdate): Promise<CollaborationSettingsState> {
     try {
       const models = await this.host.listModels();
-      for (const entry of [input.settings, ...input.settings.roles]) {
-        const reference = entry.model ?? input.settings.model;
-        const effort = entry.reasoningEffort ?? input.settings.reasoningEffort;
+      for (const { model: reference, reasoningEffort: effort } of input.settings.roles) {
         if (!reference) continue;
         const model = models.find((model) => model.providerId === reference.providerId && model.modelId === reference.modelId);
         if (!model) throw new FeatureOperationFailure({ code: 'INVALID_CONFIGURATION', message: 'The selected agent model is unavailable.', retryable: false });

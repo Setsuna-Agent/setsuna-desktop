@@ -229,7 +229,10 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       parentThreadId: parent.id, memoryMode: parent.memoryMode, modelBinding: configuration.modelBinding,
     }, { parentFeatureId: parent.featureId, parentTurnId: context.turnId, prompt });
     const createdAt = this.options.host.now().toISOString();
-    const modelIdentity = { displayName: collaborationDisplayName(input, state.tasks), avatarSeed: avatarSeedForThread(child.id) };
+    const modelIdentity = {
+      displayName: role.displayName ?? collaborationDisplayName(input, state.tasks),
+      avatarSeed: role.name === 'default' && !role.displayName ? avatarSeedForThread(child.id) : role.name,
+    };
     // Capture appearance for every UI projection, without sending image bytes to the model.
     const identity = { ...modelIdentity, ...(role.avatar ? { avatar: collaborationAgentAvatarCodec.parse(role.avatar) } : {}) };
     const task: CollaborationTask = {

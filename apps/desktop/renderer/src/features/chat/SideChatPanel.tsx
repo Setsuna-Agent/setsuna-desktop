@@ -188,6 +188,7 @@ export function SideChatPanel({
         <ChatWorkspace
           activeProject={sideWorkspace}
           activeTurnId={sideChat.activeTurnId}
+          allowAgentMentions={false}
           canClearContext={Boolean(sideChat.currentThread?.messages.length)}
           client={client}
           composerKey={sideChat.composerKey}

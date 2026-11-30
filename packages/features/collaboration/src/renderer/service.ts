@@ -1,12 +1,13 @@
 import type { RendererFeatureEventFeed } from '@setsuna-desktop/feature-core/renderer';
 import type { FeatureScope } from '@setsuna-desktop/feature-core/scope';
-import type { CollaborationRendererStateService } from '../contracts/index.js';
-import type { CollaborationUserAction } from '../contracts/index.js';
+import type { CollaborationRendererStateService, CollaborationUserAction } from '../contracts/index.js';
+import { createCollaborationAgentRoleStore } from './agent-role-store.js';
 import type { CollaborationClient } from './client.js';
 import { CollaborationRendererController } from './controller.js';
 
 export class RendererCollaborationStateService implements CollaborationRendererStateService {
   readonly available = true;
+  readonly agentRoles: ReturnType<typeof createCollaborationAgentRoleStore>;
   private readonly controllers = new Map<string, CollaborationRendererController>();
 
   constructor(private readonly options: Readonly<{
@@ -14,6 +15,7 @@ export class RendererCollaborationStateService implements CollaborationRendererS
     feed: RendererFeatureEventFeed;
     scope: FeatureScope;
   }>) {
+    this.agentRoles = createCollaborationAgentRoleStore(options.client, options.scope);
     options.scope.add(() => this.dispose());
   }
 

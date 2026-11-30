@@ -1,6 +1,5 @@
 import type {
   MessageDeleteInput,
-  MessagePatch,
   PendingStoredThreadEvent,
   RuntimeMessagePageQuery,
   RuntimeFileChangePreviewInput,
@@ -17,6 +16,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Clock } from '../../ports/clock.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
 import type {
+  StoredMessagePatch,
   ThreadEventPageQuery,
   ThreadEventFilter,
   ThreadStore,
@@ -392,7 +392,7 @@ export class SqliteThreadStore implements ThreadStore {
     });
   }
 
-  async updateMessage(threadId: string, messageId: string, patch: MessagePatch): Promise<RuntimeThread> {
+  async updateMessage(threadId: string, messageId: string, patch: StoredMessagePatch): Promise<RuntimeThread> {
     const thread = await this.requireThread(threadId);
     const message = thread.messages.find((item) => item.id === messageId);
     if (!message) throw new Error(`Message not found: ${messageId}`);

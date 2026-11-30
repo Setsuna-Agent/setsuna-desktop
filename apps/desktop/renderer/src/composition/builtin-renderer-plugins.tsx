@@ -21,13 +21,13 @@ import {
 } from '@setsuna-desktop/renderer-contracts/settings';
 import {
   Archive,
-  Bot,
   FlaskConical,
   HardDrive,
   Info,
   Keyboard,
   SlidersHorizontal,
   Sparkles,
+  Workflow,
   Wrench,
 } from 'lucide-react';
 import {
@@ -67,7 +67,7 @@ const CORE_SETTINGS_PAGES = Object.freeze([
   ['general', 'preferences', 100, 'settings.section.general', SlidersHorizontal],
   ['shortcuts', 'preferences', 200, 'settings.section.shortcuts', Keyboard, 'settings.section.shortcutsDescription'],
   ['personalization', 'preferences', 300, 'settings.section.personalization', Sparkles],
-  ['taskModels', 'models-and-usage', 200, 'settings.section.taskModels', Bot, 'settings.section.taskModelsDescription'],
+  ['taskModels', 'models-and-usage', 200, 'settings.section.taskModels', Workflow, 'settings.section.taskModelsDescription'],
   ['archives', 'data-management', 200, 'settings.section.archives', Archive],
   ['storage', 'data-management', 300, 'storage.title', HardDrive],
   ['runtime', 'system', 100, 'settings.section.runtime', Wrench],

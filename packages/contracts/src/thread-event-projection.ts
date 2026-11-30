@@ -28,6 +28,7 @@ export function cloneMessage(message: RuntimeMessage): RuntimeMessage {
     toolResultRef: message.toolResultRef ? { ...message.toolResultRef } : undefined,
     streamParts: message.streamParts?.map((part) => ({ ...part })),
     skillIds: message.skillIds ? [...message.skillIds] : undefined,
+    ...(message.inheritedSkillIds ? { inheritedSkillIds: [...message.inheritedSkillIds] } : {}),
     skillReferences: cloneRuntimeSkillReferences(message.skillReferences),
     contextCompaction: message.contextCompaction ? structuredClone(message.contextCompaction) : undefined,
     goalMode: message.goalMode ? {

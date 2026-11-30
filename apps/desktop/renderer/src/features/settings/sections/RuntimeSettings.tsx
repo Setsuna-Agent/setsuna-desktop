@@ -17,7 +17,7 @@ import {
   SettingsDirectoryList,
   SettingsListEditor,
 } from '../../../shared/ui/SettingsListFields.js';
-import { SettingsGroup, SettingsRow, SettingsToggle } from '../../../shared/ui/SettingsViewUi.js';
+import { SettingsGroup, SettingsRow, SettingsToggle, settingsViewUi } from '../../../shared/ui/SettingsViewUi.js';
 import { Button, SelectField, TextArea, TextField } from '../../../shared/ui/primitives.js';
 import { SettingsPathValue } from '../components/SettingsPathValue.js';
 import { DataLocationSettings } from '../data-root/DataLocationSettings.js';
@@ -85,7 +85,7 @@ export function RuntimePolicySettings({
         </div>
       </div>
 
-      <CollaborationFeatureSettings config={config} onSave={onSave} />
+      <CollaborationFeatureSettings features={config.features} onSave={(features) => onSave({ features })} translate={t} ui={settingsViewUi} />
       <RuntimeImageCompressionSettings config={config} onSave={onSave} />
 
       <div className="chat-user-settings__section-block">

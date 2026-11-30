@@ -1,20 +1,15 @@
 import {
   normalizeRuntimeSkillReferences,
-  type MessagePatch,
   type RuntimeMessage,
   type RuntimeSkillReference,
 } from '@setsuna-desktop/contracts';
+import type { StoredMessagePatch } from '../../ports/thread-store.js';
 
-type NormalizedRuntimeMessagePatch = {
-  content: string;
-  attachments?: MessagePatch['attachments'];
-  skillIds: string[];
-  skillReferences: RuntimeSkillReference[];
-};
+type NormalizedRuntimeMessagePatch = StoredMessagePatch & { skillReferences: RuntimeSkillReference[] };
 
 export function normalizeRuntimeMessagePatch(
   message: Pick<RuntimeMessage, 'content' | 'attachments' | 'skillIds' | 'skillReferences'>,
-  patch: MessagePatch,
+  patch: StoredMessagePatch,
 ): NormalizedRuntimeMessagePatch {
   const content = patch.content.trim();
   if (!content && !(patch.attachments ?? message.attachments)?.length) throw new Error('Message content is required.');
@@ -34,7 +29,8 @@ export function normalizeRuntimeMessagePatch(
   return {
     content,
     ...(patch.attachments !== undefined ? { attachments: patch.attachments.map((attachment) => ({ ...attachment })) } : {}),
-    skillIds,
+    ...(patch.skillIds !== undefined ? { skillIds } : {}),
+    ...(patch.inheritedSkillIds !== undefined ? { inheritedSkillIds: [...patch.inheritedSkillIds] } : {}),
     skillReferences,
   };
 }

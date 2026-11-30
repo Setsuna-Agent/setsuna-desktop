@@ -118,6 +118,7 @@ export function ChatComposer({
   preferenceKey,
   activeTurnId,
   activeProject,
+  allowAgentMentions,
   client,
   config,
   defaultThinking,
@@ -162,6 +163,7 @@ export function ChatComposer({
   presentation?: ChatPresentation;
   activeTurnId: string | null;
   activeProject?: WorkspaceProject;
+  allowAgentMentions?: boolean;
   preferenceKey?: string;
   client: DesktopRuntimeClient;
   config: RuntimeConfigState | null;
@@ -334,7 +336,7 @@ export function ChatComposer({
     onRestore: (slots) => setSelectedSkills(filterSelectedSkillsBySlots(skills, slots)),
   });
   const commandController = useChatCommandController({
-    activeProject, designProjectId: chatDesignProjectId(currentThread, activeProject),
+    activeProject, allowAgentMentions, designProjectId: chatDesignProjectId(currentThread, activeProject),
     draft,
     plugins,
     getInputElement: getComposerInputElement,
@@ -487,7 +489,7 @@ export function ChatComposer({
     onImageAttachmentRequestConsumed,
   ]);
 
-  const selectEntry = (item?: ChatMentionItem) => {
+  const selectEntry = useCallback((item?: ChatMentionItem) => {
     const command = commandController.mentionCommand
       ?? parseMentionCommand(draft, commandController.commandCursorOffset);
     if (!command || !item) return;
@@ -498,7 +500,7 @@ export function ChatComposer({
       true,
     );
     commandController.acceptMentionSelection();
-  };
+  }, [commandController.acceptMentionSelection, commandController.commandCursorOffset, commandController.mentionCommand, draft]);
 
   const selectCapability = (selection: ChatComposerCapabilitySelection) => {
     if (modeController.reviewModeEnabled) {

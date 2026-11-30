@@ -3,6 +3,7 @@ import { designMentionSlot } from '../mentions/ChatDesignReference.js';
 import type { ChatMentionItem } from '../mentions/chatMentionItems.js';
 import type { ComposerSlot } from './editor/types.js';
 import { browserTabMentionText, parseBrowserTabMentions, type BrowserTabReference } from '@setsuna-desktop/feature-browser/contracts';
+import { collaborationAgentMentionText, parseCollaborationAgentMentions } from '@setsuna-desktop/feature-collaboration/contracts';
 import { normalizeRuntimeSkillReferences, parsePluginMentions, parseThreadMentions, pluginAppMentionText, pluginMentionText, threadMentionText, type RuntimeMessage, type RuntimePluginAppReference, type RuntimePluginSummary } from '@setsuna-desktop/contracts';
 import type {
   RuntimeSkillReference,
@@ -15,6 +16,7 @@ import { designSelectionSlot } from '../mentions/DesignSelectionReference.js';
 import { WorkspaceMentionLabel } from '../mentions/WorkspaceMentionLabel.js';
 import { parseWorkspaceMentionText } from '../mentions/workspaceMentionParser.js';
 import { BrowserTabReferenceLabel } from '../mentions/BrowserTabReference.js';
+import { CollaborationAgentReferenceLabel } from '../mentions/CollaborationAgentReference.js';
 import { ThreadReferenceLabel } from '../mentions/ThreadReference.js';
 import { SkillReferenceLabel } from '../skills/SkillReference.js';
 import { PluginReferenceLabel } from '../references/PluginReference.js';
@@ -31,6 +33,7 @@ export type ChatComposerSlotReference =
   | { type: 'design'; value: string }
   | { type: 'design-selection'; value: string }
   | { type: 'browser-tab'; tab: BrowserTabReference }
+  | { type: 'agent'; role: string; displayName?: string }
   | { type: 'thread'; thread: RuntimeThreadReference }
   | { type: 'workspace'; entry: WorkspaceEntrySearchItem };
 
@@ -83,10 +86,23 @@ export function createPluginAppMentionSlot(app: RuntimePluginAppReference): Chat
 export function createChatMentionSlots(item: ChatMentionItem): ComposerSlot[] {
   switch (item.kind) {
     case 'workspace': return createWorkspaceMentionSlots(item.entry);
+    case 'agent': return [createCollaborationAgentMentionSlot(item.agent.name, item.label), createTextSlot(' ')];
     case 'app': return [createPluginAppMentionSlot(item.app), createTextSlot(' ')];
     case 'browser-tab': return [createBrowserTabMentionSlot(item.tab), createTextSlot(' ')];
     case 'design': return [designMentionSlot(item.owner), createTextSlot(' ')];
   }
+}
+
+export function createCollaborationAgentMentionSlot(role: string, displayName = role): ChatComposerReferenceSlot {
+  return {
+    type: 'tag',
+    key: createReferenceSlotKey('agent:'),
+    composerReference: { type: 'agent', role, ...(displayName !== role ? { displayName } : {}) },
+    props: {
+      label: <CollaborationAgentReferenceLabel role={role} displayName={displayName} />,
+      value: collaborationAgentMentionText(role, displayName),
+    },
+  };
 }
 
 export function createBrowserTabMentionSlot(tab: BrowserTabReference): ChatComposerReferenceSlot {
@@ -123,6 +139,9 @@ export function createReferenceDraftSlots(
   }).map((reference) => ({ ...reference, slot: createSkillReferenceSlot(reference.skillId, value.slice(reference.start, reference.end), skillsById.get(reference.skillId)) }));
   const selectedReferences = [
     ...references,
+    ...parseCollaborationAgentMentions(value).map(({ role, displayName, start, end }) => ({
+      start, end, slot: createCollaborationAgentMentionSlot(role, displayName),
+    })),
     ...parseDesignMentions(value).map(({ owner, start, end }) => ({ start, end, slot: designMentionSlot(owner, value.slice(start, end)) })),
     ...parseDesignSelectionMentions(value).map(({ reference, start, end }) => ({ start, end, slot: designSelectionSlot(reference, value.slice(start, end)) })),
     ...normalizeWorkspaceDraftReferences(value, workspaceReferences)
