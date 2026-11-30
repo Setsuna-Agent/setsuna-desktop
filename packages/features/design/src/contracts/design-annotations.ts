@@ -90,7 +90,7 @@ export function parseDesignAnnotations(value: unknown, hasFrame: HasFrame): read
     const id = parseDesignId(annotation.id);
     if (ids.has(id)) throw invalidAnnotation('Duplicate design annotation ID.');
     ids.add(id);
-    const anchor = parseAnchor(annotation.anchor);
+    const anchor = parseDesignAnnotationAnchor(annotation.anchor);
     const content = parseContent(annotation);
     return content.kind === 'number'
       ? { id, anchor, ...content, number: parseNumber(annotation.number) }
@@ -102,15 +102,15 @@ export function parseDesignAnnotations(value: unknown, hasFrame: HasFrame): read
 export function parseDesignAnnotationEdit(value: Record<string, unknown>): DesignAnnotationEdit | undefined {
   switch (value.kind) {
     case 'addAnnotation':
-      return { kind: value.kind, annotationId: parseDesignId(value.annotationId), anchor: parseAnchor(value.anchor),
+      return { kind: value.kind, annotationId: parseDesignId(value.annotationId), anchor: parseDesignAnnotationAnchor(value.anchor),
         content: parseContent(record(value.content)) };
     case 'updateAnnotation': {
       const update = {
         style: parseStyle(value.style),
         color: value.color === null ? null : optional(value.color, parseAnnotationColor),
-        anchor: optional(value.anchor, parseAnchor),
+        anchor: optional(value.anchor, parseDesignAnnotationAnchor),
         size: optional(value.size, parseSize),
-        target: value.target === null ? null : optional(value.target, parseAnchor),
+        target: value.target === null ? null : optional(value.target, parseDesignAnnotationAnchor),
         text: optional(value.text, parseText),
         number: optional(value.number, parseNumber),
         typography: optional(value.typography, parseTypography),
@@ -183,7 +183,7 @@ function verifyTarget(target: DesignAnnotationAnchor | undefined, hasFrame: HasF
   if (target?.frameId && !hasFrame(target.frameId)) throw invalidAnnotation('The callout target frame is no longer in the draft.');
 }
 
-function parseAnchor(input: unknown): DesignAnnotationAnchor {
+export function parseDesignAnnotationAnchor(input: unknown): DesignAnnotationAnchor {
   const value = record(input);
   const { frameId } = value;
   return { ...parsePoint(value), frameId: frameId === undefined ? undefined : parseDesignId(frameId) };
@@ -202,7 +202,7 @@ function parseContent(input: Record<string, unknown>): DesignAnnotationContent {
   if (input.kind === 'number') return { kind: 'number', ...appearance,
     diameter: optional(input.diameter, (value) => boundedNumber(value, 'marker diameter', designAnnotationLimits.diameter)) };
   if (input.kind === 'note') return { kind: 'note', ...appearance, text: parseText(input.text),
-    size: optional(input.size, parseSize), target: optional(input.target, parseAnchor),
+    size: optional(input.size, parseSize), target: optional(input.target, parseDesignAnnotationAnchor),
     typography: optional(input.typography, parseTypography), leader: optional(input.leader, parseLeader) };
   if (input.kind === 'highlight') return { kind: 'highlight', ...appearance, size: parseSize(input.size),
     fillOpacity: optional(input.fillOpacity, (value) => boundedNumber(value, 'fill opacity', designAnnotationLimits.fillOpacity)),

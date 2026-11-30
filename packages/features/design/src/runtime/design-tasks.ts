@@ -358,9 +358,10 @@ export class DesignTasks implements DesignToolService {
           } catch { refresh = { refreshed: false }; }
         }
       }
+      const annotationId = dryRun ? undefined : edits.find((edit) => edit.kind === 'addAnnotation')?.annotationId;
       content = JSON.stringify({ revision: savedRevision, applied: savedRevision !== revision, ids: dryRun ? [] : summary.ids,
         count: summary.count, changes: summary.changes, validated: dryRun || undefined, layout: dryRun ? summary.layout : undefined, refreshed: refresh.refreshed,
-        insertedCount: refresh.insertedCount, inserted: refresh.inserted });
+        insertedCount: refresh.insertedCount, inserted: refresh.inserted, annotationId });
     }
     const image = name === 'design_preview' ? result.image : undefined;
     return { content, containsExternalContext: true as const,

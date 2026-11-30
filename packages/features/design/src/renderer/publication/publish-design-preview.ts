@@ -1,6 +1,6 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { Yoga } from 'yoga-layout/load';
-import { isDesignPrototypeBoard, type DesignDocument } from '../../contracts/document.js';
+import { indexDesignParents, isDesignPrototypeBoard, type DesignDocument } from '../../contracts/document.js';
 import { maxDesignPreviewLayerNameLength } from '../../contracts/design-preview-layers.js';
 import { designPreviewVariantCount, maxDesignPreviewFrames } from '../../contracts/design-preview-variables.js';
 import type { DesignDocumentRef, DesignSnapshot } from '../../contracts/operations.js';
@@ -41,33 +41,35 @@ export async function publishDesignPreview(client: PreviewClient, bridge: Previe
   const resources = buildDesignLibraryResources(authored.documentId, libraries);
   const projected = projectDesignSurface(authored, resources);
   const roots = projected.rootIds.filter((id) => isDesignPrototypeBoard(projected.nodes[id]) && !projected.nodes[id].hidden);
-  if (!roots.length && !authored.annotations?.some(({ anchor }) => !anchor.frameId)) throw new Error(t('feature.design.publication.noBoards'));
+  if (!roots.length && !authored.annotations?.length) throw new Error(t('feature.design.publication.noBoards'));
   if (roots.length > maxDesignPreviewBoards) throw new Error(t('feature.design.publication.previewTooLarge'));
   const geometry = await createDesignPreviewGeometry();
   const fonts = createDesignPreviewFontLoader(client.fonts);
   const scriptCache: ScriptCache = { rendered: new Map(), revisions: new Map() };
 
-  async function captureScene(document: DesignDocument, ids: readonly string[], scene: DesignScene) {
+  async function captureScene(document: DesignDocument, ids: readonly string[], scene: DesignScene, layoutRoots = ids) {
     const selection = { document, scene, ids };
     const scripts = await renderScripts(client, ref, { ...selection, paintedLayerIds: designArtboardPaintLayerIds(selection) }, scriptCache, signal, t);
     if (!scripts.size) return { document, scene };
     const captured = projectDesignScriptLayers(document, scripts);
     await fonts.load(designExportFontRequests({ document: captured, ids }), signal);
-    return { document: captured, scene: resolveDesignScene(layout, captured, measureDesignText, { rootIds: ids }) };
+    return { document: captured, scene: resolveDesignScene(layout, captured, measureDesignText, { rootIds: layoutRoots }) };
   }
 
   let ticket: string | undefined;
   const cancel = () => ticket ? bridge.cancelPreview(ticket).catch(() => undefined) : Promise.resolve();
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    await fonts.load(designExportFontRequests({ document: projected, ids: roots }), signal);
-    const scene = resolveDesignScene(layout, projected, measureDesignText, { rootIds: roots });
+    const layoutRoots = previewLayoutRoots(projected, roots);
+    await fonts.load(designExportFontRequests({ document: projected, ids: layoutRoots }), signal);
+    const scene = resolveDesignScene(layout, projected, measureDesignText, { rootIds: layoutRoots });
     const ids = designPrototypeBoards(projected, scene);
-    const catalog = createPreviewVariableCatalog(authored, resources, files, t);
+    const catalog = ids.length ? createPreviewVariableCatalog(authored, resources, files, t) : undefined;
     const plans = ids.map((id) => catalog && designPreviewBoardModes(authored, resources, id, catalog));
     const layerKeys = plans.map((plan) => plan?.axes.length ? new Map<string, number>() : undefined);
-    const base = await captureScene(projected, ids, scene);
+    const base = await captureScene(projected, ids, scene, layoutRoots);
     const annotations = await previewAnnotations(base, layout, scheme, t);
+    if (!ids.length && !annotations.length) throw new Error(t('feature.design.publication.noBoards'));
     if (plans.reduce((total, plan) => total + designPreviewVariantCount(plan), annotations.length) > maxDesignPreviewFrames) {
       throw new Error(t('feature.design.publication.previewTooLarge'));
     }
@@ -142,6 +144,22 @@ export async function publishDesignPreview(client: PreviewClient, bridge: Previe
     fonts.dispose();
     await cancel();
   }
+}
+
+function previewLayoutRoots(document: DesignDocument, boards: readonly string[]) {
+  const roots = new Set(boards);
+  let parents: ReadonlyMap<string, string | null> | undefined;
+  // Lay out the containing root to locate an annotation, even when that root is not a published artboard.
+  for (const item of document.annotations ?? []) {
+    for (const id of [item.anchor.frameId, item.kind === 'note' ? item.target?.frameId : undefined]) {
+      if (!id || roots.has(id) || !document.nodes[id]) continue;
+      parents ??= indexDesignParents(document);
+      let root = id;
+      for (let parent = parents.get(root); parent; parent = parents.get(root)) root = parent;
+      if (!document.nodes[root].hidden) roots.add(root);
+    }
+  }
+  return [...roots];
 }
 
 async function previewAnnotations(source: Pick<DesignExportSelection, 'document' | 'scene'>, layout: Yoga, scheme: DesignAnnotationScheme, t: RendererTranslate) {

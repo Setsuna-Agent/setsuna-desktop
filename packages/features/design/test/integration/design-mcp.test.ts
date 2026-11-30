@@ -17,6 +17,8 @@ import { emptyDesignLibraryResources } from '../../src/renderer/components/desig
 import { resolveDesignScene } from '../../src/renderer/design-layout.js';
 import { readDesignMcpCanvas, type DesignMcpCanvasView } from '../../src/renderer/mcp/read-design-canvas.js';
 
+const fullReviewNote = 'Review the checkout navigation and confirm the updated payment summary.\n核对订单明细与总额。📝\n'.repeat(1_500);
+
 async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
   const frame = (name: string, childIds: string[]) => ({ kind: 'frame' as const, name, x: 0, y: 0, width: 320, height: 160, childIds });
   const title = (character: string) => ({ kind: 'text' as const, name: 'Header', x: 0, y: 0, width: 200, fontSize: 14, text: character.repeat(18_000) });
@@ -25,7 +27,12 @@ async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
       grid: frame('Grid', ['grid-header']), 'grid-header': frame('Header', ['grid-title']), 'grid-title': title('A'),
       list: frame('List', ['list-header']), 'list-header': frame('Header', ['list-title']), 'list-title': title('B'),
       notes: frame('Notes', []),
-    },
+    }, annotations: [
+      { id: 'grid-review', kind: 'note', text: 'Check keyboard navigation.\n检查键盘导航。', anchor: { frameId: 'grid-header', x: 10, y: 24 } },
+      { id: 'grid-callout', kind: 'note', text: 'Review this badge.', anchor: { x: 350, y: 20 }, target: { frameId: 'grid', x: 280, y: 36 } },
+      { id: 'list-review', kind: 'note', text: 'Check the list.', anchor: { frameId: 'list', x: 10, y: 24 } },
+      { id: 'review-details', kind: 'note', text: fullReviewNote, anchor: { frameId: 'notes', x: 24, y: 32 } },
+    ],
   };
   const layoutEngine = await loadDesignLayoutEngine();
   return { name: 'Catalog', revision: 'edit:1', selection: ['notes'], document, layoutEngine, projected: document,
@@ -133,6 +140,29 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
     expect(detailPage.layers).toMatchObject([{ id: 'grid-title', node: { text: 'A'.repeat(18_000) } }]);
     expect(detailPage.nextOffset).toBe(1);
     expect((await inspect({ ...details, offset: detailPage.nextOffset })).layers).toMatchObject([{ id: 'list-title', node: { text: 'B'.repeat(18_000) } }]);
+
+    const noteQuery = { mode: 'annotations', layerId: 'grid', limit: 1 };
+    const firstNote = await inspect(noteQuery);
+    expect(firstNote).toMatchObject({ documentId: 'catalog', revision: 'edit:1', layerIds: ['grid'], nextOffset: 1,
+      annotations: [{ id: 'grid-review', kind: 'note', text: 'Check keyboard navigation.\n检查键盘导航。', anchor: { frameId: 'grid-header', x: 10, y: 24 } }] });
+    const secondNote = await inspect({ ...noteQuery, offset: firstNote.nextOffset });
+    expect(secondNote.annotations).toMatchObject([{ id: 'grid-callout', text: 'Review this badge.', target: { frameId: 'grid', x: 280, y: 36 } }]);
+    expect(secondNote.nextOffset).toBeUndefined();
+
+    let text = '';
+    let offset = 0;
+    for (;;) {
+      const page = await inspect({ mode: 'annotations', layerId: 'notes', documentId: 'catalog', revision: 'edit:1', offset });
+      expect(JSON.stringify(page).length).toBeLessThan(100_000);
+      for (const part of page.annotations) {
+        expect(part).toMatchObject({ id: 'review-details', textOffset: text.length, textLength: fullReviewNote.length });
+        text += part.text;
+      }
+      if (page.nextOffset === undefined) break;
+      expect(page.nextOffset).toBeGreaterThan(offset);
+      offset = page.nextOffset;
+    }
+    expect(text).toBe(fullReviewNote);
 
     holdCodex = true;
     const pendingDisable = codex.callTool({ name: 'get_active_design' });

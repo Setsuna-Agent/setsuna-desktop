@@ -18,7 +18,7 @@ server.registerTool(designMcpToolNames.active, {
   annotations,
 }, ({ signal }) => read({ kind: 'active' }, signal));
 server.registerTool(designMcpToolNames.inspect, {
-  description: 'Inspect the active draft or specific layers. For an overview use mode:"index" and maxDepth:1. Use name for an exact lookup, or layerIds with maxDepth:0 to read several known layers together. Continue with nextOffset and the same documentId, revision, and filters.',
+  description: 'Inspect the active draft or specific layers. Use mode:"annotations" to read note text, anchors and arrow targets. Filter by related branches with layerId or layerIds. Long-note fragments share an id and report textOffset and textLength. For a layer overview use mode:"index" and maxDepth:1. Use name for an exact layer lookup. Continue with nextOffset and the same documentId, revision, and filters.',
   inputSchema: inspectDesignInput,
   annotations,
 }, (args, { signal }) => read({ kind: 'inspect', ...args }, signal));
