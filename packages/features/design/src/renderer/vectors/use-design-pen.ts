@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { maxDesignPathAnchors, type DesignDocument, type DesignPathAnchor } from '../../contracts/index.js';
+import { trackDesignPointer } from '../canvas/design-pointer.js';
 import { toLocal, type Point } from '../design-geometry.js';
 import { findDesignFrameAtPoint } from '../design-layer-drop.js';
 import type { DesignScene } from '../design-layout.js';
@@ -13,7 +14,7 @@ type Draft = Readonly<{
   closing?: boolean;
   closed?: boolean;
 }>;
-type Press = Readonly<{ pointerId: number; start: Point; screen: Point; before: Draft; closing: boolean }>;
+type Press = Readonly<{ surface: HTMLDivElement; events: AbortController; start: Point; screen: Point; before: Draft; closing: boolean }>;
 
 export function useDesignPen({ enabled, disabled, document, scene, viewport, revision, snapToPixelGrid, onAction }: Readonly<{
   enabled: boolean;
@@ -29,18 +30,25 @@ export function useDesignPen({ enabled, disabled, document, scene, viewport, rev
   const draft = useRef<Draft>();
   const press = useRef<Press>();
   const saving = useRef(false);
+  const update = useRef(updateAnchor);
   const publish = useCallback((next: Draft | undefined) => {
     draft.current = next;
     setPreview(next);
   }, []);
-  const cancel = useCallback(() => {
+  const endPress = useCallback(() => {
+    press.current?.events.abort();
     press.current = undefined;
+  }, []);
+  const cancel = useCallback(() => {
+    endPress();
     if (draft.current) publish(undefined);
-  }, [publish]);
+  }, [endPress, publish]);
 
-  useEffect(() => {
-    if (!enabled || (draft.current && draft.current.revision !== revision)) cancel();
-  }, [cancel, enabled, revision]);
+  useLayoutEffect(() => endPress, [endPress]);
+  useLayoutEffect(() => {
+    update.current = updateAnchor;
+    if (!enabled || (disabled && press.current) || (draft.current && draft.current.revision !== revision)) cancel();
+  });
 
   function worldPoint(screen: Point, altKey: boolean) {
     const world = toCanvasWorld(viewport, screen);
@@ -61,7 +69,7 @@ export function useDesignPen({ enabled, disabled, document, scene, viewport, rev
 
   function finish(current: Draft, closed: boolean) {
     if (saving.current || current.revision !== revision || current.anchors.length < (closed ? 3 : 2)) return;
-    press.current = undefined;
+    endPress();
     saving.current = true;
     const pending = { ...current, cursor: undefined, closing: false, closed };
     publish(pending);
@@ -74,14 +82,26 @@ export function useDesignPen({ enabled, disabled, document, scene, viewport, rev
       .finally(() => { saving.current = false; });
   }
 
+  function updateAnchor(active: Press, event: PointerEvent, complete: boolean) {
+    if (complete) endPress();
+    if (active.closing) {
+      if (complete) finish(active.before, true);
+      return;
+    }
+    const screen = toCanvasScreen(active.surface, { x: event.clientX, y: event.clientY });
+    const point = toLocal(active.before.parentId ? scene[active.before.parentId] : undefined, worldPoint(screen, event.altKey));
+    publish(placeAnchor(active, screen, point));
+  }
+
   return {
     preview: enabled && preview?.revision === revision ? preview : undefined,
     cancel,
     isPlacingAnchor: () => Boolean(press.current),
-    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
       if (!enabled || disabled || event.button !== 0) return false;
       if (press.current || saving.current) return true;
-      const screen = toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY });
+      const surface = event.currentTarget;
+      const screen = toCanvasScreen(surface, { x: event.clientX, y: event.clientY });
       const world = worldPoint(screen, event.altKey);
       const before = draft.current?.revision === revision ? draft.current : {
         revision, parentId: findDesignFrameAtPoint(document, scene, world), anchors: [],
@@ -91,44 +111,27 @@ export function useDesignPen({ enabled, disabled, document, scene, viewport, rev
       const last = before.anchors.at(-1);
       if (!closing && (before.anchors.length >= maxDesignPathAnchors || (last && last.x === point.x && last.y === point.y))) return true;
       event.preventDefault();
-      event.currentTarget.focus({ preventScroll: true });
-      event.currentTarget.setPointerCapture(event.pointerId);
-      const active = { pointerId: event.pointerId, start: point, screen, before, closing };
+      surface.focus({ preventScroll: true });
+      const active: Press = { surface, events: new AbortController(), start: point, screen, before, closing };
       press.current = active;
       publish(closing ? { ...before, cursor: before.anchors[0], closing: true } : placeAnchor(active, screen, point));
+      trackDesignPointer(surface, event.nativeEvent, active.events, {
+        move: (input) => update.current(active, input, false),
+        finish: (input) => update.current(active, input, true),
+        cancel() {
+          endPress();
+          publish(before.anchors.length ? before : undefined);
+        },
+      });
       return true;
     },
-    onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
       const current = draft.current;
-      if (!enabled || disabled || saving.current || current?.revision !== revision) return;
-      const active = press.current;
-      if (active && (active.pointerId !== event.pointerId || active.closing)) return;
+      if (!enabled || disabled || press.current || saving.current || current?.revision !== revision) return;
       const screen = toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY });
       const point = toLocal(current.parentId ? scene[current.parentId] : undefined, worldPoint(screen, event.altKey));
-      if (active) publish(placeAnchor(active, screen, point));
-      else {
-        const closing = withinStart(current, point);
-        publish({ ...current, cursor: closing ? current.anchors[0] : point, closing });
-      }
-    },
-    onPointerUp(event: PointerEvent<HTMLDivElement>) {
-      const active = press.current;
-      if (!active || active.pointerId !== event.pointerId) return false;
-      press.current = undefined;
-      if (!enabled || disabled || active.before.revision !== revision) { cancel(); return true; }
-      if (active.closing) finish(active.before, true);
-      else {
-        const screen = toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY });
-        const point = toLocal(active.before.parentId ? scene[active.before.parentId] : undefined, worldPoint(screen, event.altKey));
-        publish(placeAnchor(active, screen, point));
-      }
-      return true;
-    },
-    onPointerCancel(event: PointerEvent<HTMLDivElement>) {
-      const active = press.current;
-      if (active?.pointerId !== event.pointerId) return;
-      press.current = undefined;
-      publish(active.before.anchors.length ? active.before : undefined);
+      const closing = withinStart(current, point);
+      publish({ ...current, cursor: closing ? current.anchors[0] : point, closing });
     },
     onPointerLeave() {
       const current = draft.current;

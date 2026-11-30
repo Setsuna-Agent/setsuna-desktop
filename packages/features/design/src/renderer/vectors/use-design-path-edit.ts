@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { DesignDocument, DesignPathAnchor, DesignPathGeometry } from '../../contracts/index.js';
 import { isStraightDesignPath } from '../../contracts/vector-geometry.js';
+import { trackDesignPointer } from '../canvas/design-pointer.js';
 import { applyDesignSnap, constrainDesignSegment, designSnapGuides, designSnapTargets, snapDesignBounds,
   type DesignGuide, type DesignSnapTargets } from '../canvas/design-snapping.js';
 import type { DesignCanvasSettings } from '../context/design-canvas-settings.js';
@@ -12,7 +13,7 @@ import { designSegmentMeasurements, rebaseDesignPath } from './design-path-edit.
 import { designPathAnchorsAtSize, isDesignPath, mapPathAnchors } from './design-vector.js';
 
 type NodeHandle = Readonly<{ index: number; part: 'anchor' | 'incoming' | 'outgoing'; point: Point }>;
-type Press = Readonly<{ id: string; revision: string; pointerId: number; handle: NodeHandle; start: Point;
+type Press = Readonly<{ id: string; revision: string; surface: HTMLDivElement; events: AbortController; handle: NodeHandle; start: Point;
   anchors: readonly DesignPathAnchor[]; snap?: DesignSnapTargets }>;
 type Draft = Readonly<{ id: string; revision: string; anchors: readonly DesignPathAnchor[]; guides?: readonly DesignGuide[] }>;
 
@@ -35,6 +36,7 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
   const anchors = useMemo(() => isDesignPath(rendered) && pose ? designPathAnchorsAtSize(rendered.geometry, pose) : undefined, [rendered, pose]);
   const press = useRef<Press>();
   const saving = useRef(false);
+  const handlers = useRef({ previewDrag, finishDrag });
   const [draft, setDraft] = useState<Draft>();
   const [focus, setFocus] = useState<Readonly<{ id: string; index: number }>>();
   const selected = focus && focus.id === id ? focus.index : undefined;
@@ -42,14 +44,21 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
   const segment = useMemo(() => direct && active && pose
     ? designSegmentMeasurements(active.anchors[0], active.anchors[1], pose) : undefined, [active, direct, pose]);
   const cancel = useCallback(() => {
+    const current = press.current;
+    if (current) {
+      current.events.abort();
+      current.surface.style.cursor = '';
+    }
     press.current = undefined;
     if (!saving.current) setDraft(undefined);
   }, []);
 
-  useEffect(() => { cancel(); }, [cancel, id, revision]);
+  useLayoutEffect(() => { cancel(); }, [cancel, direct, disabled, id, revision]);
+  useLayoutEffect(() => () => press.current?.events.abort(), []);
+  useLayoutEffect(() => { handlers.current = { previewDrag, finishDrag }; });
 
-  function localPoint(event: PointerEvent<HTMLDivElement>) {
-    return toLocal(pose, toCanvasWorld(viewport, toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY })));
+  function localPoint(surface: HTMLDivElement, event: Pick<MouseEvent, 'clientX' | 'clientY'>) {
+    return toLocal(pose, toCanvasWorld(viewport, toCanvasScreen(surface, { x: event.clientX, y: event.clientY })));
   }
 
   function handleAt(point: Point): NodeHandle | undefined {
@@ -68,9 +77,9 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
     return nearest;
   }
 
-  function move(active: Press, event: PointerEvent<HTMLDivElement>) {
+  function move(active: Press, event: PointerEvent) {
     const { index, part } = active.handle;
-    const pointer = localPoint(event);
+    const pointer = localPoint(active.surface, event);
     const dx = pointer.x - active.start.x;
     const dy = pointer.y - active.start.y;
     const anchors = [...active.anchors];
@@ -95,6 +104,27 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
     return { anchors, moved };
   }
 
+  function previewDrag(active: Press, event: PointerEvent) {
+    const { anchors, guides } = move(active, event);
+    setDraft({ id: active.id, revision: active.revision, anchors, guides });
+  }
+
+  function finishDrag(active: Press, event: PointerEvent) {
+    press.current = undefined;
+    if (direct) active.surface.style.cursor = '';
+    if (!path || !pose) { setDraft(undefined); return; }
+    const moved = move(active, event);
+    if (!moved.moved || direct && !isStraightDesignPath({ ...path.geometry, anchors: moved.anchors })) { setDraft(undefined); return; }
+    const parentPose = pose.parentId ? scene[pose.parentId] : undefined;
+    const node = rebaseDesignPath(path, moved.anchors, pose, parentPose, isFlowChild(projected, scene, active.id));
+    saving.current = true;
+    setDraft({ id: active.id, revision: active.revision, anchors: moved.anchors });
+    void onAction({ kind: 'edit-path', id: active.id, node }, active.revision).finally(() => {
+      saving.current = false;
+      setDraft(undefined);
+    });
+  }
+
   const preview = active && pose && pose.width > 0 && pose.height > 0 && path ? {
     id: active.id, geometry: { ...path.geometry,
       anchors: mapPathAnchors(active.anchors, ({ x, y }) => ({ x: x / pose.width, y: y / pose.height })) } satisfies DesignPathGeometry,
@@ -107,54 +137,34 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
     guides: active?.guides,
     isDragging: () => Boolean(press.current),
     cancel,
-    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
       if (!id || !pose || !anchors || disabled || saving.current || event.button !== 0 || press.current) return false;
-      const start = localPoint(event);
+      const surface = event.currentTarget;
+      const start = localPoint(surface, event);
       const handle = handleAt(start);
       if (!handle) return false;
       event.preventDefault();
-      event.currentTarget.focus({ preventScroll: true });
-      event.currentTarget.setPointerCapture(event.pointerId);
-      if (direct) event.currentTarget.style.cursor = 'grabbing';
+      surface.focus({ preventScroll: true });
+      if (direct) surface.style.cursor = 'grabbing';
       setFocus({ id, index: handle.index });
       const snap = direct && settings.snapToObjects
-        ? designSnapTargets(projected, scene, pose.parentId, [id], designCanvasSnapRange(event.currentTarget, viewport)) : undefined;
-      press.current = { id, revision, pointerId: event.pointerId, handle, start, anchors, snap };
-      return true;
-    },
-    onPointerMove(event: PointerEvent<HTMLDivElement>) {
-      const active = press.current;
-      if (!active && direct && !disabled && handleAt(localPoint(event))) {
-        event.currentTarget.style.cursor = 'grab';
-        return true;
-      }
-      if (!active || active.pointerId !== event.pointerId || active.id !== id || active.revision !== revision || disabled) return false;
-      const { anchors, guides } = move(active, event);
-      setDraft({ id: active.id, revision, anchors, guides });
-      return true;
-    },
-    onPointerUp(event: PointerEvent<HTMLDivElement>) {
-      const active = press.current;
-      if (!active || active.pointerId !== event.pointerId) return false;
-      press.current = undefined;
-      if (direct) event.currentTarget.style.cursor = '';
-      if (!path || !pose || active.id !== id || active.revision !== revision || disabled) { setDraft(undefined); return true; }
-      const moved = move(active, event);
-      if (!moved.moved || direct && !isStraightDesignPath({ ...path.geometry, anchors: moved.anchors })) { setDraft(undefined); return true; }
-      const parentPose = pose.parentId ? scene[pose.parentId] : undefined;
-      const node = rebaseDesignPath(path, moved.anchors, pose, parentPose, Boolean(isFlowChild(projected, scene, id)));
-      saving.current = true;
-      setDraft({ id: active.id, revision, anchors: moved.anchors });
-      void onAction({ kind: 'edit-path', id: active.id, node }, revision).finally(() => {
-        saving.current = false;
-        setDraft(undefined);
+        ? designSnapTargets(projected, scene, pose.parentId, [id], designCanvasSnapRange(surface, viewport)) : undefined;
+      const active: Press = { id, revision, surface, events: new AbortController(), handle, start, anchors, snap };
+      press.current = active;
+      trackDesignPointer(surface, event.nativeEvent, active.events, {
+        move: (input) => handlers.current.previewDrag(active, input),
+        finish: (input) => handlers.current.finishDrag(active, input),
+        cancel,
       });
       return true;
     },
-    onPointerCancel(event: PointerEvent<HTMLDivElement>) {
-      if (press.current?.pointerId !== event.pointerId) return;
-      cancel();
-      if (direct) event.currentTarget.style.cursor = '';
+    onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+      if (press.current) return true;
+      if (direct && !disabled && handleAt(localPoint(event.currentTarget, event))) {
+        event.currentTarget.style.cursor = 'grab';
+        return true;
+      }
+      return false;
     },
   };
 }

@@ -13,8 +13,10 @@ function AuditIssueList({ issues, onLocate, translate: t }: {
   return <>
     {issues.slice(0, limit).map((issue) => <button type="button" key={issue.id + ':' + issue.kind + (issue.clipperId ?? '')}
       className="design-board-audit__issue" onClick={() => onLocate(issue.id)}>
-      {issue.kind !== 'unverifiedContrast' && <span>{t(`feature.design.audit.${issue.kind}`)}{'ratio' in issue && 'minimum' in issue ? ' · ' + issue.ratio + ' / ' + issue.minimum : ''}
-        {issue.affectedCount !== undefined && issue.affectedCount > 1 && ' · ' + t('feature.design.audit.affected', { count: issue.affectedCount })}</span>}
+      {issue.kind !== 'unverifiedContrast' && <span>
+        {'ratio' in issue && 'minimum' in issue ? `${issue.ratio} / ${issue.minimum}` : t(`feature.design.audit.${issue.kind}`)}
+        {issue.affectedCount !== undefined && issue.affectedCount > 1 && ' · ' + t('feature.design.audit.affected', { count: issue.affectedCount })}
+      </span>}
       <small>{issue.path.join(' › ')}</small>
     </button>)}
     {limit < issues.length && <Button onClick={() => setLimit((current) => current + 64)}>{t('feature.design.audit.more')}</Button>}
@@ -27,12 +29,17 @@ export default function DesignBoardAudit({ projected, scene, revision, start, on
   const [chosen, setChosen] = useState(start);
   const board = chosen && projected.rootIds.includes(chosen) ? chosen : undefined;
   const boards = projected.rootIds.filter((id) => projected.nodes[id].kind === 'frame');
-  const { issues, contrastReviews } = useMemo(() => {
-    const report = auditDesignBoard({ projected, scene }, board ? [board] : projected.rootIds, revision);
-    return {
-      issues: report.issues.filter((issue) => issue.kind !== 'unverifiedContrast'),
-      contrastReviews: report.issues.filter((issue) => issue.kind === 'unverifiedContrast'),
-    };
+  const { issueCount, layoutIssues, contrastIssues, contrastReviews } = useMemo(() => {
+    const { issueCount, issues } = auditDesignBoard({ projected, scene }, board ? [board] : projected.rootIds, revision);
+    const layoutIssues: AuditIssues = [];
+    const contrastIssues: AuditIssues = [];
+    const contrastReviews: AuditIssues = [];
+    for (const issue of issues) {
+      if (issue.kind === 'lowContrast') contrastIssues.push(issue);
+      else if (issue.kind === 'unverifiedContrast') contrastReviews.push(issue);
+      else layoutIssues.push(issue);
+    }
+    return { issueCount, layoutIssues, contrastIssues, contrastReviews };
   }, [projected, scene, board, revision]);
   return <div className="design-board-audit">
     <SelectField aria-label={t('feature.design.artboard')} value={board ?? ''} onValueChange={setChosen}>
@@ -40,8 +47,11 @@ export default function DesignBoardAudit({ projected, scene, revision, start, on
       {boards.map((id) => <option key={id} value={id}>{projected.nodes[id].name || id}</option>)}
     </SelectField>
     <Fragment key={board ?? ''}>
-      {!issues.length && !contrastReviews.length && <p>{t('feature.design.audit.clear')}</p>}
-      <AuditIssueList issues={issues} onLocate={onLocate} translate={t} />
+      {issueCount === 0 && <p>{t('feature.design.audit.clear')}</p>}
+      <AuditIssueList issues={layoutIssues} onLocate={onLocate} translate={t} />
+      {contrastIssues.length > 0 && <Disclosure title={t('feature.design.audit.lowContrast')}>
+        <AuditIssueList issues={contrastIssues} onLocate={onLocate} translate={t} />
+      </Disclosure>}
       {contrastReviews.length > 0 && <Disclosure title={t('feature.design.audit.unverifiedContrast')}>
         <AuditIssueList issues={contrastReviews} onLocate={onLocate} translate={t} />
       </Disclosure>}

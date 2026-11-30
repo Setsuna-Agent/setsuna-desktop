@@ -1,12 +1,17 @@
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
-  type CSSProperties, type MutableRefObject, type PointerEvent, type ReactNode, type Ref } from 'react';
+  type CSSProperties, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import type Konva from 'konva';
 import { Ellipse, Group, Layer, Line, Path, Rect, Shape, Stage } from 'react-konva';
 import type { Yoga } from 'yoga-layout/load';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
+import { useToast } from '@setsuna-desktop/renderer-ui';
+import type { DesignAnnotation, DesignAnnotationUpdate } from '../contracts/design-annotations.js';
 import type { DesignDocument, DesignEdit, DesignNode, DesignText } from '../contracts/index.js';
 import { clearDesignChangedBindings } from '../contracts/design-variables.js';
 import type { DesignAgentFocus } from './agent/design-agent-focus.js';
+import { DesignAnnotations } from './annotations/DesignAnnotations.js';
+import { designAnnotationPoint, designAnnotationVisualBounds, isDesignAnnotationTool } from './annotations/design-annotation-placement.js';
+import { useDesignAnnotations } from './annotations/use-design-annotations.js';
 import { designGridSpacingRange, type DesignCanvasPreferences } from './context/design-canvas-settings.js';
 import type { DesignLayerMenuTarget } from './context/use-design-layer-actions.js';
 import { DesignCanvasLayoutHandles } from './DesignCanvasLayoutHandles.js';
@@ -26,6 +31,7 @@ import { projectDesignScriptLayers, type DesignScriptResults } from './canvas/de
 import { drawingPathNode, isDrawingInkTool, isFreehandTool, sampleDesignInk, type DrawingInk, type DrawingPreview } from './canvas/design-drawing.js';
 import { useDesignFreehand } from './canvas/use-design-freehand.js';
 import { useDesignCanvasHitTest } from './canvas/use-design-canvas-hit-test.js';
+import { useDesignCanvasWheel } from './canvas/use-design-canvas-wheel.js';
 import { designCanvasCullingPadding, useDesignCanvasRenderRange } from './canvas/use-design-canvas-render-range.js';
 import { DesignRasterInvalidationContext, useDesignNavigationRaster } from './canvas/use-design-navigation-raster.js';
 import { projectDesignComponents } from './components/design-components.js';
@@ -119,6 +125,7 @@ type DesignCanvasProps = Readonly<{
   toolbarRef?: Ref<HTMLDivElement>;
   toolbarActions: ReactNode;
   beginPick?: BeginCanvasPick;
+  annotationSelection: Readonly<{ id?: string; preview?: DesignAnnotationUpdate; onSelect(id: string | undefined): void }>;
   onSelect(ids: readonly string[]): void;
   onEditText(nodeId: string, node: DesignText): void;
   onAction(action: CanvasAction, expectedRevision: string): Promise<boolean>;
@@ -130,7 +137,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   document, projected, resources, scene, layoutEngine, revision, layerDrag, componentDrag, onLayerDrop, onComponentDrop,
   selectedIds, agentFocus, externalFocus, scriptResults, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
   onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
-  settings, shortcuts, onContextMenu, onSelect, beginPick, onEditText, onAction, renderTextInput, translate: t,
+  settings, shortcuts, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
 }, ref) {
   const surface = useRef<HTMLDivElement>(null);
   const workArea = useRef<HTMLDivElement>(null);
@@ -152,8 +159,20 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const { scale } = viewport;
   const blocked = interaction !== 'edit';
   const navigationBlocked = interaction === 'disabled';
+  const toast = useToast();
+  const annotations = useDesignAnnotations({
+    document, scene,
+    commit: (edit) => onAction({ kind: 'annotation', edit }, revision),
+    onSelect: () => onSelect([]), onPlaceNote: () => onToolChange('select'),
+    onConflict: () => toast.error(t('feature.design.conflict')),
+    restoreDraftFocus: (id) => {
+      const element = surface.current;
+      const activeDraft = element?.ownerDocument.activeElement?.closest('[data-design-note-draft]');
+      if (activeDraft?.getAttribute('data-design-note-draft') === id) element?.focus({ preventScroll: true });
+    },
+  });
   const controls = useDesignCanvasGestures({ hitTest, document, projected, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId,
-    interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction, settings });
+    interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction, onPlaceAnnotation: annotations.place, settings });
   const pen = useDesignPen({ enabled: tool === 'pen', disabled: blocked, document: projected, scene, revision, viewport,
     snapToPixelGrid: settings.snapToPixelGrid, onAction });
   const ink = drawingMode.ink;
@@ -313,6 +332,15 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     [canvasRender, paintDocument, paintScene, web.images]);
   const { bindArtwork, noteWheel, invalidateRaster } = useDesignNavigationRaster({ mounted: renderRange, content: rasterContent, panning: controls.panning,
     enabled: !shaders && !editingId && !preview && !dropPreview && !paint && !drawingPreviews && !web.live });
+  useDesignCanvasWheel(surface, (event, pointer) => {
+    if (editingId || controls.isActive() || pen.isPlacingAnchor() || pathEdit.isDragging() || freehand.isDrawing()) return;
+    noteWheel();
+    setViewport((current) => {
+      if (event.ctrlKey || event.metaKey) return zoomViewport(current, pointer, current.scale * Math.exp(-event.deltaY * 0.006));
+      if (event.shiftKey) return { ...current, x: current.x - (event.deltaX || event.deltaY) };
+      return { ...current, x: current.x - event.deltaX, y: current.y - event.deltaY };
+    });
+  });
   const webLayer = web.live && displayedDocument.nodes[web.live.id];
   function browserBox(id: string) {
     return moveBrowserBox(displayedScene[id], displayedScene, placements?.[id], hoverDrop?.id === id ? hoverDrop.center : undefined);
@@ -380,20 +408,29 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     },
   }), [insertionArea, scene, size, web.captureExportImages]);
 
+  const visibleAnnotations = !libraryPreview && annotations.visible ? document.annotations : undefined;
+  const canFit = Boolean(document.rootIds.length || visibleAnnotations?.length);
+  const canFitSelection = Boolean(visibleIds.length || (visibleAnnotations && annotationSelection.id));
   useLayoutEffect(() => {
-    if (!size.width || !size.height || lastFit.current === fitRequest || (!document.rootIds.length && !drawingMode.enabled)) return;
-    lastFit.current = fitRequest;
-    // Keep the first stroke on an empty canvas under the pointer.
-    if (!document.rootIds.length) return;
+    if (!size.width || !size.height || lastFit.current === fitRequest) return;
+    if (!canFit) {
+      // Preserve the user's viewport when placing the first stroke or annotation on an empty canvas.
+      if (drawingMode.enabled || isDesignAnnotationTool(tool)) lastFit.current = fitRequest;
+      return;
+    }
     const ids = fitRequest ?? document.rootIds;
     if (!ids.every((id) => scene[id])) return;
+    lastFit.current = fitRequest;
     const area = readWorkArea(workArea.current, size);
-    setViewport((current) => fittedViewport(sceneBounds(scene, ids), area, current));
-  }, [document.rootIds, drawingMode.enabled, fitRequest, scene, size]);
+    const bounds = sceneBounds(scene, ids, fitRequest ? undefined : visibleAnnotations);
+    setViewport((current) => fittedViewport(bounds, area, current));
+  }, [canFit, document.rootIds, drawingMode.enabled, fitRequest, scene, size, tool, visibleAnnotations]);
 
   function fit(selection: boolean) {
     const area = readWorkArea(workArea.current, size);
-    setViewport((current) => fittedViewport(sceneBounds(scene, selection ? visibleIds : document.rootIds), area, current));
+    const items = selection ? visibleAnnotations?.filter(({ id }) => id === annotationSelection.id) : visibleAnnotations;
+    const bounds = sceneBounds(scene, selection ? visibleIds : document.rootIds, items);
+    setViewport((current) => fittedViewport(bounds, area, current));
   }
 
   function zoomAtCenter(target: (scale: number) => number) {
@@ -406,6 +443,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   }
 
   function changeTool(next: DesignTool) {
+    if (isDesignAnnotationTool(next)) annotations.setVisible(true);
     onToolChange(next);
     surface.current?.focus({ preventScroll: true });
   }
@@ -415,12 +453,6 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     controls.cancel();
   }
 
-  function cancelPointer(event: PointerEvent<HTMLDivElement>) {
-    pen.onPointerCancel(event);
-    pathEdit.onPointerCancel(event);
-    controls.onPointerCancel(event);
-  }
-
   return <div className="design-editor__canvas" style={{
     '--design-web-toolbar-height': `${designWebToolbarHeight}px`,
     '--design-web-toolbar-gap': `${designWebToolbarGap}px`,
@@ -428,6 +460,11 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     <div className="design-canvas__toolbars">
       {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool} toolPanels={toolPanels}
         position={settings.toolbarPosition} shortcuts={shortcuts} selectionActions={selectionActions}
+        annotations={{ visible: annotations.visible, toggle: () => {
+          annotations.setVisible(!annotations.visible);
+          if (annotations.visible && annotationSelection.id) annotationSelection.onSelect(undefined);
+          if (annotations.visible && isDesignAnnotationTool(tool)) changeTool('select');
+        } }}
         drawingMode={drawingMode.enabled} onToggleDrawing={() => {
           pen.cancel();
           freehand.cancel();
@@ -436,7 +473,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         }} translate={t} />}
       {!libraryPreview && toolbarActions}
       <DesignZoomControls scale={scale} disabled={navigationBlocked} canZoomIn={scale < maxScale} canZoomOut={scale > minScale} shortcuts={shortcuts}
-        canFit={document.rootIds.length > 0} canFitSelection={visibleIds.length > 0} onZoom={zoom} onFit={fit}
+        canFit={canFit} canFitSelection={canFitSelection} onZoom={zoom} onFit={fit}
         onZoomTo={(level) => zoomAtCenter(() => level)} translate={t} />
     </div>
     {ink && isDrawingInkTool(tool) ? <DesignDrawingControls tool={tool} ink={ink} disabled={drawingBlocked} position={settings.toolbarPosition}
@@ -487,12 +524,10 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         controls.onPointerMove(event);
       }}
       onPointerLeave={(event) => { pen.onPointerLeave(); event.currentTarget.style.cursor = ''; }}
-      onPointerUp={(event) => {
-        if (!pen.onPointerUp(event) && !pathEdit.onPointerUp(event)) controls.onPointerUp(event);
-      }} onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}
       onDragOver={layerDragEvents.onDragOver} onDragLeave={layerDragEvents.onDragLeave} onDrop={layerDragEvents.onDrop}
       onPaste={(event) => { if (controls.isActive() || pen.preview || pathEdit.isDragging() || freehand.isDrawing()) event.stopPropagation(); }}
       onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
         if (controls.isAdjustingProperties()) cancelGesture();
         if (pathEdit.isDragging()) {
           pathEdit.cancel();
@@ -560,23 +595,11 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
             zoom(action === 'zoomIn' ? 'in' : 'out');
           } else if (action === 'fit' || action === 'fitSelection') {
             event.preventDefault();
-            fit(action === 'fitSelection' && visibleIds.length > 0);
+            fit(action === 'fitSelection' && canFitSelection);
           }
         }
       }}>
-      <Stage ref={stage} width={size.width} height={size.height}
-        onWheel={(event) => {
-          event.evt.preventDefault();
-          if (editingId || controls.isActive() || pen.isPlacingAnchor() || pathEdit.isDragging() || freehand.isDrawing()) return;
-          const native = event.evt;
-          const pointer = event.currentTarget.getStage()?.getPointerPosition();
-          noteWheel();
-          setViewport((current) => {
-            if ((native.ctrlKey || native.metaKey) && pointer) return zoomViewport(current, pointer, current.scale * Math.exp(-native.deltaY * 0.006));
-            if (native.shiftKey) return { ...current, x: current.x - (native.deltaX || native.deltaY) };
-            return { ...current, x: current.x - native.deltaX, y: current.y - native.deltaY };
-          });
-        }}>
+      <Stage ref={stage} width={size.width} height={size.height}>
         <Layer ref={bindLayer}>
           <Group x={viewport.x} y={viewport.y} scaleX={scale} scaleY={scale}>
             <Group ref={bindArtwork}>
@@ -626,6 +649,10 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
       {showSelectionOverlays && onscreenFocus && <DesignAgentFocusOverlays mainAgentName={t('feature.design.chat.mainAgent')} targets={onscreenFocus} scene={displayedScene} viewport={viewport} />}
       {gradientEdit ? <DesignCanvasGradient key={gradientEdit.key} {...gradientEdit.guides}
         viewport={viewport} surface={surface} disabled={blocked} translate={t} /> : null}
+      {!libraryPreview && <DesignAnnotations annotations={document.annotations} controls={annotations} scene={displayedScene} placements={placements}
+        surface={surface} viewport={viewport} size={size} revision={revision} translate={t} onSelect={annotationSelection.onSelect}
+        selectedId={annotationSelection.id} preview={annotationSelection.preview} drawing={preview?.annotation}
+        interactive={!blocked && tool === 'select' && !controls.space && !controls.panning && !drawingMode.enabled && !web.live} />}
     </div>
     {webHost && webRequest && automaticWebAccess ?
       <DesignWebPreview ref={webGuest} key={web.live ? `live:${webRequest.id}:${webRequest.node.url}` : `snapshot:${webRequest.id}:${webRequest.key}`}
@@ -701,8 +728,15 @@ function zoomViewport(current: CanvasViewport, anchor: Point, targetScale: numbe
   return { scale, x: anchor.x - (anchor.x - current.x) * ratio, y: anchor.y - (anchor.y - current.y) * ratio };
 }
 
-function sceneBounds(scene: DesignScene, ids: readonly string[]): Bounds | undefined {
-  return unionBounds(ids.filter((id) => scene[id].visible).map((id) => scene[id].paintBounds));
+function sceneBounds(scene: DesignScene, ids: readonly string[], annotations?: readonly DesignAnnotation[]): Bounds | undefined {
+  const boxes = ids.filter((id) => scene[id]?.visible).map((id) => scene[id].paintBounds);
+  for (const item of annotations ?? []) {
+    const point = designAnnotationPoint(item.anchor, scene);
+    if (!point) continue;
+    const target = item.kind === 'note' && item.target ? designAnnotationPoint(item.target, scene) : undefined;
+    boxes.push(designAnnotationVisualBounds(item, point, target));
+  }
+  return unionBounds(boxes);
 }
 
 function readWorkArea(element: HTMLDivElement | null, size: Size): Bounds {

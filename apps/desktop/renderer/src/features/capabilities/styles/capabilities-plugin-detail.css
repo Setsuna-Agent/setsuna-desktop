@@ -86,7 +86,10 @@
   padding: 8px 9px;
   border: 1px solid color-mix(in srgb, var(--app-border) 74%, transparent);
   border-radius: var(--app-radius-sm);
-  background: color-mix(in srgb, var(--app-bg) 92%, var(--app-text) 2%);
+  background: light-dark(
+    color-mix(in srgb, var(--app-bg) 92%, var(--app-text) 2%),
+    var(--app-surface-group)
+  );
 }
 
 .desktop-plugin-item-dialog__metadata dt,
@@ -113,7 +116,7 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
 }
 
 .desktop-plugin-item-dialog__section > header,
@@ -363,7 +366,10 @@
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--app-border) 82%, transparent);
   border-radius: var(--app-radius-md);
-  background: color-mix(in srgb, var(--app-bg) 94%, var(--app-text) 3%);
+  background: light-dark(
+    color-mix(in srgb, var(--app-bg) 94%, var(--app-text) 3%),
+    var(--app-surface-muted)
+  );
 }
 
 .desktop-capabilities-mcp-tools > header {

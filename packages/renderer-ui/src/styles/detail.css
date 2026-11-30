@@ -66,7 +66,7 @@
   margin: 0;
   padding: 16px;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
 }
 
 .sd-detail__metadata dt {
@@ -87,7 +87,7 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
   color: var(--app-text);
   font-family: var(--app-font-family);
 }
@@ -125,7 +125,7 @@
   margin: 0 6px 6px;
   padding: 20px;
   border-radius: var(--app-radius-sm);
-  background: var(--app-surface);
+  background: var(--app-bg);
 }
 
 /* Pages own vertical scrolling; dialog styles may constrain the reading surface. */
@@ -157,7 +157,7 @@
 .sd-markdown-document__preview pre {
   padding: 14px 16px;
   border-radius: var(--app-radius-sm);
-  background: var(--app-surface-muted);
+  background: light-dark(var(--app-surface-muted), var(--app-surface));
 }
 
 .sd-markdown-document__source:focus-visible,
@@ -185,7 +185,11 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
+}
+
+:where(:root[data-theme='dark']) .sd-detail-section {
+  --desktop-agent-control-hover-bg: var(--app-surface-group-hover);
 }
 
 .sd-detail-section > header {

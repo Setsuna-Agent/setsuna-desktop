@@ -1,4 +1,5 @@
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
+import { applyDesignAnnotationEdit, removeOrphanedDesignAnnotations } from './design-annotations.js';
 import { indexDesignParents, isDesignPrototypeBoard, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
 import { designStylesForModes, resolveDesignNodeStyles } from './design-styles.js';
 import { rebaseDesignTextRuns } from './design-text-runs.js';
@@ -13,6 +14,8 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
   let variableCollections = document.variableCollections;
   let libraries = document.libraries;
   let prototypeStartId = document.prototypeStartId;
+  let annotations = document.annotations;
+  const hasFrame = (id: string) => nodes[id]?.kind === 'frame';
 
   function siblings(parentId: string | null): readonly string[] {
     if (parentId === null) return rootIds;
@@ -43,6 +46,10 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
   }
 
   for (const edit of edits) {
+    if ('annotationId' in edit) {
+      annotations = applyDesignAnnotationEdit(annotations ?? [], edit, hasFrame);
+      continue;
+    }
     if (edit.kind === 'setPrototypeStart') {
       const { boardId } = edit;
       if (boardId !== null && (parents.get(boardId) !== null || !isDesignPrototypeBoard(nodes[boardId]))) {
@@ -180,7 +187,8 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
     if (maskId !== node.maskId || componentSet !== node.componentSet) nodes[id] = { ...node, maskId, componentSet };
   }
   if (prototypeStartId && (parents.get(prototypeStartId) !== null || !isDesignPrototypeBoard(nodes[prototypeStartId]))) prototypeStartId = undefined;
-  const next = { ...document, rootIds, nodes, styles, libraries, variableCollections, prototypeStartId };
+  const next = { ...document, rootIds, nodes, styles, libraries, variableCollections, prototypeStartId,
+    annotations: removeOrphanedDesignAnnotations(annotations, hasFrame) };
   try {
     indexDesignParents(next);
     validateDesignComponents(next);

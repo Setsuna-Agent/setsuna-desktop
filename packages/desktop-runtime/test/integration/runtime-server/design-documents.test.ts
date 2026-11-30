@@ -635,6 +635,75 @@ it('saves and reopens a design with a long filename, with atomic batches and rev
   }
 });
 
+it('persists numbered annotations and restores board annotations with undo', async () => {
+  const harness = await createRuntimeServerTestHarness();
+  try {
+    const workspace = path.join(harness.runtimeDataDir, 'annotated-design');
+    await mkdir(workspace);
+    const post = (route: string, input: unknown) => harness.runtimeFetch(route, { method: 'POST', body: JSON.stringify(input) });
+    const project: WorkspaceProject = await post('/v1/projects', { name: 'Annotations', path: workspace });
+    const ref = { projectId: project.id, path: 'screen.design.json' };
+    const route = '/v1/features/design/documents';
+    const read = (): Promise<DesignSnapshot> => harness.runtimeFetch(`${route}?${new URLSearchParams(ref)}`);
+    const commit = (expectedRevision: string, edits: readonly DesignEdit[]): Promise<DesignSnapshot> =>
+      post(`${route}/edits`, { ref, expectedRevision, edits });
+    const file = path.join(workspace, ref.path);
+    const board = { kind: 'frame', x: 40, y: 32, width: 720, height: 480, childIds: [] };
+    await writeFile(file, JSON.stringify({
+      schemaVersion: 12, documentId: 'screen', rootIds: ['board'], nodes: { board },
+    }));
+
+    const original = await read();
+    const boardAnchor = { frameId: 'board', x: 24, y: 30 };
+    const highlightSize = { width: 240, height: 170 };
+    const first = await commit(original.revision, [
+      { kind: 'addAnnotation', annotationId: 'note', anchor: boardAnchor, content: { kind: 'note', text: '保留输入' } },
+      { kind: 'addAnnotation', annotationId: 'step-one', anchor: boardAnchor, content: { kind: 'number' } },
+      { kind: 'addAnnotation', annotationId: 'area', anchor: boardAnchor,
+        content: { kind: 'highlight', size: highlightSize, style: 'outline' } },
+    ]);
+    const secondMarker = { kind: 'addAnnotation', annotationId: 'step-two', anchor: { x: 820, y: 64 }, content: { kind: 'number' } } as const;
+    await expect(commit(original.revision, [secondMarker])).rejects.toThrow('REVISION_CONFLICT');
+
+    const canvasAnchor = { x: 860, y: 70 };
+    const noteSize = { width: 152, height: 80 };
+    const noteTarget = { frameId: 'board', x: 56, y: 280 };
+    const edited = await commit(first.revision, [
+      secondMarker,
+      { kind: 'updateAnnotation', annotationId: 'step-two', anchor: canvasAnchor, number: 8, style: 'square', color: '#357b53', diameter: 36 },
+      { kind: 'updateAnnotation', annotationId: 'note', text: '保存失败时保留输入', size: noteSize, target: noteTarget, color: '#c9a540',
+        typography: { fontSize: 20, color: '#663344', fontWeight: 600 },
+        leader: { color: '#334455', style: 'dashed', end: 'triangle', route: 'curve', bend: { x: 64, y: 130 } } },
+      { kind: 'updateAnnotation', annotationId: 'note', typography: { textAlign: 'right', lineHeight: 1.6 }, leader: { mode: 'line', width: 2.5 } },
+      { kind: 'updateAnnotation', annotationId: 'area', style: 'solid', fillOpacity: 0.36, stroke: { width: 4, style: 'dotted' } },
+    ]);
+    const annotations = [
+      { id: 'note', kind: 'note', anchor: boardAnchor, text: '保存失败时保留输入', size: noteSize, target: noteTarget, color: '#c9a540',
+        typography: { fontSize: 20, color: '#663344', fontWeight: 600, textAlign: 'right', lineHeight: 1.6 },
+        leader: { mode: 'line', color: '#334455', style: 'dashed', end: 'triangle', width: 2.5, route: 'curve', bend: { x: 64, y: 130 } } },
+      { id: 'step-one', kind: 'number', anchor: boardAnchor, number: 1 },
+      { id: 'area', kind: 'highlight', anchor: boardAnchor, size: highlightSize, style: 'solid', fillOpacity: 0.36,
+        stroke: { width: 4, style: 'dotted' } },
+      { id: 'step-two', kind: 'number', anchor: canvasAnchor, number: 8, style: 'square', color: '#357b53', diameter: 36 },
+    ];
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ schemaVersion: designDocumentVersion, annotations, nodes: { board } });
+
+    const removed = await commit(edited.revision, [{ kind: 'remove', nodeId: 'board' }]);
+    expect(removed.document.annotations).toEqual(annotations.slice(-1));
+    const undone: DesignSnapshot = await post(`${route}/history`, { ref, expectedRevision: removed.revision, direction: 'undo' });
+    expect(undone.document).toEqual(edited.document);
+
+    await harness.server.close();
+    await harness.startRuntimeServer(harness.runtimeDataDir);
+    const reopened = await read();
+    expect(reopened.document).toEqual(undone.document);
+    const next = await commit(reopened.revision, [
+      { kind: 'addAnnotation', annotationId: 'step-three', anchor: canvasAnchor, content: { kind: 'number' } },
+    ]);
+    expect(next.document.annotations?.at(-1)).toMatchObject({ id: 'step-three', number: 9 });
+  } finally { await harness.close(); }
+});
+
 it('opens a v1 file and preserves nested layout and image references through edits and undo', async () => {
   const harness = await createRuntimeServerTestHarness();
   try {

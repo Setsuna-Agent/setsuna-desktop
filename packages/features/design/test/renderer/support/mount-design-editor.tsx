@@ -143,6 +143,7 @@ afterEach(() => {
 type FixtureDocument = Omit<DesignDocument, 'schemaVersion'> & { schemaVersion: number };
 type EditorFixtureOptions = Readonly<{
   renderChat?: RenderDesignChat;
+  watchAssetDirectories?: DesignDocumentSurfaceProps['watchAssetDirectories'];
   tasks?: (service: DesignDocumentService) => NonNullable<DesignClient['tasks']>;
   documentPath?: string;
   translate?: RendererTranslate;
@@ -213,7 +214,8 @@ export async function mountEditor(source: FixtureDocument, saveGate = Promise.re
   const translate = options.translate ?? ((key: string) => key);
   const view = (chatActivity?: DesignDocumentSurfaceProps['chatActivity']) => <UiProvider locale="en-US"><ToastProvider>
     <DesignExportPreviewProvider assets={client.assets} visible translate={translate}>
-      <DesignEditor chatActivity={chatActivity} renderChat={options.renderChat} client={client} documentRef={documentRef} layoutEngine={layoutEngine} translate={translate} />
+      <DesignEditor chatActivity={chatActivity} renderChat={options.renderChat} watchAssetDirectories={options.watchAssetDirectories}
+        client={client} documentRef={documentRef} layoutEngine={layoutEngine} translate={translate} />
     </DesignExportPreviewProvider>
   </ToastProvider></UiProvider>;
   const mounted = render(view());

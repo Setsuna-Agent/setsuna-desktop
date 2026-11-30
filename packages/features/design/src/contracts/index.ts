@@ -14,6 +14,7 @@ export * from './design-package.js';
 export * from './design-cleanup.js';
 export * from './design-export.js';
 export * from './design-publication.js';
+export type { DesignAnnotation, DesignAnnotationAnchor, DesignAnnotationEdit, DesignAnnotationSize, DesignAnnotationStyle } from './design-annotations.js';
 export {
   designBlendModes, designDocumentCodec, designDocumentVersion, designFillImageFits, designFontFamilies, designGradientKinds, designImageFits, designTextAlignments,
   indexDesignParents, maxDesignFills, maxDesignGradientStops, maxDesignStrokes, parseAssetPath, validateDesignComponents,

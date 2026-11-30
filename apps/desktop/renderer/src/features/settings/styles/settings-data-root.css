@@ -364,7 +364,7 @@
   gap: 4px;
   padding: 10px;
   border-radius: var(--app-radius-sm);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
 }
 
 .data-root-plan__summary span {

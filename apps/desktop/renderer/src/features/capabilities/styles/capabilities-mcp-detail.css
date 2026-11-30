@@ -8,7 +8,7 @@
 .desktop-mcp-detail__tool-section {
   min-width: 0;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
 }
 
 .desktop-mcp-detail__summary {
@@ -84,7 +84,7 @@
   padding: 4px 9px;
   border: 1px solid var(--app-border);
   border-radius: 8px;
-  background: var(--app-surface);
+  background: var(--app-bg);
   color: var(--app-text-muted);
 }
 
@@ -122,7 +122,7 @@
 
 .desktop-mcp-detail__tool:hover,
 .desktop-mcp-detail__tool[open] {
-  background: var(--app-surface);
+  background: var(--app-surface-group-hover);
 }
 
 .desktop-mcp-detail__tool + .desktop-mcp-detail__tool {

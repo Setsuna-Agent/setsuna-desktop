@@ -1,6 +1,7 @@
-import { useRef, type CSSProperties, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { DesignGradient } from '../../contracts/index.js';
+import { trackDesignPointer } from '../canvas/design-pointer.js';
 import { rotatePoint, toLocal, toWorld, type Point } from '../design-geometry.js';
 import type { DesignLayerBox } from '../design-layout.js';
 import { colorWithOpacity } from '../design-paint.js';
@@ -12,7 +13,7 @@ import { toCanvasScreen, toCanvasWorld, type CanvasViewport } from '../use-desig
 import './design-canvas-gradient.css';
 
 type Grip = 'start' | 'end' | number;
-type Press = { pointerId: number; grip: Grip; origin: Point; offset: number };
+type Press = { events: AbortController; grip: Grip; origin: Point; offset: number };
 
 export function DesignCanvasGradient({ source, gradient, pose, space, viewport, surface, disabled, selectedStop, onSelectStop, onPreview, onSave, translate: t }: Readonly<{
   source: DesignGradient;
@@ -30,6 +31,19 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
 }>) {
   const press = useRef<Press>();
   const saving = useRef(false);
+  const handlers = useRef({ previewDrag, finishDrag, onPreview });
+  const cancelDrag = useCallback(() => {
+    const active = press.current;
+    if (!active) return;
+    press.current = undefined;
+    active.events.abort();
+    handlers.current.onPreview(undefined);
+  }, []);
+  useLayoutEffect(() => cancelDrag, [cancelDrag]);
+  useLayoutEffect(() => {
+    handlers.current = { previewDrag, finishDrag, onPreview };
+    if (disabled) cancelDrag();
+  });
   const { shape, bounds } = space;
   const { width, height } = pose;
   const geometry = designGradientGeometry(gradient, bounds);
@@ -42,7 +56,7 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
     return { x: viewport.x + world.x * scale, y: viewport.y + world.y * scale };
   }
 
-  function pointer(event: PointerEvent<HTMLButtonElement>) {
+  function pointer(event: Pick<MouseEvent, 'clientX' | 'clientY'>) {
     const element = surface.current;
     if (!element) return;
     const local = toLocal(pose, toCanvasWorld(viewport, toCanvasScreen(element, { x: event.clientX, y: event.clientY })));
@@ -75,12 +89,16 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
     return Math.hypot(a.x - b.x, a.y - b.y) >= 4 ? designGradientWithAxis(source, next, bounds) : source;
   }
 
-  function release(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
-    event.stopPropagation();
-    const active = press.current;
-    if (!active || active.pointerId !== event.pointerId) return;
+  function previewDrag(active: Press, event: PointerEvent) {
+    const point = pointer(event);
+    if (!point) return;
+    const next = change(active, point);
+    onPreview(next === source ? undefined : next);
+  }
+
+  function finishDrag(active: Press, event: PointerEvent) {
     press.current = undefined;
-    const point = commit && !disabled ? pointer(event) : undefined;
+    const point = pointer(event);
     const next = point ? change(active, point) : source;
     if (next === source) { onPreview(undefined); return; }
     saving.current = true;
@@ -96,7 +114,7 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
       style={{ left: point.x, top: point.y, '--design-gradient-stop-color': color } as CSSProperties}
       onKeyDown={(event) => {
         if (press.current) {
-          if (event.key === 'Escape') { press.current = undefined; onPreview(undefined); }
+          if (event.key === 'Escape') cancelDrag();
           event.preventDefault();
           event.stopPropagation();
         } else if (event.key.startsWith('Arrow') || event.code === 'Space') {
@@ -106,27 +124,23 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
         }
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (disabled || event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
         if (press.current || saving.current) return;
         const origin = pointer(event);
         if (!origin) return;
-        event.currentTarget.focus({ preventScroll: true });
-        event.currentTarget.setPointerCapture(event.pointerId);
+        const target = event.currentTarget;
+        target.focus({ preventScroll: true });
         if (isStop) onSelectStop(grip);
-        press.current = { pointerId: event.pointerId, grip, origin, offset: isStop ? source.stops[grip].offset : 0 };
-      }} onPointerMove={(event) => {
-        const active = press.current;
-        if (!active || active.pointerId !== event.pointerId || disabled) return;
-        event.stopPropagation();
-        const point = pointer(event);
-        if (point) {
-          const next = change(active, point);
-          onPreview(next === source ? undefined : next);
-        }
-      }} onPointerUp={(event) => release(event, true)} onPointerCancel={(event) => release(event, false)}
-      onLostPointerCapture={(event) => release(event, false)} />;
+        const active: Press = { events: new AbortController(), grip, origin, offset: isStop ? source.stops[grip].offset : 0 };
+        press.current = active;
+        trackDesignPointer(target, event.nativeEvent, active.events, {
+          move: (input) => handlers.current.previewDrag(active, input),
+          finish: (input) => handlers.current.finishDrag(active, input),
+          cancel: cancelDrag,
+        });
+      }} onPointerMove={(event) => { if (press.current) event.stopPropagation(); }} />;
   }
 
   function line(start: Point, end: Point, key?: number) {

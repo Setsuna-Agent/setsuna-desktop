@@ -72,8 +72,7 @@ it('commits a closed pen path once and saves a node drag without moving its othe
   const point = (clientX: number, clientY: number) => ({ pointerId: 1, button: 0, clientX, clientY });
   function place(x: number, y: number, end = point(x, y)) {
     fireEvent.pointerDown(canvas, point(x, y));
-    if (x !== end.clientX || y !== end.clientY) fireEvent.pointerMove(canvas, end);
-    fireEvent.pointerUp(canvas, end);
+    fireEvent.pointerUp(canvas.ownerDocument.body, end);
   }
 
   fireEvent.click(screen.getByRole('button', { name: 'feature.design.tool.pen' }));
@@ -113,8 +112,7 @@ it('commits a closed pen path once and saves a node drag without moving its othe
   expect(commit).toHaveBeenCalledOnce();
 
   fireEvent.pointerDown(canvas, point(78, 80));
-  fireEvent.pointerMove(canvas, point(70, 80));
-  fireEvent.pointerUp(canvas, point(70, 80));
+  fireEvent.pointerUp(canvas.ownerDocument.body, point(70, 80));
   await waitFor(() => expect(commit).toHaveBeenCalledTimes(2));
   await act(async () => { await commit.mock.results[1].value; });
   const after = await readPath();

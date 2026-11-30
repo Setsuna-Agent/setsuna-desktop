@@ -6,11 +6,10 @@ import { findDesignFrameAtPoint } from '../design-layer-drop.js';
 import type { DesignScene } from '../design-layout.js';
 import { toCanvasScreen, toCanvasWorld, type CanvasViewport } from '../use-design-canvas-gestures.js';
 import { freehandDesignNode, type DrawingPreview, type DrawingSample, type FreehandInk, type FreehandTool } from './design-drawing.js';
-import { trackDesignDrawingPointer } from './design-drawing-pointer.js';
+import { trackDesignPointer } from './design-pointer.js';
 
 type Stroke = {
   id: string;
-  pointerId: number;
   surface: HTMLDivElement;
   events: AbortController;
   revision: string;
@@ -97,8 +96,8 @@ export function useDesignFreehand(options: FreehandOptions) {
     setPreview(undefined);
   }
 
-  function track(active: Stroke, view: Window) {
-    trackDesignDrawingPointer(view, active.pointerId, active.events.signal, {
+  function track(active: Stroke, start: PointerEvent) {
+    trackDesignPointer(active.surface, start, active.events, {
       move(event) {
         if (!addPoint(active, event) || frame.current !== undefined) return;
         frame.current = requestAnimationFrame(() => {
@@ -106,7 +105,7 @@ export function useDesignFreehand(options: FreehandOptions) {
           if (stroke.current === active) setPreview(makePreview(active));
         });
       },
-      finish: (release) => finish(active, release),
+      finish: (event, released) => finish(active, released ? event : undefined),
       cancel,
     });
   }
@@ -119,21 +118,18 @@ export function useDesignFreehand(options: FreehandOptions) {
       if (!tool || !ink || event.button !== 0) return false;
       if (disabled || stroke.current) return true;
       const surface = event.currentTarget;
-      const view = surface.ownerDocument.defaultView;
-      if (!view) return false;
       const screen = toCanvasScreen(surface, { x: event.clientX, y: event.clientY });
       const world = toCanvasWorld(viewport, screen);
       const parentId = findDesignFrameAtPoint(document, scene, world);
       const parent = parentId === null ? undefined : scene[parentId];
-      const active: Stroke = { id: crypto.randomUUID(), pointerId: event.pointerId, surface, events: new AbortController(),
+      const active: Stroke = { id: crypto.randomUUID(), surface, events: new AbortController(),
         revision, tool, parentId, parent, viewport, ink,
         points: [pressurePoint(toLocal(parent, world), event.nativeEvent)] };
       event.preventDefault();
       surface.focus({ preventScroll: true });
       stroke.current = active;
-      track(active, view);
-      surface.setPointerCapture?.(event.pointerId);
       setPreview(makePreview(active));
+      track(active, event.nativeEvent);
       return true;
     },
   };

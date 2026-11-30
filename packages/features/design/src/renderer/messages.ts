@@ -4,6 +4,7 @@ import { designChatMessages } from './agent/design-chat-messages.js';
 import { designContentMessages } from './canvas/design-content-messages.js';
 import { designCatalogMessages } from './catalog/design-catalog-messages.js';
 import { designPrototypeMessages } from './prototype/design-prototype-messages.js';
+import { designAnnotationMessages } from './annotations/design-annotation-messages.js';
 import { designPublicationMessages } from './publication/design-publication-messages.js';
 import { designSettingsMessages } from './settings/design-settings-messages.js';
 import { designLibraryMessages } from './styles/design-library-messages.js';
@@ -307,6 +308,7 @@ export const designMessages = defineRendererMessageBundle({
       'feature.design.inlineBold': '加粗所选文字',
       'feature.design.clearInlineStyle': '清除所选样式',
       ...designPrototypeMessages['zh-CN'],
+      ...designAnnotationMessages['zh-CN'],
       ...designPublicationMessages['zh-CN'],
       'feature.design.mask': '蒙版',
       'feature.design.createMask': '用顶层形状做蒙版',
@@ -745,6 +747,7 @@ export const designMessages = defineRendererMessageBundle({
       'feature.design.inlineBold': 'Bold selected text',
       'feature.design.clearInlineStyle': 'Clear selected style',
       ...designPrototypeMessages['en-US'],
+      ...designAnnotationMessages['en-US'],
       ...designPublicationMessages['en-US'],
       'feature.design.mask': 'Mask',
       'feature.design.createMask': 'Mask with top shape',
