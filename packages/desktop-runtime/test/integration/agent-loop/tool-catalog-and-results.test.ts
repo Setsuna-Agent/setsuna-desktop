@@ -40,7 +40,7 @@ describe('agent loop tool catalog and stored results', () => {
     const toolHost = new RuntimeApiToolHost({
       request: async () => ({ ok: true, status: 200, data: { projects: [] } }),
     }, pluginStore);
-    const design = new DesignToolHost();
+    const design = new DesignToolHost({ threads: threadStore, attachments: { resolveForThread: async () => [] } });
     design.bind({ chatCanvasRole: () => undefined, captureSelection: async () => undefined, async restoreSelection() {}, join() {}, leave: async () => undefined, scope: () => ({ kind: 'selection', root: '/project', path: 'page.design.json' }), definitions: [], execute: async () => { throw new Error('Unexpected canvas command'); } });
     const loop = new AgentLoop({
       threadStore, modelClient, pluginStore, toolHost: referenceKind === 'design'

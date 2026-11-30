@@ -33,7 +33,12 @@ describe('DesktopVisionRecognitionRuntimeHost attachment boundary', () => {
       url: `data:image/png;base64,${ONE_PIXEL_PNG.toString('base64')}`,
     };
     let resolveCalls = 0;
-    const host = runtimeHost(runtimeThread([fixture.attachment, inline]), {
+    const thread = runtimeThread([fixture.attachment, inline, { ...inline, id: 'display-only', modelVisible: false }]);
+    thread.messages.push({
+      id: 'tool-result', role: 'tool', content: '', createdAt: thread.createdAt,
+      attachments: [{ ...inline, name: 'tool-preview.png' }, { ...inline, id: 'tool-only', modelVisible: false }],
+    });
+    const host = runtimeHost(thread, {
       async resolveForThread() {
         resolveCalls += 1;
         return [{
@@ -56,8 +61,9 @@ describe('DesktopVisionRecognitionRuntimeHost attachment boundary', () => {
       mimeType: 'image/png',
       data: ONE_PIXEL_PNG,
     });
-    await expect(host.resolveImage('thread_1', 'attachment_from_another_thread'))
-      .rejects.toThrow('当前会话中没有可用的图片附件');
+    for (const id of ['display-only', 'tool-only', 'attachment_from_another_thread']) {
+      await expect(host.resolveImage('thread_1', id)).rejects.toThrow('当前会话中没有可用的图片附件');
+    }
     expect(resolveCalls).toBe(1);
   });
 
