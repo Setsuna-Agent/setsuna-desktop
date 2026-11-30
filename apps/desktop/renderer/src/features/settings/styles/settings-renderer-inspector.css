@@ -58,7 +58,10 @@
 }
 
 .renderer-plugin-inspector__entry-summary:hover {
-  background: color-mix(in srgb, var(--app-surface-muted) 64%, transparent);
+  background: light-dark(
+    color-mix(in srgb, var(--app-surface-muted) 64%, transparent),
+    var(--app-surface-group)
+  );
 }
 
 .renderer-plugin-inspector__entry-summary::-webkit-details-marker {
@@ -125,7 +128,10 @@
   overflow: auto;
   border-top: 1px solid var(--app-border);
   color: var(--app-text-secondary);
-  background: color-mix(in srgb, var(--app-surface-muted) 45%, var(--app-bg));
+  background: light-dark(
+    color-mix(in srgb, var(--app-surface-muted) 45%, var(--app-bg)),
+    var(--app-surface)
+  );
   font-family: var(--app-code-font-family);
   font-size: 10px;
   line-height: 16px;

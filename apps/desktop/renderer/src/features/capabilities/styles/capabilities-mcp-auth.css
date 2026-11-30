@@ -12,7 +12,11 @@
   min-height: 64px;
   padding: 10px 12px;
   border-radius: var(--app-radius-group);
-  background: var(--app-surface-muted);
+  background: var(--app-surface-group);
+}
+
+:where(:root[data-theme='dark']) .desktop-mcp-connection__row {
+  --desktop-agent-control-hover-bg: var(--app-surface-group-hover);
 }
 
 .desktop-mcp-connection__icon {
@@ -23,7 +27,7 @@
   height: 36px;
   border: 1px solid var(--app-border);
   border-radius: 10px;
-  background: var(--app-surface);
+  background: var(--app-bg);
 }
 
 .desktop-mcp-connection__identity {

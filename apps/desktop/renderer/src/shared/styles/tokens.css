@@ -22,6 +22,8 @@
   --app-surface-overlay: #ffffff;
   --app-surface-subtle: #fafafa;
   --app-surface-muted: #f1f1f1;
+  --app-surface-group: var(--app-surface-muted);
+  --app-surface-group-hover: var(--app-surface);
   --app-border: rgb(0 0 0 / 8%);
   --app-border-strong: #d4d4d4;
   /* 输入框用淡接触阴影与宽扩散阴影，避免底部形成厚重的阴影条。 */
@@ -309,6 +311,9 @@
   --app-surface-overlay: #1b1b1b;
   --app-surface-subtle: #222222;
   --app-surface-muted: #1b1b1b;
+  /* 区分暗色画布和内容分组，悬停时在分组底色上再提亮一档。 */
+  --app-surface-group: color-mix(in srgb, var(--app-text) 2%, var(--app-surface));
+  --app-surface-group-hover: color-mix(in srgb, var(--app-text) 5%, var(--app-surface-group));
   --app-border: rgb(255 255 255 / 10%);
   --app-border-strong: #525252;
   --app-text: #ffffff;
