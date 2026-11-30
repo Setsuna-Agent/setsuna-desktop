@@ -36,6 +36,17 @@ function observeCatalogPreviews() {
   return (row: HTMLElement, isIntersecting = true) => nearby.get(row.querySelector('[data-design-thumbnail]')!)!(isIntersecting);
 }
 
+async function renderVisiblePreview(show: () => void, draw: typeof renderDesignThumbnail) {
+  const rendered = Promise.withResolvers<Awaited<ReturnType<typeof draw>>>();
+  vi.mocked(renderDesignThumbnail).mockImplementationOnce((...args) => {
+    const result = draw(...args);
+    rendered.resolve(result);
+    return result;
+  });
+  act(show);
+  await act(async () => { await rendered.promise; });
+}
+
 it('reuses rendered drafts on return from a canvas and after the design route remounts', async () => {
   const showPreview = observeCatalogPreviews();
   const project = { id: 'project', name: 'Project', path: '/project', createdAt: '', updatedAt: '' };
@@ -51,31 +62,31 @@ it('reuses rendered drafts on return from a canvas and after the design route re
   const read = vi.fn(client.read);
   const workspaceClient = { ...client, listEntries, read };
   const preview = 'data:image/png;base64,preview';
-  vi.mocked(renderDesignThumbnail).mockResolvedValueOnce(preview).mockResolvedValueOnce(preview);
+  const draw = async () => preview;
   const props = { client: workspaceClient, projects, onLocationChange: vi.fn(), translate: (key: string) => key,
     watchDirectories: () => () => undefined };
   const tree = (location: DesignWorkspaceProps['location'] | 'away') => <PageSessionProvider><ToastProvider>
     {location === 'away' ? null : <DesignWorkspace {...props} location={location} />}
   </ToastProvider></PageSessionProvider>;
-  const view = render(tree(null));
+  const view = await act(async () => render(tree(null)));
   const row = (index: number) => view.getByRole('button', { name: `Project / ${entries[index].path}` });
+  const show = (...indices: number[]) => renderVisiblePreview(() => indices.forEach((index) => showPreview(row(index))), draw);
   try {
-    await view.findByRole('button', { name: `Project / ${entries[0].path}` });
-    act(() => showPreview(row(0)));
-    await waitFor(() => expect(row(0).querySelector('img')?.getAttribute('src')).toBe(preview));
+    await show(0);
+    expect(row(0).querySelector('img')?.getAttribute('src')).toBe(preview);
 
     view.rerender(tree({ projectId: project.id, projectCanvas: true }));
     view.rerender(tree(null));
     expect(listEntries).toHaveBeenCalledTimes(2);
-    act(() => { showPreview(row(0)); showPreview(row(1)); });
-    await waitFor(() => expect(row(1).querySelector('img')?.getAttribute('src')).toBe(preview));
+    await show(0, 1);
+    expect(row(1).querySelector('img')?.getAttribute('src')).toBe(preview);
     expect(read.mock.calls.map(([ref]) => ref.path)).toEqual(entries.slice(0, 2).map(({ path }) => path));
     await act(async () => refreshing.resolve(entries));
 
     view.rerender(tree('away'));
     view.rerender(tree(null));
-    act(() => { showPreview(row(0)); showPreview(row(1)); showPreview(row(2)); });
-    await waitFor(() => expect(renderDesignThumbnail).toHaveBeenCalledTimes(3));
+    await show(0, 1, 2);
+    expect(renderDesignThumbnail).toHaveBeenCalledTimes(3);
     expect(read.mock.calls.map(([ref]) => ref.path)).toEqual(entries.map(({ path }) => path));
   } finally {
     refreshing.resolve(entries);
@@ -95,23 +106,20 @@ it('refreshes a cached preview after its image file is replaced without editing 
   });
   onTestFinished(() => decode.mockRestore());
   const draw: typeof renderDesignThumbnail = async (_selection, loadImage) => (await loadImage(assetPath)).src;
-  vi.mocked(renderDesignThumbnail).mockImplementationOnce(draw).mockImplementationOnce(draw);
   const workspaceClient = { ...client, listEntries: async () => [{ path: documentRef.path, revision: '1' }] };
   const projects = [{ id: 'project', name: 'Project', path: '/project', createdAt: '', updatedAt: '' }];
   const tree = (open: boolean) => <PageSessionProvider><ToastProvider>{open && (
     <DesignWorkspace location={null} projects={projects} client={workspaceClient} onLocationChange={vi.fn()} translate={(key) => key} />
   )}</ToastProvider></PageSessionProvider>;
-  const view = render(tree(true));
-  const row = () => view.findByRole('button', { name: `Project / ${documentRef.path}` });
-  const first = await row();
-  act(() => showPreview(first));
-  await waitFor(() => expect(first.querySelector('img')?.src).toBe(`data:image/png;base64,${base64}`));
+  const view = await act(async () => render(tree(true)));
+  const row = () => view.getByRole('button', { name: `Project / ${documentRef.path}` });
+  await renderVisiblePreview(() => showPreview(row()), draw);
+  expect(row().querySelector('img')?.src).toBe(`data:image/png;base64,${base64}`);
   view.rerender(tree(false));
   base64 = 'c2Vjb25k';
-  view.rerender(tree(true));
-  const reopened = await row();
-  act(() => showPreview(reopened));
-  await waitFor(() => expect(reopened.querySelector('img')?.src).toBe(`data:image/png;base64,${base64}`));
+  await act(async () => { view.rerender(tree(true)); });
+  await renderVisiblePreview(() => showPreview(row()), draw);
+  expect(row().querySelector('img')?.src).toBe(`data:image/png;base64,${base64}`);
 });
 
 it('repaints a catalog thumbnail when its saved shared library changes', async () => {

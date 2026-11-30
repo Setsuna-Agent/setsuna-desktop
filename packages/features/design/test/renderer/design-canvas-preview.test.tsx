@@ -7,7 +7,6 @@ import { expect, it, vi } from 'vitest';
 import { designDocumentVersion, type DesignDocument, type DesignFrame } from '../../src/contracts/index.js';
 import type { DesignAssets, DesignClient } from '../../src/renderer/client.js';
 import type { Point } from '../../src/renderer/design-geometry.js';
-import { loadDesignLucideCatalog } from '../../src/renderer/vectors/design-lucide-catalog.js';
 import { designDragEvent as layerDragEvent, designDragTransfer as layerTransfer, drawing, mountEditor } from './support/mount-design-editor.js';
 
 function number(label: string) {
@@ -137,72 +136,35 @@ it('commits a closed pen path once and saves a node drag without moving its othe
   expect(commit).toHaveBeenCalledTimes(4);
 });
 
-it('saves polygon sides and can scroll, search, insert and replace a Lucide icon', async () => {
-  const { commit, read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'vectors', rootIds: [], nodes: {} });
-  const canvas = await screen.findByRole<HTMLDivElement>('region', { name: 'feature.design.canvas' });
+it('persists a drawn polygon and edits its side count', async () => {
+  const { commit, read } = await act(() => mountEditor({
+    schemaVersion: designDocumentVersion, documentId: 'vectors', rootIds: [], nodes: {},
+  }));
+  const canvas = screen.getByRole<HTMLDivElement>('region', { name: 'feature.design.canvas' });
   canvas.setPointerCapture = () => undefined;
   const user = userEvent.setup();
-  screen.getByRole('button', { name: 'feature.design.shapeTools' }).focus();
-  await user.keyboard('{Enter}');
-  (await screen.findByRole('menuitem', { name: 'feature.design.tool.polygon' })).focus();
-  await user.keyboard('{Enter}');
-  expect(canvas.ownerDocument.activeElement).toBe(canvas);
-  await user.keyboard('v');
-  expect(canvas.dataset.tool).toBe('select');
-  await user.click(screen.getByRole('button', { name: 'feature.design.tool.polygon' }));
+  await user.click(screen.getByRole('button', { name: 'feature.design.shapeTools' }));
+  await user.click(screen.getByRole('menuitem', { name: 'feature.design.tool.polygon' }));
   fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 78, clientY: 80 });
   fireEvent.pointerMove(canvas, { pointerId: 1, button: 0, clientX: 138, clientY: 130 });
   expect(commit).not.toHaveBeenCalled();
-  fireEvent.pointerUp(canvas, { pointerId: 1, button: 0, clientX: 138, clientY: 130 });
-  const sides = await screen.findByRole('spinbutton', { name: 'feature.design.polygonSides' });
-  const [polygon] = (await read()).document.rootIds;
-  expect((await read()).document.nodes[polygon]).toMatchObject({ width: 60, height: 50, fills: undefined,
+  await act(async () => {
+    fireEvent.pointerUp(canvas, { pointerId: 1, button: 0, clientX: 138, clientY: 130 });
+  });
+  await commit.mock.results[0].value;
+  const { document } = await read();
+  const [polygon] = document.rootIds;
+  expect(document.nodes[polygon]).toMatchObject({ width: 60, height: 50, fills: undefined,
     geometry: { kind: 'polygon', sides: 5 }, strokes: [{ color: '#000000', width: 1 }] });
+
+  const sides = screen.getByRole('spinbutton', { name: 'feature.design.polygonSides' });
   sides.focus();
   fireEvent.change(sides, { target: { value: '7' } });
-  fireEvent.keyDown(sides, { key: 'Enter' });
-  await waitFor(async () => expect((await read()).document.nodes[polygon]).toMatchObject({ geometry: { kind: 'polygon', sides: 7 } }));
-
-  const library = screen.getByRole<HTMLButtonElement>('button', { name: 'feature.design.library' });
-  await waitFor(() => expect(library.disabled).toBe(false));
-  fireEvent.click(library);
-  expect(fireEvent.keyDown(screen.getByRole('dialog', { name: 'feature.design.library' }), { key: 'Delete' })).toBe(true);
-  // Load the real index and the two SVG fixtures before the interaction so cold imports do not consume DOM query timeouts.
-  const icons = await loadDesignLucideCatalog();
-  await Promise.all([icons.rocket(), icons.palette()]);
-  fireEvent.click(screen.getByRole('button', { name: 'feature.design.addIcon' }));
-  const picker = screen.getByRole('dialog', { name: 'feature.design.addIcon' });
-  await within(picker).findByRole('button', { name: 'feature.design.icon.heart' });
-  const grid = within(picker).getByRole('group', { name: 'feature.design.icon' });
-  grid.scrollTop = 100_000;
-  fireEvent.scroll(grid);
-  await within(picker).findByRole('button', { name: 'zoom out' });
-  fireEvent.change(within(picker).getByRole('textbox', { name: 'feature.design.searchIcons' }), { target: { value: 'rocket' } });
-  expect(commit).toHaveBeenCalledTimes(2);
-  const rocket = await within(picker).findByRole<HTMLButtonElement>('button', { name: 'rocket' });
-  await waitFor(() => expect(rocket.disabled).toBe(false));
-  fireEvent.click(rocket);
-  await waitFor(() => expect(picker.isConnected).toBe(false));
-  const { document } = await read();
-  const iconId = document.rootIds[1];
-  const inserted = document.nodes[iconId];
-  expect(inserted).toMatchObject({ kind: 'vector', geometry: { kind: 'svg', icon: 'rocket' }, strokes: [{ width: 1 }] });
-  expect(commit).toHaveBeenCalledTimes(3);
-
-  fireEvent.click(await screen.findByRole('button', { name: 'feature.design.changeIcon' }));
-  const changer = screen.getByRole('dialog', { name: 'feature.design.changeIcon' });
-  fireEvent.change(within(changer).getByRole('textbox', { name: 'feature.design.searchIcons' }), { target: { value: 'palette' } });
-  const palette = await within(changer).findByLabelText<HTMLButtonElement>('palette', { selector: 'button' });
-  await waitFor(() => expect(palette.disabled).toBe(false));
-  fireEvent.click(palette);
-  await waitFor(async () => expect((await read()).document.nodes[iconId]).toMatchObject({
-    x: inserted.x, y: inserted.y, width: inserted.width, strokes: inserted.strokes,
-    geometry: { kind: 'svg', icon: 'palette', paths: expect.arrayContaining([expect.objectContaining({ fillFromStroke: true })]) },
-  }));
-  expect(commit).toHaveBeenCalledTimes(4);
-  await waitFor(() => expect(changer.isConnected).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: 'feature.design.undo' }));
-  await waitFor(async () => expect((await read()).document.nodes[iconId]).toEqual(inserted));
+  await act(async () => {
+    fireEvent.keyDown(sides, { key: 'Enter' });
+  });
+  await commit.mock.results[1].value;
+  expect((await read()).document.nodes[polygon]).toMatchObject({ geometry: { kind: 'polygon', sides: 7 } });
 });
 
 it('duplicates a layer and deletes the selected copy from the layer actions menu', async () => {

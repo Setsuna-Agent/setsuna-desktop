@@ -25,14 +25,10 @@ export async function watchWorkspaceEntries(
   });
   const includeDescendants = options.recursive === true;
   const contentSuffixes = normalizeWorkspaceSearchExtensions(options.contentExtensions).map((extension) => `.${extension}`);
-  const watchers = new Map<string, { directory: string; device: number; inode: number; watcher: FSWatcher }>();
-  // Windows handles on descendants can block renaming their parent. One native
-  // recursive root handle avoids those locks; filter events to the listed paths.
   const windows = process.platform === 'win32';
-  const recursive = includeDescendants || windows;
   const comparablePath = (directory: string) => windows ? directory.toLowerCase() : directory;
-  let recursiveWatcher: FSWatcher | undefined;
-  let recursiveDirectories: string[] = [];
+  let rootWatcher: FSWatcher | undefined;
+  let listedDirectories: string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let refreshing = true;
@@ -49,12 +45,26 @@ export async function watchWorkspaceEntries(
     return contentSuffixes.some((suffix) => name.endsWith(suffix));
   }
   const close = () => {
+    if (closed) return;
     closed = true;
     if (timer) clearTimeout(timer);
-    recursiveWatcher?.close();
-    for (const { watcher } of watchers.values()) watcher.close();
-    watchers.clear();
+    rootWatcher?.close();
   };
+
+  function onEntryChange(event: string, filename: string | Buffer | null) {
+    if (!matchesContent(event, filename)) return;
+    if (filename) {
+      const absolutePath = path.resolve(root, filename.toString());
+      if (!isWithinWorkspace(root, absolutePath)) return;
+      if (includeDescendants && path.relative(root, absolutePath).split(path.sep).some(isIgnoredWorkspaceEntryName)) return;
+      const entry = comparablePath(absolutePath);
+      const parent = path.dirname(entry);
+      // Ancestor changes can create or replace a requested directory.
+      if (!listedDirectories.some((directory) => directory === entry || directory === parent
+        || directory.startsWith(`${entry}${path.sep}`) || (includeDescendants && isWithinWorkspace(directory, entry)))) return;
+    }
+    changed();
+  }
 
   const reconcile = async (initial = false) => {
     const directories = new Set(targets);
@@ -64,70 +74,34 @@ export async function watchWorkspaceEntries(
         assertWithinWorkspace(root, directory);
         const stats = await stat(directory);
         if (closed) return;
-        if (recursive) {
-          if (stats.isDirectory()) directories.add(directory);
-          continue;
-        }
-        const current = watchers.get(target);
-        if (current?.directory === directory && current.device === stats.dev && current.inode === stats.ino) continue;
-        current?.watcher.close();
-        watchers.delete(target);
-        if (!stats.isDirectory()) continue;
-        const watcher = watch(directory, { persistent: false }, (event, filename) => {
-          if (matchesContent(event, filename)) changed();
-        });
-        watchers.set(target, { directory, device: stats.dev, inode: stats.ino, watcher });
-        watcher.on('error', () => {
-          if (watchers.get(target)?.watcher === watcher) {
-            watcher.close();
-            watchers.delete(target);
-          }
-          changed();
-        });
+        if (stats.isDirectory()) directories.add(directory);
       } catch (error) {
-        watchers.get(target)?.watcher.close();
-        watchers.delete(target);
         if (initial && !isMissingDirectory(error)) throw error;
       }
     }
-    if (recursive && !closed && targets.length) {
-      recursiveDirectories = [...directories].map(comparablePath);
-      if (!recursiveWatcher) {
-        try {
-          const watcher = watch(root, { persistent: false, recursive: true }, (event, filename) => {
-            if (!matchesContent(event, filename)) return;
-            if (filename) {
-              const absolutePath = path.resolve(root, filename.toString());
-              if (!isWithinWorkspace(root, absolutePath)) return;
-              if (includeDescendants && path.relative(root, absolutePath).split(path.sep).some(isIgnoredWorkspaceEntryName)) return;
-              const entry = comparablePath(absolutePath);
-              // Ancestor changes can create or replace a requested directory.
-              if (!recursiveDirectories.some((directory) => directory === entry
-                || directory === path.dirname(entry) || directory.startsWith(`${entry}${path.sep}`)
-                || (includeDescendants && isWithinWorkspace(directory, entry)))) return;
-            }
-            changed();
-          });
-          recursiveWatcher = watcher;
-          watcher.on('error', () => {
-            if (recursiveWatcher === watcher) {
-              watcher.close();
-              recursiveWatcher = undefined;
-            }
-            changed();
-          });
-        } catch (error) {
-          if (initial) throw error;
-        }
-      }
+    if (closed || !targets.length) return;
+    listedDirectories = [...directories].map(comparablePath);
+    if (rootWatcher) return;
+    try {
+      // Watching the root avoids a reattachment gap on macOS and leaves
+      // descendant directories free to be renamed on Windows.
+      const watcher = watch(root, { persistent: false, recursive: true }, onEntryChange);
+      rootWatcher = watcher;
+      watcher.on('error', () => {
+        if (rootWatcher !== watcher) return;
+        watcher.close();
+        rootWatcher = undefined;
+        changed();
+      });
+    } catch (error) {
+      if (initial) throw error;
     }
   };
   const refresh = async () => {
     refreshing = true;
     pending = false;
     try {
-      // fs.watch follows directory inodes. Attach missing/replaced directories before
-      // publishing, so subsequent child edits are observed without a UI resubscription.
+      // Refresh resolved symlink targets before publishing a directory change.
       await reconcile();
       if (!closed) onChange();
     } finally {

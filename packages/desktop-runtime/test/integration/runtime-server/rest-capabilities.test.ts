@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeJsonFile } from '../../../src/adapters/store/json-file.js';
 import { createRuntimeServerTestHarness, type RuntimeServerTestHarness } from '../../support/runtime-server/harness.js';
 import {
   createImageGenerationCaptureServer,
@@ -372,7 +373,8 @@ describe('runtime server REST skills and capabilities', () => {
       if (!context7Record) throw new Error('Expected the Context7 plugin to be installed');
       const marketplaceVersion = context7Record.version;
       context7Record.version = '0.9.0';
-      await writeFile(pluginIndexPath, JSON.stringify(pluginIndex, null, 2));
+      // The running Skill registry can read the index while the fixture changes its version.
+      await writeJsonFile(pluginIndexPath, pluginIndex);
   
       await expect(harness.runtimeFetch('/v1/features/plugin-management')).resolves.toMatchObject({
         marketplace: expect.arrayContaining([expect.objectContaining({
