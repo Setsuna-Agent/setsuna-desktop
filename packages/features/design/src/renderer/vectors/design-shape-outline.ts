@@ -1,3 +1,4 @@
+import { designRoundedRectPath } from '../../contracts/vector-geometry.js';
 import { Transform } from 'konva/lib/Util.js';
 import type { DesignNode, DesignSvgMatrix, DesignSvgPath } from '../../contracts/index.js';
 import { layerTransform, type Bounds, type DesignTransform } from '../design-geometry.js';
@@ -32,11 +33,7 @@ export function designShapeOutline(node: DesignNode, width: number, height: numb
     return [{ data: svgShapePath('ellipse', (key) => String(values[key]), { width, height }) }];
   }
   const radius = layerCornerRadius(node, width, height);
-  const [tl, tr, br, bl] = Array.isArray(radius) ? radius : [radius, radius, radius, radius];
-  return [{ data: [
-    `M${tl} 0H${width - tr}`, corner(tr, width, tr), `V${height - br}`, corner(br, width - br, height),
-    `H${bl}`, corner(bl, 0, height - bl), `V${tl}`, corner(tl, tl, 0), 'Z',
-  ].join('') }];
+  return [{ data: designRoundedRectPath(width, height, radius) }];
 }
 
 export function positionedDesignOutline(node: DesignNode, box: Bounds): readonly DesignSvgPath[] {
@@ -54,8 +51,4 @@ export function designMaskPath(node: DesignNode, box: Bounds): [Path2D, CanvasFi
 function combine(base: Transform, matrix: DesignSvgMatrix | undefined): DesignSvgMatrix {
   const [a, b, c, d, e, f] = (matrix ? base.copy().multiply(new Transform([...matrix])) : base).getMatrix();
   return [a, b, c, d, e, f];
-}
-
-function corner(radius: number, x: number, y: number) {
-  return radius ? `A${radius} ${radius} 0 0 1 ${x} ${y}` : `L${x} ${y}`;
 }

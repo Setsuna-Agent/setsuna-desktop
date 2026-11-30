@@ -55,6 +55,7 @@ it('drains submitted coordinates after unmount and waits for them when reopening
     let x!: Promise<boolean>;
     act(() => { x = editor.result.current.editFields(new Map([['tile', (node) => ({ ...node, x: 12 })]]), '0'); });
     await waitFor(() => expect(replace).toHaveBeenCalledOnce());
+    expect(editor.result.current.snapshot?.savedRevision).toBeUndefined();
     let y!: Promise<boolean>;
     act(() => { y = editor.result.current.editFields(new Map([['tile', (node) => ({ ...node, y: 9 })]]), editor.result.current.snapshot!.revision); });
     editor.unmount();
@@ -82,7 +83,9 @@ it('drains submitted coordinates after unmount and waits for them when reopening
     await waitFor(() => expect(chat.result.current.snapshot?.document.nodes.tile.y).toBe(23));
     await act(async () => expect(await chat.result.current.editFields(new Map([['tile', (node) => ({ ...node, x: 14 })]]),
       chat.result.current.snapshot!.revision)).toBe(true));
-    expect((await service.read(documentRef, signal)).document.nodes.tile).toMatchObject({ x: 14, y: 23 });
+    const latest = await service.read(documentRef, signal);
+    expect(latest.document.nodes.tile).toMatchObject({ x: 14, y: 23 });
+    expect(chat.result.current.snapshot?.savedRevision).toBe(latest.revision);
   } finally {
     releaseSave();
   }

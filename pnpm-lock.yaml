@@ -488,8 +488,10 @@ importers:
       '@setsuna-desktop/contracts': workspace:*
       '@setsuna-desktop/feature-core': workspace:*
       '@setsuna-desktop/renderer-ui': workspace:*
+      '@sketch-hq/sketch-file-format-ts': 6.5.0
       '@types/fontkit': '2'
       electron: '>=30'
+      fflate: ^0.8.3
       fontkit: 2.0.4
       konva: ^10.0.0
       lucide-react: ^0.468.0
@@ -507,6 +509,7 @@ importers:
       '@setsuna-desktop/feature-core': link:../../feature-core
       '@setsuna-desktop/renderer-ui': link:../../renderer-ui
       electron: 43.8.3
+      fflate: 0.8.3
       fontkit: 2.0.4
       konva: 10.9.1
       lucide-react: 0.468.0_react@18.3.1
@@ -519,6 +522,7 @@ importers:
       yoga-layout: 3.2.1
       zod: 4.6.7
     devDependencies:
+      '@sketch-hq/sketch-file-format-ts': 6.5.0
       '@types/fontkit': 2.0.9
 
   packages/features/diagnostics:
@@ -5134,6 +5138,11 @@ packages:
   /@sindresorhus/is/4.6.0:
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
     engines: {node: '>=10'}
+
+  /@sketch-hq/sketch-file-format-ts/6.5.0:
+    resolution: {integrity: sha512-shaGl4ttFDpHjYBoMaZpciOtsi/lKvJ3VfcBYk6+PjjbFs6H5GxPAyhbiSqy3Vmx30aos284pd88QzD3rE6iag==}
+    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+    dev: true
 
   /@smithy/core/3.35.1:
     resolution: {integrity: sha512-i4YPS4B6ts7bjn7UwLnGjiZdprOvHvgGobFZsYK3GIY3E5hIqtj0rReU69BcTpGp+fvtraSNXeG1l+jtJvF55w==}

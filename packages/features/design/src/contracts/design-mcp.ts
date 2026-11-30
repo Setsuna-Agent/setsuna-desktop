@@ -22,7 +22,7 @@ export const designMcpChannels = {
 
 type DesignMcpTarget = { documentId?: string; revision?: string; layerId?: string };
 export type DesignMcpRead = { kind: 'active' }
-  | ({ kind: 'inspect'; mode?: 'index' | 'layers'; layerIds?: readonly string[]; name?: string; maxDepth?: number;
+  | ({ kind: 'inspect'; mode?: 'index' | 'layers' | 'annotations'; layerIds?: readonly string[]; name?: string; maxDepth?: number;
     offset?: number; limit?: number } & DesignMcpTarget)
   | ({ kind: 'preview' } & DesignMcpTarget);
 export type DesignMcpReadResult = { content: string; image?: string };

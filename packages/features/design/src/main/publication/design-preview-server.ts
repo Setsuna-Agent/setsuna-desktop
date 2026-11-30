@@ -11,7 +11,7 @@ export type DesignPreviewStoredFrame = Readonly<{ metadata: string; png: Buffer 
 
 export async function openDesignPreview(bindings: readonly DesignPreviewBinding[], index: DesignPreviewIndex,
   images: readonly Buffer[], access: DesignPreviewAccess, theme: DesignViewerTheme, signal: AbortSignal,
-  variants: ReadonlyMap<string, DesignPreviewStoredFrame> = new Map(),
+  overlays: Readonly<{ variants: ReadonlyMap<string, DesignPreviewStoredFrame>; annotations: readonly Buffer[] }>,
 ): Promise<DesignPreviewServer> {
   signal.throwIfAborted();
   if (!bindings.length) throw new Error('No local addresses are available for the LAN preview.');
@@ -47,19 +47,20 @@ export async function openDesignPreview(bindings: readonly DesignPreviewBinding[
       if (route === '/viewer.css') return send(response, 200, 'text/css; charset=utf-8', designViewerCss);
       if (route === '/viewer.js') return send(response, 200, 'text/javascript; charset=utf-8', designViewerJs);
       const board = /^\/api\/boards\/(0|[1-9]\d{0,3})\.png$/u.exec(route);
+      const annotation = /^\/api\/annotations\/(0|[1-9]\d{0,3})\.png$/u.exec(route);
       const variant = /^\/api\/boards\/((?:0|[1-9]\d{0,3})\/(?:0|[1-9]\d{0,3}))\.(json|png)$/u.exec(route);
-      if (route !== '/api/boards' && !board && !variant) return send(response, 404);
+      if (route !== '/api/boards' && !board && !variant && !annotation) return send(response, 404);
       if (!previewAuthorizationMatches(supplied, viewerHeader)) {
         if (unlock && previewAuthorizationMatches(supplied, linkHeader)) response.setHeader(designPreviewAccessHeader, 'password');
         return send(response, 401);
       }
       if (variant) {
-        const frame = variants.get(variant[1]);
+        const frame = overlays.variants.get(variant[1]);
         if (!frame) return send(response, 404);
         return variant[2] === 'json' ? send(response, 200, 'application/json; charset=utf-8', frame.metadata) : send(response, 200, 'image/png', frame.png);
       }
-      if (board) {
-        const png = images[Number(board[1])];
+      if (board || annotation) {
+        const png = board ? images[Number(board[1])] : overlays.annotations[Number(annotation![1])];
         return png ? send(response, 200, 'image/png', png) : send(response, 404);
       }
       return send(response, 200, 'application/json; charset=utf-8', metadata);

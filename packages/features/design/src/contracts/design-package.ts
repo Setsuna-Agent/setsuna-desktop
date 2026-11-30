@@ -3,12 +3,14 @@ import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import { parseDesignDocumentRef, parseDesignWorkspace, type DesignDocumentRef, type DesignWorkspace } from './operations.js';
 import { parseDesignId } from './design-resource-id.js';
-import { parseAssetPath } from './document.js';
+import { parseAssetPath, type DesignDocument } from './document.js';
 
 export type DesignSavedVersion = Readonly<{ ref: DesignDocumentRef; documentId: string; expectedRevision: string }>;
 export type PrepareDesignPackageInput = DesignSavedVersion & Readonly<{ ticket: string }>;
 export type DesignPackageDestination = Readonly<{ scope: DesignWorkspace; name: string; linkedProjectId?: string }>;
-export type ImportDesignPackageInput = Readonly<{ destination: DesignPackageDestination; ticket: string }>;
+export type ImportDesignPackageInput = Readonly<{ destination: DesignPackageDestination; ticket: string; format?: 'sketch' }>;
+export type DesignSketchImporter = (source: unknown, pages: readonly unknown[], documentId: string,
+  readImage: (reference: unknown) => Promise<string | undefined>, signal: AbortSignal) => Promise<DesignDocument>;
 
 export function isDesignSavedRevision(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
@@ -93,8 +95,10 @@ export const importDesignPackage = defineFeatureOperation({
   id: 'design.document.import-package', path: '/v1/features/design/documents/import-package', method: 'POST',
   input: defineRuntimeCodec<ImportDesignPackageInput>((value) => {
     const input = value as Partial<ImportDesignPackageInput> | null;
-    if (!input || !isDesignDeliveryTicket(input.ticket)) throw new Error('Invalid design package ticket.');
-    return { destination: parseDesignPackageDestination(input.destination), ticket: input.ticket };
+    if (!input || !isDesignDeliveryTicket(input.ticket) || (input.format !== undefined && input.format !== 'sketch')) {
+      throw new Error('Invalid design package ticket or format.');
+    }
+    return { destination: parseDesignPackageDestination(input.destination), ticket: input.ticket, format: input.format };
   }),
   output: defineRuntimeCodec<DesignDocumentRef>(parseDesignDocumentRef),
   errors: {

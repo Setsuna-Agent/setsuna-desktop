@@ -10,6 +10,7 @@ import { planDesignLibraryUnlink } from '../components/design-library-unlink.js'
 import { dropDesignLayer } from '../design-canvas-edits.js';
 import { planDesignTokenBindings } from './design-token-bindings.js';
 import { planDesignLayerInsertion } from './design-insert-layers.js';
+import { planDesignNote } from './design-note-command.js';
 import { parseDesignClipboard, planClipboardPaste } from '../context/design-layer-clipboard.js';
 import { toWorld } from '../design-geometry.js';
 import { canDropDesignLayer, designLayerOrder } from '../design-layer-drop.js';
@@ -70,6 +71,7 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
   const requireLayer = () => { if (ids.length !== 1 || !node || scene[id]?.locked) throw new Error('Choose one editable layer.'); };
   const requireDocument = () => { if (!wholeDocument) throw new Error('Start a whole-document task to edit shared resources.'); };
   switch (args.action) {
+    case 'addNote': return planDesignNote(view, ids, fields);
     case 'bindTokens': {
       const explicit = args.ids === undefined ? undefined : new Set(ids);
       return planDesignTokenBindings(view, fields, ids, (target) => permits(target) && (!explicit || explicit.has(target)));

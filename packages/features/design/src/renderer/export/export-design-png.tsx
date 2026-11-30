@@ -94,6 +94,14 @@ export async function renderDesignPreviewPng(selection: DesignExportSelection, i
   return blob;
 }
 
+export async function renderDesignAnnotationPng(selection: DesignExportSelection, bounds: Bounds, size: Pick<Bounds, 'width' | 'height'>) {
+  const scale = Math.min(size.width / bounds.width, size.height / bounds.height);
+  const bitmap = renderDesignBitmap(selection, bounds, new Map(), { raster: { ...size, scale } });
+  const blob = await encodeDesignPng(bitmap);
+  if (!blob?.size) throw new Error('The annotation could not be encoded as PNG.');
+  return blob;
+}
+
 async function encodeDesignPng(bitmap: HTMLCanvasElement) {
   try {
     return await new Promise<Blob | null>((resolve) => bitmap.toBlob(resolve, 'image/png'));

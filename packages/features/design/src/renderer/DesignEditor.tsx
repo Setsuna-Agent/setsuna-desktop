@@ -169,11 +169,12 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   const [scriptPreview, setScriptPreview] = useState<DesignScriptParameterPreview>();
   const { start: prototypeStart, play, close: closePrototype } = useDesignPrototypeSession(visible);
   const { settings, toggleSetting } = useDesignCanvasSettings();
+  const annotationScheme = settings.appearance === 'system' ? colorScheme ?? 'light' : settings.appearance;
   const { toolbarRef, captureToolbarPosition } = useDesignToolbarSlide(showLayers, visible && settings.toolbarPosition === 'top');
   const shortcuts = useDesignShortcuts(settings.shortcuts);
   const captureWebImages = useCallback<CaptureDesignWebImages>((layers, signal, networkAccess) =>
     canvas.current?.captureWebImages(layers, signal, networkAccess) ?? Promise.resolve(undefined), []);
-  const exportActions = useDesignExports(client.assets.output, loadImage, t, captureWebImages);
+  const exportActions = useDesignExports(client.assets.output, loadImage, t, captureWebImages, layoutEngine, annotationScheme);
   const { document, revision, canUndo, canRedo } = snapshot;
   const chatPicks = useDesignChatPicks(document, scene, {
     ref: documentRef,
@@ -280,6 +281,8 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   const exportDisabled = controlsDisabled || exportActions.busy || Boolean(activeScriptPreview)
     || exportScripts.some((id) => pendingScripts.has(id)) || !branches.some((id) => scene[id].visible);
   const documentExportIds = useMemo(() => projected.rootIds.filter((id) => scene[id]?.visible), [projected.rootIds, scene]);
+  const canExportDocument = documentExportIds.length > 0 || document.annotations?.some(({ anchor }) => !anchor.frameId || scene[anchor.frameId]?.visible);
+  const canExportSketch = projected.rootIds.length > 0 || Boolean(document.annotations?.length);
   function changeTool(next: DesignTool) {
     if (next !== 'select') setWebMode(undefined);
     if (drawingMode && isDrawingInkTool(next)) lastDrawingTool.current = next;
@@ -335,15 +338,11 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   }
 
   function exportSelection(request: DesignExportRequest, scope: 'selection' | 'document' = 'selection') {
-    if (scope === 'selection' ? exportDisabled : controlsDisabled || exportActions.busy || !documentExportIds.length) return;
-    const layerName = scope === 'selection' ? node?.name?.trim() || (node?.kind === 'text' ? node.text.trim().split('\n', 1)[0] : '') : undefined;
-    const name = layerName || documentRef.path.split('/').at(-1)?.replace(/\.design\.json$/iu, '') || t('feature.design.layers');
-    try {
-      const selection = projectExport(scope === 'document' ? documentExportIds : branches);
-      void exportActions.run(selection, name, request);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
+    const sketch = request.kind === 'sketch';
+    if (scope === 'selection' ? exportDisabled : controlsDisabled || exportActions.busy || !(sketch ? canExportSketch : canExportDocument)) return;
+    const ids = scope === 'selection' ? branches : sketch ? projected.rootIds : documentExportIds;
+    void exportActions.run(() => projectExport(ids),
+      documentRef.path, scope === 'selection' ? node : undefined, request, scope);
   }
 
   async function commitInsertion(nodeId: string, edits: readonly DesignEdit[], base: string, keepTool = false) {
@@ -795,8 +794,11 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     ungroup: actions.ungroup, duplicate: () => { void duplicate(); }, delete: actions.delete } : undefined;
   const toolbarActions = <DesignToolbarActions visible={visible} shortcuts={shortcuts} disabled={controlsDisabled}
     history={{ undo: canUndo, redo: canRedo }} onHistory={history} translate={t}
-    publication={libraryPreview ? undefined : { client, documentRef, documentId: document.documentId, layout: layoutEngine, synchronize,
-      exportDocument: !exportActions.busy && documentExportIds.length ? (request) => exportSelection(request, 'document') : undefined }}
+    publication={libraryPreview ? undefined : { client, documentRef, document, savedRevision: snapshot.savedRevision,
+      layout: layoutEngine, synchronize, annotationScheme,
+      exportDocument: !exportActions.busy && canExportDocument ? (request) => exportSelection(request, 'document') : undefined,
+      exportSketch: !exportActions.busy && canExportSketch
+        ? () => exportSelection({ kind: 'sketch', action: 'save' }, 'document') : undefined }}
     prototype={{ interactive: prototypeInteractive, play: startBoard ? () => playPrototype(startBoard) : undefined }} />;
   const closeInspector = () => { setInspectorCollapsed(true); canvas.current?.focus(); };
   return <DesignStyleContext.Provider value={styleCatalog}><DesignGradientSessionProvider>
@@ -836,7 +838,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
         }}
         onAction={finishGesture} renderTextInput={renderTextInput} />
       <DesignInspectorPresence>{showInspector && annotation ? <DesignAnnotationInspector key={annotation.id} annotation={annotation} scene={canvasScene} noteText={noteText}
-        scheme={settings.appearance === 'system' ? colorScheme ?? 'light' : settings.appearance} disabled={controlsDisabled} translate={t}
+        scheme={annotationScheme} disabled={controlsDisabled} translate={t}
         onClose={closeInspector} onPreview={previewAnnotation} onSave={(patch) => commitEdits([{ kind: 'updateAnnotation', annotationId: annotation.id, ...patch }])}
         onDelete={() => { void commitEdits([{ kind: 'removeAnnotation', annotationId: annotation.id }]); }} /> :
         showInspector ? <DesignStyleContext.Provider value={inspectorCatalog}><DesignInspector ref={inspector} selection={inspectorSelection} selectedCount={selectedIds.length} revision={revision}

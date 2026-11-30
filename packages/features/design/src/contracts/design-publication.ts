@@ -32,6 +32,7 @@ export const designPublicationChannels = {
   previewStatus: 'design:preview-status',
   beginPreview: 'design:begin-preview',
   appendPreviewBoard: 'design:append-preview-board',
+  appendPreviewAnnotation: 'design:append-preview-annotation',
   appendPreviewVariant: 'design:append-preview-variant',
   publishPreview: 'design:publish-preview',
   cancelPreview: 'design:cancel-preview',
@@ -50,7 +51,9 @@ export type DesignPreviewFrame = Readonly<{
   width: number; height: number; flipX?: true; flipY?: true; hidden?: true; layers: DesignPreviewLayer;
 }>;
 export type DesignPreviewBoard = DesignPreviewFrame & Readonly<{ name: string; modes?: DesignPreviewBoardModes }>;
-export type DesignPreviewIndex = Readonly<{ boards: readonly DesignPreviewBoard[]; start: number; variables?: DesignPreviewVariables }>;
+export type DesignPreviewAnnotation = Pick<DesignPreviewFrame, 'width' | 'height'> & Readonly<{ bounds: DesignPreviewLayer['bounds'] }>;
+export type DesignPreviewIndex = Readonly<{ boards: readonly DesignPreviewBoard[]; start: number; variables?: DesignPreviewVariables;
+  annotations?: readonly DesignPreviewAnnotation[] }>;
 export type BeginDesignPreview = DesignPreviewIndex & Readonly<{ ref: DesignDocumentRef; documentId: string; revision: string; access: DesignPreviewAccess }>;
 export type DesignPublishedPreview = Readonly<{ id: string; designKey: string; documentId: string; revision: string;
   urls: readonly string[]; access: DesignPreviewAccess['kind'] }>;
@@ -63,6 +66,7 @@ export type DesignPublicationBridge = Readonly<{
   previewStatus(): Promise<DesignPublishedPreview | null>;
   beginPreview(input: BeginDesignPreview): Promise<string>;
   appendPreviewBoard(ticket: string, index: number, png: ArrayBuffer): Promise<void>;
+  appendPreviewAnnotation(ticket: string, index: number, png: ArrayBuffer): Promise<void>;
   appendPreviewVariant(ticket: string, board: number, variant: number, frame: DesignPreviewFrame, png: ArrayBuffer): Promise<void>;
   publishPreview(ticket: string): Promise<DesignPublishedPreview>;
   cancelPreview(ticket: string): Promise<void>;
@@ -83,8 +87,10 @@ export function isDesignPreviewPassword(value: unknown): value is string {
 export function parseBeginDesignPreview(value: unknown): BeginDesignPreview {
   const input = value as Partial<BeginDesignPreview> | null;
   if (!input || !isDesignSavedRevision(input.revision)
-    || !Array.isArray(input.boards) || !input.boards.length || input.boards.length > maxDesignPreviewBoards
-    || typeof input.start !== 'number' || !Number.isSafeInteger(input.start) || input.start < 0 || input.start >= input.boards.length) {
+    || !Array.isArray(input.boards) || input.boards.length > maxDesignPreviewBoards
+    || typeof input.start !== 'number' || !Number.isSafeInteger(input.start) || input.start < 0 || input.start >= Math.max(1, input.boards.length)
+    || (input.annotations !== undefined && (!Array.isArray(input.annotations) || input.annotations.length > maxDesignPreviewFrames))
+    || (!input.boards.length && !input.annotations?.length)) {
     throw new Error('The design preview is invalid or too large.');
   }
   const variables = parseDesignPreviewVariables(input.variables);
@@ -94,12 +100,22 @@ export function parseBeginDesignPreview(value: unknown): BeginDesignPreview {
     return { ...parseDesignPreviewFrame(board, parseLayers), name: board.name,
       modes: parseDesignPreviewBoardModes(board.modes, variables) };
   });
-  if (boards.reduce((total, board) => total + designPreviewVariantCount(board.modes), 0) > maxDesignPreviewFrames) {
-    throw new Error('Too many preview variants.');
+  const annotations = input.annotations && Array.from(input.annotations, parsePreviewAnnotation);
+  if (boards.reduce((total, board) => total + designPreviewVariantCount(board.modes), annotations?.length ?? 0) > maxDesignPreviewFrames) {
+    throw new Error('The design preview has too many images.');
   }
   const access = parseDesignPreviewAccess(input.access);
   return { access, ref: parseDesignDocumentRef(input.ref), documentId: parseDesignId(input.documentId),
-    revision: input.revision, start: input.start, boards, variables };
+    revision: input.revision, start: input.start, boards, variables, annotations };
+}
+
+function parsePreviewAnnotation(value: unknown): DesignPreviewAnnotation {
+  const item = value as Partial<DesignPreviewAnnotation> | null;
+  const bounds = item?.bounds;
+  if (typeof item?.width !== 'number' || typeof item.height !== 'number' || !validDesignPreviewSize(item.width, item.height)
+    || !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) || bounds[2] <= 0 || bounds[3] <= 0
+    || !Number.isFinite(bounds[0] + bounds[2]) || !Number.isFinite(bounds[1] + bounds[3])) throw new Error('Invalid preview annotation.');
+  return { width: item.width, height: item.height, bounds: [bounds[0], bounds[1], bounds[2], bounds[3]] };
 }
 
 export function parseDesignPreviewFrame(value: unknown, parseLayers = createDesignPreviewLayerParser()): DesignPreviewFrame {

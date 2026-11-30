@@ -103,7 +103,8 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
     {!drawingMode ? <ToolGroup {...controls} choices={annotationTools} anchor={anchor} label={t('feature.design.annotationTools')}
       menuDisabled={navigationDisabled} action={{
         key: 'annotation-visibility', label: t('feature.design.annotation.show'), checked: annotations.visible,
-        icon: <ToolMenuIcon icon={Eye} />, onClick: annotations.toggle,
+        icon: <ToolMenuIcon icon={Eye} selected={annotations.visible} />,
+        extra: false, onClick: annotations.toggle,
       }} /> : null}
     {!drawingMode ? panels.map((panel) => <ToolPanelPopover key={panel.id} definition={panel} state={toolPanels} anchor={anchor} translate={t}>
       <IconButton size="small" label={t(panel.label)} disabled={panel.id === 'audit' ? navigationDisabled : disabled}><panel.icon size={17} strokeWidth={1.8} /></IconButton>

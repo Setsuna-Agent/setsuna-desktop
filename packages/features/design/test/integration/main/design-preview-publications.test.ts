@@ -79,6 +79,23 @@ it('serves only the authorized published artboards and rejects unrelated routes,
   } finally { await service.dispose(); }
 });
 
+it('requires the annotation artwork before publishing and protects it with the same link credential', async () => {
+  const service = new DesignPreviewPublications(() => [binding]);
+  try {
+    const annotation = { bounds: [-120, 80, 56, 40], width: 1, height: 1 };
+    const inputWithAnnotation = parseBeginDesignPreview({ ...input, boards: [], start: 0, annotations: [annotation] });
+    const ticket = service.begin(owner, inputWithAnnotation, signal);
+    await expect(service.publish(owner, ticket, signal)).rejects.toThrow('incomplete');
+    expect(() => service.appendAnnotation(owner + 1, ticket, 0, Uint8Array.from(png).buffer)).toThrow();
+    service.appendAnnotation(owner, ticket, 0, Uint8Array.from(png).buffer);
+    const { urls: [url] } = await service.publish(owner, ticket, signal);
+    const index = await readPreview(url, '/api/boards');
+    expect(JSON.parse(index.body.toString())).toEqual({ boards: [], start: 0, annotations: [annotation] });
+    await expect(readPreview(url, '/api/annotations/0.png', { authorized: false })).resolves.toMatchObject({ status: 401 });
+    await expect(readPreview(url, '/api/annotations/0.png')).resolves.toMatchObject({ status: 200, body: png, cache: 'no-store' });
+  } finally { await service.dispose(); }
+});
+
 it('keeps the previous release available until replacement succeeds and revokes it and the replacement independently', async () => {
   let available = true;
   const service = new DesignPreviewPublications(() => available ? [binding] : []);
@@ -105,6 +122,24 @@ it('keeps the previous release available until replacement succeeds and revokes 
     available = false;
     expect(service.status()).toBeNull();
     await expect(readPreview(replacement.urls[0], '/api/boards')).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+  } finally { await service.dispose(); }
+});
+
+it('preserves a public link on an identical refresh and replaces it when only an external image changes', async () => {
+  const service = new DesignPreviewPublications(() => [binding]);
+  const changed = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');
+  async function publish(image: Buffer) {
+    const ticket = service.begin(owner, input, signal);
+    service.append(owner, ticket, 0, Uint8Array.from(image).buffer);
+    append(service, ticket, 1);
+    return service.publish(owner, ticket, signal);
+  }
+  try {
+    const original = await publish(png);
+    expect((await publish(png)).urls).toEqual(original.urls);
+    const updated = await publish(changed);
+    expect(updated.urls).not.toEqual(original.urls);
+    await expect(readPreview(updated.urls[0], '/api/boards/0.png')).resolves.toMatchObject({ status: 200, body: changed });
   } finally { await service.dispose(); }
 });
 

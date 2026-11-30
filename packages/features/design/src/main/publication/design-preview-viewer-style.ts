@@ -110,7 +110,8 @@ button, select, input { font: inherit; color: inherit; }
   box-shadow: var(--preview-shadow);
 }
 
-.preview-artboard img, #selection-outline { display: block; width: 100%; height: 100%; }
+.preview-annotation { position: absolute; pointer-events: none; }
+.preview-artboard img, .preview-annotation img, #selection-outline { display: block; width: 100%; height: 100%; }
 
 .preview-artboard-title {
   position: absolute;

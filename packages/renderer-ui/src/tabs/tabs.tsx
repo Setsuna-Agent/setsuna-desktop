@@ -25,7 +25,7 @@ type Variant = "pill" | "underline" | "segment";
 type Ctx = {
   value: string;
   setValue: (v: string) => void;
-  layoutId: string;
+  layoutId?: string;
   variant: Variant;
 };
 
@@ -52,6 +52,7 @@ export function Tabs({
   value,
   onValueChange,
   variant = "pill",
+  animateIndicator = true,
   children,
   className,
 }: {
@@ -59,6 +60,7 @@ export function Tabs({
   value?: string;
   onValueChange?: (v: string) => void;
   variant?: Variant;
+  animateIndicator?: boolean;
   children: ReactNode;
   className?: string;
 }) {
@@ -75,8 +77,8 @@ export function Tabs({
     [controlled, onValueChange],
   );
   const contextValue = useMemo(
-    () => ({ value: current, setValue, layoutId, variant }),
-    [current, layoutId, setValue, variant],
+    () => ({ value: current, setValue, layoutId: animateIndicator ? layoutId : undefined, variant }),
+    [current, layoutId, setValue, variant, animateIndicator],
   );
   return (
     <MotionConfig transition={reduce ? { duration: 0 } : transition}>
@@ -85,7 +87,8 @@ export function Tabs({
             inside fixed/scrolled containers it would replay scroll offsets as
             movement. The pill only ever travels within the list, so scoping
             projection to the Tabs wrapper is always correct. */}
-        <motion.div layoutRoot className={cn("sd-tabs", className)} data-variant={variant}>
+        <motion.div layoutRoot={animateIndicator} className={cn("sd-tabs", className)} data-variant={variant}
+          data-static-indicator={animateIndicator ? undefined : true}>
           {children}
         </motion.div>
       </TabsCtx.Provider>
@@ -109,7 +112,7 @@ export function TabsList({
   className?: string;
   wrapperClassName?: string;
 }) {
-  const { variant, value } = useTabs();
+  const { variant, value, layoutId } = useTabs();
   const reduce = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -178,7 +181,7 @@ export function TabsList({
   }, [children, value, edges.overflow, measure, reveal]);
 
   useLayoutEffect(() => {
-    if (variant === "underline") return;
+    if (variant === "underline" || layoutId === undefined) return;
     const list = listRef.current;
     if (!list) return;
     void children;
@@ -214,7 +217,7 @@ export function TabsList({
     // in sync, including labels crossed during a long or interrupted glide.
     frame.postRender(syncClips, true);
     return () => cancelFrame(syncClips);
-  }, [value, children, variant, reduce]);
+  }, [value, children, variant, reduce, layoutId]);
 
   const scroll = (direction: number) => {
     const viewport = viewportRef.current;
@@ -233,7 +236,7 @@ export function TabsList({
       <motion.div
         ref={viewportRef}
         id={viewportId}
-        layoutScroll
+        layoutScroll={layoutId !== undefined}
         className={cn("w-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", edges.overflow && "[border-radius:inherit]")}
         style={edges.overflow ? {
           maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 40px" : "black, black 0px"}, ${edges.right ? "black calc(100% - 40px), transparent" : "black 100%"})`,
@@ -275,6 +278,7 @@ export function TabsTrigger({
 }) {
   const { value: current, setValue, layoutId, variant } = useTabs();
   const active = current === value;
+  const animateIndicator = layoutId !== undefined;
   // React owns the initial mask only; TabsList synchronizes subsequent masks.
   const [initialClip] = useState(() => active ? "inset(0)" : "inset(0 100% 0 0)");
 
@@ -297,7 +301,7 @@ export function TabsTrigger({
         {active ? (
         <motion.span
           layoutId={layoutId}
-          layout
+          layout={animateIndicator}
           className={cn(
             "absolute bottom-0 left-0 right-0 h-px bg-primary",
             indicatorClassName,
@@ -316,7 +320,7 @@ export function TabsTrigger({
         <motion.span
           data-tabs-indicator=""
           layoutId={layoutId}
-          layout
+          layout={animateIndicator}
           style={{ borderRadius: variant === "pill" ? 9999 : "var(--app-radius-xs)" }}
           className={cn(
             "absolute inset-0 bg-primary",
@@ -341,15 +345,17 @@ export function TabsTrigger({
         )}
       >
         {children}
-        <span
-          data-tabs-label=""
-          aria-hidden="true"
-          {...{ inert: "" }}
-          className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-primary-foreground [gap:inherit] [padding:inherit]"
-          style={{ clipPath: initialClip }}
-        >
-          {children}
-        </span>
+        {animateIndicator ? (
+          <span
+            data-tabs-label=""
+            aria-hidden="true"
+            {...{ inert: "" }}
+            className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-primary-foreground [gap:inherit] [padding:inherit]"
+            style={{ clipPath: initialClip }}
+          >
+            {children}
+          </span>
+        ) : null}
       </button>
     </div>
   );

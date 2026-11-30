@@ -1,5 +1,11 @@
+.design-share-dialog.sd-dialog {
+  /* Both tabs share the same frame even when the preview footer appears. */
+  block-size: 360px;
+}
+
 .design-share-dialog > .sd-dialog__body {
   container: design-share / inline-size;
+  flex: 1;
   padding-block-end: 20px;
 }
 
@@ -96,30 +102,22 @@
   overflow-wrap: anywhere;
 }
 
-.design-share-stop.sd-button {
-  margin-inline-end: auto;
-  border-color: transparent;
-  background: transparent;
-}
-
-.design-share-stop.sd-button:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--app-danger-bg);
-}
-
 .design-share-access-form { display: grid; gap: 12px; }
+
+.design-share-access-fields { display: grid; gap: 8px; }
+
+.design-share-access-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
 
 .design-share-access-form fieldset {
   min-inline-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.design-share-access-form legend {
-  margin-block-end: 8px;
-  padding: 0;
-  font-weight: 600;
 }
 
 .design-share-access-options {
@@ -158,8 +156,7 @@
   line-height: 18px;
 }
 
-.design-share-exports, .design-share-format-grid { display: grid; gap: 8px; }
-.design-share-format-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.design-share-format-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .design-share-format.sd-button, .design-share-png {
   min-inline-size: 0;
@@ -175,10 +172,6 @@
   padding: 8px 11px;
   text-align: start;
   white-space: normal;
-}
-
-.design-share-format--package.sd-button {
-  min-block-size: 62px;
 }
 
 .design-share-format__icon { color: var(--app-text-secondary); }

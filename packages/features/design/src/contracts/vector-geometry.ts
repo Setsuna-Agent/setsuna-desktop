@@ -61,3 +61,29 @@ export function parseDesignSvgPathData(value: unknown): string {
   for (const match of data.matchAll(new RegExp(designSvgNumberPattern, 'gu'))) parseDesignSvgNumber(Number(match[0]));
   return data;
 }
+
+export function designPathData(anchors: readonly DesignPathAnchor[], closed = false) {
+  if (!anchors.length) return '';
+  const coordinates = ({ x, y }: DesignVectorPoint) => `${Number(x.toFixed(4))} ${Number(y.toFixed(4))}`;
+  const commands = [`M${coordinates(anchors[0])}`];
+  for (let index = 0; index < anchors.length - (closed ? 0 : 1); index++) {
+    const from = anchors[index];
+    const to = anchors[(index + 1) % anchors.length];
+    if (from.outgoing || to.incoming) commands.push(`C${coordinates(from.outgoing ?? from)} ${coordinates(to.incoming ?? to)} ${coordinates(to)}`);
+    else if (index < anchors.length - 1) commands.push(`L${coordinates(to)}`);
+  }
+  if (closed) commands.push('Z');
+  return commands.join(' ');
+}
+
+export function designRoundedRectPath(width: number, height: number, radius: number | readonly number[]) {
+  const [tl, tr, br, bl] = typeof radius === 'number' ? [radius, radius, radius, radius] : radius;
+  return [
+    `M${tl} 0H${width - tr}`, corner(tr, width, tr), `V${height - br}`, corner(br, width - br, height),
+    `H${bl}`, corner(bl, 0, height - bl), `V${tl}`, corner(tl, tl, 0), 'Z',
+  ].join('');
+}
+
+function corner(radius: number, x: number, y: number) {
+  return radius ? `A${radius} ${radius} 0 0 1 ${x} ${y}` : `L${x} ${y}`;
+}

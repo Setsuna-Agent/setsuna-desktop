@@ -55,7 +55,8 @@ function useDesignExportActions({ prepared, requestId, bridge, output, translate
     setBusy(action);
     try {
       if (action === 'copy') {
-        if (prepared.input.kind === 'zip' || !await copyDesignLayerExport(output, prepared.input) || !mounted.current) return;
+        if (prepared.input.kind === 'zip' || prepared.input.kind === 'sketch'
+          || !await copyDesignLayerExport(output, prepared.input) || !mounted.current) return;
         setCopied(true);
         clearTimeout(copiedTimer.current);
         copiedTimer.current = setTimeout(() => setCopied(false), 1_600);
@@ -83,7 +84,7 @@ function DesignExportContent({ prepared: { input, file }, translate: t, onClose 
     case 'png': return <ImagePreview src={input.content} alt={file.name} draggable={false} />;
     case 'svg': return <DesignSvgExportPreview svg={input.content} name={file.name} />;
     case 'html': return <DesignHtmlExportPreview html={input.content} name={file.name} onClose={onClose} />;
-    case 'zip': return file.archive ? <ul className="sd-export-preview-document design-export-archive" aria-label={file.name}>
+    case 'zip': case 'sketch': return file.archive ? <ul className="sd-export-preview-document design-export-archive" aria-label={file.name}>
       {file.archive.entries.map((entry) => <li key={entry}>{entry}</li>)}
       {file.archive.remaining ? <li>{t('feature.design.exportPreview.remaining', { count: file.archive.remaining })}</li> : null}
     </ul> : null;

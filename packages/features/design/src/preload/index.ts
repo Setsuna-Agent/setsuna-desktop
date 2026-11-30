@@ -34,6 +34,7 @@ export const designPreloadFeature = definePreloadFeature<DesignMcpPreloadContrib
       previewStatus: () => ipcRenderer.invoke(publication.previewStatus),
       beginPreview: (input) => ipcRenderer.invoke(publication.beginPreview, input),
       appendPreviewBoard: (ticket, index, png) => ipcRenderer.invoke(publication.appendPreviewBoard, ticket, index, png),
+      appendPreviewAnnotation: (ticket, index, png) => ipcRenderer.invoke(publication.appendPreviewAnnotation, ticket, index, png),
       appendPreviewVariant: (ticket, board, variant, frame, png) => ipcRenderer.invoke(publication.appendPreviewVariant, ticket, board, variant, frame, png),
       publishPreview: (ticket) => ipcRenderer.invoke(publication.publishPreview, ticket),
       cancelPreview: (ticket) => ipcRenderer.invoke(publication.cancelPreview, ticket),

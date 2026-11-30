@@ -35,6 +35,7 @@
     "@setsuna-desktop/contracts": "workspace:*",
     "@setsuna-desktop/feature-core": "workspace:*",
     "@setsuna-desktop/renderer-ui": "workspace:*",
+    "fflate": "^0.8.3",
     "fontkit": "2.0.4",
     "konva": "^10.0.0",
     "lucide-react": "^0.468.0",
@@ -53,6 +54,7 @@
     "typecheck": "tsc -b tsconfig.build.json --pretty false"
   },
   "devDependencies": {
+    "@sketch-hq/sketch-file-format-ts": "6.5.0",
     "@types/fontkit": "2"
   }
 }

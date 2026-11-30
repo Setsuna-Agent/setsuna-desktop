@@ -147,13 +147,13 @@ export function createDesignWorkspaceFiles(
       // Compression and dependency verification do not hold workspace mutation locks.
       return stageDesignPackage(await realpath(dataDir), input, source, builtinRevision, signal);
     },
-    async importPackage(input, signal) {
+    async importPackage(input, signal, convertSketch) {
       const { scope, linkedProjectId } = input.destination;
       if (linkedProjectId && !(await projects.listProjects()).projects.some(({ id }) => id === linkedProjectId)) throw new Error('Unknown project.');
       const [dataDirectory, root, { installDesignPackage }] = await Promise.all([
         realpath(dataDir), storage.resolve(scope), import('./design-package-import.js'),
       ]);
-      return installDesignPackage(dataDirectory, root, input, { storage, ownership }, signal);
+      return installDesignPackage(dataDirectory, root, input, { storage, ownership, convertSketch }, signal);
     },
     async catalog(signal) {
       // The local watcher needs a real directory before the first chat-created draft is saved.

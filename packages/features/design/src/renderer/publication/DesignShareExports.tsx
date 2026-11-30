@@ -1,4 +1,4 @@
-import { ChevronRight, CodeXml, FileArchive, Image as ImageIcon, Spline, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CodeXml, FileArchive, Gem, Image as ImageIcon, Spline, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, SelectField } from '@setsuna-desktop/renderer-ui';
@@ -10,36 +10,35 @@ const codeFormats = [
   { format: 'html-tailwind', label: 'HTML + Tailwind' },
 ] as const;
 
-export function DesignShareExports({ disabled, packaging, exportPackage, exportDocument, translate: t }: Readonly<{
+export function DesignShareExports({ disabled, packaging, exportPackage, exportDocument, exportSketch, translate: t }: Readonly<{
   disabled: boolean;
   packaging: boolean;
   exportPackage(): void;
-  exportDocument?(request: DesignExportRequest): void;
+  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
+  exportSketch?(): void;
   translate: RendererTranslate;
 }>) {
   const [scale, setScale] = useState<DesignPngScale>(1);
   const renderDisabled = disabled || !exportDocument;
-  return <div className="design-share-exports">
-    <ExportCard className="design-share-format--package" title={t('feature.design.publication.sourcePackage')} icon={FileArchive}
+  return <div className="design-share-format-grid">
+    <ExportCard title={t('feature.design.publication.sourcePackage')} icon={FileArchive}
       disabled={disabled} loading={packaging} onOpen={exportPackage} />
-    <div className="design-share-format-grid">
-      {codeFormats.map(({ format, label }) => <ExportCard key={format} title={label} icon={CodeXml} disabled={renderDisabled}
-        onOpen={() => exportDocument?.({ kind: 'code', action: 'save', format })} />)}
-      <div className="design-share-png">
-        <ExportCard title="PNG" icon={ImageIcon} disabled={renderDisabled} showArrow={false}
-          onOpen={() => exportDocument?.({ kind: 'image', action: 'save', scale })} />
-        <SelectField className="design-share-scale" aria-label={t('feature.design.exportScale')} value={String(scale)} disabled={renderDisabled}
-          menuMinWidth={84} onValueChange={(value) => { setScale(scales.find((item) => item === Number(value)) ?? 1); }}>
-          {scales.map((item) => <option key={item} value={item}>{item}×</option>)}
-        </SelectField>
-      </div>
-      <ExportCard title="SVG" icon={Spline} disabled={renderDisabled} onOpen={() => exportDocument?.({ kind: 'svg', action: 'save' })} />
+    <ExportCard title="Sketch" icon={Gem} disabled={disabled || !exportSketch} onOpen={() => exportSketch?.()} />
+    {codeFormats.map(({ format, label }) => <ExportCard key={format} title={label} icon={CodeXml} disabled={renderDisabled}
+      onOpen={() => exportDocument?.({ kind: 'code', action: 'save', format })} />)}
+    <div className="design-share-png">
+      <ExportCard title="PNG" icon={ImageIcon} disabled={renderDisabled} showArrow={false}
+        onOpen={() => exportDocument?.({ kind: 'image', action: 'save', scale })} />
+      <SelectField className="design-share-scale" aria-label={t('feature.design.exportScale')} value={String(scale)} disabled={renderDisabled}
+        menuMinWidth={84} onValueChange={(value) => { setScale(scales.find((item) => item === Number(value)) ?? 1); }}>
+        {scales.map((item) => <option key={item} value={item}>{item}×</option>)}
+      </SelectField>
     </div>
+    <ExportCard title="SVG" icon={Spline} disabled={renderDisabled} onOpen={() => exportDocument?.({ kind: 'svg', action: 'save' })} />
   </div>;
 }
 
-function ExportCard({ className, title, icon: Icon, disabled, loading, showArrow = true, onOpen }: Readonly<{
-  className?: string;
+function ExportCard({ title, icon: Icon, disabled, loading, showArrow = true, onOpen }: Readonly<{
   title: string;
   icon: LucideIcon;
   disabled: boolean;
@@ -47,7 +46,7 @@ function ExportCard({ className, title, icon: Icon, disabled, loading, showArrow
   showArrow?: boolean;
   onOpen(): void;
 }>) {
-  return <Button variant="secondary" className={className ? `design-share-format ${className}` : 'design-share-format'}
+  return <Button variant="secondary" className="design-share-format"
     icon={<Icon className="design-share-format__icon" size={18} aria-hidden="true" />} loading={loading} disabled={disabled} onClick={onOpen}>
     <span className="design-share-format__name">{title}</span>
     {showArrow ? <ChevronRight className="design-share-format__arrow" size={15} aria-hidden="true" /> : null}

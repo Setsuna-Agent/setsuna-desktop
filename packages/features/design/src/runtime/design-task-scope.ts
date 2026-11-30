@@ -18,6 +18,19 @@ export function checkDesignTaskEdits(document: DesignDocument, edits: readonly D
     if (node.kind === 'frame') for (const child of node.childIds) pending.push(child);
   }
   const extended = new Set<string>();
+  if (args.action === 'addNote') {
+    const ancestors = new Set<string>();
+    for (const root of roots) {
+      for (let parent = parents.get(root); parent && !ancestors.has(parent); parent = parents.get(parent)) ancestors.add(parent);
+    }
+    for (const edit of edits) {
+      if (edit.kind !== 'addAnnotation' || edit.content.kind !== 'note'
+        || [edit.anchor.frameId, edit.content.target?.frameId].some((id) => id && !allowed.has(id) && !ancestors.has(id))) {
+        throw new Error('Note is outside the bound selection.');
+      }
+    }
+    return extended;
+  }
   for (const edit of edits) {
     if (!('nodeId' in edit) || (edit.kind !== 'insert' && !allowed.has(edit.nodeId))) throw new Error('Edit is outside the bound selection.');
     if (edit.kind === 'insert' || edit.kind === 'reparent') {

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, type Hash } from 'node:crypto';
 import { maxDesignPreviewBoardBytes, maxDesignPreviewBytes, parseDesignPreviewFrame,
   type BeginDesignPreview, type DesignPreviewFrame, type DesignPublishedPreview } from '../../contracts/design-publication.js';
 import { designPreviewInitialVariant, designPreviewVariantCount } from '../../contracts/design-preview-variables.js';
@@ -14,9 +14,11 @@ type PendingPreview = {
   owner: number;
   input: BeginDesignPreview;
   images: Buffer[];
+  annotations: Buffer[];
   variants: Map<string, DesignPreviewStoredFrame>;
   variantCount: number;
   bytes: number;
+  digest: Hash;
   lifecycle: AbortController;
   publishing: boolean;
 };
@@ -24,6 +26,7 @@ type PendingPreview = {
 type ActivePreview = {
   owner: number;
   bindingKey: string;
+  contentHash: string;
   status: DesignPublishedPreview;
   server: DesignPreviewServer;
   networkCheck: NodeJS.Timeout;
@@ -49,10 +52,11 @@ export class DesignPreviewPublications {
     signal.throwIfAborted();
     if (this.pending) throw new Error('A design preview is already being prepared.');
     const id = randomUUID();
-    const bytes = Buffer.byteLength(JSON.stringify({ boards: input.boards, variables: input.variables }));
+    const index = JSON.stringify(previewIndex(input));
+    const bytes = Buffer.byteLength(index);
     if (bytes > maxDesignPreviewBytes) throw new Error('The design preview exceeds its size budget.');
     const variantCount = input.boards.reduce((count, { modes }) => count + designPreviewVariantCount(modes) - 1, 0);
-    this.pending = { id, owner, input, images: [], variants: new Map(), variantCount, bytes,
+    this.pending = { id, owner, input, images: [], annotations: [], variants: new Map(), variantCount, bytes, digest: createHash('sha256').update(index),
       lifecycle: new AbortController(), publishing: false };
     return id;
   }
@@ -63,6 +67,17 @@ export class DesignPreviewPublications {
     if (!board || index !== pending.images.length) throw new Error('The design preview is incomplete.');
     const png = previewPng(pending, board, data);
     pending.images.push(png);
+    pending.digest.update(png);
+    pending.bytes += png.length;
+  }
+
+  appendAnnotation(owner: number, ticket: string, index: unknown, data: unknown) {
+    const pending = this.requirePending(owner, ticket);
+    const target = pending.input.annotations?.[pending.annotations.length];
+    if (!target || index !== pending.annotations.length) throw new Error('The design preview annotation is incomplete.');
+    const png = previewPng(pending, target, data);
+    pending.annotations.push(png);
+    pending.digest.update(png);
     pending.bytes += png.length;
   }
 
@@ -77,31 +92,42 @@ export class DesignPreviewPublications {
     const bytes = Buffer.byteLength(metadata);
     const png = previewPng(pending, descriptor, data, bytes);
     pending.variants.set(key, { metadata, png });
+    pending.digest.update(key).update(metadata).update(png);
     pending.bytes += bytes + png.length;
   }
 
   async publish(owner: number, ticket: string, requestSignal: AbortSignal, theme: DesignViewerTheme = 'light') {
     const pending = this.requirePending(owner, ticket);
-    if (pending.publishing || pending.images.length !== pending.input.boards.length || pending.variants.size !== pending.variantCount) {
+    if (pending.publishing || pending.images.length !== pending.input.boards.length || pending.variants.size !== pending.variantCount
+      || pending.annotations.length !== (pending.input.annotations?.length ?? 0)) {
       throw new Error('The design preview is incomplete.');
     }
     pending.publishing = true;
     const signal = AbortSignal.any([requestSignal, pending.lifecycle.signal]);
     let server: DesignPreviewServer | undefined;
     try {
-      const { input, images, variants } = pending;
+      const { input, images, variants, annotations } = pending;
       const bindings = this.bindings();
       const bindingKey = designPreviewBindingKey(bindings);
+      const contentHash = pending.digest.update(theme).digest('hex');
+      const active = this.active;
+      const designKey = designFileKey(input.ref);
+      // Refreshing external inputs may reproduce exactly the same public preview. Keep its working links.
+      if (input.access.kind === 'link' && active?.status.access === 'link' && active.owner === owner
+        && active.bindingKey === bindingKey && active.contentHash === contentHash && active.status.designKey === designKey
+        && active.status.documentId === input.documentId && active.status.revision === input.revision) {
+        signal.throwIfAborted();
+        return active.status;
+      }
       const { openDesignPreview } = await import('./design-preview-server.js');
-      server = await openDesignPreview(bindings, { boards: input.boards, start: input.start, variables: input.variables },
-        images, input.access, theme, signal, variants);
+      server = await openDesignPreview(bindings, previewIndex(input), images, input.access, theme, signal, { variants, annotations });
       signal.throwIfAborted();
       if (designPreviewBindingKey(this.bindings()) !== bindingKey) throw new Error('The local network addresses have changed.');
-      const status = { id: ticket, designKey: designFileKey(input.ref), documentId: input.documentId,
+      const status = { id: ticket, designKey, documentId: input.documentId,
         revision: input.revision, urls: server.urls, access: input.access.kind };
       const previous = this.active;
       // The current link stays live until every new image is present and the new listener is bound.
-      this.active = { owner, bindingKey, status, server,
+      this.active = { owner, bindingKey, status, server, contentHash,
         networkCheck: setInterval(() => { this.status(); }, 2_000).unref(),
       };
       server = undefined;
@@ -143,7 +169,11 @@ export class DesignPreviewPublications {
   }
 }
 
-function previewPng(pending: PendingPreview, frame: DesignPreviewFrame, data: unknown, metadataBytes = 0) {
+function previewIndex({ boards, start, variables, annotations }: BeginDesignPreview) {
+  return { boards, start, variables, annotations };
+}
+
+function previewPng(pending: PendingPreview, frame: Pick<DesignPreviewFrame, 'width' | 'height'>, data: unknown, metadataBytes = 0) {
   if (pending.publishing || !(data instanceof ArrayBuffer) || data.byteLength < 33 || data.byteLength > maxDesignPreviewBoardBytes
     || pending.bytes + metadataBytes + data.byteLength > maxDesignPreviewBytes) {
     throw new Error('The design preview exceeds its image budget or is incomplete.');

@@ -119,7 +119,10 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, moveDesignDocument, (input, { signal }) => files.move(input, tasks.fileOperationSignal(input.command, signal)));
     routes.register(scope, prepareDesignPackage, (input, { signal }) => files.preparePackage(input, async (path) =>
       (await documents.read({ ...input.ref, path }, signal)).revision, signal));
-    routes.register(scope, importDesignPackage, (input, { signal }) => files.importPackage(input, signal));
+    routes.register(scope, importDesignPackage, async (input, { signal }) => {
+      const convertSketch = input.format === 'sketch' ? (await import('./sketch/index.js')).importSketchDocument : undefined;
+      return files.importPackage(input, signal, convertSketch);
+    });
     routes.register(scope, deleteDesignDocument, async (ref, { signal }) => {
       await files.delete(ref, tasks.fileOperationSignal(designCommandFromQuery(ref), signal));
       return null;

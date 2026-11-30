@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
 import { designAnnotationDefaults, type DesignAnnotation, type DesignNoteTypography } from '../../contracts/design-annotations.js';
 
+const defaultNoteFill = '#FFEDAB';
 const annotationColors = {
-  note: { light: '#fdfcfb', dark: '#333332' },
+  note: { light: defaultNoteFill, dark: defaultNoteFill },
   number: { light: '#285acd', dark: '#9bb8ff' },
   highlight: { light: '#d18512', dark: '#ffc66a' },
 } as const;
+export const designAnnotationOutlinePaper = { light: '#fdfcfb', dark: '#333332' } as const;
 const noteInk = { light: '#282725', dark: '#f2f1ef' } as const;
 const noteLeader = { light: '#716c65', dark: '#8f8c87' } as const;
 type ColorScheme = 'light' | 'dark';
@@ -28,6 +30,10 @@ export function designNoteInk(scheme: ColorScheme, fill?: string) {
   return fill ? contrastInk(fill) : noteInk[scheme];
 }
 
+export function designNoteTextColor(note: Extract<DesignAnnotation, { kind: 'note' }>, scheme: ColorScheme) {
+  return note.typography?.color ?? designNoteInk(scheme, note.style === 'outline' ? undefined : note.color ?? defaultNoteFill);
+}
+
 export function designNoteLeaderColor(scheme: ColorScheme, fill?: string) {
   return fill ?? noteLeader[scheme];
 }
@@ -35,8 +41,7 @@ export function designNoteLeaderColor(scheme: ColorScheme, fill?: string) {
 export function designAnnotationPaint(kind: DesignAnnotation['kind'], color: string | undefined, scale: number): CSSProperties {
   const { light, dark } = annotationColors[kind];
   const fill = color ?? themedColor(annotationColors[kind]);
-  const ink = color ? contrastInk(color) : kind === 'note' ? themedColor(noteInk)
-    : `light-dark(${contrastInk(light)}, ${contrastInk(dark)})`;
+  const ink = color ? contrastInk(color) : themedColor({ light: contrastInk(light), dark: contrastInk(dark) });
   return {
     '--design-annotation-scale': scale,
     '--design-annotation-fill': fill,
@@ -48,7 +53,7 @@ export function designAnnotationPaint(kind: DesignAnnotation['kind'], color: str
 export function designNoteTypographyPaint(typography?: DesignNoteTypography): CSSProperties {
   const defaults = designAnnotationDefaults.typography;
   return {
-    '--design-note-paper': themedColor(annotationColors.note),
+    '--design-note-paper': themedColor(designAnnotationOutlinePaper),
     '--design-note-default-ink': themedColor(noteInk),
     '--design-note-font-size': `${typography?.fontSize ?? defaults.fontSize}px`,
     '--design-note-font-weight': typography?.fontWeight ?? defaults.fontWeight,
@@ -74,7 +79,7 @@ export function designAnnotationItemPaint(annotation: DesignAnnotation, scale: n
 }
 
 function themedColor({ light, dark }: Readonly<Record<ColorScheme, string>>) {
-  return `light-dark(${light}, ${dark})`;
+  return light === dark ? light : `light-dark(${light}, ${dark})`;
 }
 
 function contrastInk(color: string) {

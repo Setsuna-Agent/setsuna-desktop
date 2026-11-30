@@ -16,7 +16,8 @@ export const electronMainExternals = [
   'proxy-chain',
   'undici',
 ];
-export const runtimeExternals = ['node-pty', 'sharp'];
+// Paper's optional jsdom adapter is unused by headless Sketch vector conversion.
+export const runtimeExternals = ['node-pty', 'sharp', 'jsdom'];
 
 const runtimeImportMetaUrlIdentifier = '__setsunaRuntimeModuleUrl';
 

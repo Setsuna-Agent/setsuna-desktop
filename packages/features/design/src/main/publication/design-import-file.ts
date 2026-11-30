@@ -14,8 +14,10 @@ export type DesignPackageImportHost = Readonly<{
 
 export async function importDesignPackageFromDisk(source: unknown, input: unknown, host: DesignPackageImportHost, signal: AbortSignal) {
   const destination = parseDesignPackageDestination(input);
-  if (typeof source !== 'string' || !path.isAbsolute(source) || path.extname(source).toLowerCase() !== '.zip') {
-    throw new Error('Select a ZIP design package from disk.');
+  if (typeof source !== 'string' || !path.isAbsolute(source)) throw new Error('Select a design file from disk.');
+  const extension = path.extname(source).toLowerCase();
+  if (extension !== '.zip' && extension !== '.sketch') {
+    throw new Error('Select a .zip or .sketch design file.');
   }
   signal.throwIfAborted();
   const ticket = randomUUID();
@@ -24,7 +26,7 @@ export async function importDesignPackageFromDisk(source: unknown, input: unknow
   try {
     const archive = path.join(staging, designPackageStagingFile);
     await copyPackage(source, archive, signal);
-    return await host.importDesignPackage({ destination, ticket }, signal);
+    return await host.importDesignPackage({ destination, ticket, format: extension === '.sketch' ? 'sketch' : undefined }, signal);
   } finally {
     await rm(staging, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
   }

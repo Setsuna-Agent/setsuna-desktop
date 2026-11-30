@@ -14,7 +14,7 @@ export const designToolNames = ['design_inspect', 'design_edit', 'design_preview
 export type DesignToolName = typeof designToolNames[number];
 export const designActions = ['update', 'bindTokens', 'insert', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
   'delete', 'paste', 'replace', 'front', 'back', 'component', 'detach', 'mask', 'removeMask', 'union', 'subtract', 'variant', 'override', 'createVariant', 'insertInstance', 'insertSvg', 'freehand', 'convertScript', 'reparent', 'reorder',
-  'setStyle', 'setVariableCollection', 'moveVariable', 'linkLibrary', 'unlinkLibrary'] as const;
+  'setStyle', 'setVariableCollection', 'moveVariable', 'linkLibrary', 'unlinkLibrary', 'addNote'] as const;
 
 export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; selection: string[]; threadId: string };
 export type DesignAgent = Readonly<{ threadId: string; turnId: string; name: string; colorIndex: number }>;

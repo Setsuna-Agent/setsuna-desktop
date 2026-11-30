@@ -3,7 +3,7 @@ import path from 'node:path';
 import { workspaceFilePathKey, workspaceTemporaryDirectoryPrefix } from '@setsuna-desktop/contracts';
 import { designPackageContentPrefix, designPackageImportStagingPrefix, designPackageManifestFile, designPackageResourceRoot,
   designPackageStagingFile, isDesignDocumentPath, isDesignLibraryPresetDocumentId, maxDesignPackageArchiveBytes,
-  maxDesignPackageManifestBytes, type DesignDocumentRef, type DesignPackageManifest, type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
+  maxDesignPackageManifestBytes, type DesignDocumentRef, type DesignPackageManifest, type DesignSketchImporter, type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
 import { isNodeError } from '../../shared/node-errors.js';
 import { withFileStateUpdate } from '../store/file-state-coordinator.js';
 import { renameWithRetry } from '../store/json-file.js';
@@ -17,6 +17,7 @@ import { resolveExistingWorkspaceEntry } from './workspace-entry-mutations.js';
 type ImportHost = Readonly<{
   storage: ReturnType<typeof designStorageDirectories>;
   ownership: DesignResourceOwnership;
+  convertSketch?: DesignSketchImporter;
 }>;
 
 export async function installDesignPackage(dataDirectory: string, root: string, input: ImportDesignPackageInput, host: ImportHost,
@@ -27,7 +28,9 @@ export async function installDesignPackage(dataDirectory: string, root: string, 
   signal.throwIfAborted();
   const staging = await importDirectory(await mkdtemp(path.join(root, workspaceTemporaryDirectoryPrefix)));
   try {
-    const restored = await unpackPackage(source.target, staging.path, signal);
+    const restored = input.format === 'sketch'
+      ? await (await import('./design-sketch-import.js')).unpackSketch(source.target, staging.path, input.destination.name, signal, host.convertSketch)
+      : await unpackPackage(source.target, staging.path, signal);
     return await withFileStateUpdate(root, () => commitPackage(root, staging, input.destination, restored, host, signal));
   } finally {
     await assertImportDirectory(staging).then(() => rm(staging.path, { recursive: true, force: true, maxRetries: 5 })).catch(() => undefined);

@@ -8,11 +8,11 @@ const designTarget = {
 };
 
 export const inspectDesignInput = { ...designTarget,
-  mode: z.enum(['index', 'layers']).optional().describe('Compact layer tree or detailed layer properties. Defaults to layers.'),
-  layerIds: z.array(layerId).min(1).max(32).optional().describe('Read up to 32 layer or artboard roots in one request. Use in place of layerId.'),
+  mode: z.enum(['index', 'layers', 'annotations']).optional().describe('Compact layer tree, detailed layers, or canvas annotations with note text. Defaults to layers.'),
+  layerIds: z.array(layerId).min(1).max(32).optional().describe('Read or filter by up to 32 layer or artboard roots. Use in place of layerId.'),
   name: z.string().min(1).max(1024).optional().describe('Exact layer name to find within the requested scope.'),
   maxDepth: z.number().int().nonnegative().optional().describe('Depth below the requested roots. 0 returns only the roots, 1 includes direct children. Omit to include all descendants.'),
-  limit: z.number().int().min(1).max(256).optional().describe('Maximum layers per page. Index mode caps at 256 and layers mode at 64. Large entries may shorten the page.'),
+  limit: z.number().int().min(1).max(256).optional().describe('Maximum entries per page. Index mode caps at 256, other modes at 64. Large entries may shorten the page.'),
   offset: z.number().int().nonnegative().optional().describe('Continue at nextOffset with the same targets, filters, and revision.'),
 };
 export const previewDesignInput = designTarget;

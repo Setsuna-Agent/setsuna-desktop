@@ -1,12 +1,14 @@
 import { Download, Radio, RefreshCw, Share2 } from 'lucide-react';
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Dialog, Tabs, TabsList, TabsTrigger, useToast } from '@setsuna-desktop/renderer-ui';
+import type { DesignDocument } from '../../contracts/document.js';
 import { isDesignPreviewPassword, type DesignPreviewAccess,
   type DesignPublicationBridge, type DesignPublishedPreview } from '../../contracts/design-publication.js';
 import { DesignUiHostContext } from '../context/design-ui-host.js';
 import type { DesignExportRequest } from '../export/use-design-exports.js';
 import { DesignShareExports } from './DesignShareExports.js';
+import { hasIndependentPreviewInputs } from './design-preview-revision.js';
 import { DesignShareAccessForm, DesignShareAccessRow, DesignShareAddresses } from './DesignSharePreview.js';
 import '../styles/design-tabbed-dialog.css';
 import './design-publication.css';
@@ -16,18 +18,20 @@ const sections = [
   { id: 'export', Icon: Download, label: 'feature.design.layerExport' },
 ] as const;
 
-export function DesignShareDialog({ bridge, designKey, documentId, disabled, publishing, packaging, publish, copy,
-  exportPackage, exportDocument, onClose, translate: t }: Readonly<{
+export function DesignShareDialog({ bridge, designKey, draft, savedRevision, disabled, publishing, packaging, publish, copy,
+  exportPackage, exportDocument, exportSketch, onClose, translate: t }: Readonly<{
   bridge: Pick<DesignPublicationBridge, 'previewStatus' | 'stopPreview'>;
   designKey: string;
-  documentId: string;
+  draft: DesignDocument;
+  savedRevision: string | undefined;
   disabled: boolean;
   publishing: boolean;
   packaging: boolean;
-  publish(access: DesignPreviewAccess): Promise<DesignPublishedPreview | undefined>;
+  publish(access: DesignPreviewAccess, publishedRevision?: string): Promise<DesignPublishedPreview | undefined>;
   copy(text: string): Promise<void>;
   exportPackage(): void;
-  exportDocument?(request: DesignExportRequest): void;
+  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
+  exportSketch?(): void;
   onClose(): void;
   translate: RendererTranslate;
 }>) {
@@ -46,11 +50,16 @@ export function DesignShareDialog({ bridge, designKey, documentId, disabled, pub
   const accessRow = `${id}-access-row`;
   const primaryCopy = `${id}-copy`;
   const preview = section === 'preview';
-  const active = status?.designKey === designKey && status.documentId === documentId ? status : undefined;
+  const active = status?.designKey === designKey && status.documentId === draft.documentId ? status : undefined;
   const published = editingAccess ? undefined : active;
   const access = selectedAccess ?? active?.access ?? 'link';
   const busy = publishing || packaging || stopping;
-  const canPublish = !disabled && !busy && status !== undefined && (access === 'link' || isDesignPreviewPassword(password));
+  const externalInputs = useMemo(() => hasIndependentPreviewInputs(draft), [draft]);
+  const canRepublish = !disabled && !busy && published !== undefined && savedRevision !== undefined
+    && (savedRevision !== published.revision || externalInputs);
+  // The published status exposes the access mode only. A valid password is an explicit replacement.
+  const accessReady = access === 'password' ? isDesignPreviewPassword(password) : active?.access !== 'link';
+  const canPublish = !disabled && !busy && status !== undefined && accessReady;
 
   const report = useCallback((error: unknown) => toast.error(t('feature.design.publication.accessFailed',
     { error: error instanceof Error ? error.message : String(error) })), [t, toast]);
@@ -111,8 +120,8 @@ export function DesignShareDialog({ bridge, designKey, documentId, disabled, pub
     resetAccess();
   }
 
-  async function publishAccess(nextAccess: DesignPreviewAccess) {
-    const next = await publish(nextAccess);
+  async function applyPublication(result: Promise<DesignPublishedPreview | undefined>) {
+    const next = await result;
     if (!next) return;
     statusRequest.current += 1;
     focusTarget.current = primaryCopy;
@@ -123,7 +132,7 @@ export function DesignShareDialog({ bridge, designKey, documentId, disabled, pub
   function submitAccess(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canPublish) return;
-    void publishAccess(access === 'password' ? { kind: 'password', password } : { kind: 'link' });
+    void applyPublication(publish(access === 'password' ? { kind: 'password', password } : { kind: 'link' }));
   }
 
   async function stop() {
@@ -159,22 +168,20 @@ export function DesignShareDialog({ bridge, designKey, documentId, disabled, pub
 
   const shareLabel = t('feature.design.publication.share');
   const updateLabel = t('feature.design.publication.update');
+  const updateIcon = <RefreshCw size={14} aria-hidden="true" />;
   const footer = !preview ? undefined : <>
-    {status ? <Button variant="danger" className="design-share-stop" disabled={busy} loading={stopping} onClick={() => { void stop(); }}>
-      {t('feature.design.publication.stop')}
-    </Button> : null}
-    {published ? <Button variant="secondary" icon={<RefreshCw size={14} aria-hidden="true" />} disabled={disabled || busy} loading={publishing} onClick={() => {
+    {published ? <Button variant="secondary" icon={updateIcon} disabled={!canRepublish} loading={publishing} onClick={() => {
       if (published.access === 'password') editAccess(true);
-      else void publishAccess({ kind: 'link' });
-    }}>{updateLabel}</Button> : <>
-      {active && editingAccess ? <Button variant="secondary" disabled={busy} onClick={cancelAccess}>{t('feature.design.cancel')}</Button> : null}
-      <Button variant="primary" type="submit" form={accessForm} disabled={!canPublish} loading={publishing}>
-        {active ? updateLabel : t('feature.design.publication.publish')}
-      </Button>
-    </>}
+      else void applyPublication(publish({ kind: 'link' }, published.revision));
+    }}>{updateLabel}</Button> : <Button variant={active && !accessReady ? 'secondary' : 'primary'} icon={active ? updateIcon : undefined}
+      type="submit" form={accessForm} disabled={!canPublish} loading={publishing}>
+      {active ? updateLabel : t('feature.design.publication.publish')}
+    </Button>}
+    {status ? <Button variant="danger" disabled={busy} loading={stopping}
+      onClick={() => { void stop(); }}>{t('feature.design.publication.stop')}</Button> : null}
   </>;
 
-  const tabs = <Tabs className="design-tabbed-dialog__nav" value={section} variant="segment"
+  const tabs = <Tabs className="design-tabbed-dialog__nav" value={section} variant="segment" animateIndicator={false}
     onValueChange={(next) => setSection(next === 'export' ? 'export' : 'preview')}>
     <TabsList aria-label={shareLabel} onKeyDown={navigateTabs}>
       {sections.map(({ id: tab, Icon, label }) => <TabsTrigger key={tab} value={tab} id={`${id}-${tab}-tab`}
@@ -200,11 +207,13 @@ export function DesignShareDialog({ bridge, designKey, documentId, disabled, pub
           onOpen={openExternal ? (url) => { void openLink(url); } : undefined} translate={t} />
         <DesignShareAccessRow id={accessRow} access={published.access} disabled={busy} onEdit={() => editAccess()} translate={t} />
       </div> : <DesignShareAccessForm id={accessForm} access={access} password={password} disabled={busy}
+        onBack={active ? cancelAccess : undefined}
         onAccess={(next) => { setSelectedAccess(next); if (next === 'link') setPassword(''); }}
         onPassword={setPassword} onSubmit={submitAccess} translate={t} />}
     </section>
     <section className="design-share-panel" id={`${id}-export-panel`} role="tabpanel" aria-labelledby={`${id}-export-tab`} hidden={preview}>
-      <DesignShareExports disabled={disabled || busy} packaging={packaging} exportPackage={exportPackage} exportDocument={exportDocument} translate={t} />
+      <DesignShareExports disabled={disabled || busy} packaging={packaging} exportPackage={exportPackage} exportDocument={exportDocument}
+        exportSketch={exportSketch} translate={t} />
     </section>
   </Dialog>;
 }

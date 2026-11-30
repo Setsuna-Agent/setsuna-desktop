@@ -120,6 +120,49 @@ it('imports an exported draft and its dependencies under a fresh resource root, 
   } finally { await harness.close(); }
 });
 
+it('installs a Sketch document with its images, separates pages, and opens the editable copy', async () => {
+  const harness = await createRuntimeServerTestHarness();
+  const post = (route: string, body: unknown) => harness.runtimeFetch(route, { method: 'POST', body: JSON.stringify(body) });
+  try {
+    const { ticket, archive } = await stage(harness, designPackageImportStagingPrefix);
+    const projectRoot = path.join(harness.runtimeDataDir, 'project');
+    await mkdir(projectRoot);
+    const project = await post('/v1/projects', { path: projectRoot });
+    const json = (value: unknown) => Buffer.from(JSON.stringify(value));
+    await writeFile(archive, zipSync({
+      'document.json': json({ _class: 'document', pages: [{ _ref: 'pages/first' }, { _ref: 'pages/second' }] }),
+      'pages/first.json': json({ _class: 'page', layers: [{ _class: 'artboard', name: 'Home', do_objectID: 'home', frame: box, isFlowHome: true,
+        layers: [
+          { _class: 'bitmap', name: 'Cover', frame: { ...box, width: 24, height: 24 }, image: { _ref: 'images/cover.png' } },
+          { _class: 'text', name: 'Next', frame: { ...box, y: 28, width: 48, height: 16 }, attributedString: { string: 'Next' },
+            flow: { destinationArtboardID: 'detail' } },
+        ] }] }),
+      'pages/second.json': json({ _class: 'page', layers: [{ _class: 'artboard', name: 'Detail', do_objectID: 'detail', frame: box, layers: [] }] }),
+      'images/cover.png': pixel,
+      'previews/preview.png': pixel,
+    }));
+    const ref: DesignDocumentRef = await post(importDesignPackage.path, {
+      ticket, format: 'sketch', destination: { scope: { storageId: 'local' }, name: 'Sketch review', linkedProjectId: project.id },
+    });
+    const imported: DesignSnapshot = await harness.runtimeFetch(documents + '?' + new URLSearchParams({ storageId: ref.storageId!, path: ref.path }));
+    const { document } = imported;
+    const [homeId, detailId] = document.rootIds;
+    const home = document.nodes[homeId];
+    if (home?.kind !== 'frame') throw new Error('Expected a native artboard.');
+    const [coverId, nextId] = home.childIds;
+    const cover = document.nodes[coverId];
+    if (cover?.kind !== 'image') throw new Error('Expected the embedded Sketch bitmap.');
+    expect(imported.linkedProjectId).toBe(project.id);
+    expect(document.prototypeStartId).toBe(homeId);
+    expect(document.nodes[detailId].x).toBeGreaterThan(home.x + home.width);
+    expect(document.nodes[nextId]).toMatchObject({ kind: 'text', text: 'Next', interaction: { kind: 'navigate', targetId: detailId } });
+    await expect(post('/v1/features/design/storage/images/read', { ref, path: cover.assetPath })).resolves.toMatchObject({ base64: ONE_PIXEL_PNG_BASE64 });
+    await expect(post(documents + '/edits', { ref, expectedRevision: imported.revision,
+      edits: [{ kind: 'updateText', nodeId: nextId, text: 'Continue' }],
+    })).resolves.toMatchObject({ document: { nodes: { [nextId]: { text: 'Continue' } } }, canUndo: true });
+  } finally { await harness.close(); }
+});
+
 it('rejects invalid archives without exposing a partially imported draft', async () => {
   const harness = await createRuntimeServerTestHarness();
   try {
@@ -148,6 +191,13 @@ it('rejects invalid archives without exposing a partially imported draft', async
       expect(await readdir(local)).toEqual([]);
       expect(await readFile(sentinel, 'utf8')).toBe('keep');
     }
+    const sketch = await stage(harness, designPackageImportStagingPrefix);
+    await writeFile(sketch.archive, zipSync({ 'document.json': Buffer.from(JSON.stringify({ _class: 'document', pages: [{ _ref: 'pages/../untouched.design' }] })) }));
+    await expect(harness.runtimeFetch(importDesignPackage.path, { method: 'POST', body: JSON.stringify({
+      ticket: sketch.ticket, format: 'sketch', destination: { name: 'Incoming', scope: { storageId: 'local' } },
+    }) })).rejects.toThrow('DESIGN_PACKAGE_INVALID');
+    expect(await readdir(local)).toEqual([]);
+    expect(await readFile(sentinel, 'utf8')).toBe('keep');
   } finally { await harness.close(); }
 });
 
