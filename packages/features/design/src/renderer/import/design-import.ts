@@ -17,7 +17,7 @@ export function designImportSource(file: File): DesignImportSource | undefined {
   if (dot < 0) return;
   const extension = file.name.slice(dot).toLowerCase();
   const name = file.name.slice(0, dot);
-  if (extension === '.zip') return { kind: 'package', name, file };
+  if (extension === '.zip' || extension === '.sketch') return { kind: 'package', name, file };
   if (extension !== '.pen') return;
   return {
     kind: 'pencil',

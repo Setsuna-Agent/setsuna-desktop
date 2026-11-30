@@ -104,7 +104,7 @@ export const DesignCreateDocument = forwardRef<DesignCreateDocumentHandle, Desig
   }
 
   return <>
-    <input ref={input} type="file" accept={onImportPackage ? '.zip,.pen' : '.pen'} hidden onChange={(event) => {
+    <input ref={input} type="file" accept={onImportPackage ? '.zip,.pen,.sketch' : '.pen'} hidden onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
       const source = file && designImportSource(file);

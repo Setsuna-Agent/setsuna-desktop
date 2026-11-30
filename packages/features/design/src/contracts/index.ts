@@ -7,7 +7,7 @@ import type { DesignCleanupSelection, LocalDesignInventory } from './design-clea
 import type { DesignDocument } from './document.js';
 import type { CreateDesignDocumentInput, DesignDocumentListEntry, DesignDocumentRef, DesignImageExtension, DesignWorkspace, ListDesignDocumentEntriesInput, MoveDesignDocumentInput } from './operations.js';
 import type { DesignScriptCanvas } from './design-script-parameters.js';
-import type { DesignPackageReceipt, ImportDesignPackageInput, PrepareDesignPackageInput } from './design-package.js';
+import type { DesignPackageReceipt, DesignSketchImporter, ImportDesignPackageInput, PrepareDesignPackageInput } from './design-package.js';
 
 export * from './design-mcp.js';
 export * from './design-package.js';
@@ -86,7 +86,7 @@ export interface DesignWorkspaceFiles extends DesignStorage {
   delete(ref: DesignDocumentRef & { expectedRevision?: string }, signal: AbortSignal): Promise<void>;
   resolveResourceRoot(ref: DesignDocumentRef, signal: AbortSignal): Promise<DesignDocumentRef>;
   preparePackage(input: PrepareDesignPackageInput, builtinRevision: (path: string) => Promise<string>, signal: AbortSignal): Promise<DesignPackageReceipt>;
-  importPackage(input: ImportDesignPackageInput, signal: AbortSignal): Promise<DesignDocumentRef>;
+  importPackage(input: ImportDesignPackageInput, signal: AbortSignal, convertSketch?: DesignSketchImporter): Promise<DesignDocumentRef>;
   importImage(ref: DesignDocumentRef, image: Readonly<{ name: string; extension: DesignImageExtension; bytes: Uint8Array }>,
     signal: AbortSignal): Promise<string>;
   importSource(ref: DesignDocumentRef, asset: Readonly<{ name: string; source: string; extension: 'js' | 'glsl' }>, signal: AbortSignal): Promise<string>;

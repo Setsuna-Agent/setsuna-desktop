@@ -1,7 +1,10 @@
 import type { DesignNode, DesignPathAnchor, DesignPathGeometry, DesignSvgPath, DesignSvgViewBox, DesignVector, DesignVectorGeometry } from '../../contracts/index.js';
+import { designPathData } from '../../contracts/vector-geometry.js';
 import { type Bounds, type Point, roundDesignValue } from '../design-geometry.js';
 import { designStrokeBounds, visibleDesignStrokes } from '../design-paint.js';
 import { designIconPaths, designIconSize } from './design-icon-paths.js';
+
+export { designPathData };
 
 export type DesignPathNode = DesignVector & Readonly<{ geometry: DesignPathGeometry }>;
 
@@ -25,20 +28,6 @@ export function mapPathAnchors(anchors: readonly DesignPathAnchor[], transform: 
 
 export function designPathAnchorsAtSize(geometry: DesignPathGeometry, { width, height }: Pick<Bounds, 'width' | 'height'>) {
   return mapPathAnchors(geometry.anchors, ({ x, y }) => ({ x: x * width, y: y * height }));
-}
-
-export function designPathData(anchors: readonly DesignPathAnchor[], closed = false) {
-  if (!anchors.length) return '';
-  const coordinates = ({ x, y }: Point) => `${Number(x.toFixed(4))} ${Number(y.toFixed(4))}`;
-  const commands = [`M${coordinates(anchors[0])}`];
-  for (let index = 0; index < anchors.length - (closed ? 0 : 1); index++) {
-    const from = anchors[index];
-    const to = anchors[(index + 1) % anchors.length];
-    if (from.outgoing || to.incoming) commands.push(`C${coordinates(from.outgoing ?? from)} ${coordinates(to.incoming ?? to)} ${coordinates(to)}`);
-    else if (index < anchors.length - 1) commands.push(`L${coordinates(to)}`);
-  }
-  if (closed) commands.push('Z');
-  return commands.join(' ');
 }
 
 export function designPolygonPath(width: number, height: number, sides: number) {
