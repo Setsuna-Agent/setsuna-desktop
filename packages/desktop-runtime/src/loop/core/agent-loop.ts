@@ -103,6 +103,7 @@ export class AgentLoop {
     this.inputGuard = new RuntimeModelInputGuard(options.configStore);
     this.toolExecutor = new RuntimeToolCallExecutor({
       approvalGate: options.approvalGate,
+      configStore: options.configStore,
       approvalReviewer: () => this.featureControls.approvalReviews.available
         ? this.featureControls.approvalReviews
         : undefined,

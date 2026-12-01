@@ -7,7 +7,7 @@ import {
   cloneThread, normalizeThreadAfterEventReplay, normalizeThreadSnapshot,
   projectRuntimeThreadSamplingState, projectRuntimeTurnActivity,
 } from '../thread-store-state.js';
-import { readCheckpointTranscript, readCompleteCheckpointHeader } from './checkpoints.js';
+import { readCheckpointTranscript, readCompleteCheckpointHeader, restoreCheckpointApprovalPreviews } from './checkpoints.js';
 import { decodeSqliteJson } from './json.js';
 import { numberColumn, stringColumn } from '../sqlite-thread-row.js';
 import type { RuntimeThreadMetadata } from '../../../ports/thread-store.js';
@@ -142,5 +142,6 @@ function readCheckpointMessagePage(database: DatabaseSync, threadId: string, que
   const pageThread = { ...checkpoint.thread, messages, turns: [] };
   if (messages.some((message) => message.toolRuns?.some((run) => run.status === 'rejected'))
     || normalizeThreadSnapshot(pageThread).changed || normalizeThreadAfterEventReplay(pageThread).changed) return null;
+  restoreCheckpointApprovalPreviews(database, threadId, messages, checkpoint.thread.lastSeq);
   return { messages, nextBefore: start > 0 ? start : null, total };
 }

@@ -4,7 +4,10 @@ import {
   readRequestText
 } from './shared.js';
 
-export async function createOpenAiDynamicToolServer(): Promise<{
+export async function createOpenAiToolCallServer(
+  calls: { id: string; name: string; arguments: Record<string, unknown> }[],
+  reply: string,
+): Promise<{
   baseUrl: string;
   requests: Promise<Record<string, unknown>[]>;
   close(): Promise<void>;
@@ -31,24 +34,17 @@ export async function createOpenAiDynamicToolServer(): Promise<{
           choices: [
             {
               delta: {
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: 'call_dynamic_1',
-                    type: 'function',
-                    function: {
-                      name: 'tickets__lookup_ticket',
-                      arguments: '{"id":"ABC-123"}',
-                    },
-                  },
-                ],
+                tool_calls: calls.map((call, index) => ({
+                  index, id: call.id, type: 'function',
+                  function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+                })),
               },
               finish_reason: 'tool_calls',
             },
           ],
         })}\n\n`);
       } else {
-        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Dynamic tool result received.' } }] })}\n\n`);
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: reply } }] })}\n\n`);
         response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
         resolveRequests([...requests]);
       }

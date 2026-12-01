@@ -1,12 +1,8 @@
-import { Button as ModeButton, Dropdown, Dialog } from '@setsuna-desktop/renderer-ui';
+import { Button, Dropdown } from '@setsuna-desktop/renderer-ui';
 import {
-  Folder,
-  Globe2,
   Hand,
   ShieldAlert,
   ShieldCheck,
-  SquareTerminal,
-  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
@@ -18,19 +14,14 @@ import {
 import {
   type RuntimeAccessMode,
 } from '../lib/runtimeAccessMode.js';
-import { Button, SelectField } from './primitives.js';
+import { RuntimeFullAccessDialog } from './RuntimeFullAccessDialog.js';
+import { SelectField } from './SelectField.js';
 
 const modeIcons: Record<RuntimeAccessMode, LucideIcon> = {
   'request-approval': Hand,
   'agent-approval': ShieldCheck,
   'full-access': ShieldAlert,
 };
-
-const fullAccessCapabilities = [
-  { icon: Folder, title: 'accessMode.confirm.files', description: 'accessMode.confirm.filesDescription' },
-  { icon: SquareTerminal, title: 'accessMode.confirm.terminal', description: 'accessMode.confirm.terminalDescription' },
-  { icon: Globe2, title: 'accessMode.confirm.internet', description: 'accessMode.confirm.internetDescription' },
-] as const;
 
 export function RuntimeAccessModeMenu({
   disabled,
@@ -110,7 +101,7 @@ export function RuntimeAccessModeMenu({
             onClick: ({ key }) => requestModeChange(key as RuntimeAccessMode),
           }}
         >
-          <ModeButton
+          <Button
             variant="ghost"
             size="small"
             className={`chat-authorization-switch chat-approval-menu__trigger runtime-access-mode-trigger${triggerClassName}`}
@@ -120,51 +111,12 @@ export function RuntimeAccessModeMenu({
           >
             <ActiveIcon className="runtime-access-mode-trigger__icon" size={13} />
             <span className="runtime-access-mode-trigger__label">{activeOption.label}</span>
-          </ModeButton>
+          </Button>
         </Dropdown>
       )}
-      <Dialog
-        aria-label={t('accessMode.confirm.label')}
-        className="runtime-access-mode-confirm"
-        title={t('accessMode.confirm.title')}
-        description={t('accessMode.confirm.intro')}
-        showClose={false}
-        footer={(
-          <>
-            <Button onClick={() => setFullAccessConfirmationOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              icon={<TriangleAlert size={14} />}
-              variant="danger"
-              onClick={confirmFullAccess}
-            >
-              {t('accessMode.confirm.enable')}
-            </Button>
-          </>
-        )}
-        open={fullAccessConfirmationOpen}
-        width={520}
-        onClose={() => setFullAccessConfirmationOpen(false)}
-      >
-        <div className="runtime-access-mode-confirm__body">
-          <ul className="runtime-access-mode-confirm__capabilities">
-            {fullAccessCapabilities.map(({ icon: Icon, title, description }) => (
-              <li className="runtime-access-mode-confirm__capability" key={title}>
-                <Icon className="runtime-access-mode-confirm__capability-icon" size={18} aria-hidden="true" />
-                <span className="runtime-access-mode-confirm__capability-copy">
-                  <strong>{t(title)}</strong>
-                  <small>{t(description)}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="runtime-access-mode-confirm__risk">
-            <TriangleAlert size={16} aria-hidden="true" />
-            <span>{t('accessMode.confirm.risk')}</span>
-          </p>
-        </div>
-      </Dialog>
+      {fullAccessConfirmationOpen ? (
+        <RuntimeFullAccessDialog onClose={() => setFullAccessConfirmationOpen(false)} onConfirm={confirmFullAccess} />
+      ) : null}
     </>
   );
 }

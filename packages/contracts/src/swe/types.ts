@@ -217,7 +217,24 @@ export type SweTurn = {
   tokenCounts?: SweTurnTokenCount[];
 };
 
+export type SweToolUserInputRequest = {
+  method: 'item/tool/requestUserInput';
+  id: string;
+  params: {
+    threadId: string;
+    turnId: string;
+    itemId: string;
+    isBlocking: boolean;
+    autoResolutionMs: number | null;
+    questions: Array<{
+      id: string; header: string; question: string; isOther: boolean; isSecret: boolean;
+      options: Array<{ label: string; description: string }> | null;
+    }>;
+  };
+};
+
 export type SweNotification =
+  | SweToolUserInputRequest
   | {
       method: 'thread/started';
       params: { thread: SweThread };

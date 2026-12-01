@@ -2,25 +2,26 @@ import type { RuntimeConfigState, RuntimeEvent, RuntimeMessage, RuntimeThread, R
 import type { FeatureProjectionStore } from '@setsuna-desktop/feature-core/runtime';
 import {
   collaborationSpawnResultEnvelope, cloneCollaborationState, isTerminalCollaborationTaskStatus,
+  collaborationAgentIdentity, collaborationEnabledForConfig, isCollaborationDispatchTool, isCollaborationRoleName, type CollaborationTurnExecutionPolicy,
   type CollaborationControl, type CollaborationExecution, type CollaborationRuntimeHost, type CollaborationState,
   type CollaborationStateSnapshot, type CollaborationTask, type CollaborationToolExecutionContext,
-  type CollaborationToolExecutionResult,
+  type CollaborationDispatchDetails, type CollaborationDispatchTool, type CollaborationToolExecutionResult,
   type CollaborationAgentSettings, type CollaborationUserAction, type CollaborationActionResult,
   type CollaborationSubagentTurnInput, defaultCollaborationAgentSettings, collaborationAgentAvatarCodec,
 } from '../contracts/index.js';
 import { CollaborationThreadNotFoundError } from './runtime-collaboration-errors.js';
 import {
-  avatarSeedForThread, collaborationDisplayName, collaborationTimeoutMs, collaborationTitle,
+  avatarSeedForThread, collaborationTimeoutMs, collaborationTitle,
   errorMessage, optionalString, recordInput, requiredString,
 } from './collaboration-input.js';
 import { CollaborationLedger } from './collaboration-ledger.js';
 import { childAgentOutput, executionOutput, resultPage, resultSummary, COLLABORATION_RESULT_PAGE_CHARS } from './collaboration-results.js';
 import { buildCollaborationHandoff, parentTurnContext } from './collaboration-handoff.js';
-import { collaborationToolDefinitions, collaborationToolsEnabled, isCollaborationToolName } from './collaboration-tools.js';
+import { collaborationToolDefinitions, isCollaborationToolName } from './collaboration-tools.js';
 import { listCollaborationAgentProfiles, resolveCollaborationAgentConfiguration } from './collaboration-agent-configuration.js';
 import { waitForCollaborationActivity, waitForTaskSettlement } from './collaboration-wait.js';
 
-export { collaborationToolDefinitions, collaborationToolsEnabled, isCollaborationToolName, COLLABORATION_TOOL_DEFINITIONS } from './collaboration-tools.js';
+export { collaborationToolDefinitions, isCollaborationToolName, COLLABORATION_TOOL_DEFINITIONS } from './collaboration-tools.js';
 
 export type RuntimeCollaborationCoordinatorOptions = Readonly<{
   host: CollaborationRuntimeHost;
@@ -48,9 +49,11 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
   }
 
   shutdown(): void { this.stopped = true; }
-  enabled(config: RuntimeConfigState | null | undefined): boolean { return !this.stopped && collaborationToolsEnabled(config); }
-  toolDefinitions(config: RuntimeConfigState | null | undefined) {
-    return this.enabled(config) ? collaborationToolDefinitions(config?.desktopSettings?.interfaceLanguage ?? 'zh-CN') : [];
+  enabled(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): boolean {
+    return !this.stopped && (!execution?.unattended || collaborationEnabledForConfig(config));
+  }
+  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy) {
+    return this.enabled(config, execution) ? collaborationToolDefinitions(config?.desktopSettings?.interfaceLanguage ?? 'zh-CN') : [];
   }
   isToolName(name: string): boolean { return isCollaborationToolName(name); }
 
@@ -156,10 +159,24 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     }));
   }
 
+  async describeDispatch(name: CollaborationDispatchTool, argumentsValue: unknown, context: CollaborationToolExecutionContext): Promise<CollaborationDispatchDetails> {
+    this.assertRunning(context);
+    const input = recordInput(argumentsValue);
+    await this.requireRoot(context.threadId);
+    if (name === 'resume_agent') {
+      const child = await this.requireDirectChild(receiverId(input), context);
+      return { task: mailboxContent(input), target: { thread_id: child.id } };
+    }
+    const role = optionalString(input, ['role']) || 'default';
+    if (!isCollaborationRoleName(role)) throw new Error('Invalid agent role. Use list_agent_profiles.');
+    const requestedName = optionalString(input, ['name']).slice(0, 24);
+    return { task: spawnPrompt(input), target: { role, ...(requestedName && { name: requestedName }) } };
+  }
+
   async execute(name: string, argumentsValue: unknown, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
     this.assertRunning(context);
     const input = recordInput(argumentsValue);
-    if (name === 'spawn_agent' || name === 'resume_agent' || name === 'interrupt_agent' || name === 'close_agent') {
+    if (isCollaborationDispatchTool(name) || name === 'interrupt_agent' || name === 'close_agent') {
       // Keep identity and execution bookkeeping ordered across concurrent spawn/resume calls.
       return this.dispatch(context.threadId, async () => {
         this.assertRunning(context);
@@ -214,8 +231,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
   }
 
   private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
-    const prompt = requiredString(input, ['prompt', 'task', 'input'], 'prompt');
-    if (prompt.length > 32_000) throw new Error('Child task prompt exceeds 32000 characters.');
+    const prompt = spawnPrompt(input);
     const contextMode = input.context_mode ?? 'fresh';
     if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
     const parent = await this.requireRoot(context.threadId);
@@ -229,10 +245,8 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       parentThreadId: parent.id, memoryMode: parent.memoryMode, modelBinding: configuration.modelBinding,
     }, { parentFeatureId: parent.featureId, parentTurnId: context.turnId, prompt });
     const createdAt = this.options.host.now().toISOString();
-    const modelIdentity = {
-      displayName: role.displayName ?? collaborationDisplayName(input, state.tasks),
-      avatarSeed: role.name === 'default' && !role.displayName ? avatarSeedForThread(child.id) : role.name,
-    };
+    const modelIdentity = collaborationAgentIdentity(role, optionalString(input, ['name']),
+      state.tasks.map((task) => task.identity.displayName), context.toolCallId ?? avatarSeedForThread(child.id));
     // Capture appearance for every UI projection, without sending image bytes to the model.
     const identity = { ...modelIdentity, ...(role.avatar ? { avatar: collaborationAgentAvatarCodec.parse(role.avatar) } : {}) };
     const task: CollaborationTask = {
@@ -466,6 +480,12 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
 
 function receiverId(input: Record<string, unknown>): string {
   return requiredString(input, ['thread_id', 'threadId', 'receiver_thread_id', 'receiverThreadId'], 'thread_id');
+}
+
+function spawnPrompt(input: Record<string, unknown>): string {
+  const prompt = requiredString(input, ['prompt', 'task', 'input'], 'prompt');
+  if (prompt.length > 32_000) throw new Error('Child task prompt exceeds 32000 characters.');
+  return prompt;
 }
 
 function mailboxContent(input: Record<string, unknown>): string {

@@ -1,4 +1,5 @@
-import type { CollaborationRendererStateService } from '@setsuna-desktop/feature-collaboration/contracts';
+import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
+import { isCollaborationDispatchTool, type CollaborationRendererStateService } from '@setsuna-desktop/feature-collaboration/contracts';
 import {
   CollaborationRendererProvider,
   CollaborationTaskDirectory,
@@ -12,6 +13,18 @@ import {
   type CollaborationTaskOpenHandler,
 } from '@setsuna-desktop/feature-collaboration/renderer';
 import type { ComponentProps, ReactNode } from 'react';
+
+export type CollaborationDispatchApprovalRun = RuntimeToolRun & { name: 'spawn_agent' | 'resume_agent'; approvalId: string };
+
+export function isCollaborationDispatchApproval(run: RuntimeToolRun): run is CollaborationDispatchApprovalRun {
+  return !run.plugin && isCollaborationDispatchTool(run.name) && Boolean(run.approvalId)
+    && run.approvalReviewer !== 'automatic';
+}
+
+export {
+  collaborationAgentIdentity, readCollaborationDispatchMembers, readCollaborationSpawnResult,
+  type CollaborationDispatchMember, type CollaborationSpawnResult,
+} from '@setsuna-desktop/feature-collaboration/contracts';
 
 export {
   AgentAvatar as CollaborationFeatureAvatar,
@@ -50,7 +63,7 @@ export function CollaborationFeatureNavigationBoundary({
   );
 }
 
-export function useCollaborationFeatureState(threadId: string) {
+export function useCollaborationFeatureState(threadId: string | null) {
   return useCollaborationState(threadId);
 }
 

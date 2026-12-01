@@ -40,6 +40,8 @@ App-server 是与普通 renderer REST 平行的 JSON-RPC/SSE 协议面，用于 
 
 App-server mapper 可以读取 runtime event，但 notification 不是新 `RuntimeEvent`，也不写 thread store。
 
+关闭自动协作时，线程的 SWE 事件流通过 `item/tool/requestUserInput` 发出一次性派发审批，列出每个接收方和任务。客户端在同一请求 ID 下回答该问题，允许或拒绝后轮次继续执行。
+
 ## Mapper state
 
 单个 runtime event 不一定包含生成 SWE notification 所需的全部上下文。Mapper state 可以跟踪：

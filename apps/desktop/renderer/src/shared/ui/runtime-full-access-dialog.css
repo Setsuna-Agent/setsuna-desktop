@@ -1,0 +1,153 @@
+.sd-dialog-overlay:has(+ .runtime-full-access-dialog) {
+  background: light-dark(rgb(15 24 40 / 70%), var(--app-overlay-bg));
+}
+
+.sd-dialog.runtime-full-access-dialog {
+  --full-access-divider: light-dark(#efeff1, var(--app-border));
+  --full-access-muted: light-dark(#4a4a4a, var(--app-text-secondary));
+  gap: 22px;
+  padding: 26px;
+  border: 0;
+  color: light-dark(#1f1f1f, var(--app-text));
+  font-weight: 400;
+  box-shadow: 0 18px 48px light-dark(rgb(15 18 24 / 35%), rgb(0 0 0 / 65%)),
+    inset 0 0 0 1px light-dark(transparent, var(--app-border));
+}
+
+.runtime-full-access-dialog > .sd-dialog__header {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  padding-inline-start: 58px;
+}
+
+/* Anchor the badge to both lines, including when the description wraps. */
+.runtime-full-access-dialog__badge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-block: auto;
+  border-radius: var(--app-radius-control);
+  background: light-dark(#fef3f2, var(--app-danger-bg));
+  color: light-dark(#b42318, var(--app-danger));
+}
+
+.runtime-full-access-dialog .sd-dialog__title {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.runtime-full-access-dialog .sd-dialog__description {
+  margin: 0;
+  color: var(--full-access-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.runtime-full-access-dialog > .sd-dialog__body {
+  display: grid;
+  align-content: start;
+  gap: inherit;
+  padding: 0;
+}
+
+.runtime-full-access-dialog__capabilities {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--full-access-divider);
+  list-style: none;
+}
+
+.runtime-full-access-dialog__capabilities > li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+}
+
+.runtime-full-access-dialog__capabilities > li + li {
+  border-block-start: 1px solid var(--full-access-divider);
+}
+
+.runtime-full-access-dialog__icon {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border: 1px solid var(--full-access-divider);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface);
+  color: var(--full-access-muted);
+}
+
+.runtime-full-access-dialog__capability-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.runtime-full-access-dialog__capability-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.runtime-full-access-dialog__capability-copy small {
+  color: var(--full-access-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.runtime-full-access-dialog__risk {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: light-dark(#fff4e6, var(--app-warning-bg));
+  color: light-dark(#b45309, var(--app-warning));
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.runtime-full-access-dialog__risk strong {
+  display: block;
+  margin-block-start: 3px;
+  font-weight: 600;
+}
+
+.runtime-full-access-dialog > .sd-dialog__footer {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 0 0;
+  border-block-start: 1px solid var(--full-access-divider);
+}
+
+.runtime-full-access-dialog .sd-dialog__footer > .sd-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.runtime-full-access-dialog .sd-button--secondary {
+  min-width: 76px;
+  border-color: var(--app-border-strong);
+}
+
+.runtime-full-access-dialog .runtime-full-access-dialog__confirm {
+  --app-primary: #d92d20;
+  --app-primary-hover: color-mix(in srgb, var(--app-primary) 85%, black);
+  --app-primary-text: white;
+  border: 0;
+  font-weight: 600;
+}

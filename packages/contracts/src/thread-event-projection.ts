@@ -540,6 +540,7 @@ export function mergeToolRun(current: RuntimeToolRun, next: RuntimeToolRun): Run
     startedAt: next.startedAt ?? current.startedAt,
     completedAt: next.completedAt ?? current.completedAt,
     approvalId: next.approvalId ?? current.approvalId,
+    approvalArgumentsPreview: next.approvalArgumentsPreview ?? current.approvalArgumentsPreview,
     approvalReason: next.approvalReason ?? current.approvalReason,
     approvalRetryKind: next.approvalRetryKind ?? current.approvalRetryKind,
     approvalAdditionalPermissions: next.approvalAdditionalPermissions ?? current.approvalAdditionalPermissions,

@@ -434,9 +434,10 @@ export async function createRuntimeServerTestHarness() {
         await stream.close();
       }
     }
-  async function openAppServerNotificationStream(options: AppServerRequestOptions = {}): Promise<AppServerNotificationStream> {
+  async function openAppServerNotificationStream(options: AppServerRequestOptions & { threadId?: string } = {}): Promise<AppServerNotificationStream> {
       const controller = new AbortController();
-      const response = await fetch(`${baseUrl}/v1/swe/app-server/events`, {
+      const path = options.threadId ? `/v1/threads/${encodeURIComponent(options.threadId)}/events?format=swe` : '/v1/swe/app-server/events';
+      const response = await fetch(`${baseUrl}${path}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           ...appServerSessionHeaders(options),

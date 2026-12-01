@@ -71,6 +71,18 @@ export const collaborationLegacySpawnResultCodec = defineRuntimeCodec<Collaborat
   });
 });
 
+/** Read the child that actually started from its persisted tool result, including flat legacy records. */
+export function readCollaborationSpawnResult(value: unknown): CollaborationSpawnResult | undefined {
+  try {
+    if (isLegacyCollaborationSpawnResult(value)) return collaborationLegacySpawnResultCodec.parse(value);
+    if (!value || typeof value !== 'object' || !('resultKind' in value) || value.resultKind !== 'collaboration.spawn-result'
+      || !('resultMajor' in value) || value.resultMajor !== 1 || !('payload' in value)) return undefined;
+    return collaborationSpawnResultCodec.parse(value.payload);
+  } catch {
+    return undefined;
+  }
+}
+
 export function collaborationSpawnResultEnvelope(payload: CollaborationSpawnResult): Readonly<{
   resultKind: 'collaboration.spawn-result';
   resultMajor: 1;

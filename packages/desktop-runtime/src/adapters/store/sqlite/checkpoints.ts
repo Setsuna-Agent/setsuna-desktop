@@ -1,5 +1,6 @@
-import type { RuntimeThread, RuntimeThreadTurn, StoredThreadEvent } from '@setsuna-desktop/contracts';
+import type { RuntimeMessage, RuntimeThread, RuntimeThreadTurn, RuntimeToolRun, StoredThreadEvent } from '@setsuna-desktop/contracts';
 import type { DatabaseSync } from 'node:sqlite';
+import { readFilteredThreadEvents } from '../sqlite-thread-event-reader.js';
 import { numberColumn, stringColumn } from '../sqlite-thread-row.js';
 import { assertThreadSnapshot, normalizeThreadAfterEventReplay, normalizeThreadSnapshot } from '../thread-store-state.js';
 import { decodeSqliteJson, encodeSqliteJson } from './json.js';
@@ -61,7 +62,11 @@ function readCheckpoint(
   format: number,
   includeStepSnapshots: boolean,
 ): RuntimeThread {
-  if (format === 1) return JSON.parse(json) as RuntimeThread;
+  if (format === 1) {
+    const thread = JSON.parse(json) as RuntimeThread;
+    restoreCheckpointApprovalPreviews(database, threadId, thread.messages, thread.lastSeq);
+    return thread;
+  }
   if (format !== 2) throw new Error(`Unsupported SQLite checkpoint format: ${format}`);
   const { thread, messageCount, turnCount } = JSON.parse(json) as {
     thread: RuntimeThread; messageCount: number; turnCount: number;
@@ -93,7 +98,35 @@ function readCheckpoint(
   if (thread.messages.length !== messageCount || (thread.turns?.length ?? 0) !== turnCount) {
     throw new Error(`Incomplete SQLite checkpoint for ${threadId}`);
   }
+  restoreCheckpointApprovalPreviews(database, threadId, thread.messages, thread.lastSeq);
   return thread;
+}
+
+/** Older checkpoints kept only the last tool preview. Recover the original request for affected turns on read. */
+export function restoreCheckpointApprovalPreviews(
+  database: DatabaseSync, threadId: string, messages: RuntimeMessage[], throughSeq: number,
+): void {
+  const missing = new Map<string, Map<string, RuntimeToolRun>>();
+  for (const message of messages) {
+    if (!message.turnId || !message.toolRuns) continue;
+    for (const run of message.toolRuns) {
+      if (!run.approvalId || run.approvalArgumentsPreview !== undefined) continue;
+      let requests = missing.get(message.turnId);
+      if (!requests) {
+        requests = new Map();
+        missing.set(message.turnId, requests);
+      }
+      requests.set(run.approvalId, run);
+    }
+  }
+  for (const [turnId, requests] of missing) {
+    for (const event of readFilteredThreadEvents(database, threadId, 0, { turnId, types: ['approval.requested'] })) {
+      if (event.type !== 'approval.requested' || event.seq > throughSeq) continue;
+      const approval = event.payload.approval;
+      const run = requests.get(approval.id);
+      if (run?.id === approval.toolCallId) run.approvalArgumentsPreview = approval.argumentsPreview;
+    }
+  }
 }
 
 /** Copy-on-write identities let a checkpoint leave all unchanged historical turns untouched. */

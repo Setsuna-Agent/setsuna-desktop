@@ -364,7 +364,7 @@ export class RuntimeModelStreamEventPublisher {
         turnId,
         type: 'item.completed',
         createdAt: this.options.clock.now().toISOString(),
-        payload: { item: { id: toolCall.id, kind: 'tool_call', status: 'completed', toolCall } },
+        payload: { item: { id: toolCall.id, kind: 'tool_call', status: toolCall.argumentsError ? 'failed' : 'completed', toolCall } },
       });
     }
   }

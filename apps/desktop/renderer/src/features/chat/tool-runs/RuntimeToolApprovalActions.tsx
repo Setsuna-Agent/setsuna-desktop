@@ -196,11 +196,13 @@ function approvalReviewTechnicalDetail(rationale: string): string {
 
 export function ApprovalActions({
   approvalId,
+  approveLabel,
   availableDecisions,
   manualRiskOverride = false,
   onAnswerApproval,
 }: {
   approvalId: string;
+  approveLabel?: string;
   availableDecisions?: RuntimeApprovalAvailableDecision[];
   manualRiskOverride?: boolean;
   onAnswerApproval: AnswerApprovalHandler;
@@ -240,6 +242,7 @@ export function ApprovalActions({
         {decisions.map((decision) => {
           const decisionKey = approvalDecisionKey(decision);
           const decisionLabel = approvalDecisionLabel(decision, t, manualRiskOverride);
+          const label = decision.type === 'approve' ? approveLabel ?? decisionLabel : decisionLabel;
           return (
             <Button variant={approvalDecisionTone(decision)}
               className={`chat-tool-run__action chat-tool-run__action--${approvalDecisionTone(decision)}`}
@@ -252,7 +255,7 @@ export function ApprovalActions({
                 ? t('toolRun.approval.submitting', {
                   decision: decisionLabel,
                 })
-                : decisionLabel}
+                : label}
             </Button>
           );
         })}

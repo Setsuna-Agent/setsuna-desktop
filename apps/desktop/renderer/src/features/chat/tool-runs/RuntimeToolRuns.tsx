@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import {
   Fragment,
   memo,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
 import { FeatureContributionBoundary } from '../../../composition/FeatureContributionBoundary.js';
+import { isCollaborationDispatchApproval, type CollaborationDispatchApprovalRun } from '../../../composition/CollaborationFeatureBoundary.js';
 import { useChatThreadId } from '../conversation/ChatThreadProvider.js';
 import { WorkspaceFileLink } from '../markdown/WorkspaceFileLink.js';
 import type {
@@ -95,6 +96,7 @@ import {
   type CompactToolRunSummary,
 } from './RuntimeToolRunPresentation.js';
 import { RuntimeUserInputActions } from './RuntimeUserInputActions.js';
+import { CollaborationDispatchApprovalCard } from './CollaborationDispatchApprovalCard.js';
 import {
   execPolicyApprovalSummary,
   networkApprovalSummary,
@@ -114,6 +116,7 @@ function toolRunGroupKindClassName(kind: ToolRunGroupKind): string {
 
 type RuntimeToolRunsProps = {
   children?: ReactNode;
+  dispatchApproval?: CollaborationDispatchApprovalRun;
   runs: RuntimeToolRun[];
   onAnswerApproval: AnswerApprovalHandler;
   summaryMode?: ToolRunSummaryMode;
@@ -121,11 +124,32 @@ type RuntimeToolRunsProps = {
 
 export const RuntimeToolRuns = memo(function RuntimeToolRuns({
   children,
+  dispatchApproval,
   runs,
   onAnswerApproval,
   summaryMode = 'aggregate',
 }: RuntimeToolRunsProps) {
+  const { t } = useI18n();
   const resolveFeatureToolResult = useRuntimeFeatureToolResultResolver();
+  const dispatch = dispatchApproval ?? (runs.length === 1 ? runs[0] : undefined);
+  if (dispatch && isCollaborationDispatchApproval(dispatch)) {
+    // A decision applies to the whole batch. Only actual runs can contribute completed counts or avatars.
+    const summaryRuns = dispatch.approvalStatus === 'approved' ? runs : [dispatch];
+    const details = (
+      <>
+        <CollaborationDispatchApprovalCard run={dispatch} peers={runs} onAnswerApproval={onAnswerApproval} />
+        {children}
+      </>
+    );
+    return (
+      <div className="chat-tool-runs">
+        {toolRunBatchPanelNode(
+          { id: dispatch.id, groups: groupToolRuns(summaryRuns), summaryMode: 'aggregate', closeAfterApproval: true },
+          details, t, resolveFeatureToolResult,
+        )}
+      </div>
+    );
+  }
   const visibleRuns = runs.filter(isDisplayableRuntimeToolRun);
   if (!visibleRuns.length) return null;
   const singleRun = visibleRuns.length === 1 ? visibleRuns[0] : undefined;
@@ -164,6 +188,7 @@ export const RuntimeToolRuns = memo(function RuntimeToolRuns({
   );
 }, (previous, next) => (
   previous.children === next.children
+  && previous.dispatchApproval === next.dispatchApproval
   && previous.onAnswerApproval === next.onAnswerApproval
   && previous.summaryMode === next.summaryMode
   // Timeline projection rebuilds the array while unrelated thinking grows.
@@ -189,12 +214,14 @@ function ToolRunDisclosure({
   autoOpenKey,
   children,
   className,
+  closeAfterApproval = false,
   lazy = false,
   summary,
 }: {
   autoOpenKey?: string;
   children: ReactNode;
   className: string;
+  closeAfterApproval?: boolean;
   lazy?: boolean;
   summary: ReactNode | ((expanded: boolean) => ReactNode);
 }) {
@@ -205,15 +232,18 @@ function ToolRunDisclosure({
   // lazy 内容首次展开后保持挂载，收起时才有内容可供高度动画过渡。
   const [contentMounted, setContentMounted] = useState(initiallyOpen);
 
-  useEffect(() => {
-    if (shouldAutoOpenToolRunDisclosure(previousAutoOpenKeyRef.current, autoOpenKey)) {
+  useLayoutEffect(() => {
+    const previous = previousAutoOpenKeyRef.current;
+    const open = shouldAutoOpenToolRunDisclosure(previous, autoOpenKey);
+    // Settle only this request's disclosure once. Later tool events preserve a manual reopen.
+    if (open || (closeAfterApproval && previous && !autoOpenKey)) {
       const details = detailsRef.current;
-      if (details) details.open = true;
-      setExpanded(true);
-      setContentMounted(true);
+      if (details) details.open = open;
+      setExpanded(open);
+      setContentMounted(open);
     }
     previousAutoOpenKeyRef.current = autoOpenKey;
-  }, [autoOpenKey]);
+  }, [autoOpenKey, closeAfterApproval]);
 
   const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
     const open = event.currentTarget.open;
@@ -247,7 +277,10 @@ function ToolRunDisplayPanel({
   // 当流式运行项从单项变为分组或混合分组时，保持此组件及其根 DOM 节点稳定。
   // 展开状态只在本地保存；新的待授权请求会自动展开，普通流式更新不会覆盖用户选择。
   if (group.type === 'mixed') {
-    return mixedToolRunGroupPanelNode(group, onAnswerApproval, t, resolveFeatureToolResult, nestedDetails);
+    return toolRunBatchPanelNode(group, <>
+      {group.groups.map((childGroup) => renderMixedToolRunChildGroup(childGroup, onAnswerApproval))}
+      {nestedDetails}
+    </>, t, resolveFeatureToolResult);
   }
   if (group.type === 'single') {
     const featureResult = resolveRuntimeFeatureToolResult(resolveFeatureToolResult, group.run);
@@ -442,19 +475,25 @@ function toolRunGroupPanelNode(
   );
 }
 
-function mixedToolRunGroupPanelNode(
-  group: Extract<ToolRunDisplayGroup, { type: 'mixed' }>,
-  onAnswerApproval: AnswerApprovalHandler,
+function toolRunBatchPanelNode(
+  { id, groups, summaryMode, closeAfterApproval = false }: {
+    id: string;
+    groups: ToolRunGroup[];
+    summaryMode: ToolRunSummaryMode;
+    closeAfterApproval?: boolean;
+  },
+  children: ReactNode,
   t: Translate,
   resolveFeatureToolResult: RuntimeFeatureToolResultResolver,
-  nestedDetails?: ReactNode,
 ): JSX.Element {
-  const runs = group.groups.flatMap(toolRunGroupRuns);
+  const runs = groups.flatMap(toolRunGroupRuns);
   const firstRun = runs[0];
   const status = toolRunGroupStatus(runs);
   return (
     <ToolRunDisclosure
       autoOpenKey={pendingApprovalDisclosureKey(runs)}
+      closeAfterApproval={closeAfterApproval}
+      lazy={closeAfterApproval}
       className={`chat-tool-run chat-tool-run--group chat-tool-run--mixed chat-tool-run--${status}`}
       summary={(expanded) => {
         const preview = expanded ? null : collapsedFeatureToolGroupPreview(resolveFeatureToolResult, runs);
@@ -463,22 +502,20 @@ function mixedToolRunGroupPanelNode(
           <ToolRunGroupHeading
             icon={preview ? (
               <span className="chat-tool-run__group-preview" aria-hidden="true">
-                <FeatureContributionBoundary featureId={preview.featureId} resetKey={group.id} fallback={() => icon}>
+                <FeatureContributionBoundary featureId={preview.featureId} resetKey={id} fallback={() => icon}>
                   <preview.View payloads={preview.payloads} />
                 </FeatureContributionBoundary>
               </span>
             ) : icon}
             runs={runs}
             status={status}
-            summary={mixedToolRunGroupSummary(group.groups, expanded ? 'aggregate' : group.summaryMode, t)}
+            summary={mixedToolRunGroupSummary(groups, expanded ? 'aggregate' : summaryMode, t)}
           />
         );
       }}
     >
       <div className="chat-tool-run__body chat-tool-run__body--mixed-list">
-        {/* Keep history mounted while tools run; activity only changes the summary. */}
-        {group.groups.map((childGroup) => renderMixedToolRunChildGroup(childGroup, onAnswerApproval))}
-        {nestedDetails}
+        {children}
       </div>
     </ToolRunDisclosure>
   );

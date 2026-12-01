@@ -15,8 +15,10 @@ export type { CollaborationExecution } from './execution.js';
 export { readCollaborationState } from './operations.js';
 export type { CollaborationThreadInput } from './operations.js';
 export * from './agents.js';
+export { collaborationAgentIdentity } from './agent-identity.js';
+export * from './dispatch-approval.js';
 export * from './agent-mention.js';
-export { collaborationEnabledForConfig } from './configuration.js';
+export { collaborationEnabledForConfig, isCollaborationDispatchTool } from './configuration.js';
 export * from './avatar.js';
 export * from './agent-role-text.js';
 export * from './actions.js';
@@ -42,6 +44,7 @@ export {
   collaborationSpawnResultCodec,
   collaborationSpawnResultEnvelope,
   isLegacyCollaborationSpawnResult,
+  readCollaborationSpawnResult,
 } from './tool-results.js';
 export type { CollaborationSpawnResult } from './tool-results.js';
 export {

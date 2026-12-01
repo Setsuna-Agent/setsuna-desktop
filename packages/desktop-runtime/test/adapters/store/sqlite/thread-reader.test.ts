@@ -37,6 +37,35 @@ async function append(store: SqliteThreadStore, threadId: string, message: Parti
 }
 
 describe('SQLite checkpoint read projections', () => {
+  it('restores the scope of an approved batch after an older checkpoint replaced its tool preview', async () => {
+    const dir = await directory();
+    const first = open(dir);
+    const { id: threadId } = await first.createThread();
+    const turnId = 'delegation';
+    const scope = '{"dispatches":[{"toolCallId":"first"},{"toolCallId":"second"}]}';
+    await append(first, threadId, { id: 'delegate', role: 'assistant', turnId, phase: 'commentary', content: '' });
+    const event = { threadId, turnId, createdAt };
+    const tool = { toolCallId: 'first', toolName: 'spawn_agent' };
+    await first.appendEvents(threadId, [
+      { ...event, id: 'requested', type: 'approval.requested', payload: { approval: {
+        ...event, ...tool, id: 'batch', status: 'pending', reason: 'Delegate two tasks', argumentsPreview: scope,
+      } } },
+      { ...event, id: 'allowed', type: 'approval.resolved', payload: { approvalId: 'batch', decision: 'approve' } },
+      { ...event, id: 'dispatched', type: 'tool.completed', payload: { ...tool, status: 'success', argumentsPreview: '{"name":"first"}', content: 'Started' } },
+    ]);
+    const run = (await first.getThread(threadId))?.messages[0].toolRuns?.[0];
+    expect(run).toMatchObject({ approvalStatus: 'approved', argumentsPreview: '{"name":"first"}', approvalArgumentsPreview: scope });
+    await first.close();
+    const database = new DatabaseSync(first.databasePath);
+    try {
+      database.prepare("UPDATE thread_messages SET message_json = json_remove(message_json, '$.toolRuns[0].approvalArgumentsPreview') WHERE thread_id = ? AND message_id = 'delegate'").run(threadId);
+    } finally { database.close(); }
+    const reopened = open(dir);
+    const page = await reopened.listMessages(threadId, { limit: 1 });
+    expect(page.messages[0].toolRuns?.[0]?.approvalArgumentsPreview).toBe(scope);
+    expect((await reopened.getThread(threadId))?.messages[0].toolRuns?.[0]?.approvalArgumentsPreview).toBe(scope);
+  });
+
   it.each([false, true])('persists recovery references across reopen and removes deleted references (backfill=%s)', async (backfill) => {
     const dir = await directory();
     const first = open(dir);

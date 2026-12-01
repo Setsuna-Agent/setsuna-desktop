@@ -103,7 +103,9 @@ async function runMemoryConsolidationRollout(
     for (const toolCall of toolCalls) {
       await assertHeartbeat(input.heartbeat);
       throwIfAborted(signal);
-      const result = await host.runTool(toolCall.name, parseToolArguments(toolCall.arguments));
+      const result = toolCall.argumentsError
+        ? { content: toolCall.argumentsError }
+        : await host.runTool(toolCall.name, parseToolArguments(toolCall.arguments));
       messages.push({
         id: `memory_consolidation_tool_${toolCall.id}`,
         role: 'tool',
@@ -111,7 +113,7 @@ async function runMemoryConsolidationRollout(
         toolName: toolCall.name,
         content: result.content,
         createdAt: input.now().toISOString(),
-        status: 'complete',
+        status: toolCall.argumentsError ? 'error' : 'complete',
       });
     }
   }

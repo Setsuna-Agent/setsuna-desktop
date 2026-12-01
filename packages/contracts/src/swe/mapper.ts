@@ -1,3 +1,4 @@
+import type { RuntimeApprovalRequest } from '../approvals.js';
 import type { CoreRuntimeEvent, LegacyRuntimeGoalEvent } from '../events.js';
 import { isRuntimeSweProjectionIgnoredEvent } from '../event-projections/dispositions.js';
 import {
@@ -76,11 +77,12 @@ import {
   unifiedDiffFromChanges,
   updateTurnDiff
 } from './turn-mapper.js';
-import type { SweNotification, SweTurn } from './types.js';
+import type { SweNotification, SweToolUserInputRequest, SweTurn } from './types.js';
 
 type SweMappableRuntimeEvent = CoreRuntimeEvent | LegacyRuntimeGoalEvent;
+type ToolApprovalMapper = (approval: RuntimeApprovalRequest) => SweToolUserInputRequest | undefined;
 
-export function createSweNotificationMapper(): (event: SweMappableRuntimeEvent) => SweNotification[] {
+export function createSweNotificationMapper(mapToolApproval?: ToolApprovalMapper): (event: SweMappableRuntimeEvent) => SweNotification[] {
   const state: SweMapperState = {
     assistantStreams: new Map(),
     itemTranscriptMessageIds: new Set(),
@@ -97,7 +99,7 @@ export function createSweNotificationMapper(): (event: SweMappableRuntimeEvent) 
     runtimeOwnedApprovalIds: new Map(),
     turnPlanItemIds: new Map(),
   };
-  return (event) => runtimeEventToSweNotifications(event, state);
+  return (event) => runtimeEventToSweNotifications(event, state, mapToolApproval);
 }
 
 export function runtimeEventsToSweNotifications(events: SweMappableRuntimeEvent[]): SweNotification[] {
@@ -144,7 +146,7 @@ export function runtimeThreadToSweTurns(thread: RuntimeThread): SweTurn[] {
     .map(({ turnId, entries }) => runtimeEntriesToSweTurn(thread.id, turnId, entries));
 }
 
-export function runtimeEventToSweNotifications(event: SweMappableRuntimeEvent, state?: SweMapperState): SweNotification[] {
+export function runtimeEventToSweNotifications(event: SweMappableRuntimeEvent, state?: SweMapperState, mapToolApproval?: ToolApprovalMapper): SweNotification[] {
   const turnId = event.turnId ?? '';
 
   if (event.type === 'thread.created') {
@@ -773,8 +775,10 @@ export function runtimeEventToSweNotifications(event: SweMappableRuntimeEvent, s
   }
 
   if (event.type === 'approval.requested') {
-    // The SWE protocol has no generic approval notification for non-file, non-shell tools.
-    return [];
+    const request = mapToolApproval?.(event.payload.approval);
+    if (!request) return [];
+    markApprovalPending(state, event.threadId, request.id);
+    return [request, ...threadStatusChangedNotifications(state, event.threadId)];
   }
 
   if (event.type === 'approval.resolved') {

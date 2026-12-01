@@ -3,7 +3,7 @@ import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { CollaborationFeatureAvatar } from '../../../composition/CollaborationFeatureBoundary.js';
 import { ChatInlineReference } from '../references/ChatInlineReference.js';
 import { DesignSelectionText } from './DesignSelectionReference.js';
-import { useChatAgentAvatar } from './useChatAgentMentions.js';
+import { useChatAgentRole } from './useChatAgentMentions.js';
 
 const Navigation = createContext<((role: string) => void) | undefined>(undefined);
 export const CollaborationAgentReferenceNavigation = Navigation.Provider;
@@ -13,7 +13,7 @@ export function CollaborationAgentReferenceLabel({ role, displayName = role, onO
   displayName?: string;
   onOpen?(role: string): void;
 }) {
-  const avatar = useChatAgentAvatar(role);
+  const avatar = useChatAgentRole(role)?.avatar;
   return (
     <ChatInlineReference
       icon={<CollaborationFeatureAvatar identity={{ displayName, avatarSeed: role, avatar }} size={14} />}

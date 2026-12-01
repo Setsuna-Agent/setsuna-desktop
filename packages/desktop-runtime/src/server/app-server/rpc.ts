@@ -2,9 +2,11 @@ import type { RuntimeFactory, RuntimeServerOptions } from '../types.js';
 import { RuntimeUseCaseError } from '../../runtime/use-cases/errors.js';
 import type { AppServerCommandExecManager } from './command-exec.js';
 import type { AppServerConnectionRegistry } from './connections.js';
+import { appServerDispatchApprovalAnswer } from './collaboration-approval.js';
 import { dispatchAppServerRpcRequest } from './dispatcher.js';
 import { AppServerRpcError, appServerRpcError } from './errors.js';
 import type { AppServerFsManager } from './fs-protocol.js';
+import { recordInput } from './input.js';
 import { appServerApprovalAnswerFromResponse } from './protocol.js';
 import type { AppServerRpcRequest, AppServerRpcResponse } from './rpc-types.js';
 
@@ -72,7 +74,10 @@ async function handleAppServerRpcResponseEnvelope(
   if (!approvalId) return appServerRpcError(null, -32600, 'Invalid Request');
   if (runtime.agentLoop.answerAppServerDynamicToolResponse(request.id, request)) return null;
   try {
-    const answer = appServerApprovalAnswerFromResponse(request);
+    const result = recordInput(request.result);
+    const answer = !request.error && Object.hasOwn(result, 'answers')
+      ? appServerDispatchApprovalAnswer((await runtime.approvalGate.listApprovals()).approvals.find((entry) => entry.id === approvalId), result.answers)
+      : appServerApprovalAnswerFromResponse(request);
     await runtime.approvalGate.answerApproval(approvalId, answer);
     return null;
   } catch (error) {
