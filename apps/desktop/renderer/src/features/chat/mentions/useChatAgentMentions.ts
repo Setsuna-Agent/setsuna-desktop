@@ -22,15 +22,17 @@ export function useChatAgentMentions(open: boolean): readonly CollaborationAgent
   return open && available ? agents ?? EMPTY_AGENTS : EMPTY_AGENTS;
 }
 
-export function useChatAgentAvatar(role: string) {
+export function useChatAgentRoles(enabled: boolean): readonly CollaborationAgentSummary[] {
   const { agentRoles, available } = useCollaborationFeatureActions();
-  const readAvatar = () => agentRoles.snapshot()?.find(({ name }) => name === role)?.avatar;
-  const avatar = useSyncExternalStore(agentRoles.subscribe, readAvatar, readAvatar);
+  const roles = useSyncExternalStore(agentRoles.subscribe, agentRoles.snapshot, agentRoles.snapshot);
 
   useEffect(() => {
-    // Existing references can display without a menu visit. A failed read keeps the generated avatar.
-    if (available && agentRoles.snapshot() === undefined) void agentRoles.load().catch(() => undefined);
-  }, [agentRoles, available]);
+    if (enabled && available && agentRoles.snapshot() === undefined) void agentRoles.load().catch(() => undefined);
+  }, [agentRoles, available, enabled]);
 
-  return avatar;
+  return roles ?? EMPTY_AGENTS;
+}
+
+export function useChatAgentRole(role: string | undefined) {
+  return useChatAgentRoles(Boolean(role)).find(({ name }) => name === role);
 }

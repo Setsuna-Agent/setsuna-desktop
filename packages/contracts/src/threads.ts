@@ -622,6 +622,8 @@ export type RuntimeToolRun = {
   startedAt?: string;
   completedAt?: string;
   approvalId?: string;
+  /** Original scope shown to the user, independent of the tool's later execution preview. */
+  approvalArgumentsPreview?: string;
   approvalReason?: string;
   approvalReviewer?: RuntimeApprovalReviewer;
   approvalRetryKind?: RuntimeApprovalRetryKind;

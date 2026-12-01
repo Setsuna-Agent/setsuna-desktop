@@ -1,5 +1,4 @@
 import { chatDesignProjectId } from './mentions/chatMentionItems.js';
-import { collaborationEnabledForConfig } from '@setsuna-desktop/feature-collaboration/contracts';
 import { UserMessageEditor } from './conversation/messages/UserMessageEditor.js';
 import type { WorkspaceDraftReference } from './session/chatDraftReferences.js';
 import type { ChatComposerSendIntent, SetChatComposerDraft } from './hooks/useChatComposerSession.js';
@@ -185,8 +184,7 @@ export function ChatWorkspace({
   variant?: 'main' | 'side';
 }) {
   const messenger = presentation === 'messenger';
-  const canMentionAgents = allowAgentMentions && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId
-    && collaborationEnabledForConfig(config);
+  const canMentionAgents = allowAgentMentions && !messenger && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId;
   const messageHistory = useThreadMessageHistory(client, currentThread);
   const messages = messageHistory.messages;
   const { pendingMessages, sendInput, submitting } = useChatSendPresentation({

@@ -6,6 +6,7 @@ import type {
 import { createSweNotificationMapper, filterSweNotificationsForClientCapabilities, projectEventFilePreviews } from '@setsuna-desktop/contracts';
 import type { ServerResponse } from 'node:http';
 import { mapBuiltinFeatureEventToSweCompatibilityEvent } from '../composition/builtin-swe-feature-event-adapters.js';
+import { appServerDispatchApprovalRequest } from './app-server/collaboration-approval.js';
 import { runtimeThreadResponse } from './runtime-thread-response.js';
 import type { RuntimeFactory } from './types.js';
 
@@ -35,7 +36,7 @@ export async function handleSse({
   });
   response.flushHeaders?.();
 
-  const sweMapEvent = format === 'swe' ? createSweNotificationMapper() : null;
+  const sweMapEvent = format === 'swe' ? createSweNotificationMapper(appServerDispatchApprovalRequest) : null;
   const pending: StoredThreadEvent[] = [];
   let replaying = true;
   let pumping = false;

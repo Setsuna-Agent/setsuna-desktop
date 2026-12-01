@@ -7,7 +7,7 @@ import type {
   RuntimeThreadSummary,
   RuntimeToolRun,
 } from '@setsuna-desktop/contracts';
-import { applyRuntimeEventToThread, isActiveToolRun } from '@setsuna-desktop/contracts';
+import { applyRuntimeEventToThread, isActiveToolRun, isPendingToolApproval } from '@setsuna-desktop/contracts';
 
 /** Quiet streams reconcile quickly; busy streams still check for missed lifecycle events every five seconds. */
 export function shouldPollThreadSnapshot(lastEventAt: number | null, lastPollAt: number | null, now: number): boolean {
@@ -173,14 +173,16 @@ export function updateThreadApprovalRun(
   resolvedAt: string,
 ): RuntimeThread | null {
   if (!thread) return thread;
+  // The approval reply can arrive after streamed tool results. Only a still-pending request needs the local update.
+  const awaitingAnswer = (run: RuntimeToolRun) => run.approvalId === approvalId && isPendingToolApproval(run);
   let changed = false;
   const messages = thread.messages.map((message) => {
-    if (!message.toolRuns?.some((run) => run.approvalId === approvalId)) return message;
+    if (!message.toolRuns?.some(awaitingAnswer)) return message;
     changed = true;
     return {
       ...message,
       toolRuns: message.toolRuns.map((run) => {
-        if (run.approvalId !== approvalId) return run;
+        if (!awaitingAnswer(run)) return run;
         const approvalStatus = approvalStatusForDecision(input.decision);
         const terminal = approvalStatus === 'rejected' || approvalStatus === 'cancelled';
         const nextRun: RuntimeToolRun = {

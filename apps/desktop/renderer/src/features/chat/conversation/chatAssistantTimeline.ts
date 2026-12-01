@@ -1,4 +1,5 @@
 import type { RuntimeHookRun, RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
+import { indexCollaborationDispatchRuns, type CollaborationDispatchRuns } from '../tool-runs/collaborationDispatchGroups.js';
 import type { RuntimePluginUse } from '../plugin-usage/runtimePluginUsage.js';
 import { interleaveRuntimeActivities } from './activity/chatRuntimeActivityTimeline.js';
 import type { RuntimeHookUse } from './activity/runtimeHookUsage.js';
@@ -37,6 +38,7 @@ export type AssistantWorkThinkingSegment = {
 
 export type AssistantWorkItem =
   | { type: 'content'; segment: AssistantWorkContentSegment }
+  | { type: 'dispatchApproval'; id: string; segment: RuntimeMessage; toolRuns: CollaborationDispatchRuns }
   | { type: 'contextCompaction'; active: boolean; id: string; message?: RuntimeMessage }
   | { type: 'thinking'; segment: AssistantWorkThinkingSegment }
   | { type: 'pluginUses'; id: string; messageId: string; plugins: RuntimePluginUse[] }
@@ -137,7 +139,8 @@ export function createAssistantRunTimeline(
     if (!parsedEntry) return;
     const { index, parsed } = parsedEntry;
     const inFinalAnswer = finalStarted && index >= finalStartIndex;
-    const hasTimelineToolResult = parsed.toolRuns.some((run) => options.isTimelineToolResult?.(run) === true);
+    const dispatchGroups = indexCollaborationDispatchRuns(parsed.toolRuns);
+    const hasTimelineToolResult = parsed.toolRuns.some((run) => !dispatchGroups?.has(run.id) && options.isTimelineToolResult?.(run) === true);
     // Walk the item stream directly so retained thinking and any work that follows
     // final content stay at their real transcript positions.
     parsed.items.forEach((item) => {
@@ -174,6 +177,7 @@ export function createAssistantRunTimeline(
       if (item.type === 'toolRuns') {
         appendOrderedToolRuns({
           appendWork,
+          dispatchGroups,
           flushWork,
           item,
           blocks,
@@ -205,6 +209,7 @@ export function createAssistantRunTimeline(
 function appendOrderedToolRuns({
   appendWork,
   blocks,
+  dispatchGroups,
   flushWork,
   isTimelineToolResult,
   item,
@@ -217,11 +222,12 @@ function appendOrderedToolRuns({
     },
   ) => void;
   blocks: AssistantRunTimelineBlock[];
+  dispatchGroups: ReadonlyMap<string, CollaborationDispatchRuns> | undefined;
   flushWork: () => void;
   isTimelineToolResult?: (run: RuntimeToolRun) => boolean;
   item: Extract<AssistantWorkItem, { type: 'toolRuns' }>;
 }): void {
-  if (!item.toolRuns.some((run) => isTimelineToolResult?.(run) === true)) {
+  if (!item.toolRuns.some((run) => dispatchGroups?.has(run.id) || isTimelineToolResult?.(run))) {
     appendWork(item.segment, { items: [item], toolRuns: item.toolRuns });
     return;
   }
@@ -236,6 +242,16 @@ function appendOrderedToolRuns({
   };
 
   for (const run of item.toolRuns) {
+    const dispatch = dispatchGroups?.get(run.id);
+    if (dispatch) {
+      if (run.id !== dispatch[0].id) continue;
+      flushWorkRuns();
+      appendWork(item.segment, {
+        items: [{ type: 'dispatchApproval', id: `${item.segment.id}:dispatch:${run.id}`, segment: item.segment, toolRuns: dispatch }],
+        toolRuns: dispatch,
+      });
+      continue;
+    }
     if (isTimelineToolResult?.(run) !== true) {
       workRuns.push(run);
       continue;

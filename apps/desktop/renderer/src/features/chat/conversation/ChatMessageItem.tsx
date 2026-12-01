@@ -309,7 +309,6 @@ function AssistantRunContent({
       contextCompactionActive,
       contextCompactions: item.contextCompactions ?? [],
       hookUses,
-      // Awaiting an answer must remain accessible when work history is collapsed.
       isTimelineToolResult: (run) => isPendingRuntimeUserInput(run) || (run.status === 'success' && (
         resolveRuntimeFeatureToolResult(resolveFeatureToolResult, run)
           ?.contribution.placement === 'assistant-timeline'
@@ -665,6 +664,7 @@ function assistantWorkHistorySection({
     type: 'work',
     id: plan.blocks[0]?.id ?? itemId,
     segments: plan.blocks.flatMap((block) => block.segments),
+    dispatchApprovals: plan.entries.flatMap((entry) => entry.type === 'workItem' && entry.item.type === 'dispatchApproval' ? [entry.item.toolRuns[0]] : []),
     hasFollowingContent: plan.hasFollowingContent,
     hasDetails: hasCollapsibleDetails,
     children: workNodes,
@@ -813,6 +813,9 @@ function assistantWorkItemNodes(
   onAnswerApproval: AnswerApprovalHandler,
   nestedDetails?: ReactNode,
 ): ReactNode[] {
+  if (item.type === 'dispatchApproval') {
+    return [<RuntimeToolRuns key={item.id} runs={item.toolRuns} dispatchApproval={item.toolRuns[0]} onAnswerApproval={onAnswerApproval} />];
+  }
   if (item.type === 'content') {
     return [
       <MarkdownRenderer allowOpenUi

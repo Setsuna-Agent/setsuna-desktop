@@ -487,6 +487,7 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
         // diagnostics, but it is not output from the approved retry attempt.
         resultPreview: approval.retryKind !== undefined ? '' : undefined,
         approvalId: approval.id,
+        approvalArgumentsPreview: approval.argumentsPreview,
         approvalReason: approval.reason,
         approvalReviewer: approval.reviewer ?? 'user',
         approvalRetryKind: approval.retryKind,

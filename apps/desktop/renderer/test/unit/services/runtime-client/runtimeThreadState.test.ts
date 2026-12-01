@@ -14,6 +14,7 @@ import {
   selectInitialThreadSummary,
   shouldFrameCoalesceThreadEvents,
   shouldPollThreadSnapshot,
+  updateThreadApprovalRun,
 } from '../../../../src/services/runtime-client/runtimeThreadState.js';
 
 it('suppresses redundant reads without starving recovery of missed terminal events', () => {
@@ -21,6 +22,19 @@ it('suppresses redundant reads without starving recovery of missed terminal even
   expect(shouldPollThreadSnapshot(500, 250, 1500)).toBe(false);
   expect(shouldPollThreadSnapshot(500, 250, 2500)).toBe(true);
   expect(shouldPollThreadSnapshot(5100, 250, 5250)).toBe(true);
+});
+
+it('keeps a streamed dispatch completion when its approval response arrives later', () => {
+  const thread = threadWithMessages([{
+    id: 'assistant', turnId: 'turn', role: 'assistant', content: '', createdAt: '', status: 'complete',
+    toolRuns: [{ id: 'spawn', name: 'spawn_agent', status: 'running', approvalId: 'batch', approvalStatus: 'approved' }],
+  }]);
+  const finished = applyCurrentThreadEvent(thread, {
+    id: 'finished', threadId: thread.id, turnId: 'turn', seq: thread.lastSeq + 1, createdAt: thread.updatedAt,
+    type: 'tool.completed', payload: { toolCallId: 'spawn', toolName: 'spawn_agent', status: 'success', content: 'Started' },
+  });
+  const acknowledged = updateThreadApprovalRun(finished, 'batch', { decision: 'approve' }, thread.updatedAt);
+  expect(acknowledged?.messages[0].toolRuns?.[0].status).toBe('success');
 });
 
 describe('applyCurrentThreadEvent', () => {

@@ -305,7 +305,7 @@ export class RuntimeSamplingContextBuilder {
     const goalTools = thread.parentThreadId || thread.kind === 'side'
       ? [] : goalControl.toolDefinitions(stepGoal, goalCompletionPending, toolContext.interfaceLanguage);
     const collaborationControl = this.options.collaborationControl();
-    const collaborationTools = collaborationControl.toolDefinitions(stepRuntimeConfig)
+    const collaborationTools = collaborationControl.toolDefinitions(stepRuntimeConfig, toolContext)
       .filter((tool) => taskKind !== 'subagent' || tool.name === 'send_input');
     // A Feature-owned conversation (e.g. an assistant) may confine the turn to its own tools.
     const exclusiveTools = toolAccess === 'none' ? null : await this.options.toolHost?.exclusiveToolScope?.(toolContext) ?? null;

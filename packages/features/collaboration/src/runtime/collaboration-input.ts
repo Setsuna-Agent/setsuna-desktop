@@ -1,5 +1,3 @@
-import type { CollaborationTask } from '../contracts/index.js';
-
 export function requiredString(record: Record<string, unknown>, keys: string[], label: string): string {
   const value = optionalString(record, keys);
   if (!value) throw new Error(`${label} is required`);
@@ -19,25 +17,6 @@ export function collaborationTitle(record: Record<string, unknown>, prompt: stri
   if (title) return title;
   const compact = prompt.replace(/\s+/g, ' ').trim().slice(0, 80);
   return compact ? `Subagent: ${compact}` : 'Subagent';
-}
-
-/** 短展示名：优先工具参数 name，其次按同父线程现有任务数生成 Agent N，并做去重。 */
-export function collaborationDisplayName(
-  record: Record<string, unknown>,
-  existingTasks: readonly CollaborationTask[],
-): string {
-  const requested = optionalString(record, ['name']).slice(0, 24);
-  const existingNames = new Set(existingTasks.map((task) => task.identity.displayName));
-  if (requested) {
-    if (!existingNames.has(requested)) return requested;
-    let suffix = 2;
-    while (existingNames.has(`${requested} ${suffix}`)) suffix += 1;
-    return `${requested} ${suffix}`;
-  }
-  const fallbackIndex = existingTasks.length + 1;
-  return existingNames.has(`Agent ${fallbackIndex}`)
-    ? `Agent ${fallbackIndex + 1}`
-    : `Agent ${fallbackIndex}`;
 }
 
 export function avatarSeedForThread(childThreadId: string): string {

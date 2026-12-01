@@ -17,6 +17,7 @@ import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation
 import type { CollaborationStateSnapshot } from './state.js';
 import type { CollaborationAgentConfiguration, CollaborationAgentSummary, CollaborationModelOption } from './agents.js';
 import type { CollaborationActionResult, CollaborationUserAction } from './actions.js';
+import type { CollaborationDispatchDetails, CollaborationDispatchTool } from './dispatch-approval.js';
 
 export type CollaborationActiveTask = Readonly<{
   acceptingInput?: boolean;
@@ -43,6 +44,7 @@ export type CollaborationTurnExecutionPolicy = Readonly<{ unattended?: boolean }
 
 export type CollaborationToolExecutionContext = CollaborationTurnExecutionPolicy & Readonly<{
   interfaceLanguage?: RuntimeInterfaceLanguage;
+  toolCallId?: string;
   signal: AbortSignal;
   threadId: string;
   turnId: string;
@@ -102,9 +104,12 @@ export interface CollaborationRuntimeHost {
 export interface CollaborationControl {
   readonly available: boolean;
   shutdown(): void;
-  enabled(config: RuntimeConfigState | null | undefined): boolean;
-  toolDefinitions(config: RuntimeConfigState | null | undefined): readonly RuntimeToolDefinition[];
+  /** Includes interactive turns where dispatch requires an explicit user decision. */
+  enabled(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): boolean;
+  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): readonly RuntimeToolDefinition[];
   isToolName(name: string): boolean;
+  /** Resolves the exact task and recipient for consent, without starting or resuming a child. */
+  describeDispatch(name: CollaborationDispatchTool, input: unknown, context: CollaborationToolExecutionContext): Promise<CollaborationDispatchDetails>;
   execute(
     name: string,
     parsedArguments: unknown,
@@ -149,6 +154,7 @@ export function createNoopCollaborationControl(): CollaborationControl {
     enabled: () => false,
     toolDefinitions: () => [],
     isToolName: () => false,
+    describeDispatch: unavailable,
     execute: async () => unavailable(),
     pendingChildren: async () => Object.freeze({ active: 0, total: 0 }),
     cancelChildren: async () => undefined,

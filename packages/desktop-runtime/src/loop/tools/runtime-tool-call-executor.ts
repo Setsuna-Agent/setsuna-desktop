@@ -3,10 +3,6 @@ import { ToolCallScheduler } from './tool-call-scheduler.js';
 import { RUN_CODE_TOOL_NAME, runToolProgram } from './programmatic-tool.js';
 import { TOOL_PROGRAM_VALUE_BYTES, type ToolProgramRuntime } from '../../ports/tool-program-runtime.js';
 import type {
-  RuntimeApprovalDecision,
-  RuntimeApprovalRequest,
-  RuntimeApprovalResolutionSource,
-  RuntimeApprovalReviewAssessment,
   RuntimeCollabToolCall,
   RuntimeConfigState,
   RuntimeDynamicToolCallResult,
@@ -19,13 +15,14 @@ import type {
   RuntimeToolCallDelta,
 } from '@setsuna-desktop/contracts';
 import type { GoalControl } from '@setsuna-desktop/feature-goal/contracts';
-import type { CollaborationControl } from '@setsuna-desktop/feature-collaboration/contracts';
+import { collaborationEnabledForConfig, isCollaborationDispatchTool, type CollaborationControl } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { MemoryControl } from '@setsuna-desktop/feature-memory/contracts';
 import { createRuntimeToolHookRunner } from '../../hooks/runtime-hooks.js';
 import type { AppServerNotificationBus } from '../../ports/app-server-notification-bus.js';
 import type { ApprovalGate } from '../../ports/approval-gate.js';
 import type { ApprovalReviewer } from '../../ports/approval-reviewer.js';
 import type { Clock } from '../../ports/clock.js';
+import type { ConfigStore } from '../../ports/config-store.js';
 import type { ExtensionRuntime } from '../../ports/extension-runtime.js';
 import type { GeneratedImageStore } from '../../ports/generated-image-store.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
@@ -50,6 +47,9 @@ import {
 import { isAbortError, throwIfAborted, TurnCancelledError } from '../core/runtime-turn-errors.js';
 import { externalizeToolImageAttachments } from './runtime-tool-image-assets.js';
 import { FILE_MUTATION_TOOL_NAMES, ToolApprovalStore, ToolOrchestrator } from './tool-orchestrator.js';
+import type { ToolApprovalLifecycleEvents } from './tool-approval-lifecycle.js';
+import { CollaborationDispatchApprovalBatch } from './collaboration-dispatch-approval.js';
+import { ToolPolicyRejectedError } from './tool-orchestrator-policy.js';
 import { boundToolOutput, requestedToolOutputTokenLimit, TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS } from './tool-output-budget.js';
 import {
   READ_TOOL_RESULT_TOOL_NAME,
@@ -92,6 +92,7 @@ type RuntimeToolCallExecutorOptions = {
   approvalReviewer?(): ApprovalReviewer | undefined;
   appServerNotificationBus?: AppServerNotificationBus;
   clock: Clock;
+  configStore?: Pick<ConfigStore, 'getConfig'>;
   ids: IdGenerator;
   imageStore?: GeneratedImageStore;
   memoryControl(): MemoryControl;
@@ -166,6 +167,7 @@ export class RuntimeToolCallExecutor {
 
   async runToolCalls(toolCalls: RuntimeToolCall[], context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null, runtimeConfig: RuntimeConfigState | null | undefined): Promise<ToolCallBatchResult> {
     const messages: RuntimeMessage[] = [];
+    const dispatchBatch = new CollaborationDispatchApprovalBatch(toolCalls);
     const effects: ToolCallBatchEffects = { memorySavedByTool: false };
     for (let index = 0; index < toolCalls.length; ) {
       const parallelBatch = toolRouter
@@ -187,7 +189,7 @@ export class RuntimeToolCallExecutor {
       }
 
       const toolCall = toolCalls[index];
-      messages.push(await this.runSingleToolCall(toolCall, context, toolRouter, runtimeConfig, effects));
+      messages.push(await this.runSingleToolCall(toolCall, context, toolRouter, runtimeConfig, effects, dispatchBatch));
       index += 1;
     }
     return { messages, memorySavedByTool: effects.memorySavedByTool
@@ -207,7 +209,7 @@ export class RuntimeToolCallExecutor {
     // 只收集连续批次；保留模型输出顺序，避免后面的工具依赖前一个工具结果时被提前执行。
     for (let index = startIndex; index < toolCalls.length; index += 1) {
       const toolCall = toolCalls[index];
-      if (toolCall.argumentsError) break;
+      if (toolCall.argumentsError || isCollaborationDispatchTool(toolCall.name)) break;
       const parsedArguments = parseToolArguments(toolCall.arguments);
       if (!(await toolRouter.canRunInParallel(toolCall, parsedArguments))) break;
       const readFileKey = parallelReadFileKey(toolCall, parsedArguments);
@@ -226,7 +228,7 @@ export class RuntimeToolCallExecutor {
    * @param context 当前工具执行上下文。
    * @param toolRouter 当前 sampling step 捕获的工具路由器。
    */
-  private async runSingleToolCall(toolCall: RuntimeToolCall, context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null, runtimeConfig: RuntimeConfigState | null | undefined, effects: ToolCallBatchEffects): Promise<RuntimeMessage> {
+  private async runSingleToolCall(toolCall: RuntimeToolCall, context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null, runtimeConfig: RuntimeConfigState | null | undefined, effects: ToolCallBatchEffects, dispatchBatch?: CollaborationDispatchApprovalBatch): Promise<RuntimeMessage> {
     let content = '';
     let status: 'success' | 'error' | 'rejected' = 'error';
     let attachments: RuntimeMessage['attachments'];
@@ -284,12 +286,7 @@ export class RuntimeToolCallExecutor {
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'error');
       }
       if (collaborationCall) {
-        if (!this.options.collaborationControl().enabled(runtimeConfig)) {
-          content = `Tool ${toolCall.name} failed: multi_agent feature is disabled.`;
-          await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'error', content);
-          return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'error', undefined, toolRouter);
-        }
-        const execution = await this.runCollaborationToolCall(toolCall, parsedArguments, context);
+        const execution = await this.runCollaborationToolCall(toolCall, parsedArguments, context, runtimeConfig, dispatchBatch);
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, execution.content, 'success', undefined, toolRouter);
       }
       if (goalCall) {
@@ -352,8 +349,13 @@ export class RuntimeToolCallExecutor {
         }
         throw error;
       }
-      content = `Tool ${toolCall.name} failed: ${error instanceof Error ? error.message : String(error)}`;
-      await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'error', content);
+      if (error instanceof ToolPolicyRejectedError) {
+        status = 'rejected';
+        content = error.message;
+      } else {
+        content = `Tool ${toolCall.name} failed: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, status, content);
     }
     return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, status, attachments, toolRouter);
   }
@@ -434,10 +436,21 @@ export class RuntimeToolCallExecutor {
     });
   }
 
-  private async runCollaborationToolCall(toolCall: RuntimeToolCall, parsedArguments: unknown, context: RuntimeToolExecutionContext): Promise<{ content: string }> {
+  private async runCollaborationToolCall(toolCall: RuntimeToolCall, parsedArguments: unknown, context: RuntimeToolExecutionContext,
+    config: RuntimeConfigState | null | undefined, dispatchBatch?: CollaborationDispatchApprovalBatch): Promise<{ content: string }> {
+    // The user can turn off automatic delegation while the provider is still streaming this call.
+    const currentConfig = isCollaborationDispatchTool(toolCall.name) && this.options.configStore
+      ? await this.options.configStore.getConfig() : config;
+    const collaboration = this.options.collaborationControl();
+    if (!collaboration.enabled(currentConfig, context)) throw new Error('Agent collaboration is unavailable in this turn.');
     const startedAtMs = this.options.clock.now().getTime();
     await this.publishToolStarted(context.threadId, context.turnId, toolCall, parsedArguments);
-    const execution = await this.options.collaborationControl().execute(toolCall.name, parsedArguments, context);
+    const approved = isCollaborationDispatchTool(toolCall.name)
+      && await (dispatchBatch ?? new CollaborationDispatchApprovalBatch([toolCall])).authorize(
+        toolCall, collaborationEnabledForConfig(currentConfig),
+        { control: collaboration, execution: context, gate: this.options.approvalGate, events: this.approvalEvents(context) },
+      );
+    const execution = await collaboration.execute(toolCall.name, parsedArguments, approved ? { ...context, toolCallId: toolCall.id } : context);
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, execution.collabToolCall, 'in_progress');
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, {
       ...execution.collabToolCall,
@@ -801,55 +814,24 @@ export class RuntimeToolCallExecutor {
         publishToolOutputDelta: (toolCall, delta) => this.publishToolOutputDelta(context.threadId, context.turnId, toolCall, delta),
         publishHookStarted: (run) => this.publishHookStarted(context.threadId, context.turnId, run),
         publishHookCompleted: (run) => this.publishHookCompleted(context.threadId, context.turnId, run),
-        publishApprovalRequested: (approval) => this.publishApprovalRequested(context, approval),
-        publishApprovalResolved: (approvalId, decision, message, createdAt, metadata) => this.publishApprovalResolved(
-          context,
-          approvalId,
-          decision,
-          message,
-          createdAt,
-          metadata,
-        ),
+        ...this.approvalEvents(context),
       },
     });
   }
 
-  private async publishApprovalRequested(context: RuntimeToolExecutionContext, approval: RuntimeApprovalRequest): Promise<void> {
-    await this.options.appendEvent(context.threadId, {
-      id: this.options.ids.id('event'),
-      threadId: context.threadId,
-      turnId: context.turnId,
-      type: 'approval.requested',
-      createdAt: approval.createdAt,
-      payload: { approval },
-    });
-  }
-
-  private async publishApprovalResolved(
-    context: RuntimeToolExecutionContext,
-    approvalId: string,
-    decision: RuntimeApprovalDecision,
-    message?: string,
-    createdAt?: string,
-    metadata?: {
-      source: RuntimeApprovalResolutionSource;
-      assessment?: RuntimeApprovalReviewAssessment;
-    },
-  ): Promise<void> {
-    await this.options.appendEvent(context.threadId, {
-      id: this.options.ids.id('event'),
-      threadId: context.threadId,
-      turnId: context.turnId,
-      type: 'approval.resolved',
-      createdAt: createdAt ?? this.options.clock.now().toISOString(),
-      payload: {
-        approvalId,
-        decision,
-        message,
-        ...(metadata?.source ? { source: metadata.source } : {}),
-        ...(metadata?.assessment ? { assessment: metadata.assessment } : {}),
-      },
-    });
+  private approvalEvents({ threadId, turnId }: RuntimeToolExecutionContext): ToolApprovalLifecycleEvents {
+    return {
+      publishApprovalRequested: (approval) => this.options.appendEvent(threadId, {
+        id: this.options.ids.id('event'), threadId, turnId,
+        type: 'approval.requested', createdAt: approval.createdAt,
+        payload: { approval },
+      }),
+      publishApprovalResolved: (approvalId, decision, message, createdAt, metadata) => this.options.appendEvent(threadId, {
+        id: this.options.ids.id('event'), threadId, turnId,
+        type: 'approval.resolved', createdAt: createdAt ?? this.options.clock.now().toISOString(),
+        payload: { approvalId, decision, message, ...metadata },
+      }),
+    };
   }
 }
 

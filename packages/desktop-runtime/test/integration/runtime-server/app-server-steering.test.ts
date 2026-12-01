@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  createOpenAiDynamicToolServer,
+  createOpenAiToolCallServer,
 } from '../../support/runtime-server/app-server-steering.js';
 import { createRuntimeServerTestHarness, type RuntimeServerTestHarness } from '../../support/runtime-server/harness.js';
 import {
@@ -272,8 +272,42 @@ describe('runtime server AppServer steering and dynamic tools', () => {
       }
     });
   
+  it.each(['Decline', 'Allow once'])('resumes an App Server turn after a %s answer for the listed dispatches', async (choice) => {
+    const model = await createOpenAiToolCallServer([
+      { id: 'inspect', name: 'spawn_agent', arguments: { prompt: 'Inspect the files' } },
+      { id: 'verify', name: 'spawn_agent', arguments: { prompt: 'Verify the result' } },
+    ], 'Finished.');
+    try {
+      await harness.configureOpenAiProvider('dispatch', model.baseUrl);
+      await harness.runtimeFetch('/v1/config', { method: 'PUT', body: JSON.stringify({ features: { multi_agent: false } }) });
+      const { thread } = await harness.appServerRpc('thread/start', { name: 'Dispatch approval' });
+      const stream = await harness.openAppServerNotificationStream({ threadId: thread.id });
+      try {
+        const { turn } = await harness.appServerRpc('turn/start', { threadId: thread.id, input: [{ type: 'text', text: 'Check the files.' }] });
+        const request = await stream.readNotification((entry) => entry.method === 'item/tool/requestUserInput');
+        expect(request?.params).toMatchObject({ threadId: thread.id, turnId: turn.id, isBlocking: true });
+        const [question] = request!.params!.questions;
+        expect(question.question).toContain('Inspect the files');
+        expect(question.question).toContain('Verify the result');
+        const answer = (id: string) => harness.appServerRpcResponseEnvelope({
+          id: request!.id, result: { answers: { [id]: { answers: [choice] } } },
+        });
+        await expect(answer('another-request')).resolves.toMatchObject({ error: { code: -32602 } });
+        await expect(answer(question.id)).resolves.toBeNull();
+        const completed = await harness.waitForCompletedTurn(thread.id, turn.id);
+        const runs = completed.messages.flatMap((message) => message.toolRuns ?? []);
+        expect(runs.map((run) => [run.id, run.status])).toEqual([
+          ['inspect', choice === 'Decline' ? 'rejected' : 'success'],
+          ['verify', choice === 'Decline' ? 'rejected' : 'success'],
+        ]);
+      } finally { await stream.close(); }
+    } finally { await model.close(); }
+  });
+
   it('routes AppServer dynamic tool calls through item/tool/call responses', async () => {
-      const modelServer = await createOpenAiDynamicToolServer();
+      const modelServer = await createOpenAiToolCallServer([
+        { id: 'call_dynamic_1', name: 'tickets__lookup_ticket', arguments: { id: 'ABC-123' } },
+      ], 'Dynamic tool result received.');
       const connectionId = 'dynamic-tool-session';
       await harness.appServerRpc('initialize', {
         clientInfo: { name: 'setsuna-dynamic-tool-test', version: 'test' },

@@ -105,28 +105,33 @@ export function WorkHistoryPanel({
   active,
   children,
   collapseWhenContentFollows = false,
+  collapseOnCompletion = true,
   completedAtMs,
   defaultExpanded = active,
   hasDetails,
   onExpandedChange,
   panelId,
+  pendingApprovalId,
   startedAtMs,
 }: {
   active: boolean;
   /** 面板正文；可折叠的明细用 WorkHistoryDetails 包裹，其余节点始终可见。 */
   children?: ReactNode;
   collapseWhenContentFollows?: boolean;
+  collapseOnCompletion?: boolean;
   completedAtMs?: number | null;
   defaultExpanded?: boolean;
   hasDetails: boolean;
   onExpandedChange?: WorkHistoryExpandedChangeHandler;
   panelId?: string;
+  pendingApprovalId?: string;
   startedAtMs?: number | null;
 }) {
   const { t } = useI18n();
   const wasActiveForTimingRef = useRef(active);
   const wasActiveForExpansionRef = useRef(active);
   const hadFollowingContentRef = useRef(collapseWhenContentFollows);
+  const previousApprovalId = useRef(pendingApprovalId);
   const hasEverHadDetailsRef = useRef(hasDetails);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [capturedCompletedAtMs, setCapturedCompletedAtMs] = useState<number | null>(() => completedAtMs ?? null);
@@ -148,12 +153,15 @@ export function WorkHistoryPanel({
 
   useLayoutEffect(() => {
     const shouldCollapseForFollowingContent = collapseWhenContentFollows && !hadFollowingContentRef.current;
-    const shouldCollapseForCompletedTurn = shouldCollapseCompletedWorkHistory({
+    const shouldCollapseForCompletedTurn = collapseOnCompletion && shouldCollapseCompletedWorkHistory({
       defaultExpanded,
       runActive: active,
       wasActive: wasActiveForExpansionRef.current,
     });
-    if (shouldCollapseForFollowingContent || shouldCollapseForCompletedTurn) {
+    if (pendingApprovalId && pendingApprovalId !== previousApprovalId.current) {
+      // Reveal a new decision once, even if earlier work was closed. The user can then fold it again.
+      setManualExpanded(true);
+    } else if (shouldCollapseForFollowingContent || shouldCollapseForCompletedTurn) {
       // Final content replaces transient progress as the primary transcript surface.
       setManualExpanded(false);
     } else if (hasDetails && !hasEverHadDetailsRef.current && defaultExpanded) {
@@ -163,8 +171,9 @@ export function WorkHistoryPanel({
     }
     if (hasDetails) hasEverHadDetailsRef.current = true;
     hadFollowingContentRef.current = collapseWhenContentFollows;
+    previousApprovalId.current = pendingApprovalId;
     wasActiveForExpansionRef.current = active;
-  }, [active, collapseWhenContentFollows, defaultExpanded, hasDetails]);
+  }, [active, collapseWhenContentFollows, collapseOnCompletion, defaultExpanded, hasDetails, pendingApprovalId]);
 
   useEffect(() => {
     if (!active) return undefined;
