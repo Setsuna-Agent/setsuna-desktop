@@ -5,6 +5,7 @@ import {
   type RuntimeAssistantMessagePhase,
   type RuntimeProviderReplayBlock,
   type RuntimeStreamItem,
+  type RuntimeToolCall,
 } from '@setsuna-desktop/contracts';
 import type {
   AssistantMessage,
@@ -118,18 +119,18 @@ export async function* bridgePiStream(
       continue;
     }
     if (event.type === 'toolcall_end') {
-      const call = toRuntimeToolCall(event.toolCall);
+      const call = toRuntimeToolCall(event.toolCall, event.partial.stopReason);
       const item = yield* completeItem(
         state,
         event.contentIndex,
         'tool_call',
-        JSON.stringify(event.toolCall.arguments),
+        call.arguments,
       );
       if (item) {
         yield {
           type: 'item_completed',
           item: {
-            ...runtimeItem(item, 'completed'),
+            ...runtimeItem(item, call.argumentsError ? 'failed' : 'completed'),
             name: call.name,
             toolCall: call,
           },
@@ -162,7 +163,7 @@ export async function* bridgePiStream(
     : terminal;
   const toolCalls = normalizedTerminal.content
     .filter((block): block is ToolCall => block.type === 'toolCall')
-    .map(toRuntimeToolCall);
+    .map((block) => toRuntimeToolCall(block, normalizedTerminal.stopReason));
   const providerMetadata = providerMetadataForAssistant(normalizedTerminal, replayContext);
   if (providerMetadata) yield { type: 'assistant_metadata', providerMetadata };
   if (toolCalls.length) yield { type: 'tool_calls', toolCalls };
@@ -328,7 +329,8 @@ function providerMetadataForAssistant(
       type: 'tool_call',
       id,
       name: block.name,
-      arguments: sanitizeRuntimeJsonValue(block.arguments) ?? {},
+      // Keep the call ID and signatures for its paired error result, without replaying Pi's fallback as real input.
+      arguments: block.argumentsError ? null : sanitizeRuntimeJsonValue(block.arguments) ?? {},
       ...(itemId ? { itemId } : {}),
       ...(block.thoughtSignature ? { thoughtSignature: block.thoughtSignature } : {}),
       ...(block.namespace ? { namespace: block.namespace } : {}),
@@ -377,13 +379,23 @@ function textPhase(block: TextContent | ThinkingContent | ToolCall | undefined):
   }
 }
 
-function toRuntimeToolCall(toolCall: ToolCall) {
-  // Pi replaces malformed final arguments with {}; never execute that fallback.
-  if (toolCall.argumentsError) throw new Error(toolCall.argumentsError);
+function toRuntimeToolCall(toolCall: ToolCall, stopReason: AssistantMessage['stopReason']): RuntimeToolCall {
+  const identity = { id: callId(toolCall.id), name: toolCall.name };
+  if (toolCall.argumentsError) {
+    // V8 can quote the input in the diagnostic itself, before Pi's multiline dump.
+    const diagnostic = toolCall.argumentsError.split('\n', 1)[0];
+    const position = /\bJSON at position (\d{1,10})(?: \(line \d+ column \d+\))?$/u.exec(diagnostic)?.[1];
+    return {
+      ...identity,
+      arguments: '',
+      argumentsError: `Invalid JSON tool arguments${position ? ` at position ${position}` : ''}. The tool did not run. Retry with a complete JSON object. Split large inputs into smaller calls.`,
+    };
+  }
   return {
-    id: callId(toolCall.id),
-    name: toolCall.name,
+    ...identity,
     arguments: JSON.stringify(toolCall.arguments),
+    // Even parseable siblings of a truncated call must be regenerated before dispatch.
+    ...(stopReason === 'length' ? { argumentsError: 'The output limit interrupted this tool batch. The tool did not run. Retry with smaller calls.' } : {}),
   };
 }
 

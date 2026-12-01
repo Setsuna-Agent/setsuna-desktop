@@ -167,7 +167,7 @@ export function upsertRuntimeToolCall(toolCalls: RuntimeToolCall[], next: Runtim
   copy[index] = {
     ...copy[index],
     ...next,
-    arguments: next.arguments || copy[index]?.arguments || '',
+    arguments: next.argumentsError ? next.arguments : next.arguments || copy[index]?.arguments || '',
   };
   return copy;
 }

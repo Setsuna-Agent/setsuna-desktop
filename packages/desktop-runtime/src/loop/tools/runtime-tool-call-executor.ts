@@ -207,6 +207,7 @@ export class RuntimeToolCallExecutor {
     // 只收集连续批次；保留模型输出顺序，避免后面的工具依赖前一个工具结果时被提前执行。
     for (let index = startIndex; index < toolCalls.length; index += 1) {
       const toolCall = toolCalls[index];
+      if (toolCall.argumentsError) break;
       const parsedArguments = parseToolArguments(toolCall.arguments);
       if (!(await toolRouter.canRunInParallel(toolCall, parsedArguments))) break;
       const readFileKey = parallelReadFileKey(toolCall, parsedArguments);
@@ -232,6 +233,10 @@ export class RuntimeToolCallExecutor {
     let parsedArguments: unknown;
     try {
       throwIfAborted(context.signal);
+      if (toolCall.argumentsError) {
+        await this.publishToolCompleted(context.threadId, context.turnId, toolCall, undefined, 'error', toolCall.argumentsError);
+        return this.publishToolMessage(context.threadId, context.turnId, toolCall, toolCall.argumentsError, 'error');
+      }
       parsedArguments = parseToolArguments(toolCall.arguments);
       if (toolCall.name === RUN_CODE_TOOL_NAME) {
         if (!toolRouter || !this.options.toolProgramRuntime) throw new Error('Tool program runtime is unavailable.');

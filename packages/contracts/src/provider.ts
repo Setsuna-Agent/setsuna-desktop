@@ -47,6 +47,8 @@ export type RuntimeToolCall = {
   id: string;
   name: string;
   arguments: string;
+  /** Return this diagnostic as the tool result without executing the call. */
+  argumentsError?: string;
 };
 
 export type RuntimeToolCallDelta = {

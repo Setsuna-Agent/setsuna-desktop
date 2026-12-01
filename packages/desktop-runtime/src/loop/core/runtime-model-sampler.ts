@@ -219,7 +219,10 @@ export class RuntimeModelSampler {
     await this.options.streamEvents.completeLegacyStreamItems(mirror, threadId, turnId, assistantMessageId);
     const memoryCitation = await output.finish();
     const text = output.text();
-    if (finishReason === 'length') throw new Error('Model output reached its token limit before completing. The turn was not marked complete.');
+    // A rejected batch can return its errors to the model. Unfinished answers and executable calls still stop here.
+    if (finishReason === 'length' && (!toolCalls.length || toolCalls.some((call) => !call.argumentsError))) {
+      throw new Error('Model output reached its token limit before completing. The turn was not marked complete.');
+    }
     if (!text.trim() && !toolCalls.length) {
       // Reasoning travels on its own stream channel, so an empty content channel is an explicit
       // provider-boundary failure instead of a tag-parsing decision.

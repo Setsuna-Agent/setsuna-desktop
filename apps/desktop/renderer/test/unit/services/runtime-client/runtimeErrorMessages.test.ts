@@ -11,6 +11,7 @@ describe('runtime error display messages', () => {
     ['Workspace is unavailable: project_old', 'runtimeError.projectUnavailable'],
     ['Temporary workspace is unavailable.', 'runtimeError.temporaryWorkspaceUnavailable'],
     ['404 status code (no body)', 'runtimeError.modelEndpointNotFound'],
+    ["Expected ',' or '}' after property value in JSON at position 6479 (line 1 column 6480)\n\nReceived arguments:\n{\"action\":\"insert\"", 'runtimeError.invalidToolArguments'],
   ])('classifies current and persisted error %s', (error, expectedKey) => {
     expect(runtimeErrorDisplayMessage(error, translateKey)).toBe(expectedKey);
     const wrapped = new Error(`Error invoking remote method 'runtime:request': Error: ${error} (POST /v1/threads/thread_old/turns)`);
