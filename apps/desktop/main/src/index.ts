@@ -91,8 +91,9 @@ import { DesktopUpdateInstallCoordinator, updateInstallUnsavedDialog } from './w
 import { diagnoseBuiltinComputerUse } from './composition/builtin-main-features.js';
 
 // Reject unsupported hosts before acquiring locks or creating the data directory.
-if (process.platform !== 'darwin' && process.platform !== 'win32') {
-  throw new Error(`Setsuna Desktop supports macOS and Windows only. Unsupported platform: ${process.platform}.`);
+// Linux builds are experimental: they start without the native desktop-control and sandbox helpers.
+if (process.platform !== 'darwin' && process.platform !== 'win32' && process.platform !== 'linux') {
+  throw new Error(`Unsupported platform: ${process.platform}.`);
 }
 registerBuiltinMainFeatureSchemes();
 
@@ -146,6 +147,9 @@ const updateInstallCoordinator = new DesktopUpdateInstallCoordinator({
   },
 });
 const usesCustomFrame = process.platform === 'win32';
+// Electron 的默认应用菜单只在 macOS 交给系统菜单栏；Windows 用自绘菜单栏，
+// Linux 保留系统标题栏但不需要这条 File/Edit/View/Window 原生菜单。
+const hidesNativeApplicationMenu = process.platform !== 'darwin';
 const isComputerUseLab = app.isPackaged && app.getName() === COMPUTER_USE_LAB_APP_NAME;
 const desktopInstanceProfile = resolveDesktopInstanceProfile({
   appDataRoot: app.getPath('appData'),
@@ -249,7 +253,7 @@ async function createWindow(): Promise<void> {
   installCloseBehavior(currentMainWindow);
   const unregisterDataRootState = registerDataRootIpc(dataRootCoordinator);
   registerWindowsTitlebarDoubleClick(currentMainWindow);
-  if (usesCustomFrame) currentMainWindow.setMenu(null);
+  if (hidesNativeApplicationMenu) currentMainWindow.setMenu(null);
   currentMainWindow.on('closed', () => {
     startupClosedBeforeHandoff = startupInProgress;
     if (mainWindow === currentMainWindow) mainWindow = desktopWindows.all()[0] ?? null;
@@ -484,7 +488,7 @@ async function createWindow(): Promise<void> {
           registerMainWindowNavigationGuards(window, (url) => shell.openExternal(url));
           registerWindowsTitlebarDoubleClick(window);
           installCloseBehavior(window);
-          if (usesCustomFrame) window.setMenu(null);
+          if (hidesNativeApplicationMenu) window.setMenu(null);
           return window;
         },
       });
@@ -526,7 +530,7 @@ async function createDataRootMaintenanceWindow(): Promise<void> {
   mainWindow = currentMainWindow;
   trackDesktopWindowState(currentMainWindow, profileLayout.windowStatePath);
   registerWindowsTitlebarDoubleClick(currentMainWindow);
-  if (usesCustomFrame) currentMainWindow.setMenu(null);
+  if (hidesNativeApplicationMenu) currentMainWindow.setMenu(null);
   registerWindowIpc({
     macTrafficLightPosition: getMacTrafficLightPosition,
   });
@@ -581,7 +585,7 @@ function createMainBrowserWindow(desktopIcon: NativeImage | undefined, bounds: R
     frame: !usesCustomFrame,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : undefined,
     trafficLightPosition: process.platform === 'darwin' ? getMacTrafficLightPosition(1) : undefined,
-    autoHideMenuBar: usesCustomFrame,
+    autoHideMenuBar: hidesNativeApplicationMenu,
     ...resolveMainWindowSurfaceOptions(),
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
     visualEffectState: process.platform === 'darwin' ? 'active' : undefined,

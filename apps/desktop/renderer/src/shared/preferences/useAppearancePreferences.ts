@@ -11,7 +11,7 @@ export const fontWeightOptions = [
 ] as const;
 export type FontWeightMode = typeof fontWeightOptions[number]['value'];
 
-export type FontPlatform = 'mac' | 'windows';
+export type FontPlatform = 'mac' | 'windows' | 'linux';
 type FontPlatformScope = FontPlatform | 'all';
 type FontFamilyOptionConfig = {
   label: string;
@@ -20,29 +20,36 @@ type FontFamilyOptionConfig = {
   platforms: readonly FontPlatformScope[];
 };
 
+/**
+ * Linux 没有 PingFang/YaHei 系列字体，缺这段回退时中文只能交给 fontconfig 隐式兜底，
+ * 实际表现通常是整片方块字。
+ */
+const cjkSansFallback = '"Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei"';
+const cjkSerifFallback = '"Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC"';
+
 export const fontFamilyOptions = [
   {
     label: 'System Default',
     value: 'system',
-    css: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif',
+    css: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", ${cjkSansFallback}, ui-sans-serif, system-ui, sans-serif`,
     platforms: ['all'],
   },
   {
     label: 'Figtree',
     value: 'figtree',
-    css: '"Figtree", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif',
+    css: `"Figtree", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", ${cjkSansFallback}, ui-sans-serif, system-ui, sans-serif`,
     platforms: ['all'],
   },
   {
     label: 'Geist Sans',
     value: 'geist',
-    css: 'Geist, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    css: `Geist, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", ${cjkSansFallback}, sans-serif`,
     platforms: ['all'],
   },
   {
     label: 'Inter',
     value: 'inter',
-    css: 'Inter, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif',
+    css: `Inter, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei UI", ${cjkSansFallback}, ui-sans-serif, system-ui, sans-serif`,
     platforms: ['all'],
   },
   {
@@ -60,19 +67,19 @@ export const fontFamilyOptions = [
   {
     label: 'Arial',
     value: 'arial',
-    css: 'Arial, "Helvetica Neue", Helvetica, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", sans-serif',
+    css: `Arial, "Helvetica Neue", Helvetica, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", ${cjkSansFallback}, sans-serif`,
     platforms: ['all'],
   },
   {
     label: 'Arial Narrow',
     value: 'arialNarrow',
-    css: '"Arial Narrow", Arial, "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", sans-serif',
+    css: `"Arial Narrow", Arial, "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", ${cjkSansFallback}, sans-serif`,
     platforms: ['all'],
   },
   {
     label: 'Arial Black',
     value: 'arialBlack',
-    css: '"Arial Black", Arial, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", sans-serif',
+    css: `"Arial Black", Arial, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", ${cjkSansFallback}, sans-serif`,
     platforms: ['all'],
   },
   {
@@ -144,7 +151,7 @@ export const fontFamilyOptions = [
   {
     label: 'Courier New',
     value: 'courierNew',
-    css: '"Courier New", Consolas, Menlo, Monaco, monospace',
+    css: `"Courier New", Consolas, Menlo, Monaco, ${cjkSansFallback}, monospace`,
     platforms: ['all'],
   },
   {
@@ -174,13 +181,13 @@ export const fontFamilyOptions = [
   {
     label: 'Georgia',
     value: 'georgia',
-    css: 'Georgia, "Times New Roman", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", serif',
+    css: `Georgia, "Times New Roman", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", ${cjkSerifFallback}, serif`,
     platforms: ['all'],
   },
   {
     label: 'Times New Roman',
     value: 'timesNewRoman',
-    css: '"Times New Roman", Times, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", serif',
+    css: `"Times New Roman", Times, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", ${cjkSerifFallback}, serif`,
     platforms: ['all'],
   },
   {
@@ -204,7 +211,7 @@ export const fontFamilyOptions = [
   {
     label: 'Verdana',
     value: 'verdana',
-    css: 'Verdana, Geneva, "Segoe UI", "Microsoft YaHei UI", sans-serif',
+    css: `Verdana, Geneva, "Segoe UI", "Microsoft YaHei UI", ${cjkSansFallback}, sans-serif`,
     platforms: ['all'],
   },
   {
@@ -341,6 +348,7 @@ export function getFontPlatform(): FontPlatform {
   if (typeof navigator === 'undefined') return 'mac';
   const platformText = `${navigator.userAgent} ${navigator.platform}`.toLowerCase();
   if (platformText.includes('win')) return 'windows';
+  if (platformText.includes('linux') || platformText.includes('x11')) return 'linux';
   return 'mac';
 }
 

@@ -1,9 +1,10 @@
 :root {
   color-scheme: light;
   /* 渲染前默认值与外观设置中的系统字体和标准字重保持一致。 */
-  --app-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
+  /* 末尾的 Noto/Source Han 系列是 Linux 中文字体回退，否则只能依赖 fontconfig 隐式兜底。 */
+  --app-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', ui-sans-serif, system-ui, sans-serif;
   --app-font-weight: 500;
-  --app-code-font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  --app-code-font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'DejaVu Sans Mono', 'Noto Sans Mono', monospace;
   --app-font-size: 14px;
   --app-visual-viewport-height: 100dvh;
   --app-page-scale: 1;

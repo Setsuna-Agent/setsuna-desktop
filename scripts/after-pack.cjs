@@ -11,7 +11,10 @@ exports.default = async function afterPack(context) {
   const { verifyComputerUseResources } = await import(pathToFileURL(require.resolve('./computer-use-resources.mjs')).href);
   const moduleUrl = pathToFileURL(require.resolve('./ripgrep/prepare-ripgrep.mjs')).href;
   const { electronBuilderArchName, verifyPreparedRipgrep } = await import(moduleUrl);
-  await verifyComputerUseResources({ resourcesDir, platform: context.electronPlatformName, arch: electronBuilderArchName(context.arch) });
+  // Linux builds ship no native desktop-control helper, so there is nothing to verify.
+  if (context.electronPlatformName !== 'linux') {
+    await verifyComputerUseResources({ resourcesDir, platform: context.electronPlatformName, arch: electronBuilderArchName(context.arch) });
+  }
   await verifyPreparedRipgrep({
     platform: context.electronPlatformName,
     arch: electronBuilderArchName(context.arch),
@@ -51,7 +54,9 @@ exports.default = async function afterPack(context) {
   if (context.electronPlatformName === process.platform && electronBuilderArchName(context.arch) === process.arch) {
     const executable = context.electronPlatformName === 'darwin'
       ? path.join(appPath, 'Contents', 'MacOS', context.packager.appInfo.productFilename)
-      : path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.exe`);
+      : context.electronPlatformName === 'win32'
+        ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.exe`)
+        : path.join(context.appOutDir, context.packager.executableName);
     // CI builds inside the checkout. Isolate the archive so Node cannot satisfy
     // a missing packaged dependency from the repository's ancestor node_modules.
     const smokeRoot = await mkdtemp(path.join(tmpdir(), 'setsuna-packaged-runtime-'));

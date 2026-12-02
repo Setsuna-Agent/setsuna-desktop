@@ -25,7 +25,9 @@
   background: transparent;
 }
 
-:root[data-theme='light'] .app-shell--with-navigation.app-shell--window-focused {
+/* 半透明基底只在 macOS 配合窗口 vibrancy 成立；Linux 没有 vibrancy，
+   半透明只会透出窗口底色，表现为整片发灰和内容透叠。 */
+:root:not([data-desktop-platform='linux'])[data-theme='light'] .app-shell--with-navigation.app-shell--window-focused {
   --app-navigation-surface-opacity: 80%;
 }
 
@@ -320,6 +322,11 @@
   --app-topbar-native-controls-inset: 12px;
   /* 三个按钮、两个按钮间距与右侧留白共同决定标题栏预留宽度。 */
   --app-titlebar-control-width: calc(3 * var(--app-topbar-navigation-control-size) + 2 * var(--app-toolbar-action-gap) + var(--app-topbar-item-gap));
+}
+
+:root[data-desktop-platform='linux'] {
+  /* Linux 的窗口按钮来自系统标题栏，不应继承 macOS 红绿灯的 82px 留白。 */
+  --app-topbar-native-controls-inset: 12px;
 }
 
 :root[data-desktop-platform='win32'] .app-topbar__right {

@@ -8,7 +8,7 @@
   --question: #f7f7f8;
   --code: #f5f5f6;
   --link: #3d5bb8;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
   font-size: 15px;
   line-height: 1.85;
   color: var(--text);
@@ -59,7 +59,7 @@ main {
 .chat-markdown :is(ul, ol) { margin: 12px 0 20px; padding-left: 24px; }
 .chat-markdown li { margin: 6px 0; }
 .chat-markdown li > p { margin: 6px 0; }
-.chat-markdown :is(pre, code) { font-family: "SFMono-Regular", Consolas, Menlo, monospace; font-size: 13px; }
+.chat-markdown :is(pre, code) { font-family: "SFMono-Regular", Consolas, Menlo, "DejaVu Sans Mono", "Noto Sans Mono", monospace; font-size: 13px; }
 .chat-markdown code { padding: 3px 6px; border-radius: 6px; background: var(--code); }
 .chat-markdown pre { margin: 20px 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--code); line-height: 1.7; overflow-x: auto; }
 .chat-markdown pre code { padding: 0; border-radius: 0; background: none; }

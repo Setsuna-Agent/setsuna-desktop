@@ -7,8 +7,8 @@ export function resolveMainWindowSurfaceOptions(
   platform: NodeJS.Platform = process.platform,
   dark = false,
 ): MainWindowSurfaceOptions {
-  if (platform === 'win32') {
-    // Keep the HWND opaque and match its backing color to the renderer's translucent shell.
+  if (platform === 'win32' || platform === 'linux') {
+    // Keep the window opaque with a concrete backing color; neither platform has macOS vibrancy.
     return {
       transparent: false,
       backgroundColor: dark ? '#1b1b1b' : '#f7f6fa',
