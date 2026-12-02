@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { runtimeText, type RuntimeInterfaceLanguage, type RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import type { ToolExecutionContext, ToolExecutionResult } from '../../ports/tool-host.js';
 import { readThreadAttachmentImage, type ThreadAttachmentImageSource } from '../../utils/thread-attachment-image.js';
+import { nativeImageCodecAvailable } from '../../utils/native-image-codec.js';
 import { numberArg, objectInput, requiredStringArg } from './tool-input.js';
 
 export const DESIGN_CROP_IMAGE_TOOL_NAME = 'design_crop_image';
@@ -41,6 +42,12 @@ export async function cropDesignImage(
   context: ToolExecutionContext,
 ): Promise<ToolExecutionResult> {
   const text = runtimeText(context.interfaceLanguage);
+  if (!nativeImageCodecAvailable) {
+    throw new Error(text(
+      'Cropping needs the native image codec, which this Linux build does not ship.',
+      '图片裁切依赖原生图片编解码器，当前 Linux 构建不提供。',
+    ));
+  }
   const args = objectInput(input);
   const attachmentId = requiredStringArg(args.attachmentId, 'attachmentId');
   const region = objectInput(args.region);
