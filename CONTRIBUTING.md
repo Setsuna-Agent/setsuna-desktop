@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping build Setsuna Desktop.
+If you are new to the codebase, [follow one chat message through the desktop app](docs/architecture/README.md) or [find the package responsible for a feature](docs/features/README.md). Both guides are in Chinese.
 
 ## Local Setup
 

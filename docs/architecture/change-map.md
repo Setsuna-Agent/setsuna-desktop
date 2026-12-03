@@ -2,11 +2,18 @@
 
 Setsuna Desktop 的关键功能通常跨越多个模块。这篇文档列出常见改动的最短完整链路，用来避免只改一层后留下协议漂移。
 
+| 你准备改什么 | 对照哪条链路 |
+| --- | --- |
+| 给界面增加一个查询、按钮动作或系统能力 | [Runtime 操作](#新增-runtime-query-或-command) · [Electron 和 preload](#新增-electron--preload-能力) |
+| 消息、回合或状态在重启后仍要保留 | [线程字段](#新增线程字段) · [持久事件](#新增持久事件) · [存储](#新增-store-或持久化字段) |
+| Agent 要使用新的模型或工具 | [模型供应商与协议](#新增模型供应商或协议能力) · [工具](#新增工具) |
+| 想改聊天行为、启动或发布 | [聊天](#修改聊天行为) · [数据目录与启动](#修改数据根或启动流程) · [构建与发布](#修改构建或发布) |
+
 ## 新增 Runtime query 或 command
 
 先判定业务 owner：
 
-- Feature 专用行为：在 `packages/features/<feature>/contracts` 定义 typed operation，由同 Feature runtime module 注册 route，renderer 使用 Feature-owned typed client/controller。不要扩充 `DesktopRuntimeClient`。
+- Feature 专用行为：在 `packages/features/<feature>/src/contracts` 定义 typed operation，由同 Feature runtime module 注册 route，renderer 使用 Feature-owned typed client/controller。不要扩充 `DesktopRuntimeClient`。
 - Core 通用行为：在 `packages/contracts` 定义 DTO/client contract，由 runtime Core route 调用现有 use case/port，renderer domain client 实现对应方法。
 
 两类路径都要求 transport adapter 只解析协议、调用业务 owner 并映射错误；事务、取消、资源清理和并发协调不能留在 route。

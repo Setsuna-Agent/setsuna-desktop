@@ -1,4 +1,6 @@
-# Diagnostics
+# 本机诊断日志
+
+窗口无响应、界面加载失败或运行时意外退出时，在「设置 → 系统 → 日志」点「打开日志目录」。开发版和正式版各有独立日志，排查时打开出现问题的那个版本。
 
 源码：`packages/features/diagnostics/`。Feature 参与 main、preload 和 renderer；runtime 子进程的生命周期由宿主 `RuntimeProcess` 观察，目前没有独立 runtime entry。
 

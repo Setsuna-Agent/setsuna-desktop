@@ -83,7 +83,7 @@ Starting with **v0.4.0**, the macOS app is code-signed and notarized by Apple. T
 
 If you're upgrading from v0.3.x or earlier on macOS, quit the app and install the new version using the DMG. After this one-time step, you can download future updates in the app and click **Restart to install**.
 
-After opening the app, add your model provider in **Settings → Model providers**.
+For a walkthrough of **Settings → Model providers**, choosing a local project, and verifying an answer against a file, see the [first project conversation guide (简体中文)](docs/first-conversation.md).
 
 ## Run from source
 

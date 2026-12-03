@@ -1,5 +1,7 @@
 # MCP Feature
 
+如果你已经有 MCP 服务，在 MCP 管理页点「新增 MCP 服务」，按服务提供的配置填写本机命令或远程地址，点「获取工具」并选择允许使用的工具。需要登录的服务按「连接」提示完成授权。要让其他 Agent 读取 Setsuna 当前的画布，请到稿件的[设计设置中开启外部访问](design.md#在外部-agent-中读取设计)。
+
 MCP 的协议实现与 Agent 工具业务位于 `packages/features/mcp/`。Desktop runtime 只保留持久化、本机能力、审批事件以及与现有 REST/App Server/ToolHost 的兼容适配。
 
 ## 所有权

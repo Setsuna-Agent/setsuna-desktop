@@ -1,6 +1,6 @@
 # 数据与安全边界
 
-Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应用中用窄桥接、路径约束、审批、凭据隐藏和可恢复写入降低误操作与越权风险。
+读文件、执行命令、连接模型分别需要不同的权限。这篇说明本机数据存在哪里、哪个进程持有凭据，以及一次工具调用经过哪些检查。
 
 ## 数据根
 
@@ -21,13 +21,14 @@ Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应�
 
 ## Bootstrap 元数据
 
-系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 不保存业务数据，只保存：
+主进程需要在打开业务数据之前找到正确的数据根。系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 保存启动与恢复所需的信息：
 
 - 当前数据根位置指针。
 - pending 迁移/导入事务。
 - 跨正常和维护 profile 的稳定实例锁。
 - 迁移后保留旧根的清理登记。
 - 路径、目录身份、所有权 ID、进程 ID 和恢复阶段。
+- [桌面诊断日志](../features/diagnostics.md)也写在 bootstrap 下的 `logs/`，因此迁移数据根后仍能找到启动故障记录。
 
 这样 main 可以在 Chromium profile 初始化前定位真正数据根，并从 rename 或崩溃中恢复。详细状态机见 [数据根模块](../desktop/main/data-root.md)。
 

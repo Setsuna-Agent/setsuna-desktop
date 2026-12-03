@@ -1,8 +1,15 @@
-# Chat
+# 聊天界面
 
-源码目录：`apps/desktop/renderer/src/features/chat/`
+输入框里尚未发送的草稿由界面管理。发给模型以后，对话和工具状态由 runtime 保存，界面根据快照与后续事件更新。排查问题时，先确定它发生在发送之前还是之后。
 
-Chat feature 把 runtime thread snapshot 投影为对话 UI，并负责 composer、附件、队列动作、工具运行、Markdown 和 Plugin 使用归因。Chat route 拥有 conversation/composer/details/workspace 子 Slot；Feature-owned 工具结果通过 Chat typed chain resolver 嵌入时间线。Runtime message/event 仍是持久化真源。
+| 用户看到什么 | 到哪里找 |
+| --- | --- |
+| 草稿、附件或当前模型不对 | [输入框状态](#composer-state) · [引用与附件](#mentions-与附件) |
+| 提交、取消或立即发送后状态不对 | [发送与队列动作](#turn-actions) · [运行时执行过程](../../core/runtime/agent-loop.md) |
+| 消息有重复、顺序异常或滚动位置跳动 | [消息与时间线](#message-display-与-timeline) · [流式显示与滚动](#streaming-与滚动) |
+| 模型在等审批，或工具结果展示异常 | [工具调用](#tool-runs) · [各功能提供的结果视图](#feature-tool-results-与-plugin-usage) |
+
+聊天页面和各子区域的编排位于 [renderer 的 chat 目录](../../../apps/desktop/renderer/src/features/chat)。消息列表、输入框、详情和工作区都有自己的界面插槽，功能可以在规定位置展示结果。
 
 ## 子目录
 

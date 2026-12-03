@@ -1,4 +1,6 @@
-# Model Provider Feature
+# 模型服务如何接入供应商
+
+配置第一个模型、测试连接和选择对话模型，见[第一次项目对话](../first-conversation.md)。如果你在排查同一请求换了供应商就失败，从下面的调用链开始；厂商协议在 runtime 解析，界面只编辑配置。
 
 模型供应商实现位于 `packages/features/model-provider/`。Desktop runtime 只保留稳定的 `ModelClient` port、图片资产解析 wrapper 与 Feature composition 绑定，不再维护协议客户端。
 

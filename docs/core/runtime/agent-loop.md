@@ -1,69 +1,12 @@
-# Agent Loop
+# 一轮 Agent 对话怎样执行
 
-源码：`packages/desktop-runtime/src/loop/`
+用户点一次发送，runtime 可能要调用模型好几次。第一次模型要求读文件，下一次根据工具结果继续作答，这些步骤都属于同一个 `turn`。本页从普通问答讲起，再查取消、排队和后台任务。
 
-`AgentLoop` 是 runtime 对 thread/turn 行为的 facade。实际工作按 `core / context / lifecycle / tools` 拆给协作者；Goal、Collaboration、Memory、自动标题等纵向能力通过 Feature control 延迟绑定，避免一个类同时承担所有状态机。
+- 发送之后没有开始执行，查[准入与创建](#1-准入与创建)和[已有活动轮次时如何排队](#queued-input-与-steer)。
+- 已经出现工具请求，却一直没有结果，查[工具调用与审批](#5-tool-loop)。
+- 切走会话或点击停止后状态异常，查[取消与终态](#cancel-与终态)。界面漏收已保存的结果，查[事件顺序与恢复](../../architecture/runtime-flows.md#顺序和恢复)。
 
-## Facade
-
-入口：`loop/core/agent-loop.ts`
-
-公开能力包括：
-
-- Start/send turn。
-- Queue/steer/mailbox input。
-- Cancel。
-- Regenerate。
-- Review。
-- Goal/collaboration。
-- Context clear/compact。
-- User shell。
-- Thread delete。
-- Data migration readiness/shutdown。
-- Memory startup extraction。
-
-Facade 负责依赖组装、准入和窄事件桥接。新增横切能力时先寻找所属 coordinator；只有新的顶层 runtime action 才扩展 facade。
-
-## 内置提示词与回复语言
-
-`desktopSettings.interfaceLanguage` 同时选择界面语言和内置模型文案。采样上下文将它传入 `ToolExecutionContext`，各工具 owner 使用 `runtimeText` 就地维护中英文说明，共用参数结构和执行逻辑。基础指令、环境/权限、Skill 引导、工具策略、工具及参数描述按语言生成；MCP/扩展提供方内容、用户的项目规则、Skill 正文和工具结果保留原文。
-
-已选择的语言是默认回复语言；用户在当前请求或 steer 中明确要求另一语言时覆盖。没有保存语言设置的旧配置仍按用户请求和对话历史推断。每次采样末尾保留高权限的回复语言约束，覆盖工具前后说明、进度、工具参数中的用户可见文案和最终答复。设置变化在下一次采样生效，旧对话无需重建；专用 review 优先根据用户请求确定回复语言，调用方提供的语言只作兜底。
-
-## Core 协作者
-
-| 文件 | 职责 |
-| --- | --- |
-| `runtime-turn-run-factory.ts` | 创建 normal/review/mailbox/regenerate turn run |
-| `runtime-agent-turn-runner.ts` | 单 turn 的 sampling/tool 循环 |
-| `runtime-sampling-context-builder.ts` | 每步 config/environment/history/tool snapshot |
-| `runtime-model-sampler.ts` | 调用 `ModelClient` 与消费 stream |
-| `runtime-model-stream-event-publisher.ts` | Assistant/item/delta/tool event |
-| `runtime-model-input-guard.ts` | 附件/模型能力校验 |
-| `runtime-model-message-order.ts` | Tool call/result transaction 正规化 |
-| `runtime-provider-metadata.ts` | 最终 provider metadata 绑定 |
-| `runtime-task-model.ts` | 根据 task kind 选择模型 |
-| `runtime-usage.ts` | Sampling usage 累计 |
-| `runtime-thread-title-generation-host.ts` | 向自动标题 Feature 提供窄模型/事件/usage adapter |
-| `model-stream-output.ts` | Stream 输出收集 |
-| `runtime-turn-errors.ts` | Cancel/termination error |
-
-## Lifecycle 协作者
-
-| 文件 | 职责 |
-| --- | --- |
-| `turn-task-registry.ts` | 每线程 active task、取消和完成 |
-| `runtime-event-writer.ts` | 事件落盘后发布 |
-| `runtime-turn-input-coordinator.ts` | 用户输入、steer、mailbox |
-| `runtime-queued-turn-coordinator.ts` | 持久化 FIFO、原子取回、调度 |
-| `runtime-compaction-turn-coordinator.ts` | 显式 compaction task |
-| `runtime-hook-coordinator.ts` | Session/UserPrompt/Stop/Compact hooks |
-| `runtime-turn-finalizer.ts` | Message、Feature title commit、memory、completed；保留 turn usage 投影，不重复写统计明细 |
-| `runtime-turn-termination-coordinator.ts` | Cancel/error terminal event 串行化 |
-| `runtime-background-task-queue.ts` | 可取消后台任务 |
-| `turn-input-queue.ts` | Active turn 内部 steer 队列 |
-
-Goal 与 Collaboration 的 coordinator 分别位于 `packages/features/goal/src/runtime/runtime-goal-coordinator.ts` 和 `packages/features/collaboration/src/runtime/runtime-collaboration-coordinator.ts`，通过窄宿主 capability 接入调度；业务状态和恢复语义见 [Agent 状态 Feature](../../features/agent-state.md)。
+执行入口在 [AgentLoop](../../../packages/desktop-runtime/src/loop/core/agent-loop.ts)。模型接入、工具路由和存储分别由对应模块负责。
 
 ## 一次普通 turn
 
@@ -310,6 +253,67 @@ Memory mode 与 citation 仍属于 thread/message 持久 contract：前者参与
 - Background memory 不影响主回答终态。
 - Delete thread 要等待/取消相关 mutation。
 - Shutdown 后不接收新 turn/tool。
+
+## Facade
+
+入口：`loop/core/agent-loop.ts`
+
+公开能力包括：
+
+- Start/send turn。
+- Queue/steer/mailbox input。
+- Cancel。
+- Regenerate。
+- Review。
+- Goal/collaboration。
+- Context clear/compact。
+- User shell。
+- Thread delete。
+- Data migration readiness/shutdown。
+- Memory startup extraction。
+
+Facade 负责依赖组装、准入和窄事件桥接。新增横切能力时先寻找所属 coordinator；只有新的顶层 runtime action 才扩展 facade。
+
+## 内置提示词与回复语言
+
+`desktopSettings.interfaceLanguage` 同时选择界面语言和内置模型文案。采样上下文将它传入 `ToolExecutionContext`，各工具 owner 使用 `runtimeText` 就地维护中英文说明，共用参数结构和执行逻辑。基础指令、环境/权限、Skill 引导、工具策略、工具及参数描述按语言生成；MCP/扩展提供方内容、用户的项目规则、Skill 正文和工具结果保留原文。
+
+已选择的语言是默认回复语言；用户在当前请求或 steer 中明确要求另一语言时覆盖。没有保存语言设置的旧配置仍按用户请求和对话历史推断。每次采样末尾保留高权限的回复语言约束，覆盖工具前后说明、进度、工具参数中的用户可见文案和最终答复。设置变化在下一次采样生效，旧对话无需重建；专用 review 优先根据用户请求确定回复语言，调用方提供的语言只作兜底。
+
+## Core 协作者
+
+| 文件 | 职责 |
+| --- | --- |
+| `runtime-turn-run-factory.ts` | 创建 normal/review/mailbox/regenerate turn run |
+| `runtime-agent-turn-runner.ts` | 单 turn 的 sampling/tool 循环 |
+| `runtime-sampling-context-builder.ts` | 每步 config/environment/history/tool snapshot |
+| `runtime-model-sampler.ts` | 调用 `ModelClient` 与消费 stream |
+| `runtime-model-stream-event-publisher.ts` | Assistant/item/delta/tool event |
+| `runtime-model-input-guard.ts` | 附件/模型能力校验 |
+| `runtime-model-message-order.ts` | Tool call/result transaction 正规化 |
+| `runtime-provider-metadata.ts` | 最终 provider metadata 绑定 |
+| `runtime-task-model.ts` | 根据 task kind 选择模型 |
+| `runtime-usage.ts` | Sampling usage 累计 |
+| `runtime-thread-title-generation-host.ts` | 向自动标题 Feature 提供窄模型/事件/usage adapter |
+| `model-stream-output.ts` | Stream 输出收集 |
+| `runtime-turn-errors.ts` | Cancel/termination error |
+
+## Lifecycle 协作者
+
+| 文件 | 职责 |
+| --- | --- |
+| `turn-task-registry.ts` | 每线程 active task、取消和完成 |
+| `runtime-event-writer.ts` | 事件落盘后发布 |
+| `runtime-turn-input-coordinator.ts` | 用户输入、steer、mailbox |
+| `runtime-queued-turn-coordinator.ts` | 持久化 FIFO、原子取回、调度 |
+| `runtime-compaction-turn-coordinator.ts` | 显式 compaction task |
+| `runtime-hook-coordinator.ts` | Session/UserPrompt/Stop/Compact hooks |
+| `runtime-turn-finalizer.ts` | Message、Feature title commit、memory、completed；保留 turn usage 投影，不重复写统计明细 |
+| `runtime-turn-termination-coordinator.ts` | Cancel/error terminal event 串行化 |
+| `runtime-background-task-queue.ts` | 可取消后台任务 |
+| `turn-input-queue.ts` | Active turn 内部 steer 队列 |
+
+Goal 与 Collaboration 的 coordinator 分别位于 `packages/features/goal/src/runtime/runtime-goal-coordinator.ts` 和 `packages/features/collaboration/src/runtime/runtime-collaboration-coordinator.ts`，通过窄宿主 capability 接入调度；业务状态和恢复语义见 [Agent 状态 Feature](../../features/agent-state.md)。
 
 ## 测试
 

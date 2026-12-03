@@ -1,6 +1,14 @@
 # 运行链路
 
-这篇文档按时间顺序串起进程启动、普通请求、事件订阅、Agent turn、浏览器控制和关闭流程。需要理解“一个操作为什么会穿过这么多文件”时，从这里开始。
+排查时从症状对应的阶段进入。如果刚接手项目，先读[一次项目对话如何运行](README.md)，再查这里的时序与恢复条件。
+
+| 现象 | 先看哪里 |
+| --- | --- |
+| 启动停在 Logo，或新增功能拖慢首屏 | [主进程启动](#应用启动) · [界面何时放行](#renderer-初始化) |
+| 点击后请求没有生效 | [普通请求经过哪些层](#普通-rest-请求) |
+| 切换对话后漏了一段，或重连后出现重复 | [事件顺序与快照恢复](#顺序和恢复) |
+| 请求已接受，但一直没有最终回答 | [一轮执行的准入、工具调用与结束](#一次-agent-turn) |
+| 运行时意外退出、关闭或迁移后无法继续 | [runtime 子进程](#3-启动-runtime-子进程) · [关闭与迁移准入](#关闭与迁移准入) |
 
 ## 应用启动
 
@@ -30,22 +38,6 @@
 
 维护模式只创建数据迁移/恢复所需窗口，不启动 runtime、terminal、内置浏览器和 updater。
 
-### 启动性能约束（硬性）
-
-启动速度是所有现有功能与后续新增功能的验收指标。检查的终点是核心服务可用、`desktop.whenReady()` 放行和 renderer 首帧揭示，不能只计量 native window 或 Logo 出现时间。任何新增初始化都必须说明它是否属于主界面可用的必要依赖；外围功能的恢复、扫描、预热、自动检查和网络请求必须后台或按需执行，不能把自身完成 Promise 接到这些就绪条件上，也不能通过同步计算或无界并发争用把成本转嫁给首屏。
-
-外围任务异常或超时只影响所属功能，多个任务不能把等待时间串行累加到 Logo loading；后台任务必须有明确的生命周期和取消/迟到清理。修改启动链路时，用可控的慢任务、永不返回和失败场景验证核心 provider 仍可用，并对比相关就绪阶段耗时。必要的安全隔离和核心数据一致性继续在关键路径完成，外围功能不得借性能优化扩大权限或跳过数据校验。
-
-Main 在窗口创建前建立 Diagnostics Feature 的进程级 writer 并注册退出/无响应监听，构造不访问磁盘。事件发生后的写入排队异步执行，optional Main Feature 只注册日志目录 IPC，renderer/runtime 就绪与自动恢复不等待磁盘；`desktop-diagnostics.test.ts` 对比未启用与启用诊断的 `loadDesktopRenderer` / `desktop.whenReady()` 完成耗时，并覆盖写入挂起和失败。正常退出时仅在已有服务关闭流程中限时排空日志，不增加启动门槛。各进程生命周期只依赖共享 `DiagnosticReporter`，文件与设置 owner 见 [Diagnostics](../features/diagnostics.md)。
-
-Browser Feature 只把 controller、控制 server、权限边界和 IPC 接入核心激活，扩展恢复独立在后台进行。`packages/features/browser/test/integration/extension-startup.electron.test.ts` 在隔离的 Electron profile 中挂起原生扩展加载，验证 Browser provider 的健康检查和认证命令已经可用。释放 composition 会取消等待中的用户操作并卸载迟到的扩展。
-
-Notifications Feature 激活只注册认证 route、工具、实时完成事件订阅和点击回调，不读取磁盘或调用系统通知 API。Windows 开发通知的名称和图标登记延迟到首次实际发送，慢准备、失败与重试不进入核心就绪条件，关闭 Feature 会取消注册并拒绝迟到发送。开发任务栏的开始菜单入口在首帧揭示后后台准备，通知发送共享准备结果，应用退出取消未完成写入；慢目录访问或失败不参与 renderer/runtime 就绪等待。原生通知只在后台任务完成或显式工具执行时创建，失败不影响主界面；生命周期测试对比空 host 与启用通知的激活阶段，并验证启动时没有原生通知或准备调用。macOS 开发 supervisor 在启动 Electron 后才后台准备通知应用，慢准备与失败不阻止启动和计划重启，退出时取消外部命令并清理迟到结果；有效缓存直接复用，详见 [开发启动链路](../development/build-and-release.md#scriptsstart-electron-devts)。
-
-React 自定义应用的 service 构造和 Workspace Dependencies 绑定仅保存路径与 capability，不扫描应用、加载 SDK/Vite 或准备依赖。pnpm/Vite 只在获批安装、更新或信任任务中按需运行；打开读取绑定哈希的缓存。`plugin-react-app-startup.test.ts` 对比空应用与已安装应用在工具链挂起、失败时的 runtime health 耗时，验证就绪不调用包准备；service 生命周期测试覆盖挂起任务及排队任务的取消清理。
-
-应用构建器与插件构建器随应用内置，内容同步在后台执行，不参与 runtime ready。插件目录读取和显式使用构建器的请求共享同一同步任务；普通对话不等待它。退出时取消目录扫描，并排空已开始的安装事务，防止迟到结果再次写入或注册。`builtin-builders-startup.test.ts` 对比正常、挂起和失败同步时的健康检查与对话列表读取耗时，并验证关闭后不再安装迟到的目录结果。
-
 ### 3. 启动 runtime 子进程
 
 `apps/desktop/main/src/runtime/host.ts`：
@@ -61,13 +53,20 @@ Runtime 的 `src/cli.ts` 创建 server；`src/runtime/runtime-factory.ts` 组装
 
 运行后的子进程意外退出由 main 的 `runtime/runtime-process.ts` 在原生资源清理后按有限退避重启；正常关闭和首次启动失败不进入自动恢复。现有 HTTP/SSE Host 保持存活，订阅切换到新端口并保留已接收序号，写请求不重放。新进程仍须等待 Store 独占租约并完成异常 turn 结算，不能为缩短恢复时间绕过数据安全边界。恢复计时器仅在崩溃后创建，不增加首次就绪依赖。状态规则见 [RuntimeHost 异常退出恢复](../desktop/main/runtime-and-ipc.md#异常退出恢复)。
 
-Goal 和 Collaboration 的 Feature 投影使用 SQLite `feature_projection_checkpoints` 保存状态与已处理事件序号。读取时先校验 Feature 自己的 codec 和带 reducer 版本的 key，再回放检查点之后的事件；首次访问、版本变化或缓存损坏时从历史事件重建。检查点只是可重建缓存，历史事件仍是真源。Core 异常 turn 结算和 Goal 恢复仍在 runtime ready 前完成；Collaboration 的执行/交付账本仅在访问对应父线程时修复，不进行启动全量扫描。事件高水位直接查询线程序号，不加载或复制完整聊天记录。
+恢复时优先从 SQLite 检查点读取必要状态，旧数据或缺失摘要再回放事件。详细的恢复与按需读取规则见[存储的启动恢复](../core/runtime/storage.md#启动时需要读取哪些数据)。
 
-异常 turn 结算从 store 提取活动 turn ID。分区 checkpoint 的小型 recovery 摘要随 checkpoint 一起保存活动 turn ID 和生成图片引用；只有 checkpoint 序号等于最新事件序号时才能使用。旧 checkpoint 缺少摘要时读取一次消息/turn 状态并补齐摘要，不还原历史模型请求快照或填充完整会话缓存；旧版快照或尚未 checkpoint 的事件尾仍走完整迁移和回放。Goal 启动恢复直接读取已枚举线程的 Feature 投影，不为检查线程存在而再次读取完整会话。
+### 启动性能约束（硬性）
 
-生成图片清理先枚举本地 asset ID，再读取 checkpoint 的图片引用摘要；旧 store 可回退到单个会话的一致消息快照，避免分页期间消息变动导致漏掉引用。没有本地图片时不读取历史，已找到全部候选引用时提前结束扫描。
+用三个时点判断启动是否变慢：核心 runtime 可以响应、`desktop.whenReady()` 放行、主窗口揭示可交互的首帧。先完成本地权限隔离和必要的数据恢复。目录扫描、扩展恢复、原生通知准备和网络请求按需或在后台执行；即使其中一项挂起，用户也应当能进入工作台并使用核心服务。
 
-消息分页在完整 checkpoint 上按消息索引只读取请求区间。页面含需要推断阶段的旧助手消息或需要结算取消状态的工具时，回退到完整消息投影；未完成 checkpoint 的事件尾仍先回放，保证分页与完整会话的内容一致。Automation 启动迁移先只检查首条消息，私有 seed 匹配后才读取旧欢迎消息，避免读取无关会话的后续正文。
+后台工作还要限制同步开销与并发。应用关闭时取消未完成任务，清理迟到结果。修改启动链路时，比较开启与关闭该能力时三个阶段的耗时，并覆盖外围工作很慢、永不返回和失败的情况。实际例子如下。
+
+| 外围工作 | 怎样验证它可以晚于首帧或核心服务 |
+| --- | --- |
+| 写故障日志 | 挂起写入，主进程仍能加载工作台并放行 renderer。[诊断测试](../../apps/desktop/main/test/unit/diagnostics/desktop-diagnostics.test.ts) |
+| 恢复浏览器扩展 | 挂起扩展加载，浏览器控制服务仍能响应；关闭时卸载迟到的扩展。[浏览器集成测试](../../packages/features/browser/test/integration/extension-startup.electron.test.ts) |
+| 准备系统通知 | 启动时只注册回调，原生通知准备发生在首帧之后或第一次发送时。[通知生命周期](../features/notifications.md) · [开发启动流程](../development/build-and-release.md#scriptsstart-electron-devts) |
+| 准备 React 应用和构建器 | 挂起工具链或安装，runtime 仍能响应健康检查和对话读取。退出后不能再次注册或安装。[React 应用启动测试](../../packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts) · [构建器启动测试](../../packages/desktop-runtime/test/integration/builtin-builders-startup.test.ts) |
 
 ## Renderer 初始化
 

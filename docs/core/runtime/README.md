@@ -1,8 +1,15 @@
-# Desktop Runtime
+# 本地 Agent 运行时
 
-源码目录：`packages/desktop-runtime/`
+runtime 是应用在本机启动的服务。发送消息、调模型和工具、保存及恢复对话都经过它。主进程负责和它建立经过认证的连接。
 
-Desktop runtime 是本地 Agent service。它通过认证的 HTTP/SSE 服务 Electron main，内部用 ports/adapters 组合模型、工具、存储、MCP、Skill、Plugin、memory 和 workspace。
+| 想查的问题 | 先看 |
+| --- | --- |
+| 请求有没有到达本地服务，启动时恢复了什么？ | [服务入口与请求处理](server.md) |
+| 为什么这轮在等待、排队或重复调用模型？ | [一轮 Agent 对话怎样执行](agent-loop.md) |
+| 模型收到哪些历史，工具以哪个目录为基准？ | [上下文与工作目录](context-and-environment.md) |
+| 工具怎样选择、申请审批、返回结果？ | [工具宿主](tools-and-capabilities.md) |
+| 应用重开后，消息和附件从哪里恢复？ | [本地存储](storage.md) |
+| 要替换模型或存储实现，该接哪一层？ | [运行时接口与适配器](ports-and-adapters.md) · [模型供应商](../../features/model-provider.md) |
 
 ## 目录导航
 
@@ -110,15 +117,3 @@ packages/desktop-runtime/test/
 ```
 
 生产 `src/` 不放 `*.test.*`。Integration suite 的大型 setup 放 `packages/desktop-runtime/test/support/`，不要复制到每个场景。
-
-## 常见入口
-
-- 新 REST： [server.md](server.md)
-- Turn/取消/队列/Goal： [agent-loop.md](agent-loop.md)
-- Prompt/环境/compaction： [context-and-environment.md](context-and-environment.md)
-- 新 port/adapter： [ports-and-adapters.md](ports-and-adapters.md)
-- 数据文件/SQLite： [storage.md](storage.md)
-- Provider： [model-providers.md](../../features/model-provider.md)
-- MCP： [mcp.md](../../features/mcp.md)
-- 所有 Runtime Feature：[Feature inventory](../../features/README.md)
-- Tool/MCP/Skill/Plugin/Hook： [tools-and-capabilities.md](tools-and-capabilities.md)
