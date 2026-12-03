@@ -1,20 +1,18 @@
-# Builtin Skills
+# 创建和使用 Skill
 
-源码目录：`skills/`
+## 把自己的工作流程保存为 Skill
 
-这里存放随应用直接打包、无需安装 Plugin 就可用的内置 Skill。用户创建的 Skill 写入数据根 `runtime/user-skills/`；Plugin Skill 从已安装 Plugin 私有副本读取，编辑内容写入独立 override，避免改变 Plugin 完整性哈希。
+例如，你希望每次交接时都能从对话里提取已完成的工作和待办。
+
+1. 在侧栏打开「插件」，选择「Skills → 创建 → 用对话创建技能」。
+2. 告诉助手：「创建一个叫『交接笔记』的 Skill，ID 用 `handoff-notes`。当我要求交接时，从当前对话提取已完成事项和待办。待办只写对话中提到的负责人，没有提到就留空。」
+3. 如果对话提示审批，核对名称和创建操作后确认。保存后回到「Skills → 个人」，打开「交接笔记」，检查正文和启用状态。在要交接的对话里输入 `$`，选中这个 Skill，再发送「整理本次交接」。对照原对话检查事项和负责人。
+
+已有正文时，也可以在「创建」菜单里选「手动编写技能」。名称可以用中文。纯中文名称需要在「标识」栏另填一个稳定的 ID，例如 `handoff-notes`。以后改名时沿用原 ID。[各类 Skill 的保存位置](#三种-skill-来源)
 
 ## 当前内置 Skill
 
-| 目录 | 用途 |
-| --- | --- |
-| `create-mcp-in-chat/` | 在对话中收集结构化 MCP 配置并调用管理工具 |
-| `create-skill-in-chat/` | 在对话中生成完整 Skill 内容并保存为用户 Skill |
-| `goal-writer/` | 把用户显式 Goal 请求改写成持久、可验证且无 Token 预算的目标 |
-| `display-in-chat/` | 生成对话内的 OpenUI 图表、卡片、表格和本地交互展示 |
-| `design-canvas/` | 在设计画布中批量建层、绑定主题变量，按当前改动选择检查或预览 |
-
-具体行为以各目录的 `SKILL.md` 为准。
+[仓库的内置 Skill 目录](../../../skills/)按工作流组织。要判断一个 Skill 是否适合当前任务，打开其 `SKILL.md`，先读开头的 `description`。
 
 `display-in-chat` 的组件签名来自 renderer 实际注册的 OpenUI library；升级依赖或调整组件范围后运行 `pnpm generate:openui-catalog`。示例和签名生成到两种语言的 Skill 正文中，Agent 可通过现有 `read_skill` 分块加载，不需要扩大工作区外的文件读取权限。普通回合只注入 Skill 目录元信息。
 
@@ -107,25 +105,16 @@ runtime 不再用 `auto-activate`、插件/Skill 名称、标签、描述关键�
 
 ## `SKILL.md` 结构
 
-最小示例：
+这是「交接笔记」保存到文件后的样子。直接编写文件时，顶部两个字段分别是显示名称和适用场景。
 
 ```markdown
 ---
-name: "示例 Skill"
-description: "在明确的示例任务中使用。"
+name: "交接笔记"
+description: "用户要求交接当前对话的工作时，整理已完成事项和待办。"
 ---
 
-# 示例 Skill
-
-## Workflow
-
-1. 收集必要输入。
-2. 使用已有项目链路执行。
-3. 验证结果。
-
-## Constraints
-
-- 不读取任务范围外的文件。
+1. 从当前对话找出已经完成的工作和提过的待办，分别列出。
+2. 只在对话明确提到负责人时填写姓名，其余留空。
 ```
 
 `description` 应明确说明适用的任务和必要的排除条件，供模型判断是否需要该工作流，不要把通用技术名词当作自动执行条件。
@@ -155,21 +144,6 @@ Skill 本身不能把 secret 写入 manifest；认证仍走 MCP/native secret �
 
 新增适合市场按需安装的能力时，优先创建 Plugin Skill，而不是扩大默认内置 Skill 面。
 
-## 相关源码
+## 维护入口
 
-- `packages/desktop-runtime/src/adapters/skill/file-skill-registry.ts`
-- `skill-mcp-dependency-coordinator.ts`
-- `packages/desktop-runtime/src/adapters/tool/skill-management-tool-host.ts`
-- `packages/features/skills/src/contracts/`
-- `packages/features/skills/src/runtime/`
-- `packages/features/skills/src/renderer/`
-- `packages/contracts/src/skills.ts`
-- Renderer 页面 `packages/features/skills/src/renderer/SkillsCapabilitiesPage.tsx`
-
-## 测试
-
-- `packages/desktop-runtime/test/integration/adapters/skill/file-skill-registry.test.ts`
-- `packages/desktop-runtime/test/adapters/skill/skill-mcp-dependency-coordinator.test.ts`
-- `packages/desktop-runtime/test/adapters/tool/skill-management-tool-host.test.ts`
-- Runtime server capabilities tests。
-- `packages/features/skills/test/renderer/`。
+扫描、来源优先级和语言选择由[文件注册表](../../../packages/desktop-runtime/src/adapters/skill/file-skill-registry.ts)处理。用户编辑、启停和依赖安装从 [Skills Feature](../../../packages/features/skills/) 进入。改动来源或覆盖规则后，使用[注册表集成测试](../../../packages/desktop-runtime/test/integration/adapters/skill/file-skill-registry.test.ts)验证磁盘读取结果。

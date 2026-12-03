@@ -24,13 +24,13 @@ metadata:
 必需字段：
 
 - `name`：展示名称。
-- `description`：一句话说明这个 Skill 何时应该被使用。
 - `content`：完整的 `SKILL.md` 正文。
 
 可选字段：
 
-- `id`：稳定标识。用户未指定时由工具根据名称生成。
-- `enabled`：默认 `true`。
+- `description`：用一句话说明使用场景，方便下次选择此 Skill。
+- `id`：纯中文名称需要另给稳定的 ID，如「交接笔记」用 `handoff-notes`。新建时选用未占用的 ID。更新前查找已有 Skill 并传入原 ID，修改显示名称时也沿用它。
+- `enabled`：默认启用。更新时传入原启用状态，除非用户要求一并修改。
 
 ## 正文生成规则
 

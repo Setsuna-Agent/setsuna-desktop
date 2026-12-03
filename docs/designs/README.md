@@ -1,47 +1,26 @@
-# Cross-module Designs
+# 现行设计与历史决策
 
-这里保存跨越多个源码模块的完整状态机或协议设计。模块文档只说明本模块的职责，并链接到这里，避免重复维护。
-
-`current/` 是仍约束当前实现的设计；`history/` 只记录已完成迁移、被删除方案和当时的取舍。历史文档中的目录、阶段计划和备选机制可能已经失效，不能替代架构与 owner 文档。
+排查功能行为时，先找仍在约束实现的设计。例如，用户在上一轮还没结束时又发了一条消息，入队、立即发送和恢复三种情况在同一份队列设计里说明。
 
 ## 当前设计
 
-- [上下文压缩执行方案](current/context-compaction.md)：已实施；共享请求、原生 V2、可移植交接、窗口预算、条件安装与后台压缩。
-- [Renderer Plugin Runtime](current/renderer-plugin-runtime.md)：已实施；记录静态 Renderer Plugin、层级 Slot Tree、布局偏好、Inspector、第三方 host tree/sandbox UI、安全边界与 React client bundle 延期门槛。
-- [Active turn 发送队列](current/queued-turn-inputs.md)：Contract event、runtime FIFO/steer/Goal 调度、REST 和 renderer composer 的完整链路。
-- [持久化 Goal](current/persistent-goals.md)：`pi-goal` 对齐、状态机、自动续轮、安全停止、恢复和 composer 控制。
-- [Harness 执行与验收](current/harness-execution.md)：程序化工具调用、可回读的上下文工作集、Goal 独立证据验收与修复。
-- [Windows 原生沙箱 V1](current/windows-native-sandbox.md)：Rust sidecar、双账户、restricted token、NTFS ACL、Job Object、WFP 出口和设置页的完整边界。
+| 想弄清的问题 | 设计文档 |
+| --- | --- |
+| 对话接近上下文窗口时，保留哪些信息？何时采用后台压缩结果？ | [上下文压缩](current/context-compaction.md) |
+| 正在执行时再发一条消息，会排队还是进入当前轮次？ | [发送队列与即时指引](current/queued-turn-inputs.md) |
+| 目标怎样自动续轮，遇到停止、恢复或验收失败会怎样？ | [持久化目标](current/persistent-goals.md) · [程序化工具与目标验收](current/harness-execution.md) |
+| 设置、聊天和侧栏的扩展界面在哪里注册，适用哪些隔离边界？ | [Renderer Plugin Runtime](current/renderer-plugin-runtime.md) · [React 自定义应用](../extensions/plugins/react-apps.md) |
+| Windows 的本地命令如何限制文件和网络访问？ | [Windows 原生沙箱](current/windows-native-sandbox.md) |
 
-## 评审与治理
+跨模块共有的装配规则与事件去向分别见[功能装配](../architecture/feature-composition.md)和[运行时协议边界](../architecture/runtime-boundary-matrix.md)。
 
-- [上下文压缩验收记录](history/context-compaction-evaluation-2026-10-30.md)：真实供应商连续续跑、旧 runtime 对照、失败与复测、后台启用决策。
-- [Feature Composition 决策概览](../architecture/feature-composition.md)：当前所有权边界、统一 FeatureHost API 与生命周期规则。
-- [Feature Composition 历史评审记录](history/feature-composition-architecture.md)：保留业务收拢的取舍和被后续实现替代的方案，不再包含施工计划。
-- [Model Provider Pi 迁移记录](history/model-provider-pi-migration.md)：替换旧协议栈时的所有权与持久兼容决策；当前 owner 规则以 [Model Provider Feature](../features/model-provider.md) 为准。
-- [架构复杂度收敛评审](history/architecture-complexity-review.md)：保留协议、事件完整性与职责拆分的决策依据，不维护历史热点清单。
-- [Runtime 边界与事件去向](../architecture/runtime-boundary-matrix.md)：`DesktopRuntimeClient` 的传输规则和 RuntimeEvent 的显式投影边界。
+## 历史记录
 
-## 何时新增设计文档
+这里的评审记录回答“当时为什么这样选”。核对今天的行为时，请使用上面的现行设计和对应[功能文档](../features/README.md)。
 
-适合：
+- [上下文压缩验收记录](history/context-compaction-evaluation-2026-10-30.md)保存供应商实测、失败复测和后台启用的依据。
+- [Feature Composition 历史评审](history/feature-composition-architecture.md)记录业务拆分时考虑并放弃的装配方案。
+- [模型供应商迁移](history/model-provider-pi-migration.md)说明改用 Pi 协议栈的取舍。
+- [架构复杂度评审](history/architecture-complexity-review.md)说明协议、事件和模块边界的调整原因。
 
-- 同一状态机跨 contracts、runtime、main/preload、renderer。
-- 有明显并发、恢复、取消或兼容边界。
-- 单个模块文档无法完整解释因果关系。
-
-不适合：
-
-- 单个目录的文件说明，应写到对应模块文档。
-- 尚未实现的模糊想法；提案必须明确标记状态和决策。
-- 对源码逐行复述。
-
-设计文档至少包含：
-
-- 目标与非目标。
-- 数据模型/事件。
-- 状态转换。
-- 并发与失败。
-- 各模块职责。
-- 验证覆盖。
-- 相关文件。
+同一状态机涉及多个模块时，在 `current/` 说明触发条件、状态转移、失败与恢复、持久数据、代码位置和验证方式。单个功能内的行为由对应功能页面维护。已结束的设计记录归入 `history/`，并链接到接替它的实现说明。

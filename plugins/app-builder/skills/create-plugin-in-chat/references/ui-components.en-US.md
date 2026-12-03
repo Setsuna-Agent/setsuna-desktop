@@ -12,7 +12,7 @@ Read resources with `read_plugin_resource({pluginId:'app-builder',resourceId:...
 | `ui-components` | `window.SetsunaComponents`: native DOM components and interaction |
 | `ui-icons` | `window.SetsunaIcons`: 80 offline Lucide SVG icons |
 
-Copy the CSS into the app's stylesheet. Concatenate the required scripts in **ui-icons → ui-components → app logic** order into the app's own `ui/app.js`, loaded through `document.jsResourceId`. Omit the component script when only icons are needed. Preserve the icon file's license header. Do not add external script/link tags or declare `lucide`/`setsuna-ui` in `document.libraries`; these are not host-injected libraries.
+Copy the CSS into the app's stylesheet. Concatenate the required scripts in **ui-icons → ui-components → app logic** order into the app's own `ui/app.js`, loaded through `document.jsResourceId`. Omit the component script when only icons are needed. Preserve the icon file's license header. These local resources need no external script or link tag. Load them from the bundle. The host does not provide `lucide` or `setsuna-ui` through `document.libraries`.
 
 The globals exist after these scripts execute. DOM components do not depend on `setsunaUI.ready`; backend/state access still uses the existing `setsunaUI` bridge. Returned native DOM nodes accept native attributes and events. No additional framework, renderer, or keyboard-state implementation is needed.
 

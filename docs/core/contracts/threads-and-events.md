@@ -46,11 +46,11 @@ Full snapshot 通常包含：
 
 关键维度：
 
-- `role`：system/user/assistant/tool。
-- `visibility`：模型可见或 transcript-only。
-- `status`：streaming/complete/error 等。
+- `role` 标明来源，可取 `system`、`developer`、`user`、`assistant` 或 `tool`。
+- `visibility` 可省略。显式设置为 `transcript` 时只保留在记录中，设为 `model` 时只供模型使用。
+- `status` 可取 `streaming`、`complete` 或 `error`。
 - `turnId`：关联同一轮输入、assistant 和工具。
-- `inputKind`：普通、Goal。
+- `inputKind` 区分普通输入、Goal、审查和子代理任务。普通消息可省略该字段。
 - Attachments。
 - Tool calls / tool results。
 - Provider metadata。
@@ -68,7 +68,7 @@ Full snapshot 通常包含：
 Tool run 是 UI/审计投影，包含：
 
 - Tool call identity。
-- Started/running/completed/error。
+- `status` 区分等待审批（`pending_approval`）、运行（`running`）以及四种终态（`success`、`error`、`rejected`、`cancelled`）。
 - Output delta 与结构化 result。
 - Approval / elicitation / user input。
 - File changes/preview。

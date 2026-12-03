@@ -83,16 +83,17 @@
 
 如果你在 Mac 上使用的是 v0.3.x 或更早版本，请先退出应用，再用新版 DMG 安装一次。之后就可以在应用内下载更新，点击「重启安装」完成升级。
 
-打开应用后，在**设置 → 模型服务**中添加你的模型供应商。
+打开应用后，添加模型服务、关联一个本机项目，再让 AI 读取其中的 README。[完成第一次项目对话](docs/first-conversation.md)
 
 ## 从源码运行
 
-需要 Git、Node.js `>=22.19.0` 和 pnpm `7.33.7`。macOS 开发需要 macOS 14+ 和 Xcode Command Line Tools，用于编译桌面控制助手，见 [macOS 开发环境](docs/development/README.md#macos)。Windows 还需要 Rust 和 C++ 构建工具，见 [Windows 开发环境](docs/development/README.md#windows-x64)。
+需要 Git、Node.js `>=22.19.0` 和 pnpm `7.33.7`。macOS 开发需要 macOS 14+ 和 Xcode Command Line Tools，用于编译桌面控制助手。Windows 还需要 Rust 和 C++ 构建工具。[macOS 开发环境](docs/development/README.md#macos) · [Windows 开发环境](docs/development/README.md#windows-x64)
+
+安装依赖前，在仓库根目录运行 `pnpm --version`，应显示 `7.33.7`。缺少 pnpm 时，按[开发启动](docs/development/README.md#开发启动)里的步骤准备。
 
 ```bash
 git clone https://github.com/Setsuna-Agent/setsuna-desktop.git
 cd setsuna-desktop
-corepack enable
 pnpm install
 pnpm dev
 ```

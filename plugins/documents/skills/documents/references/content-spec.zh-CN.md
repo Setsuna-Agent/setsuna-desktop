@@ -1,6 +1,6 @@
 # DOCX 内容规格
 
-`create_docx.py` 接收一个 UTF-8 JSON 对象。仅文档属性层会忽略未知字段；未知内容块类型会立即报错。
+`create_docx.py` 接收一个 UTF-8 JSON 对象。请使用下列字段名。拼错字段可能会被忽略，无法识别的内容块类型会报错。
 
 ## 根字段
 
@@ -44,11 +44,15 @@
 
 ## 内容块
 
+将每个内容块对象放入根字段 `blocks` 的数组。包含多个对象的示例给出整个数组的值。
+
 ### 标题与段落
 
 ```json
-{ "type": "heading", "level": 1, "text": "Overview" }
-{ "type": "paragraph", "text": "Body copy.", "align": "justify" }
+[
+  { "type": "heading", "level": 1, "text": "Overview" },
+  { "type": "paragraph", "text": "Body copy.", "align": "justify" }
+]
 ```
 
 标题级别为 1–3。段落对齐可用 `left`、`center`、`right`、`justify`。
@@ -56,15 +60,17 @@
 ### 列表与检查清单
 
 ```json
-{ "type": "bullets", "items": ["First", "Second"] }
-{ "type": "numbered", "items": ["Prepare", "Review", "Publish"] }
-{
-  "type": "checklist",
-  "items": [
-    { "text": "Legal review", "checked": true },
-    { "text": "Final approval", "checked": false }
-  ]
-}
+[
+  { "type": "bullets", "items": ["First", "Second"] },
+  { "type": "numbered", "items": ["Prepare", "Review", "Publish"] },
+  {
+    "type": "checklist",
+    "items": [
+      { "text": "Legal review", "checked": true },
+      { "text": "Final approval", "checked": false }
+    ]
+  }
+]
 ```
 
 列表项也可以是行内内容对象，可指定 0–2 的 `level`。
@@ -72,13 +78,15 @@
 ### 提示块与引用
 
 ```json
-{
-  "type": "callout",
-  "label": "Recommendation",
-  "text": "Start with a controlled pilot.",
-  "tone": "info"
-}
-{ "type": "quote", "text": "A short attributed quotation.", "attribution": "Source" }
+[
+  {
+    "type": "callout",
+    "label": "Recommendation",
+    "text": "Start with a controlled pilot.",
+    "tone": "info"
+  },
+  { "type": "quote", "text": "A short attributed quotation.", "attribution": "Source" }
+]
 ```
 
 提示块类型：`info`、`success`、`warning`、`neutral`。
@@ -116,9 +124,11 @@
 ### 布局控制
 
 ```json
-{ "type": "rule" }
-{ "type": "spacer", "points": 8 }
-{ "type": "pageBreak" }
+[
+  { "type": "rule" },
+  { "type": "spacer", "points": 8 },
+  { "type": "pageBreak" }
+]
 ```
 
 谨慎使用显式分页，优先自然流动和标题与下段同页的行为。

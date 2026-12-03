@@ -26,7 +26,7 @@ CSS 已提供 `sa-app`、`sa-page-header`、`sa-toolbar`、`sa-stack`、`sa-grid
 
 ## 主题颜色
 
-沙箱不会继承宿主的 `--app-*` 变量或 `.sd-*` 样式。只使用宿主已传入的以下变量，基础 CSS 已直接引用它们：
+宿主将主题值同步到沙箱。HTML 文档页可直接使用下表的 `--setsuna-*` 别名，配套基础 CSS 也使用这些变量。React 应用还可使用 SDK 提供的宿主主题 token。
 
 | CSS 变量 | 用途 |
 | --- | --- |

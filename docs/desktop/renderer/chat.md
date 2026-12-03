@@ -1,23 +1,15 @@
-# Chat
+# 聊天界面
 
-源码目录：`apps/desktop/renderer/src/features/chat/`
+输入框里尚未发送的草稿由界面管理。发给模型以后，对话和工具状态由 runtime 保存，界面根据快照与后续事件更新。排查问题时，先确定它发生在发送之前还是之后。
 
-Chat feature 把 runtime thread snapshot 投影为对话 UI，并负责 composer、附件、队列动作、工具运行、Markdown 和 Plugin 使用归因。Chat route 拥有 conversation/composer/details/workspace 子 Slot；Feature-owned 工具结果通过 Chat typed chain resolver 嵌入时间线。Runtime message/event 仍是持久化真源。
-
-## 子目录
-
-| 目录 | 职责 |
+| 用户看到什么 | 到哪里找 |
 | --- | --- |
-| feature 根 | `ChatWorkspace`、`ChatComposer` 页面编排；`SideChatPanel` 是 Side Conversation 的宿主 surface adapter |
-| `hooks/` | Composer session、发送/取消/编辑/队列动作、侧栏 thread surface 状态 |
-| `composer/` | Draft、附件、模型、命令菜单、发送选项、队列 UI |
-| `conversation/` | Message display、assistant timeline、overview、scroll、usage |
-| `tool-runs/` | 工具状态、审批、结构化输入、文件变更 |
-| `markdown/` | 流式 Markdown、代码块、虚拟块、workspace link |
-| `generative-ui/` | OpenUI 展示协议、按需加载的组件目录、流式渲染与本地交互 |
-| `mentions/` | Workspace mention 解析与打开 |
-| `plugin-usage/` | Plugin 使用记录与打开导航 |
-| `styles/` | Chat 分域样式入口与实现 |
+| 草稿、附件或当前模型不对 | [输入框状态](#composer-state) · [引用与附件](#mentions-与附件) |
+| 提交、取消或立即发送后状态不对 | [发送与队列动作](#turn-actions) · [运行时执行过程](../../core/runtime/agent-loop.md) |
+| 消息有重复、顺序异常或滚动位置跳动 | [消息与时间线](#message-display-与-timeline) · [流式显示与滚动](#streaming-与滚动) |
+| 模型在等审批，或工具结果展示异常 | [工具调用](#tool-runs) · [各功能提供的结果视图](#feature-tool-results-与-plugin-usage) |
+
+聊天页面和各子区域的编排位于 [renderer 的 chat 目录](../../../apps/desktop/renderer/src/features/chat)。消息列表、输入框、详情和工作区都有自己的界面插槽，功能可以在规定位置展示结果。
 
 ## 根组件
 
@@ -81,9 +73,7 @@ Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 
 
 ### `useQueuedTurnInputActions.ts`
 
-负责持久化队列的 retrieve、reorder、delete、send-now，并与 composer identity guard 协作。取回会原子移除队列项，返回的内容归普通草稿所有。
-
-Active turn 时普通提交默认排队；显式立即发送才尝试 steer。Goal 保持独立调度。完整状态机见 [Active turn 发送队列](../../designs/current/queued-turn-inputs.md)。
+输入框对运行中的对话默认排队。取回条目会原子移除原项，再把内容交给当前草稿；取回、排序、删除与立即发送都绑定当前输入框身份。队列与立即发送的状态转换见 [Active turn 发送队列](../../designs/current/queued-turn-inputs.md)。
 
 ## Composer state
 
@@ -144,6 +134,8 @@ Runtime 一轮可能包含：
 
 因此 UI 不能假设“一轮等于一条 assistant message”。
 
+### 工具步骤的分组与状态
+
 Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数。`read_shell_process` 和空输入的 `write_stdin` 按进程归属，将增量输出和最终结果合并到原命令详情，包括失败输出；未匹配到原命令的跨轮次或分页读取保留独立显示。原始工具记录保留，非空 stdin 与待授权操作仍独立展示。
 
 连续同来源、同名称的普通工具调用聚合计数，混合工具批次内也保持聚合；没有独立目标、授权或诊断内容的重复标题不再展开为空列表。有效目标、待授权决定和诊断仍逐条保留；搜索分组继续提供各次搜索范围与查询。原始调用与顺序不变，不跨中间工具或插件来源合并明细。
@@ -156,7 +148,9 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 
 展开的终端输出统一使用中性色，不因为来自 stderr 就判定为错误并标红；Git 等工具也会向 stderr 输出正常进度。终端底部只保留非零退出码或信号诊断，不追加成功、失败标签，也不根据执行结果染色。
 
-关键纯投影：
+### 消息投影与持久化身份
+
+以下纯函数决定显示内容：
 
 - `chatMessageDisplay.ts`：消息是否显示及 display item。
 - `chatAssistantTimeline.ts`：assistant/tool 的时间线。
@@ -198,6 +192,8 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 
 指示器按正文实际左边界与页面缩放检查可用留白；空间不足时整组隐藏，正文位移动画期间暂隐，位置稳定后重新判断。概览切换、面板调宽和缩放都会更新判断；显隐不改变正文内边距，避免测量与布局互相触发，隐藏时清除悬停与焦点预览。
 
+### 历史分页与文件变更
+
 SSE 丢帧或组件重挂载时依赖 thread snapshot 恢复；局部 streaming state 不能成为唯一数据源。
 Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超过 200 条时向前扩到用户轮次起点；
 超长单轮也按底层记录分页，不会因为工具输出、同轮引导或压缩摘要而无限扩页。各对话向上滚动接近顶部时自动显示已缓存的较早记录，并通过
@@ -216,6 +212,8 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 预览是否完整统一使用 `truncated`，覆盖分页索引省略正文、传输预算裁剪和多次修改合并；Review 据此用原始文件路径及完整操作 ID 生成按需读取引用，不再额外同步分页专用的补读标记。读取结果仍有单文件预算，成功后本次引用已完成，不因结果继续截断而循环请求。
 聊天删除提交可见消息 ID 和 `scope: 'turns'`，由 store 在完整历史中解析提问、回答、工具与同轮引导的删除范围，再持久化明确的 `messages.deleted` ID 清单；旧格式按用户提问边界归组。删除响应仍返回有界尾页，不要求前端先加载全部历史。
 `messages.truncated` 优先按持久化的 `removedMessageIds` 投影，锚点不在当前页也能删除旧回答。分页投影收到删除、截断或清空事件后，主会话和观察会话均触发一次无条件有界快照恢复，以重建游标；缺少删除清单且找不到锚点的旧事件同样恢复。历史缓存使用持久化历史变更序号失效，同时丢弃旧游标下的在途分页结果，避免缓存重新拼回已删除记录。
+
+### 在对话中查找
 
 `conversation/search/` 提供当前主对话的 Ctrl+F（macOS 为 ⌘F）搜索，搜索栏、文本匹配与高亮由 `shared/find/` 复用。快捷键由宿主统一注册并按最近点击或聚焦的内容分发；操作工作区时搜索文件、变更或审查，操作对话时搜索消息。
 搜索打开时展示已加载的完整消息窗口及屏幕外 Markdown 块；输入查询后沿用历史分页接口加载更早消息。
@@ -238,6 +236,8 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 待回答的 `request_user_input` 表单按真实工具位置独立放在对话时间线上，不进入工作记录或工具的折叠详情。收起工作记录、其他工具更新时保留已填答案。审批解决后恢复为普通工具历史，不再保留可提交的表单。
 
+结构化用户输入的 schema 可以持久化，用户答案不写 approval event；答案只在 normal tool result 中回到模型上下文。UI 和 runtime 都要验证字段。
+
 职责分层：
 
 - `runtimeToolRunState.ts`：运行状态收敛。
@@ -259,6 +259,8 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 `conversation/activity/` 将插件使用与 Hook 调用放进同一工作时间线。Hook 的持久化 owner 不等于展示位置：用户消息上的生命周期 Hook、工具前后 Hook 和待归属 Hook 都按触发点显示为“调用了 hook 名称”，不在用户气泡下面或工具详情中重复挂卡片。首条助手消息生成前的活动由 `ChatTurnStartWork` 放在工作面板内；Hook 提前终止轮次时仍保留记录。独立压缩消息继续承载自己的 Hook 活动行。
 
+### 文件改动的撤销与重新应用
+
 文件改动卡片的按钮在“撤销”和“重新应用”之间切换，传递本卡片对应的 tool-call IDs 和方向，经 `applyThreadFileChanges` 由 runtime 读取持久化工具结果和所属项目。工具 diff 单独保存原始文本的逆向修改、被替换的文本及修改前后内容 hash；折叠/截断后的展示 diff 不参与文件还原。撤销按操作逆序执行，重新应用按原顺序执行；Runtime 先校验全部文件，再通过同一个文件事务写入。任意文件在撤销后发生变化时，整批重新应用失败并弹窗报错，按钮保留原状态；活动回合和缺少所需文本的旧记录同样拒绝操作。该链路与 Review 的 Git“丢弃未暂存修改”独立，不能把文件路径交给 `discardUnstaged` 实现卡片撤销。
 
 成功的撤销和重新应用通过 `thread.file_changes_applied` 事件持久化，投影到线程的 `fileChangeStates`，按 tool-call IDs 分组；重新加载会话或重启应用后都能恢复按钮方向。`ThreadFileChangesProvider` 在应用层共享进行中的请求与响应，卡片通过 `useThreadFileChanges` 订阅，并按事件序号合并 HTTP 响应与线程投影，避免较晚到达的旧状态覆盖操作结果。事件写入失败时，文件事务一起回滚。
@@ -268,8 +270,6 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 文件行与 `WorkspaceFileLink` 共用 `useWorkspaceFileContextMenu`，用触发项 ID 关联宿主持有的菜单目标。正文与 diff 卡片的入口高亮持续到菜单关闭或目标切换，不依赖鼠标停留或 DOM 焦点；工具行仍只在悬停时高亮文字。同一路径多处出现时，菜单状态只关联实际发起右键的那一项。
 
 还原时按父目录的文件身份及实际文件系统大小写规则合并同一文件的路径别名，保留大小写敏感目录中不同文件的语义。删除记录在生成时校验原始字节可无损转换为 UTF-8，并记录文件权限；非 UTF-8、符号链接及缺少删除元数据的旧记录不允许还原。还原事务保留原权限，不受当前 umask 影响。
-
-结构化用户输入的 schema 可以持久化，用户答案不写 approval event；答案只在 normal tool result 中回到模型上下文。UI 和 runtime 都要验证字段。
 
 ## Markdown
 
@@ -354,16 +354,4 @@ HTML 对话导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 
 
 ## 测试
 
-镜像位于 `apps/desktop/renderer/test/unit/features/chat/`：
-
-- `composer/`：draft、attachment、model、queue、menu、options。
-- `conversation/`：display、timeline、guidance、thinking、usage、scroll。
-- `tool-runs/`：审批、结构化输入、文件变更。
-- `markdown/`：streaming、link、render。
-- `mentions/`：parse/open。
-- `plugin-usage/`：Plugin use 与打开导航。
-
-Artifact Feature 的协议、runtime 和 renderer 测试位于 `packages/features/artifact/test/`。
-- `hooks/`：turn actions 与 composer session。
-
-修改 message/turn 语义时，还要运行 contracts projection 和 runtime AgentLoop integration 测试。
+草稿、附件、队列与消息滚动的问题，从 [chat 界面测试](../../../apps/desktop/renderer/test/unit/features/chat) 找到对应交互。改动消息分段、顺序、取消或恢复时，同时核对[线程事件投影](../../core/contracts/threads-and-events.md)与 [Agent loop](../../core/runtime/agent-loop.md)，验证重启后的快照和流式界面得到相同结果。Feature 专用结果视图在所属包验证。

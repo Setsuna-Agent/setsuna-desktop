@@ -23,7 +23,7 @@ Common fields:
 - `key`: stable server identifier, preferably lowercase letters, digits, hyphens, or underscores.
 - `label`: display name, inferred from the request when possible.
 - `description`: one sentence describing the capability.
-- `enabled`: defaults to `true` unless the user explicitly wants it disabled.
+- `enabled`: new servers default to `true`. Omit this on update to preserve the current setting.
 
 For `stdio`:
 
@@ -39,7 +39,8 @@ For `streamableHttp`:
 
 - `transport`: `streamableHttp`.
 - `url`: MCP server address.
-- `headers`: optional fixed request headers.
+- `headers` supplies fixed request headers. To read a header value from the runtime environment, use `env_http_headers`, for example `{"X-API-Key":"WEATHER_API_KEY"}`. For bearer authentication, set `bearer_token_env_var` to the environment variable name.
+- If the server uses OAuth, supply `oauth_client_id` or `oauth_resource` when its login setup requires them.
 - `allowed_tools` / `disabled_tools`: optional tool filters.
 - `timeout_ms`: optional timeout.
 
@@ -48,7 +49,7 @@ For `streamableHttp`:
 - Use `streamableHttp` by default for an `http://` or `https://` address.
 - Use `stdio` for an executable, package name, or launcher such as `npx`, `node`, `uvx`, `python`, or `bunx`.
 - Split installation commands into `command` and `args`: `npx -y @example/mcp` becomes `command: "npx"`, `args: ["-y", "@example/mcp"]`.
-- Never invent tokens, API keys, header values, or private paths. The tool saves fixed `env` or `headers` values only; ask for missing credentials and do not submit nonexistent fields.
+- When a credential comes from the runtime environment, confirm the variable name. Keep secret values out of chat, the approval summary and the final response.
 
 ## Workflow
 

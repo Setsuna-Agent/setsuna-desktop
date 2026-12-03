@@ -2,11 +2,18 @@
 
 Setsuna Desktop 的关键功能通常跨越多个模块。这篇文档列出常见改动的最短完整链路，用来避免只改一层后留下协议漂移。
 
+| 你准备改什么 | 对照哪条链路 |
+| --- | --- |
+| 给界面增加一个查询、按钮动作或系统能力 | [Runtime 操作](#新增-runtime-query-或-command) · [Electron 和 preload](#新增-electron--preload-能力) |
+| 消息、回合或状态在重启后仍要保留 | [线程字段](#新增线程字段) · [持久事件](#新增持久事件) · [存储](#新增-store-或持久化字段) |
+| Agent 要使用新的模型或工具 | [模型供应商与协议](#新增模型供应商或协议能力) · [工具](#新增工具) |
+| 想改聊天行为、启动或发布 | [聊天](#修改聊天行为) · [数据目录与启动](#修改数据根或启动流程) · [构建与发布](#修改构建或发布) |
+
 ## 新增 Runtime query 或 command
 
-先判定业务 owner：
+先看谁负责这个行为，再选实现入口。
 
-- Feature 专用行为：在 `packages/features/<feature>/contracts` 定义 typed operation，由同 Feature runtime module 注册 route，renderer 使用 Feature-owned typed client/controller。不要扩充 `DesktopRuntimeClient`。
+- Feature 专用行为：在 `packages/features/<feature>/src/contracts` 定义 typed operation，由同 Feature runtime module 注册 route，renderer 使用 Feature-owned typed client/controller。不要扩充 `DesktopRuntimeClient`。
 - Core 通用行为：在 `packages/contracts` 定义 DTO/client contract，由 runtime Core route 调用现有 use case/port，renderer domain client 实现对应方法。
 
 两类路径都要求 transport adapter 只解析协议、调用业务 owner 并映射错误；事务、取消、资源清理和并发协调不能留在 route。
@@ -30,7 +37,7 @@ Core Event：
 4. 检查 SQLite checkpoint 和 legacy normalization 是否需要兼容。
 5. 检查 renderer 的 `services/runtime-client/runtimeThreadState.ts`、`useRuntimeThreadState.ts` 与相关 display helper；activity 分类复用 contracts 的 disposition。
 6. 如果 app-server 需要感知，再更新 `packages/contracts/src/swe/` mapper。
-7. 先补 contracts reducer 测试，再补 runtime 与 renderer 测试。
+7. 先用已有检查验证事件重放；新增验证时，选择能区分正确与错误行为的层。[测试编写规范](../development/writing-tests.md)
 
 Feature Event：
 
@@ -48,7 +55,7 @@ Feature Event：
 3. 使用 host sender policy 校验可信 sender，并保持路径、凭据和 guest WebContents 边界。
 4. Feature `/preload` 只向 builder 贡献固定子桥；Core preload 也只暴露固定方法。任何入口都不得提供泛型 dispatch。
 5. renderer 通过注入的窄 bridge 或 host adapter 调用。
-6. 补 main 单元/集成测试和 renderer helper 测试。
+6. 根据改动验证边界。例如，新增敏感操作时检查未授权 sender 会在 main 被拒绝。
 
 涉及路径、外链、凭据、clipboard 或 guest `WebContents` 时，必须写清输入边界和失败语义。
 
@@ -80,7 +87,7 @@ threads.ts / events.ts
 4. 在 Feature `model-discovery.ts` 支持模型列表与能力发现。
 5. 检查 context compaction 和跨 provider semantic fallback。
 6. 在 renderer provider 设置模型中增加配置，不把厂商私有 payload 泄漏到 UI。
-7. 添加 adapter、replay、stream ordering、settings 和 integration 测试。
+7. 选一个能区分新旧行为的场景验证。例如，改了协议映射，就核对流式结果与历史回放中的工具调用是否仍然配对。
 
 详细边界见 [Model Provider Feature](../features/model-provider.md)。
 
@@ -92,7 +99,7 @@ threads.ts / events.ts
 4. 在 `CompositeToolHost` 的合适位置组装，检查名称冲突。
 5. 确认工具结果是否包含外部不可信上下文。
 6. 如果产生用户可见状态，通过 event/toolRun 投影表达。
-7. 添加 host 单元测试和 AgentLoop 工具链 integration 测试。
+7. 在能观察到风险的位置验证：权限拒绝可在 host 检查；取消是否留下错误的终态，要经过 Agent loop。
 
 不要把新工具直接塞进 `AgentLoop`，也不要绕过 tool orchestrator 执行 mutation。
 
@@ -104,7 +111,7 @@ threads.ts / events.ts
 4. 定义旧版本读取与迁移策略；不要靠调用方猜测缺省值。
 5. 更新数据根 manifest/迁移分类，如果新文件必须随数据根搬迁。
 6. 更新脱敏、备份、删除和 recovery 行为。
-7. 添加 round-trip、损坏输入、并发/崩溃边界测试。
+7. 根据格式改动核对旧数据读取或失败恢复。例如写入涉及多个文件时，确认中断后仍能找到最近一次完整记录。
 
 线程数据通常不应新增独立可变 store，而应继续通过 event log 和 snapshot checkpoint。
 
@@ -113,7 +120,7 @@ threads.ts / events.ts
 先区分页面内局部模块与纵向 Feature：
 
 - 只有 renderer 局部交互、没有跨层状态和中央扩散的模块留在 `apps/desktop/renderer/src/features/<name>/`。
-- 拥有独立 contracts/use case/settings/event、可独立删除的业务能力进入 `packages/features/<name>/renderer`。
+- 拥有独立 contracts/use case/settings/event、可独立删除的业务能力进入 `packages/features/<name>/src/renderer/`。
 
 纵向 renderer Feature：
 
@@ -166,21 +173,4 @@ Active turn 队列的完整设计见 [queued turn inputs](../designs/current/que
 - `release-manifest.json`、`SHA256SUMS` 与 dry-run。
 - [构建与发布文档](../development/build-and-release.md)。
 
-## 最低验证
-
-文档或目录变更：
-
-```bash
-git diff --check
-```
-
-代码变更先跑最相关的定向测试，再按影响面运行：
-
-```bash
-pnpm typecheck
-pnpm test
-pnpm lint
-pnpm build
-```
-
-详细策略见 [测试与验证](../development/testing.md)。
+具体运行哪条命令见[测试与验证](../development/testing.md)。

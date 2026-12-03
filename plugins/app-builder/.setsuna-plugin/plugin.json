@@ -3,7 +3,7 @@
   "id": "app-builder",
   "name": "应用构建器",
   "icon": "app-builder",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "用一句话创建或更新侧栏应用，支持网页入口、React 应用、表格、表单、ECharts 看板和对话汇总。",
   "publisher": "Setsuna",
   "tags": ["应用", "创作"],

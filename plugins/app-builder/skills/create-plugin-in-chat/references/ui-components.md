@@ -12,7 +12,7 @@
 | `ui-components` | `window.SetsunaComponents`：原生 DOM 组件与交互 |
 | `ui-icons` | `window.SetsunaIcons`：80 个离线 Lucide SVG 图标 |
 
-把 CSS 写入应用自己的样式文件。将所需脚本按 **ui-icons → ui-components → 应用逻辑** 顺序拼接为自己的 `ui/app.js`，通过 `document.jsResourceId` 加载。只需图标时可以省略组件脚本。保留图标文件开头的版权许可。不要加外部 script/link，不要在 `document.libraries` 中声明 `lucide` 或 `setsuna-ui`，它们不是宿主注入库。
+把 CSS 写入应用自己的样式文件。将所需脚本按 **ui-icons → ui-components → 应用逻辑** 顺序拼接为自己的 `ui/app.js`，通过 `document.jsResourceId` 加载。只需图标时可以省略组件脚本。保留图标文件开头的版权许可。这些本地资源直接从 Bundle 加载，无需外部 script/link。宿主的 `document.libraries` 不提供 `lucide` 或 `setsuna-ui`。
 
 脚本执行完才有上述全局对象；这些 DOM 组件不依赖 `setsunaUI.ready`。访问后端或状态仍要走既有 `setsunaUI` 桥。返回的真实 DOM 节点可以设置原生属性和事件；不需要额外的框架、渲染器或重新实现键盘状态。
 

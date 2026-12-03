@@ -1,16 +1,15 @@
-# Desktop 应用
+# 桌面窗口怎样调用本机能力
 
-源码目录：`apps/desktop/`
+工作区里的「打开文件夹」和「发送消息」都从 React 界面发起。前者需要操作系统打开目录，由 Electron 主进程处理；后者需要 Agent 运行时执行，主进程负责把请求转发过去。两条路径都经过 preload，它限定窗口能调用的方法。
 
-Desktop 应用由 Electron main、preload 和 React renderer 三部分组成。它们运行在不同信任级别，不能因为位于同一个仓库就跨层直接 import。
-
-## 模块导航
-
-| 源码目录 | 文档 | 职责 |
-| --- | --- | --- |
-| `apps/desktop/main` | [Electron main](main/README.md) | 窗口、runtime 子进程、IPC、本机能力 |
-| `apps/desktop/preload` | [Preload bridge](preload/README.md) | 把 IPC 收敛为 `window.setsunaDesktop` |
-| `apps/desktop/renderer` | [React renderer](renderer/README.md) | 工作台 UI、状态投影和交互 |
+| 想查的问题 | 先看哪一层 |
+| --- | --- |
+| 窗口没有打开，或者 runtime 退出后没有恢复 | [Electron main](main/README.md) · [runtime 子进程与 IPC](main/runtime-and-ipc.md) |
+| 在设置里迁移数据目录，重启后怎样继续 | [数据目录与迁移](main/data-root.md) |
+| 界面按钮怎样获得调用本机的权限 | [Preload 的固定接口](preload/README.md) · [主进程的原生能力](main/native-capabilities.md) |
+| 点击发送或切换项目后，界面怎样取得新数据 | [React 界面](renderer/README.md) · [聊天](renderer/chat.md) · [工作区](renderer/workspace-and-debug.md) |
+| 设置页、能力管理和通用控件怎样挂载 | [设置与能力](renderer/settings-and-capabilities.md) · [共享 UI](renderer/shared-ui-and-styles.md) |
+| 要改终端、Git 变更、更新或内置浏览器 | [工作台功能](../features/desktop-workbench.md) · [浏览器](../features/browser.md) |
 
 ## 信任边界
 
@@ -30,7 +29,7 @@ local runtime
 - Preload 持有 `ipcRenderer`，但只暴露固定方法。
 - Renderer 只有浏览器 API、React 和 contracts 类型。
 - `<webview>` 页面比 renderer 更不可信，不得继承桌面 preload 或 Node 能力。
-- Runtime 是独立子进程，只通过受认证的本地协议调用 main 持有的能力。
+- Runtime 是独立子进程，通过受认证的本地协议调用 main 持有的能力。发往模型供应商的网络请求也由 runtime 内的模型服务处理。
 
 ## 启动关系
 
@@ -81,7 +80,7 @@ Runtime 不通过 renderer。浏览器操作走 browser control loopback server�
 ```text
 apps/desktop/main/test/
 ├── unit/          # 镜像 main/src
-└── integration/   # review 等 app main 真实边界；Terminal integration 跟随其 Feature owner
+└── integration/   # runtime 恢复、窗口、工作区与对话导出的真实进程边界
 
 apps/desktop/renderer/test/unit/
 ├── app/
@@ -91,16 +90,3 @@ apps/desktop/renderer/test/unit/
 ```
 
 Preload 当前通过 contracts、main IPC 和 renderer client 的组合测试约束。新增复杂 preload 状态机时，应优先把纯逻辑抽出并添加独立测试，而不是继续堆在 `src/index.ts`。
-
-## 常见入口
-
-- 窗口或启动：[main/README.md](main/README.md)
-- 数据目录迁移：[main/data-root.md](main/data-root.md)
-- 内置浏览器：[Browser Feature](../features/browser.md)
-- Runtime 子进程和 IPC：[main/runtime-and-ipc.md](main/runtime-and-ipc.md)
-- Feature-owned Review、Terminal、Network、Updater、Sandbox、Workspace Apps：[Desktop 工作台 Features](../features/desktop-workbench.md)
-- Main 宿主侧窗口与原生接缝：[main/native-capabilities.md](main/native-capabilities.md)
-- 顶层 UI 状态：[renderer/app-and-runtime-state.md](renderer/app-and-runtime-state.md)
-- Chat：[renderer/chat.md](renderer/chat.md)
-- Workspace：[renderer/workspace-and-debug.md](renderer/workspace-and-debug.md)
-- Settings / capabilities：[renderer/settings-and-capabilities.md](renderer/settings-and-capabilities.md)

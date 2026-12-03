@@ -1,6 +1,6 @@
 # Conversation cards
 
-Declare card metadata and a side-effect-free static example in the manifest. Plugin details list it under “Interface” and preview it in the same sandbox. Actual runtime source still comes from the tool result; do not put network or host operations in `preview`:
+Declare card metadata and a side-effect-free static example in the manifest. Plugin details list it under “Interface” and preview it in the same sandbox. Replace the example weather origin with the one the worker actually calls. Actual runtime source still comes from the tool result; do not put network or host operations in `preview`:
 
 ```json
 {
@@ -12,6 +12,7 @@ Declare card metadata and a side-effect-free static example in the manifest. Plu
     "runtime": "node-worker",
     "entry": "extension/entry.mjs",
     "capabilities": ["tools", "ui", "network"],
+    "network": { "allowedOrigins": ["https://api.example.com"] },
     "uiCards": [
       {
         "id": "weather.current",
@@ -19,9 +20,9 @@ Declare card metadata and a side-effect-free static example in the manifest. Plu
         "description": "Show current weather and a short forecast in the conversation.",
         "toolName": "get_weather",
         "preview": {
-          "html": "<main id=\"weather\"></main>",
+          "html": "<main class=\"card\"><div id=\"summary\"></div><div id=\"temperature\" class=\"temp\"></div></main>",
           "css": "html,body{margin:0;background:transparent}.card{padding:16px;border:1px solid var(--setsuna-color-border);border-radius:10px;color:var(--setsuna-color-text);background:var(--setsuna-color-surface);font:14px/1.5 var(--setsuna-font-family)}.temp{font-size:28px;font-weight:600}",
-          "js": "window.setsunaUI.ready.then(({data})=>{document.querySelector('#weather').innerHTML=`<section class=\"card\"><div>${data.city} · ${data.condition}</div><div class=\"temp\">${data.temperature}°C</div></section>`})",
+          "js": "window.setsunaUI.ready.then(({data}) => { document.querySelector('#summary').textContent = data.city + ' · ' + data.condition; document.querySelector('#temperature').textContent = data.temperature + '°C'; })",
           "data": { "city": "Hangzhou", "condition": "Sunny", "temperature": 28 }
         }
       }

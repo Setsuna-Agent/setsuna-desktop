@@ -83,16 +83,17 @@ Starting with **v0.4.0**, the macOS app is code-signed and notarized by Apple. T
 
 If you're upgrading from v0.3.x or earlier on macOS, quit the app and install the new version using the DMG. After this one-time step, you can download future updates in the app and click **Restart to install**.
 
-After opening the app, add your model provider in **Settings → Model providers**.
+For a walkthrough of **Settings → Model providers**, choosing a local project, and verifying an answer against a file, see the [first project conversation guide (简体中文)](docs/first-conversation.md).
 
 ## Run from source
 
-Requires Git, Node.js `>=22.19.0`, and pnpm `7.33.7`. macOS development requires macOS 14+ and Xcode Command Line Tools for the native desktop control helper; see [macOS setup](docs/development/README.md#macos). On Windows, also install Rust and the C++ build tools; see [Windows setup](docs/development/README.md#windows-x64).
+Requires Git, Node.js `>=22.19.0`, and pnpm `7.33.7`. macOS development requires macOS 14+ and Xcode Command Line Tools for the native desktop control helper. On Windows, also install Rust and the C++ build tools. [macOS setup](docs/development/README.md#macos) · [Windows setup](docs/development/README.md#windows-x64)
+
+Before installing dependencies, check that `pnpm --version` prints `7.33.7` from the checkout. If pnpm is missing, run `corepack enable pnpm` when Corepack is available, or install pnpm with `npm install --global pnpm@7.33.7`.
 
 ```bash
 git clone https://github.com/Setsuna-Agent/setsuna-desktop.git
 cd setsuna-desktop
-corepack enable
 pnpm install
 pnpm dev
 ```

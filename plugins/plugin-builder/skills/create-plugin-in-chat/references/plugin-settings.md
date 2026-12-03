@@ -63,9 +63,8 @@ if (!apiKey) throw new Error('请先在插件详情中配置 API Key。');
 
 普通 `field` / `select` 和密钥可放在同一个 `tree`。普通字段使用 `input.values`，并通过 `context.state.set` 保存；此时声明 `state` 和 `data: { "stateKey": "settings", "scope": "global" }`。以 `defaultValue: { "path": "city" }` 绑定普通字段，在 save handler 中写入 `{ city: input.values.city }`。不要为密钥建立任何 state 绑定。
 
+Schema v2 的数字和布尔配置使用宿主标量控件，例如 `{ "type": "number", "name": "strength", "label": "强度", "defaultValue": 0.5, "min": 0, "max": 1, "step": 0.1 }` 和 `{ "type": "boolean", "name": "enabled", "label": "启用", "defaultValue": false }`。默认值使用 JSON 数字/布尔值，action 的 `input.values` 为兼容旧 handler 仍使用字符串。可选数字清空时会收到空字符串。先处理空值或缺失字段，按插件约定清除设置或使用默认值。有数值时再用 `Number(value)` 转换。布尔值用 `value === "true"` 转换。宿主会校验数值范围、步长与必填规则，恢复状态时也丢弃无效值。
+
 ## 验证
 
 安装后，用 `verify_plugin` 的 `ui-action` 检查 `settings.save`，指定 `contributionId: "settings"` 和普通字段的 `values`；密钥由用户在详情页输入，不通过验证工具提交。需要外部服务的检查在用户配置后进行；缺少密钥时明确说明尚未验证服务调用，不宣称已经通过。
-
-
-Schema v2 的数字和布尔配置使用宿主标量控件，例如 `{ "type": "number", "name": "strength", "label": "强度", "defaultValue": 0.5, "min": 0, "max": 1, "step": 0.1 }` 和 `{ "type": "boolean", "name": "enabled", "label": "启用", "defaultValue": false }`。默认值使用 JSON 数字/布尔值，action 的 `input.values` 为兼容旧 handler 仍使用字符串。需要实际数字/布尔值时显式转换再保存；宿主会校验数值范围、步长与必填规则，恢复状态时也丢弃无效值。

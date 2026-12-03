@@ -47,12 +47,10 @@ Package 不提供根导出，调用方必须显式选择 `/contracts`、`/runtim
 Feature 不读取全局 service locator。它通过稳定 token 声明依赖和输出：
 
 ```text
-host capability ─┐
-feature A output ├─ required/optional dependency → feature B setup
-feature B output ┘
+宿主提供能力 → Feature A 的 setup 获取能力，提供新能力 → Feature B 的 setup 使用 A 的能力
 ```
 
-组合前会一次性检查 Feature identity/provider 重复、required Capability 缺失、依赖环、renderer contribution 冲突、settings document 冲突和 preload bridge key 冲突。结构校验失败时不运行任何 setup，因此不会发布半成品 catalog 或 bridge。
+宿主在执行任何 setup 前先检查静态依赖图，包括重复的 Feature 或能力提供方、缺失的必需依赖和依赖环。各执行环境还要检查自己的内容。例如，renderer 在 setup 中登记插槽条目时检查重复 ID，收集完成后才发布初始界面。preload 则在组合固定桥接口时检查键冲突。[依赖图实现](../../../packages/feature-core/src/internal/composition.ts) · [界面条目注册](../../../apps/desktop/renderer/src/kernel/renderer-plugins/runtime.ts)
 
 ## FeatureScope 生命周期
 
@@ -105,7 +103,7 @@ Preload Feature 只贡献固定 bridge namespace/key。它没有异步 setup、�
 
 ## 四个 composition root
 
-| 进程 | 唯一入口 |
+| 执行环境 | 装配入口 |
 | --- | --- |
 | Runtime | `packages/desktop-runtime/src/composition/runtime-feature-composition.ts` |
 | Electron main | `apps/desktop/main/src/composition/builtin-main-features.ts` |

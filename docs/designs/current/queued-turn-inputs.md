@@ -1,12 +1,6 @@
 # Active turn 发送队列
 
-所属模块导航：
-
-- [Contracts 线程与事件](../../core/contracts/threads-and-events.md)
-- [Runtime Agent loop](../../core/runtime/agent-loop.md)
-- [Renderer Chat](../../desktop/renderer/chat.md)
-
-本文记录聊天“引导对话发送队列”的设计与实现。用户在一个 turn 运行期间继续提交补充要求时，输入默认进入线程级 FIFO 队列，不会立刻加入当前 transcript；当前 turn 正常完成后，runtime 自动把队首作为新的独立 turn 发送。普通消息可以点击“立即发送”，显式复用原有 steer 逻辑插入当前 turn；Goal 是独立队列类型，必须等待当前 turn 结束后按目标语义启动。
+回复仍在生成时，新提交的消息会在当前对话中排队。当前轮次正常结束后，runtime 取出最早的一条，开启下一轮。要让模型在本轮看到普通消息，点「立即发送」。排队的 Goal 会在自己的轮次启动。
 
 ## 设计目标
 
@@ -19,11 +13,7 @@
 - renderer、REST 和 runtime 共享同一套 contract 与事件投影，不维护平行状态。
 - 并发的自动调度、排序、取回、立即发送和删除必须保证不丢、不重；默认 FIFO，显式排序后按新顺序发送。
 
-非目标：
-
-- 不在当前正在流式输出的模型请求中直接插入 token。
-- 取回编辑覆盖当前输入的文本、附件和 Skill 引用；再次发送使用提交时的模型与 thinking 配置。
-- 队列不替代 active turn 内部的 mailbox 和 steer 检查点队列。
+正在流式输出时，立即发送的普通消息在当前轮次的下一个安全检查点交付。取回编辑会替换输入框里的文本、附件和 Skill 引用。重新提交时使用当时的模型与 thinking 配置。
 
 ## 数据模型与事件
 
@@ -223,37 +213,13 @@ active turn 期间：
 - runtime 重启：队列从事件投影恢复；不会在没有新用户动作时擅自恢复失败前的自动发送。
 - 普通 start 与 active turn 竞态：服务端转为排队。
 
-## 验证覆盖
+## 按问题定位
 
-runtime 与 contract 测试覆盖：
+| 现象 | 实现与验证入口 |
+| --- | --- |
+| 队列项重复、丢失或重启后顺序不对 | [线程事件投影](../../../packages/contracts/src/thread-events.ts)在接收 `message.created` 时消费队列项。[队列投影测试](../../../packages/contracts/test/thread-events.queued-inputs.test.ts)核对顺序与历史事件。 |
+| 当前轮次结束、取消或取回后误发 | [队列协调器](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-queued-turn-coordinator.ts)串行处理同一线程的操作。[调度测试](../../../packages/desktop-runtime/test/loop/lifecycle/runtime-queued-turn-coordinator.test.ts)检查竞态，[Agent loop 集成测试](../../../packages/desktop-runtime/test/integration/agent-loop/queued-turn-inputs.test.ts)追踪实际轮次。 |
+| 调用方分不清已经入队还是立即发送 | [REST 与 AppServer 测试](../../../packages/desktop-runtime/test/integration/runtime-server/app-server-steering.test.ts)演示排队、完整排序、取回和 send-now 的响应，以及当前轮次接收 steer 的时点。 |
+| 切换对话后，取回的内容覆盖了另一份草稿 | [队列动作](../../../apps/desktop/renderer/src/features/chat/hooks/useQueuedTurnInputActions.ts)绑定发起操作的输入框。[输入框测试](../../../apps/desktop/renderer/test/unit/features/chat/ChatComposer.input.test.tsx)验证迟到响应、附件和草稿恢复。 |
 
-- 事件投影的入队、更新、删除和 `message.created` 原子消费。
-- 多项按 FIFO 自动创建独立 turn。
-- send-now 复用同 turn steer。
-- 原子取回只消费一次，其他消息照常调度；再次提交生成新 ID 并进入队尾。
-- 取回保留附件和 Skill 引用，重新提交可替换附件；删除项不进入 transcript。
-- 错误后暂停；新输入恢复时旧项优先。
-- cancelled 后迟到的 completed 不会续发；旧 run 的迟到结算不会污染新 run。
-- active 期间误发普通 start 也会排队。
-- Goal 类型持久化、专用调度和原子消费。
-- Goal 入队前校验、当前 Goal 的显式替换，以及附件与执行选项续轮复用。
-- REST 的创建、retrieve、删除和 send-now 路由；AppServer busy start 返回显式 queued 结果而不伪造 turn ID。
-
-renderer 测试验证覆盖已有输入、普通草稿恢复、取回后继续操作其他队列项，以及切换对话后迟到响应的归属。原有 steer transcript、工具顺序、final drain 与 guidance timeline 测试继续覆盖立即发送路径。
-
-## 相关文件
-
-- `packages/contracts/src/threads.ts`
-- `packages/contracts/src/events.ts`
-- `packages/contracts/src/thread-events.ts`
-- `packages/contracts/src/http.ts`
-- `packages/desktop-runtime/src/loop/lifecycle/runtime-queued-turn-coordinator.ts`
-- `packages/desktop-runtime/src/loop/lifecycle/runtime-turn-input-coordinator.ts`
-- `packages/desktop-runtime/src/loop/core/agent-loop.ts`
-- `packages/desktop-runtime/src/server/runtime-rest-routes.ts`
-- `apps/desktop/renderer/src/services/runtime-client/client.ts`
-- `apps/desktop/renderer/src/features/chat/hooks/useChatTurnActions.ts`
-- `apps/desktop/renderer/src/features/chat/composer/ChatSendQueue.tsx`
-- `apps/desktop/renderer/src/features/chat/composer/useQueuedTurnComposerEdit.ts`
-- `apps/desktop/renderer/src/features/chat/ChatComposer.tsx`
-- `apps/desktop/renderer/src/features/chat/styles/chat-send-queue.css`
+运行上述文件时按[定向测试命令](../../development/testing.md#定向测试)选择对应的 unit 或 integration 套件。

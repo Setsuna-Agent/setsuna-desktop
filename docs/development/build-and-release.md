@@ -1,8 +1,6 @@
-# Build And Release
+# 构建与发布
 
-本仓库是 pnpm workspace，根 package 直接构建 Electron app、renderer 和 runtime。CI 和 release 都以 GitHub Actions 为真源。
-
-开发命令总览见 [Development](README.md)，逐个脚本职责见 [Repository Scripts](repository-scripts.md)。
+从源码启动桌面应用见[本地开发](README.md)。这里说明如何查找构建产物、定位原生依赖问题，以及把同一版本的安装包交付给 macOS 和 Windows 用户。
 
 ## 环境
 
@@ -21,7 +19,7 @@ macOS 开发需要 macOS 14+ 和 Xcode Command Line Tools，见 [macOS 开发环
 corepack pnpm@7.33.7 <command>
 ```
 
-从该入口运行仓库已有 script，保留其 runner 与 config。
+CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-python.mjs) 为 node-gyp 选择 Python。安装依赖时，[prepare-node-pty.mjs](../../scripts/prepare-node-pty.mjs) 给 macOS 预编译的 PTY helper 补执行权限。排查架构不匹配时，先用 [runner 架构诊断](../../scripts/show-runner-architecture.mjs) 比较实际平台与目标包。
 
 ## Workspace
 
@@ -41,30 +39,18 @@ corepack pnpm@7.33.7 <command>
 
 ## 构建脚本
 
-常用脚本：
+按目标从仓库根运行对应的 [package script](../../package.json)。
 
-- `pnpm dev`：并行启动 Vite renderer 和 Electron dev。
-- `pnpm dev:renderer`：启动 Vite，默认 `127.0.0.1:5174`。
-- `pnpm prepare:electron`：检查并准备当前平台的 Electron 二进制；默认使用 Electron
-  文档推荐的中国镜像，可通过 `ELECTRON_MIRROR` 覆盖下载源。CI 和 Release workflow
-  显式使用 Electron 官方 GitHub 下载源，避免海外 runner 访问国内镜像时下载缓慢或超时。
-- `pnpm dev:electron` 准备 Electron、app-sdk 和平台助手，从 workspace 源码构建并监听后台 bundle，首次编译成功后启动桌面。
-- `pnpm build`：clean 后依次构建 contracts、feature-core、renderer-contracts、renderer-ui、app-sdk、Feature packages、runtime、Electron 与 renderer。
-- `pnpm build:contracts`：只编译 `packages/contracts/src`，测试由独立 test tsconfig 类型检查。
-- `pnpm build:app-sdk`：编译自定义 React 应用的 SDK 及其共享 UI 依赖，打包组件、类型、宿主 token/CSS 和独立项目安装清单。
-- `pnpm build:runtime`：只编译 `packages/desktop-runtime/src`，不会把测试发进 `dist`。
-- `pnpm build:electron`：运行 `scripts/build-electron.ts`。
-- `pnpm build:renderer`：Vite build。
-- `pnpm check:architecture`：检查分层依赖、contracts 循环引用、测试隔离、文件体积和目录密度。
-- `pnpm typecheck`：先运行架构检查，再运行 TypeScript project references。
-- `pnpm test`：依次运行单元/轻量测试和集成测试，各层使用对应的并发配置。
-- `pnpm test:all`：用默认全量 Vitest 配置一次性跑全部测试，配置上仍保持串行重链路。
-- `pnpm test:unit`：排除重集成文件的 Vitest 测试层。
-- `pnpm test:integration`：agent loop、runtime server、真实 git/shell/PTY、文件 watcher 等重集成测试，最多两个隔离进程并行执行文件。
-- `pnpm test:release`：先下载并校验当前平台固定版本的 ripgrep，再运行需要在每个打包平台验证的 Main、Git、路径、Shell、Store、workspace 和构建脚本门禁。
-- `pnpm lint`：ESLint；架构规则由 `pnpm typecheck` 前置执行。
-- `pnpm package:*`：按平台打包。
-- `pnpm release:dry-run`：生成本地发布清单预览。
+| 想得到什么 | 命令 |
+| --- | --- |
+| 运行开发应用，或单独调试 Vite | [开发启动](README.md#开发启动) |
+| 编译完整应用，暂时无需安装包 | `pnpm build`。先清理构建产物，再按依赖顺序构建共享包、Feature、runtime、Electron 和 renderer。 |
+| 只验证改动层的产物 | `pnpm build:runtime`、`pnpm build:electron` 或 `pnpm build:renderer`。独立 React 应用的 SDK 使用 `pnpm build:app-sdk`。 |
+| 生成目标平台的安装包 | `pnpm package:mac:arm64`、`pnpm package:mac:x64` 或 `pnpm package:win:x64`。 |
+| 核对发布资产名称、平台与校验文件 | `pnpm release:dry-run`。[下载清单](#release-下载清单) |
+| 检查契约、架构或跑测试 | [测试与验证](testing.md) |
+
+[清理脚本](../../scripts/clean.mjs)只清理仓库和包中的 `dist` 与 TypeScript 增量状态。修改目标时保持范围明确，避免递归触及工作区源码或用户数据。`pnpm prepare:electron` 单独准备 Electron，本地可用 `ELECTRON_MIRROR` 指定下载源；CI 与 Release 使用官方 GitHub 源。
 
 ## `scripts/build-electron.ts`
 
@@ -75,6 +61,9 @@ corepack pnpm@7.33.7 <command>
 - `dist/runtime/cli.cjs`：runtime CLI，CJS。
 - `dist/runtime/extension-worker-entry.js`：可执行 Plugin worker。
 - `dist/runtime/plugin-app-build-worker.js`：按需执行的 Vite compiler worker。
+- `dist/runtime/tool-program-worker.cjs`：运行 `run_code` 的 QuickJS worker。
+- `dist/electron/design-mcp.cjs`：供外部 MCP 客户端启动的设计画布 stdio 入口。
+- `dist/resources/design-libraries/`：画布随包提供的组件库 JSON。
 - `dist/electron/preload/browser-extensions.cjs`：浏览器扩展的隔离 preload。
 
 同一脚本还准备当前平台的桌面控制 helper；打包时由 `before-pack.cjs` 按目标架构再次准备和校验。
@@ -85,7 +74,7 @@ external：
   依赖，不能内联到 ESM main bundle，否则 Node 内置模块调用会被转换为不可用的动态
   `require`。
 - preload external `electron`。
-- runtime external `node-pty`、`sharp`，保留平台原生模块及其依赖树。
+- runtime 从安装目录加载 `node-pty`、`sharp` 及其平台依赖。构建也将 Paper 的可选适配器 `jsdom` 标为 external，当前 Sketch 矢量转换不加载它。
 - app compiler external `vite`；其 production 依赖和 esbuild/Rollup 平台二进制随应用发布，二进制放在 asarUnpack，worker 在加载 Vite 前将 ESBUILD_BINARY_PATH 指向实际解包路径。
 
 约束：
@@ -124,7 +113,7 @@ dev 启动流程：
 macOS 开发应用缓存在仓库 `.cache/electron-dev/`，系统标识为
 `dev.setsuna.desktop.development`。首次启动、Electron 或应用图标变化时后台准备，
 其余启动复用缓存，不重复复制、签名或系统注册。失效缓存不会用于当前进程，避免
-后台替换运行中的应用。外部命令异步串行执行，退出开发时取消命令并清理临时目录，
+后台替换运行中的应用。签名验证成功后才替换，系统注册成功后才写缓存标记。退出开发时取消外部命令并清理临时目录，
 迟到结果不再注册或切换启动入口。应用继续从仓库加载源码构建产物，
 `app.isPackaged` 仍为 `false`，不需要开发者证书或发布打包，也不修改 pnpm 中的 Electron。
 准备失败只在终端报告，不阻止开发。首次或缓存失效时，当前原 Electron 实例的系统
@@ -145,7 +134,7 @@ macOS 开发应用缓存在仓库 `.cache/electron-dev/`，系统标识为
   - `@renderer`
   - `@setsuna-desktop/contracts`
   - `@setsuna-desktop/feature-core`
-  - `packages/features/*` 的 source alias 由 `scripts/feature-package-aliases.ts` 派生，并与 Vitest 共用
+  - Vite、Vitest 和后台开发构建共用 [Feature 源码别名](../../scripts/feature-package-aliases.ts)，按 `packages/features/*` 找到源码。发布构建用 pnpm workspace filter 构建这些包。应用实际启用哪些 Feature 由四个进程的组装入口决定。[Feature 组合](../architecture/feature-composition.md)
 - output：`dist/renderer`。
 - `emptyOutDir: false`，避免删掉 Electron/runtime 构建产物。
 
@@ -232,28 +221,9 @@ DMG 是包含已签名、公证 app 的分发容器，不单独提交公证。
 
 ## CI
 
-`.github/workflows/ci.yml` 在面向 `master` 的 pull request 和手动运行时触发。常规验证通过 `checks` matrix 并行运行；远端分支保护配置以 GitHub 仓库设置为准。
+复现失败时，从 [CI 工作流](../../.github/workflows/ci.yml) 找到失败的 job、套件或分片，以及该 job 构建的共享包。新检出目录按[测试准备步骤](testing.md#首次运行完整测试)构建 Worker 和 Electron fixture 实际读取的包；单独执行测试不会取得另一项检查的构建产物。
 
-五个 macOS job 固定 pnpm `7.33.7`、Node.js `22` 和 Python `3.11`，各自配置 node-gyp Python 并执行 `pnpm install --frozen-lockfile`，然后分别执行：
-
-1. `typecheck, lint`：`pnpm typecheck`（包含 architecture check），再运行 `pnpm lint`。
-2. 两份 `unit tests` 分片：`pnpm build:contracts`，再分别运行 `pnpm test:unit --shard=1/2`、`pnpm test:unit --shard=2/2`，覆盖完整单测套件。
-3. 两份 `integration tests` 分片：`pnpm build:contracts`、`pnpm build:feature-core`、`pnpm build:renderer-ui`，再分别运行 `pnpm test:integration --shard=1/2`、`pnpm test:integration --shard=2/2`，覆盖完整集成测试套件。
-
-测试 job 只准备真实 Worker/Electron fixture 需要的共享包导出；Feature 代码通过源码别名加载，不为测试预先编译全部 Feature 包，也不依赖另一个 job 的 typecheck 产物。矩阵不会因一个任务失败而取消其他检查。
-
-Windows `windows-sandbox` job 对原生 sidecar 执行 Rust 格式、Clippy、测试、协议 smoke test，以及账户、ACL、防火墙和受限进程验证。
-
-`master` 分支保护直接要求以下检查通过，不再设置汇总 job：
-
-- `CI / typecheck, lint`
-- `CI / unit tests 1/2`
-- `CI / unit tests 2/2`
-- `CI / integration tests 1/2`
-- `CI / integration tests 2/2`
-- `CI / Windows native sandbox`
-
-检查来源限定为 GitHub Actions，并保留合并前分支必须更新到最新的要求。修改 job 名称或分片数量时，必须同步更新 GitHub 分支保护中的必需检查列表。
+Windows 原生沙箱在 Windows runner 验证 sidecar、账户、ACL、防火墙与受限进程。改动检查名称或分片时，一并核对 GitHub 分支保护设置的必需检查。
 
 ### CodeQL
 
@@ -317,7 +287,7 @@ ZIP 与 DMG 来自同一签名、公证 app，ZIP 用于 Electron 原生自动�
 - `prepare-github-release-assets.mjs`：只接收清单中的安装包与更新 ZIP，拒绝重名或缺少平台的发布，并生成校验文件。
 - `release-dry-run.mjs`：生成本地 `release-artifacts/dry-run/release-manifest.json` 预览；该文件不上传，也不为预览生成安装包校验和。
 
-构建和测试日志继续通过 `diagnostic-*` Actions artifacts 保留 14 天，不进入公开 Release 下载区。
+发布任务用 [run-with-log.mjs](../../scripts/run-with-log.mjs) 保存构建与测试输出，同时传递子进程退出码。失败时在该运行的 `diagnostic-*` artifact 下载日志，保留期为 14 天。
 
 同一 tag 重跑时，先上传新安装包与校验文件，再清理该版本已废弃的生成资产；保留自定义附件。此流程不会批量修改其他历史 Release。
 

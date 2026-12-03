@@ -1,135 +1,38 @@
-# 总体架构
+# Setsuna Desktop 怎样运行
 
-Setsuna Desktop 是 local-first Electron 工作台。Electron 提供可信桌面边界，本地 runtime 承载 Agent 行为，React renderer 只负责用户交互与状态展示。
+假设你在项目里发了一句「读一下 README」。输入框知道你选了哪段对话，读文件的工具需要知道项目目录，模型供应商还需要接收工具的结果。这三件事分别发生在界面、本地运行时和模型服务。理解它们如何交接，就能判断一个问题该从哪里查。
 
-架构需要同时从两条轴理解：Core 横向层定义通用进程与数据边界，Feature 纵向层定义具体业务 owner。只看其中一条，都会错误地把业务塞回宿主或让 Feature 复制 Core 语义。
+## 跟一次项目对话
 
-## 分层方向
-
-```text
-packages/contracts        packages/feature-core
-        │                         │
-        ├──── Core layers ────────┤
-        │                         └──── packages/features/* process entries
-        ↓                                      ↓
-desktop runtime ── Electron main/preload ── React renderer
-        └──────────── explicit composition roots ────────────┘
-```
-
-允许的依赖方向由 `scripts/check-architecture.mjs` 检查：
-
-- `contracts` 不依赖其他业务层，`feature-core` 不依赖具体 Feature。
-- 每个 Feature 只开放独立的 `contracts/runtime/renderer/main/preload` 进程入口，不提供根导出。
-- Feature 之间只能导入对方 `/contracts`，不能导入实现。
-- Core runtime、main/preload 和 renderer 可以在 composition 或窄 host adapter 中导入同进程 Feature entry/contract。
-- runtime/renderer 不能跨进程导入 Feature 实现；renderer Feature 也不能访问 Node、Electron 或 raw transport。
-
-这里的箭头表示代码依赖，不等同于运行时请求方向。运行时请求从 renderer 经 preload/main 进入 runtime，事件再反向返回 renderer。
-
-## 运行时组件
-
-```text
-React renderer
-  → window.setsunaDesktop
-  → Electron IPC
-  → RuntimeHost
-  → authenticated 127.0.0.1 HTTP/SSE
-  → Runtime server
-  → AgentLoop
-  → ports
-  → adapters + Feature runtime: model / tool / store / MCP / workspace
-```
-
-| 组件 | 持有的能力 | 不应持有的能力 |
+| 顺序 | 发生的事 | 想看代码时从这里进 |
 | --- | --- | --- |
-| Renderer | 页面状态、交互状态、REST snapshot、SSE 投影 | Node API、文件系统、runtime token、provider 协议 |
-| Preload | 固定 IPC 方法和事件取消函数 | 任意 `ipcRenderer`、业务状态、token |
-| Electron main | 窗口、系统 API、IPC、runtime 子进程、浏览器 CDP、凭据加解密 | Agent 业务逻辑、UI 状态 |
-| Runtime server | HTTP/SSE/API 准入、runtime container | Electron API、renderer 状态 |
-| Agent loop | turn 生命周期、prompt、模型采样、工具、审批、事件 | 具体文件/网络实现细节 |
-| Ports | runtime 内部抽象边界 | 文件格式和厂商协议细节 |
-| Adapters | store、model、tool、workspace 的具体实现与 Feature host bridge | UI 编排 |
-| Contracts | Core 跨层类型、事件 union、投影 reducer | I/O 和副作用 |
-| Feature Core | 组合、Capability、Scope、状态与通用 contribution contract | 具体业务语义 |
-| Feature package | 业务 contracts、use case、设置、私有事件和 presentation | 全局容器、其他 Feature 实现 |
+| 1. 发送 | React 界面把消息和附件交给当前对话的发送动作。一次对话可以包含多轮问答。 | [聊天的发送动作](../../apps/desktop/renderer/src/features/chat/hooks/useChatTurnActions.ts) |
+| 2. 进入本机服务 | 界面通过 preload 暴露的固定方法调用 Electron 主进程。主进程持有地址和凭据，把请求转给本机运行时（runtime）。 | [桌面请求桥](../desktop/main/runtime-and-ipc.md) |
+| 3. 开始一轮 | runtime 检查对话和输入。如果已有一轮在执行，普通消息会排队。轮到这条消息时，Agent loop 取出项目目录、历史、模型设置和可用工具，向模型发送请求。 | [本轮怎样执行](../core/runtime/agent-loop.md#一次普通-turn) |
+| 4. 使用工具 | 如果模型请求读取 README，runtime 检查工具权限和路径，取得内容后把结果交回模型。一次问答可能多次调用模型，直到得到最终答复。 | [工具执行与审批](../core/runtime/tools-and-capabilities.md) |
+| 5. 显示并恢复 | runtime 先保存对话事件，再发布给订阅者。主进程转发增量，界面按序号更新文字与工具状态。重开对话时，界面先读取已保存的状态，再续接新事件。 | [线程事件的顺序和恢复](runtime-flows.md#顺序和恢复) |
 
-## 两组边界
+源码中的 `thread` 是整段对话，`turn` 是其中一轮执行。重开对话时读到的状态称为快照（`snapshot`），后续变化通过服务器发送事件（`SSE`）持续推送。请求已返回轮次 ID，只表示 runtime 已接手，最终结果要看该轮的结束事件。
 
-### 进程边界
+## 哪一层负责什么
 
-桌面应用至少包含 Electron main、renderer 和 runtime 子进程。内置浏览器的 guest `WebContents` 还处在单独的不可信网页上下文中。
+| 部分 | 它能做什么 | 源码 |
+| --- | --- | --- |
+| Renderer | 绘制聊天、设置和工作区，保留输入草稿等界面状态，根据快照和事件显示进度。 | [React 界面](../../apps/desktop/renderer/src) |
+| Preload | 在桌面窗口中提供 `window.setsunaDesktop`，只开放已声明的方法与订阅。网页标签有独立的权限边界。 | [桌面桥](../../apps/desktop/preload/src) |
+| Electron main | 管理窗口、系统 API 和 runtime 子进程。它鉴别 IPC 调用者，并用自己持有的凭据访问本机服务。 | [主进程](../../apps/desktop/main/src) |
+| Runtime | 执行 Agent、调度工具、保存对话和恢复中断的状态。Agent 依赖模型、工具、存储的接口，具体实现负责协议和 I/O。 | [本地运行时](../../packages/desktop-runtime/src) |
 
-- renderer 只能调用 `window.setsunaDesktop`。
-- runtime 只监听 loopback，并要求 main 持有的 bearer token。
-- 内置浏览器控制使用另一套 loopback server 和独立 token。
-- provider API key 由 runtime store 与 main 原生凭据桥共同处理，不能回传明文给 renderer。
+画面停在启动页，先看主进程和 runtime 的就绪条件。模型一直在等工具，先看 runtime 的审批与工具执行。重新打开后有结果，但原界面没有更新，先查该线程的事件订阅、序号与快照恢复。[各阶段时序与排查入口](runtime-flows.md) · [本地数据和权限边界](data-and-security.md)
 
-### 数据边界
+## 一个功能为什么横跨几个目录
 
-- 通用线程状态以 append-only Core `RuntimeEvent` 为真源。
-- Feature 私有持久状态使用 `feature.event` envelope，由所属 Feature codec/migration/reducer 解释。
-- `RuntimeThread` 是 reducer 投影出的 snapshot，不是另一套可独立修改的数据。
-- REST 返回可重拉的 snapshot，SSE 返回活跃线程的增量事件。
-- runtime 业务逻辑依赖 ports/Capabilities；SQLite、JSON 和本地工具由宿主 adapters 实现，provider 与 MCP SDK 由各自 Feature runtime 私有实现。
-- 所有用户持久化数据收敛到选定的 Setsuna 数据根；系统默认 `appData` 只保留启动定位和迁移事务元数据。
+“在哪里执行”和“谁负责这条业务规则”是两个不同的问题。例如，模型设置页面在 renderer 显示，调用供应商的代码在 runtime 运行。两端对模型 ID 和协议的理解必须一致，因此它们同属 `packages/features/model-provider`。该功能的 `src/contracts/` 定义双方共用的数据和操作，各进程只加载自己的入口。[模型服务的实现](../features/model-provider.md)
 
-详细说明见 [数据与安全边界](data-and-security.md)。
+改动时可以沿这几条边界定位：
 
-## 核心运行链路
+- 对话、消息和通用事件由共享契约定义。历史事件可以重放，快照是它们在某一时刻的结果。[线程与事件](../core/contracts/threads-and-events.md)
+- 功能自己的设置、操作、事件和视图放在对应 Feature。其他 Feature 通过它公开的契约协作。每个执行环境在一个固定入口装配所需的功能，代码里称为 *composition root*。[按功能找实现](../features/README.md) · [功能如何装配](feature-composition.md)
+- 共享控件和界面扩展位置只供 renderer 使用。通用数据类型、功能装配和本机运行时各有自己的包。[共享包职责](../core/README.md) · [桌面宿主](../desktop/README.md)
 
-### 启动
-
-Electron main 在创建 Chromium profile 前解析数据根和迁移状态；正常模式才激活 Main Feature composition（browser、terminal、updater 等）、原生桥和 runtime。runtime ready 后 renderer 才进入正常工作台。
-
-### 请求
-
-Renderer 的方法级 client 把请求交给 preload，main 的 `RuntimeHost` 只允许 `/health` 和 `/v1/*`，再代理到本地 runtime。
-
-### 事件
-
-Runtime 先把事件写入 store，再通过 event bus 发布。main 转发 SSE，renderer 的 Core owner 是唯一全局 sequence gate：Core record 进入通用投影，已接受的 Feature record 只向所属 controller 发 typed snapshot 刷新信号；Core resync 会让当前线程的 Feature controller 全部重读。Feature UI 不维护第二套 live reducer。
-
-### Agent turn
-
-Agent loop 创建 turn，组装环境和上下文，流式采样模型，执行工具与审批，累计 usage，写入终态事件，并在完成后调度可取消的 memory 后台任务。
-
-完整时序见 [运行链路](runtime-flows.md)。
-
-## 设计原则
-
-### Contract 先行
-
-通用跨进程数据进入 `packages/contracts`；Feature 专用 DTO、operation、event 和 settings definition 进入该 Feature 的 `/contracts`。不要在 renderer、main 和 runtime 各维护一套形似但不相同的类型。
-
-### 事件先落盘
-
-用户可见线程状态必须通过事件表达。事件写入成功后才能广播，避免 renderer 看见无法恢复的状态。
-
-### 窄桥接
-
-Preload 和 main 只暴露明确能力。新增桌面能力时要定义输入、输出、错误和取消语义，不能暴露任意 IPC、shell 或 CDP。
-
-### Ports/adapters
-
-Agent loop 面向 `ThreadStore`、`ModelClient`、`ToolHost` 等 port。I/O、供应商协议和本地实现留在 adapters。
-
-### UI 状态有明确所有者
-
-Core runtime snapshot 与事件属于对应 runtime-client domain hook；纵向 Feature 的设置、私有投影和 controller state 由 `packages/features/*/renderer` 持有。页面导航属于 app controller，展示组件只接收明确 props。
-
-### 安全是链路属性
-
-路径归一化、workspace 限制、审批、凭据隐藏和不可信外部上下文不能只在 UI 做一次。Contract、server、adapter 和 main 必须各守住自己的边界。
-
-## 继续阅读
-
-- [启动、请求、事件与 turn 时序](runtime-flows.md)
-- [Feature Composition 决策概览](feature-composition.md)
-- [Feature Core 内核](../core/feature-core/README.md)
-- [当前 Feature inventory](../features/README.md)
-- [Feature 从 0 到 1](../features/adding-a-feature.md)
-- [数据布局与安全边界](data-and-security.md)
-- [常见变更的跨层扩散](change-map.md)
-- [Desktop 应用模块](../desktop/README.md)
-- [Contracts 模块](../core/contracts/README.md)
-- [Runtime 模块](../core/runtime/README.md)
+如果已经知道要修改什么，可以直接看[常见改动涉及的模块](change-map.md)。修改交互协议、持久状态或访问本机资源时，这份清单列出了需要一起检查的调用方。

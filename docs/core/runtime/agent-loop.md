@@ -1,69 +1,12 @@
-# Agent Loop
+# 一轮 Agent 对话怎样执行
 
-源码：`packages/desktop-runtime/src/loop/`
+用户点一次发送，runtime 可能要调用模型好几次。第一次模型要求读文件，下一次根据工具结果继续作答，这些步骤都属于同一个 `turn`。本页从普通问答讲起，再查取消、排队和后台任务。
 
-`AgentLoop` 是 runtime 对 thread/turn 行为的 facade。实际工作按 `core / context / lifecycle / tools` 拆给协作者；Goal、Collaboration、Memory、自动标题等纵向能力通过 Feature control 延迟绑定，避免一个类同时承担所有状态机。
+- 发送之后没有开始执行，查[准入与创建](#1-准入与创建)和[已有活动轮次时如何排队](#queued-input-与-steer)。
+- 已经出现工具请求，却一直没有结果，查[工具调用与审批](#5-tool-loop)。
+- 切走会话或点击停止后状态异常，查[取消与终态](#cancel-与终态)。界面漏收已保存的结果，查[事件顺序与恢复](../../architecture/runtime-flows.md#顺序和恢复)。
 
-## Facade
-
-入口：`loop/core/agent-loop.ts`
-
-公开能力包括：
-
-- Start/send turn。
-- Queue/steer/mailbox input。
-- Cancel。
-- Regenerate。
-- Review。
-- Goal/collaboration。
-- Context clear/compact。
-- User shell。
-- Thread delete。
-- Data migration readiness/shutdown。
-- Memory startup extraction。
-
-Facade 负责依赖组装、准入和窄事件桥接。新增横切能力时先寻找所属 coordinator；只有新的顶层 runtime action 才扩展 facade。
-
-## 内置提示词与回复语言
-
-`desktopSettings.interfaceLanguage` 同时选择界面语言和内置模型文案。采样上下文将它传入 `ToolExecutionContext`，各工具 owner 使用 `runtimeText` 就地维护中英文说明，共用参数结构和执行逻辑。基础指令、环境/权限、Skill 引导、工具策略、工具及参数描述按语言生成；MCP/扩展提供方内容、用户的项目规则、Skill 正文和工具结果保留原文。
-
-已选择的语言是默认回复语言；用户在当前请求或 steer 中明确要求另一语言时覆盖。没有保存语言设置的旧配置仍按用户请求和对话历史推断。每次采样末尾保留高权限的回复语言约束，覆盖工具前后说明、进度、工具参数中的用户可见文案和最终答复。设置变化在下一次采样生效，旧对话无需重建；专用 review 优先根据用户请求确定回复语言，调用方提供的语言只作兜底。
-
-## Core 协作者
-
-| 文件 | 职责 |
-| --- | --- |
-| `runtime-turn-run-factory.ts` | 创建 normal/review/mailbox/regenerate turn run |
-| `runtime-agent-turn-runner.ts` | 单 turn 的 sampling/tool 循环 |
-| `runtime-sampling-context-builder.ts` | 每步 config/environment/history/tool snapshot |
-| `runtime-model-sampler.ts` | 调用 `ModelClient` 与消费 stream |
-| `runtime-model-stream-event-publisher.ts` | Assistant/item/delta/tool event |
-| `runtime-model-input-guard.ts` | 附件/模型能力校验 |
-| `runtime-model-message-order.ts` | Tool call/result transaction 正规化 |
-| `runtime-provider-metadata.ts` | 最终 provider metadata 绑定 |
-| `runtime-task-model.ts` | 根据 task kind 选择模型 |
-| `runtime-usage.ts` | Sampling usage 累计 |
-| `runtime-thread-title-generation-host.ts` | 向自动标题 Feature 提供窄模型/事件/usage adapter |
-| `model-stream-output.ts` | Stream 输出收集 |
-| `runtime-turn-errors.ts` | Cancel/termination error |
-
-## Lifecycle 协作者
-
-| 文件 | 职责 |
-| --- | --- |
-| `turn-task-registry.ts` | 每线程 active task、取消和完成 |
-| `runtime-event-writer.ts` | 事件落盘后发布 |
-| `runtime-turn-input-coordinator.ts` | 用户输入、steer、mailbox |
-| `runtime-queued-turn-coordinator.ts` | 持久化 FIFO、原子取回、调度 |
-| `runtime-compaction-turn-coordinator.ts` | 显式 compaction task |
-| `runtime-hook-coordinator.ts` | Session/UserPrompt/Stop/Compact hooks |
-| `runtime-turn-finalizer.ts` | Message、Feature title commit、memory、completed；保留 turn usage 投影，不重复写统计明细 |
-| `runtime-turn-termination-coordinator.ts` | Cancel/error terminal event 串行化 |
-| `runtime-background-task-queue.ts` | 可取消后台任务 |
-| `turn-input-queue.ts` | Active turn 内部 steer 队列 |
-
-Goal 与 Collaboration 的 coordinator 分别位于 `packages/features/goal/src/runtime/runtime-goal-coordinator.ts` 和 `packages/features/collaboration/src/runtime/runtime-collaboration-coordinator.ts`，通过窄宿主 capability 接入调度；业务状态和恢复语义见 [Agent 状态 Feature](../../features/agent-state.md)。
+执行入口在 [AgentLoop](../../../packages/desktop-runtime/src/loop/core/agent-loop.ts)。模型接入、工具路由和存储分别由对应模块负责。
 
 ## 一次普通 turn
 
@@ -102,7 +45,7 @@ Run 写入：
 - Provider native replay compatibility。
 - Approval/permission/world-state snapshot。
 
-详情见 [上下文与环境](context-and-environment.md)。
+每次采样前会核对上下文预算。需要压缩时，runtime 保留用户要求和完整工具调用关系，只有新窗口通过校验后才安装。后台候选也在这个边界安装。[上下文的组成](context-and-environment.md#sampling-context-builder) · [压缩与恢复](context-and-environment.md#context-compaction)
 
 ### 4. Model stream
 
@@ -127,38 +70,7 @@ Stream publisher 把可见状态转成 runtime events；provider raw event 不�
 5. 在安全检查点 drain steer。
 6. 开始下一次 sampling。
 
-工具链不按固定调用次数硬截断；直到模型正常结束、取消、hook 阻断或 provider/resource 错误。每次 sampling 前仍可因上下文边界触发压缩。
-
-压缩交接由 `context-compaction-summary.ts` 构造和校验：保留已完成进度、结论与证据、
-剩余缺口及下一步；旧摘要不再按普通工具结果截短。当前 turn 的用户请求和修正在有界预算内
-保留原文，工具调用/结果仍按完整事务切分。最终交接文本最多约 16384 tokens，同时受保留
-上下文后的剩余空间约束。`context-compaction-request.ts` 单独按实际摘要模型的上下文窗口、
-完整摘要输入和模型输出上限计算生成预算；生成预算包含思考，不与最终摘要长度共用上限。
-手动和自动压缩复用同一流程，按当前任务模型预留续跑输出及摘要包装空间；最新文本输入与
-固定消息合计超出保留预算时，可将该输入纳入摘要。可用摘要空间不足 256 tokens，或完整
-单个不可拆分的图片输入无法装入摘要模型窗口时，在模型调用前失败并保留原历史；长文本完整分批处理。
-摘要使用普通交接文本，无需 JSON；仅完整结束、非空且不超长的摘要可替换历史。
-仅残缺或非法摘要重试一次；鉴权与传输失败不会触发额外生成。失败保留原历史。
-每次摘要或原生压缩调用结束时独立发布 `token.count`，统一模型 adapter 写入 UsageRecorder；截断、取消或
-最终压缩提交失败都不丢弃供应商已返回的用量，同一调用的重复 usage 通知只结算一次。
-
-显式配置摘要任务模型时只调用该模型。否则优先尝试 Responses V2 原生压缩；仅明确不支持协议、
-context overflow 或有效结果不能满足目标窗口时转入可移植交接，其他失败不能静默降级。原生检查点通过
-`nativeSourceMessageIds` 引用已有 transcript 中的原文；Contracts 的 `event-projections/native-compaction.ts`
-在模型、供应商、端点或语义不兼容时先恢复原文，再检查预算和组织请求。恢复可递归展开多次
-压缩，缺失原文时明确失败。无法保留原文的临时 model-only 消息使用文本摘要路径。
-侧聊复制前递归展开原生检查点，把原文作为独立的 model-only 快照交接，再按侧聊窗口压缩。
-
-后台预计算复用同一候选流程，并且只在 sampling 边界安装。软阈值不阻塞当前回答，硬阈值复用已有生成；
-轮次结束后可继续生成，Goal 的计量结算会等待属于该轮的 usage，避免提前推进计量水位。
-配置、取消、删除、迁移和关闭边界见[上下文与环境](context-and-environment.md#后台预计算)。
-删除和截断事件在共享投影中移除受影响的原生检查点，恢复剩余有效原文；不能仅剪掉引用 ID
-而继续回放含有已删除内容的 opaque 状态。无关检查点与其归档原文保持不变。
-
-`ContextTokenCalibration` 用最近一次请求的供应商 input usage 补足本地估算的低估部分，
-新增消息和新加载的工具继续独立估算；cached input 和账单累计 total 不额外计入。
-模型/供应商变化或新的压缩摘要会使旧基准失效。压缩触发和采样快照使用同一预算口径，
-输出预留只计算一次；这仍是保守估算，不承诺与供应商 tokenizer 完全一致。
+每轮可多次往返模型与工具，直到模型给出最终答复、用户取消、hook 阻断或出现供应商或资源错误。工具结果已返回但模型没有继续时，可以沿[工具调用链](tools-and-capabilities.md#loop-tool-pipeline)检查审批和执行记录。
 
 #### 自动审批审查
 
@@ -178,17 +90,9 @@ Core 保留 sandbox/policy、人工审批、事件投影和审计 DTO；Feature 
 
 ### 6. Finalize
 
-`RuntimeTurnFinalizer` 按固定顺序：
+成功时，[RuntimeTurnFinalizer](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-finalizer.ts) 依次完成助手消息、发布审查退出消息（如适用）、保存用户明确要求记住的信息，再写入 `turn.completed`。该事件携带本轮已取得的用量。被动记忆抽取在事件持久化后才进后台队列。
 
-1. 结算累计 usage（只有 provider 返回时才记录）。
-2. 完成当前 assistant message。
-3. 提交自动标题。
-4. 退出 review 等临时状态。
-5. 保存本轮显式 memory。
-6. 写 `turn.completed`。
-7. 排队被动 memory consolidation。
-
-被动 memory 在串行可取消后台队列运行，失败不能把已完成回答改成失败。
+自动标题在符合条件的轮次开始时另行生成。主回答完成时无需等待标题结果。[标题的生成与覆盖](#title)
 
 ## Cancel 与终态
 
@@ -311,19 +215,39 @@ Memory mode 与 citation 仍属于 thread/message 持久 contract：前者参与
 - Delete thread 要等待/取消相关 mutation。
 - Shutdown 后不接收新 turn/tool。
 
-## 测试
+## Facade
 
-Integration：`packages/desktop-runtime/test/integration/agent-loop/`
+入口：`loop/core/agent-loop.ts`
 
-- Turn execution、tool、approval、cancel。
-- Queue/steer/collaboration/goal。
-- Compaction、history、attachments。
-- Memory context/extraction/policy。
-- Hooks。
-- Permissions/sandbox/network。
+公开能力包括：
 
-单元：`packages/desktop-runtime/test/loop/{core,lifecycle,tools}/` 与 `packages/features/memory/test/runtime/`
+- Start/send turn。
+- Queue/steer/mailbox input。
+- Cancel。
+- Regenerate。
+- Review。
+- Goal/collaboration。
+- Context clear/compact。
+- User shell。
+- Thread delete。
+- Data migration readiness/shutdown。
+- Memory startup extraction。
 
-共享 harness：`packages/desktop-runtime/test/support/agent-loop/`。
+Facade 负责依赖组装、准入和窄事件桥接。新增横切能力时先寻找所属 coordinator；只有新的顶层 runtime action 才扩展 facade。
 
-修改 turn 生命周期时，优先增加一个精确 integration 场景，再给可独立协作者补单元测试。
+## 内置提示词与回复语言
+
+`desktopSettings.interfaceLanguage` 同时选择界面语言和内置模型文案。采样上下文将它传入 `ToolExecutionContext`，各工具 owner 使用 `runtimeText` 就地维护中英文说明，共用参数结构和执行逻辑。基础指令、环境/权限、Skill 引导、工具策略、工具及参数描述按语言生成；MCP/扩展提供方内容、用户的项目规则、Skill 正文和工具结果保留原文。
+
+已选择的语言是默认回复语言；用户在当前请求或 steer 中明确要求另一语言时覆盖。没有保存语言设置的旧配置仍按用户请求和对话历史推断。每次采样末尾保留高权限的回复语言约束，覆盖工具前后说明、进度、工具参数中的用户可见文案和最终答复。设置变化在下一次采样生效，旧对话无需重建；专用 review 优先根据用户请求确定回复语言，调用方提供的语言只作兜底。
+
+## 从故障找实现
+
+| 现象 | 先查的边界 |
+| --- | --- |
+| 轮次已接受，模型没有继续生成 | [执行循环](../../../packages/desktop-runtime/src/loop/core/runtime-agent-turn-runner.ts)；采样前的配置、历史与工具见[上下文组装](context-and-environment.md)。 |
+| 工具已经返回，后续请求出现调用顺序错误 | [模型消息排序](../../../packages/desktop-runtime/src/loop/core/runtime-model-message-order.ts)，核对工具调用与结果是否属于同一次模型事务。 |
+| 普通发送入队后停住，或取回时发生竞态 | [队列协调器](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-queued-turn-coordinator.ts)；输入状态转移见[发送队列设计](../../designs/current/queued-turn-inputs.md)。 |
+| 停止后仍有一条迟到的完成通知 | 分别检查[取消与失败](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-termination-coordinator.ts)、[正常收尾](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-finalizer.ts)及[事件写入](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-event-writer.ts)。 |
+
+Goal 和协作的调度通过窄接口接入此循环，持久状态及恢复规则由[对应 Feature](../../features/agent-state.md)维护。[Agent loop 集成场景](../../../packages/desktop-runtime/test/integration/agent-loop/)覆盖真实的采样、工具、取消与恢复顺序。

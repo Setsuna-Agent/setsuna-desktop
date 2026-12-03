@@ -1,6 +1,6 @@
 # 数据与安全边界
 
-Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应用中用窄桥接、路径约束、审批、凭据隐藏和可恢复写入降低误操作与越权风险。
+读文件、执行命令、连接模型分别需要不同的权限。这篇说明本机数据存在哪里、哪个进程持有凭据，以及一次工具调用经过哪些检查。
 
 ## 数据根
 
@@ -21,13 +21,14 @@ Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应�
 
 ## Bootstrap 元数据
 
-系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 不保存业务数据，只保存：
+主进程需要在打开业务数据之前找到正确的数据根。系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 保存启动与恢复所需的信息：
 
 - 当前数据根位置指针。
 - pending 迁移/导入事务。
 - 跨正常和维护 profile 的稳定实例锁。
 - 迁移后保留旧根的清理登记。
 - 路径、目录身份、所有权 ID、进程 ID 和恢复阶段。
+- [桌面诊断日志](../features/diagnostics.md)也写在 bootstrap 下的 `logs/`，因此迁移数据根后仍能找到启动故障记录。
 
 这样 main 可以在 Chromium profile 初始化前定位真正数据根，并从 rename 或崩溃中恢复。详细状态机见 [数据根模块](../desktop/main/data-root.md)。
 
@@ -41,7 +42,7 @@ Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应�
 
 - 只监听 `127.0.0.1`。
 - `/v1/*` 需要随机 bearer token。
-- token 和端口只由 Electron main 持有。
+- Electron main 选择本机端口，并通过子进程环境把 token 交给 runtime 校验。renderer 通过 preload 请求 main 转发。
 - Renderer 不能设置任意 URL、header 或 token。
 - `RuntimeHost` 只代理 `/health` 和 `/v1/*`。
 
@@ -81,7 +82,7 @@ Setsuna Desktop 的安全模型不是强隔离沙箱，而是在本地桌面应�
 常见规则：
 
 - 使用 `path.resolve`、`path.relative` 和必要的 `realpath` 判定包含关系。
-- 拒绝绝对路径逃逸、`..` 逃逸和跨 workspace 目标。
+- 项目文件面板以所选项目为根。Agent 的直接文件工具按当前权限分别检查可读和可写根；单个链接附件只授予该文件的读取权。两处都要根据解析后的真实目标判断范围。[工作区与附件](../core/runtime/context-and-environment.md#attachments)
 - 写入前后重新校验 canonical target。
 - 写入使用同目录 staging、rename、备份和失败回滚。
 - Review 的路径始终是 git-root-relative。
@@ -108,7 +109,7 @@ Runtime 在多个层面约束工具：
 
 线程状态的可靠性依赖以下不变量：
 
-1. `RuntimeEvent` 先写入 SQLite，再通过 event bus 广播。
+1. 线程的持久事件（包括 Feature 事件）先写入 SQLite，再通过 event bus 广播。
 2. `seq` 在线程内单调递增，`(thread_id, seq)` 与事件 ID 唯一。
 3. Snapshot 带 `snapshot_seq` checkpoint；头部、消息和回合分行持久化，步骤诊断引用事件；恢复只重放 checkpoint 后事件。
 4. Runtime ownership lease 与 fencing token 防止两个进程并发写同一数据目录。

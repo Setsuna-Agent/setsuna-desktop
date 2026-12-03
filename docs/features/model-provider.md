@@ -1,4 +1,6 @@
-# Model Provider Feature
+# 模型服务如何接入供应商
+
+配置第一个模型、测试连接和选择对话模型，见[第一次项目对话](../first-conversation.md)。如果你在排查同一请求换了供应商就失败，从下面的调用链开始；厂商协议在 runtime 解析，界面只编辑配置。
 
 模型供应商实现位于 `packages/features/model-provider/`。Desktop runtime 只保留稳定的 `ModelClient` port、图片资产解析 wrapper 与 Feature composition 绑定，不再维护协议客户端。
 
@@ -102,6 +104,8 @@ Pi 报告工具参数 JSON 无效时，适配器保留调用 ID 和简短的解�
 
 ## 配置与 Secret
 
+服务操作菜单可复制配置。副本使用新的 provider ID，保留协议、模型和普通设置，清空 API Key 与自定义请求头，默认关闭。可拖动服务或按 Alt+上/下调整顺序，保存后原活动模型保持选中。
+
 原磁盘字段和值保持不变：
 
 - `openai-compatible` → Pi `openai-completions`
@@ -147,26 +151,9 @@ OpenCode Go 的默认请求头在 Feature contracts 中定义为 `User-Agent: se
 
 ## Compaction
 
-所有协议支持 portable summary；显式配置压缩任务模型时只走该模型的摘要路径。
-否则 OpenAI Responses 优先尝试 V2 原生压缩，成功时不额外调用文本摘要模型：
+配置了专用压缩模型时，请求直接交给它生成文本摘要。其余情况下，OpenAI Responses 优先尝试原生压缩。普通采样和压缩复用 `preparePiRequest` 与 `streamForProvider`，带上相同的指令、工具、附件和回放状态。[请求准备](../../packages/features/model-provider/src/runtime/pi-request-preparation.ts) · [原生压缩适配](../../packages/features/model-provider/src/runtime/responses-native-compactor.ts)
 
-1. 普通采样和压缩共用 `preparePiRequest`、`streamForProvider`，携带当前完整指令、工具、附件和回放状态。
-2. 在实际 Responses payload 的 input 最后追加 `compaction_trigger`，取消普通回答的输出格式和工具选择约束。
-3. 通过 Pi 原始事件 hook 收集压缩项和 usage，必须有 `response.completed` 且恰好一个可回放 `compaction` item。
-4. 写入 v3 `openAiResponsesCompaction`，V2 模式由 runtime 保留预算内的用户原文。
-5. 同 replay boundary 才原生续写。新的原生检查点记录归档原文 ID；边界变化时 runtime
-   先恢复原文，再按新模型窗口决定是否生成文本摘要。已有 portable summary 保持可跨模型使用。
-
-仅明确的协议不支持才降级到 `{baseUrl}/responses/compact`。独立接口复用 Pi 的
-`convertResponsesMessages`，首次降级使用 V2 已捕获的 input，之后完整保存和回放返回的 canonical window。
-包含 `configuration_update` 的历史不使用独立接口；不静默删除动态配置。协议能力缓存按 provider、model、endpoint、
-凭据、请求头及代理配置身份隔离，仅请求时建立，没有启动探测。
-
-鉴权、限流、传输错误、残缺流及非法结果直接失败；明确的 context overflow 返回独立状态，由 runtime
-采用完整分批摘要，不污染能力缓存。usage 在结果校验之前报告，即使候选最终丢弃也保留实际消耗。
-整个压缩操作共享取消和 15 分钟截止时间，协议切换或追加批次不重置截止时间。
-摘要生成预算包含 reasoning tokens，按实际摘要模型的输入、窗口及输出上限计算；最终保存的文本长度单独限制。
-设计、实施阶段与真实供应商评测门槛见 [上下文压缩执行方案](../designs/current/context-compaction.md)。
+只有明确的协议不支持才尝试备用接口。鉴权、限流、传输错误与残缺响应直接报告给调用方。协议能力在请求时按 provider、模型、端点、凭据、请求头与代理配置分别缓存。压缩与重试共享取消信号和 15 分钟截止时间，已发生的用量即使结果被丢弃仍会计入。检查点如何回放、跨模型如何恢复、窗口溢出时如何分批摘要，见[上下文压缩](../designs/current/context-compaction.md)。
 
 ## 新增协议或 Provider
 
@@ -177,18 +164,6 @@ OpenCode Go 的默认请求头在 Feature contracts 中定义为 `User-Agent: se
 5. 更新 Feature model discovery/settings。
 6. 添加 context、stream bridge、replay/compaction 与 runtime integration 测试。
 
-## 高收益测试
+## 验证
 
-- `packages/features/model-provider/test/runtime/pi-context.test.ts`
-- `packages/features/model-provider/test/runtime/provider-catalog.test.ts`
-- `packages/features/model-provider/test/renderer/provider-catalog.test.ts`
-- `packages/features/model-provider/test/runtime/pi-stream-bridge.test.ts`
-- `packages/features/model-provider/test/runtime/responses-compactor.test.ts`
-- `packages/features/model-provider/test/runtime/responses-native-compactor.test.ts`
-- `packages/desktop-runtime/test/integration/runtime-server/rest-config-models.test.ts`
-- `packages/desktop-runtime/test/adapters/model/image-asset-resolving-model-client.test.ts`
-- `packages/contracts/test/message-metadata.test.ts`
-- AgentLoop history、tool continuation 与 context compaction integration。
-
-
-服务操作菜单支持复制配置和删除。复制生成新的 provider ID，保留协议、模型列表及普通配置，但清空 API Key presence/preview 和自定义请求头；副本默认关闭，原活动模型不变。服务顺序在左侧列表拖动调整，复用应用侧栏的拖动预览与占位让位；拖动期间不保存，松手后通过既有配置保存链路持久化。搜索结果中的移动保留未显示的服务，取消拖动或列表变化时丢弃未提交顺序；聚焦服务后也可用 Alt+上/下调整。高级配置保留连接卡片左下角的原有按钮，与测试连接处于同一行，关闭时保留表单草稿。
+改动模型协议时，先验证[模型协议与流式事件](../../packages/features/model-provider/test/runtime/)，再验证[服务配置通过 runtime 往返](../../packages/desktop-runtime/test/integration/runtime-server/rest-config-models.test.ts)。涉及回放格式时还需要覆盖旧消息、工具续轮和上下文压缩。

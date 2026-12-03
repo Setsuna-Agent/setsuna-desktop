@@ -105,11 +105,11 @@ Renderer UI v2 supports these controlled slots:
 - `renderer.settings.page.extensions`: allowed extension settings sections, currently targeting `general` or `about`.
 - `renderer.chat.composer.status`: compact composer status using only `stack`, `text`, `badge`, `notice`, and `button`.
 
-A `tree` page supports `stack`, `text`, `badge`, `notice`, `field`, `select`, and `button`. Dynamic text and form defaults use `{ "path": "summary.label", "fallback": "Not run yet" }`, resolved only against the state object at the contribution's `data.stateKey`. `data.scope` must be `global`, `project`, or `thread`. Sidebar entries remain visible; the host displays a notice when context is missing. Settings data must use `global`; chat status may use `global` or `thread`.
+A `tree` page supports `stack`, `text`, `badge`, `notice`, `field`, `select`, `number`, `boolean`, and `button`. Dynamic text and form defaults use `{ "path": "summary.label", "fallback": "Not run yet" }`, resolved only against the state object at the contribution's `data.stateKey`. `data.scope` must be `global`, `project`, or `thread`. Sidebar entries remain visible; the host displays a notice when context is missing. Settings data must use `global`; chat status may use `global` or `thread`.
 
 Place `stateKey` and `scope` inside the contribution's `data` object, not at the contribution root.
 
-Core manifest structure for a release checker:
+This project-scoped form saves the command a team uses for release checks:
 
 ```json
 {
@@ -120,29 +120,16 @@ Core manifest structure for a release checker:
     "capabilities": ["ui", "state"],
     "rendererUi": {
       "schemaVersion": 2,
-      "actions": [
-        {
-          "id": "release.run",
-          "approval": { "title": "Run release checks", "message": "Run the configured checks in the current project." }
-        }
-      ],
+      "actions": [{ "id": "release.save-command" }],
       "contributions": [
         {
           "id": "release.page",
           "slot": "renderer.plugin.page",
-          "navigation": {
-            "label": "Release Checker",
-            "badge": { "path": "summary.label", "fallback": "Not run" }
-          },
+          "navigation": { "label": "Release settings" },
           "data": { "stateKey": "release.view", "scope": "project" },
           "tree": {
             "type": "stack",
             "children": [
-              {
-                "type": "notice",
-                "title": "Latest result",
-                "text": { "path": "summary.detail", "fallback": "Run checks to generate a result." }
-              },
               {
                 "type": "field",
                 "name": "command",
@@ -150,7 +137,7 @@ Core manifest structure for a release checker:
                 "defaultValue": { "path": "config.command", "fallback": "pnpm test" },
                 "required": true
               },
-              { "type": "button", "actionId": "release.run", "label": "Run checks", "variant": "primary" }
+              { "type": "button", "actionId": "release.save-command", "label": "Save command", "variant": "primary" }
             ]
           }
         }
@@ -164,13 +151,8 @@ Register the handler with the same action ID and write the complete view model t
 
 ```js
 export default function activate(api) {
-  api.onUiAction('release.run', async (input, context) => {
-    const command = String(input.values.command);
-    // Perform the actual checks here and always write a bounded, JSON-serializable view model.
-    await context.state.set('release.view', {
-      config: { command },
-      summary: { label: 'Completed', detail: 'All release checks passed.' },
-    });
+  api.onUiAction('release.save-command', async (input, context) => {
+    await context.state.set('release.view', { config: { command: input.values.command } });
   });
 }
 ```

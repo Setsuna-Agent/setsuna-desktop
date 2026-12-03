@@ -1,8 +1,9 @@
 # Plugin Bundles 与默认市场
 
-模块导航见 [Plugins README](README.md)。本篇定义 Bundle schema、安装事务和安全边界；实现入口位于 `packages/desktop-runtime/src/adapters/plugin/`。
+Setsuna Plugin Bundle 用一个包同时分发 Skills、MCP 配置、Hooks、只读资源和可选的可执行扩展。从侧栏打开“插件”，可在插件目录中安装内置插件，或从“创建”菜单选择“导入本地插件”，选中准备好的 Bundle 目录。所选路径和 `.setsuna-plugin/plugin.json` 内容仅由宿主读取。随应用发布的内置插件统一使用 `schemaVersion: 2`；只有声明 `extension` 的 Bundle 才启动可执行 worker。旧的本地 `schemaVersion: 1` 静态 Bundle 继续兼容，但不再作为内置插件模板，详见 [可执行扩展 API v1](extensions.md)。
 
-Setsuna Plugin Bundle 用一个包同时分发 Skills、MCP 配置、Hooks、只读资源和可选的可执行扩展。普通用户可以在“能力 → 插件”市场选择内置插件，也可以通过页面标题栏的“导入本地插件”选择一个已准备好的 Bundle 目录；renderer 不会看到所选路径或 `.setsuna-plugin/plugin.json` 内容。随应用发布的内置插件统一使用 `schemaVersion: 2`；只有声明 `extension` 的 Bundle 才启动可执行 worker。旧的本地 `schemaVersion: 1` 静态 Bundle 继续兼容，但不再作为内置插件模板，详见 [可执行扩展 API v1](extensions.md)。
+- 自己编写插件时，先看下面的目录和 manifest。需要注册工具时，跟着[最小可执行扩展示例](extensions.md#最小-bundle)搭建。
+- 安装已有插件时，可以[导入本地 Bundle](#安装事务)或[从仓库安装](#从-openai-仓库安装)。如果包里是 `.codex-plugin/plugin.json`，先查[支持的 Codex 插件格式](#本地-codex-插件兼容)。让 Agent 代建或修改插件时，看[草稿、审批与验证](#agent-创建和更新)。
 
 ## 目录示例
 
@@ -201,28 +202,42 @@ renderConversations(response.data.threads);
 - UI 只在安装记录与当前 Bundle hash 仍处于 `trusted` 时挂载；更新、卸载或撤销信任会通过 Renderer transaction 替换/撤销整个 Plugin UI。
 - Button 或 document `invoke()` 只能引用当前 contribution 明确列出的 manifest action ID。action 的 `approval` 可选：普通保存、应用数据更新和刷新省略它并直接执行；显式声明时才展示确认文案，取消不调用 handler。宿主携带当前 `contributionId`、有界 JSON payload 和可用的 project/thread/cwd 上下文，通过 Plugin Management typed operation 调用 worker 的 `api.onUiAction`；Runtime 只按该 contribution 校验字段和 state scope，Plugin 返回的 markup 或错误文本不会进入 Renderer。动作完成后宿主重新读取声明的数据快照。旧配置中显式声明的确认继续生效，可移除保存 action 的 `approval` 以取消逐次弹窗。
 
+Schema v2 的标量表单字段：
+
+```json
+[
+  { "type": "number", "name": "strength", "label": "强度", "min": 0, "max": 1, "step": 0.1, "defaultValue": 0.5, "required": true },
+  { "type": "boolean", "name": "enabled", "label": "启用", "defaultValue": false }
+]
+```
+
+`number` 的默认值、上下界、步长必须是有限数字，步长大于零且相对 `min`（未设置时为零）对齐；`boolean` 默认值为 JSON 布尔值。manifest、宿主表单和 runtime action 边界使用同一校验，伪造 action 不能绕过范围与步长。为兼容已有 handler，`input.values` 仍使用字符串（例如 `"0.5"`、`"false"`），handler 可用 `Number(input.values.strength)`、`input.values.enabled === 'true'` 转换。保存后通过现有 data/state 机制恢复；普通字符串字段的语法保持兼容。
+
 ### 对话 HTML/CSS/JS 卡片
 
-声明 `ui` 的 extension 工具还可以在标准工具结果 `data` 中返回 `plugin.ui-card@1`。新 Bundle 应在 manifest 的 `extension.uiCards` 同时声明可展示的卡片模板和对应工具；这样详情页能在运行工具前列出它，而不把动态源码误列为静态资源：
+工具可以在返回值的 `data` 中提供 `plugin.ui-card@1` 卡片。下面的天气插件使用固定数据。清单中的 `ui` 能力允许工具返回卡片，`extension.uiCards` 提供详情页使用的预览。
 
 ```json
 {
-  "tools": [{ "name": "get_weather", "description": "查询实时天气并返回天气卡片。" }],
+  "schemaVersion": 2,
+  "id": "weather-demo",
+  "name": "Weather Demo",
+  "tools": [{ "name": "get_weather", "description": "显示示例天气卡片。" }],
   "extension": {
     "apiVersion": 1,
     "runtime": "node-worker",
     "entry": "extension/entry.mjs",
-    "capabilities": ["tools", "ui", "network"],
+    "capabilities": ["tools", "ui"],
     "uiCards": [
       {
         "id": "weather.current",
-        "label": "实时天气卡片",
-        "description": "展示当前天气和短期预报。",
+        "label": "天气卡片",
+        "description": "显示城市、天气和温度。",
         "toolName": "get_weather",
         "preview": {
           "html": "<main id=\"weather\"></main>",
-          "css": "html,body{margin:0;background:transparent}.card{padding:20px;border-radius:18px;color:#fff;background:#28506b}.temp{font-size:48px;font-weight:700}",
-          "js": "window.setsunaUI.ready.then(({data})=>{document.querySelector('#weather').innerHTML=`<section class=\"card\"><div>${data.city} · ${data.condition}</div><div class=\"temp\">${data.temperature}°C</div></section>`})",
+          "css": "#weather { padding: 20px; }",
+          "js": "window.setsunaUI.ready.then(({ data }) => { document.querySelector('#weather').textContent = `${data.city} · ${data.condition}，${data.temperature}°C`; });",
           "data": { "city": "杭州", "condition": "晴", "temperature": 28 }
         }
       }
@@ -231,7 +246,7 @@ renderConversations(response.data.threads);
 }
 ```
 
-卡片和上面的独立页面共用隔离 frame，但卡片源码随工具结果持久化，并显示宿主持有的 Plugin 来源标题；Chat 会把卡片放在该工具调用的真实时间线位置。v1 卡片支持联网和浏览器存储，不提供 host action：
+在 `extension/entry.mjs` 注册 `get_weather`，在工具的 `execute` 中返回下面的结果。卡片源码随工具结果保存，对话在对应工具调用处显示卡片和插件来源。v1 卡片可以联网、使用浏览器存储，宿主 action 仅供独立页面使用。
 
 ```js
 return {
@@ -244,8 +259,10 @@ return {
       title: '杭州天气',
       html: '<main id="weather"></main>',
       css: '#weather { padding: 20px; }',
-      js: 'window.setsunaUI.ready.then(({data}) => render(data));',
-      data: { temperature: 28, condition: '晴' },
+      js: `window.setsunaUI.ready.then(({ data }) => {
+        document.querySelector('#weather').textContent = data.city + ' · ' + data.condition + '，' + data.temperature + '°C';
+      });`,
+      data: { city: '杭州', temperature: 28, condition: '晴' },
       permissions: { network: true, hostActions: [] }
     }
   }
@@ -283,7 +300,7 @@ Bundle 是否执行代码由 `extension` 字段决定，而不是由 schema 版�
 
 这两个 bridge 只能由随应用发布的受控 marketplace Bundle 声明，本地侧载和 Agent 创建的 Bundle 会在安装阶段被拒绝。视觉插件详情页由 Vision Recognition Feature contribution 提供，只选择“模型服务”中已启用且标记为支持图片的模型；provider/model 引用保存在该 Feature 的 portable `model-selection` document，并复用已有协议、服务地址、API key 和代理设置。扩展 worker 不会得到这些凭据或附件路径。
 
-`web-search` 已是完整可执行扩展，也是首个真实声明式 Renderer UI 消费者：用户在“插件 → 网络搜索”详情中只保存默认结果数；搜索主题由模型按当前问题选择 `general/news/finance`，没有明确类别时回退 `general`。工具调用显式提供的结果数始终优先于插件偏好。Bundle 内实现 `web_search` 的输入校验、Tavily keyless 请求、结果归一化和外部上下文格式化；runtime 只提供通用的精确 origin allowlist、代理、取消、超时和响应大小限制。它不需要用户配置 API key，但受匿名额度限制；查询会发给外部搜索服务，结果按不可信外部上下文处理。插件默认不安装，卸载后 UI、worker 与工具都会立即消失。
+`web-search` 使用可执行扩展和声明式设置页面：用户在“插件 → 网络搜索”详情中只保存默认结果数；搜索主题由模型按当前问题选择 `general/news/finance`，没有明确类别时回退 `general`。工具调用显式提供的结果数始终优先于插件偏好。Bundle 内实现 `web_search` 的输入校验、Tavily keyless 请求、结果归一化和外部上下文格式化；runtime 只提供通用的精确 origin allowlist、代理、取消、超时和响应大小限制。它不需要用户配置 API key，但受匿名额度限制；查询会发给外部搜索服务，结果按不可信外部上下文处理。插件默认不安装，卸载后 UI、worker 与工具都会立即消失。
 
 ## 安装和卸载
 
@@ -323,7 +340,7 @@ GitHub 插件声明的 `GITHUB_PAT_TOKEN` 是可选的手动认证方式。官�
 
 Device Flow 的提供方配置由 MCP runtime 宿主持有；插件不能指定授权/Token 端点。公开状态仅包含用户验证码、GitHub 验证地址和过期时间，私有 device code 留在运行中的登录操作内，Token 保存到现有安全凭据存储。轮询遵守 GitHub 的间隔和退避响应，支持取消及过期提示；带 refresh token 的凭据在请求前续期，退出登录会终止待处理认证并删除本地凭据。授权弹窗保留验证码复制和“复制并打开 GitHub”入口；复制成功通过图标反馈，复制失败会提示手动复制。关闭弹窗会取消当前登录操作。工具列表随窗口剩余高度伸展，内容超出后在列表内滚动。参见 [GitHub Device Flow 文档](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) 与 [MCP 宿主接入说明](https://github.com/github/github-mcp-server/blob/main/docs/host-integration.md)。
 
-用户仍可在启动 Setsuna 前设置 Token 环境变量，或在“能力 → MCP”编辑 github 的请求头，填写 `Authorization=Bearer <PAT>`。非空的手动 Authorization 优先于环境变量，两者均优先于 OAuth。修改过的 MCP 配置在插件更新、卸载时按现有规则保留。自定义 OAuth Client ID 保留通用 OAuth 流程；其他未注册提供方的缺失/空白 Token 环境变量仍属于 `configurationError`，详情页提供“配置凭据”。编辑页只回显变量名称，清空可移除引用；已有 Token 配置时，需要先移除该配置再切换 OAuth 登录。
+用户仍可在启动 Setsuna 前设置 Token 环境变量，或从侧栏“插件”进入“MCP”目录，打开 `github` 服务，在“更多操作”中选择“编辑”，在请求头填写 `Authorization=Bearer <PAT>`。非空的手动 Authorization 优先于环境变量，两者均优先于 OAuth。修改过的 MCP 配置在插件更新、卸载时按现有规则保留。自定义 OAuth Client ID 保留通用 OAuth 流程；其他未注册提供方的缺失/空白 Token 环境变量仍属于 `configurationError`，详情页提供“配置凭据”。编辑页只回显变量名称，清空可移除引用；已有 Token 配置时，需要先移除该配置再切换 OAuth 登录。
 
 首期支持 `.codex-plugin/plugin.json` 兼容格式；根目录 `plugin.json` / `mcp.json` 的 Agent Plugins 可移植格式，以及 OpenAI Connector 登录和专属 UI，不在此兼容范围内。参考 [GitHub 插件](https://github.com/openai/plugins/tree/main/plugins/github) 与 [OpenAI 插件打包说明](https://developers.openai.com/plugins/build/plugins)。
 
@@ -370,7 +387,7 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 
 应用根目录的 `plugins/` 是内置精选市场源，打包时随应用发布，与 OpenAI 仓库目录一起显示。Plugin Management renderer service 通过 `GET /v1/features/plugin-management` 获取不含本地路径、Hook 可执行命令或凭据的聚合投影；投影包含已安装插件、市场、extension 状态，以及详情页需要的 Tool、Skill、MCP、Hook、连接器和 resource 描述。点击安装后只向 `POST /v1/features/plugin-management/marketplace/:pluginId/install` 提交市场 ID。runtime 区分内置目录和仓库缓存后找到 Bundle，并复制到 Electron `userData/runtime/plugins/<plugin-id>`；安装目录完全由 Setsuna 管理。
 
-普通用户从随应用发布的市场卡片一键安装，不需要下载或解压 Bundle。页面标题栏提供“用对话创建插件”和“导入本地插件”：前者会选中内置的 `plugin-builder`（插件构建器），其 `plugin-builder.create-plugin-in-chat` Skill 指导模型调用 `configure_plugin` 创建或更新受管 Plugin；后者用于导入已经准备好的开发 Bundle 目录。能力页使用 Electron 原生目录选择器，主进程把用户选中的路径提交给 runtime 的受保护 Plugin Management operation；通用 renderer runtime proxy 明确拒绝该路径。内部开发工具 `install_plugin_bundle` 仍可执行目录侧载。模型发起的创建、更新、侧载和卸载始终需要审批。安装后：
+普通用户从随应用发布的市场卡片一键安装，不需要下载或解压 Bundle。插件目录的“创建”菜单提供“用对话创建插件”和“导入本地插件”：前者会选中内置的 `plugin-builder`（插件构建器），其 `plugin-builder.create-plugin-in-chat` Skill 指导模型调用 `configure_plugin` 创建或更新受管 Plugin；后者用于导入已经准备好的开发 Bundle 目录。能力页使用 Electron 原生目录选择器，主进程把用户选中的路径提交给 runtime 的受保护 Plugin Management operation；通用 renderer runtime proxy 明确拒绝该路径。内部开发工具 `install_plugin_bundle` 仍可执行目录侧载。模型发起的创建、更新、侧载和卸载始终需要审批。安装后：
 
 - Bundle 被复制到 runtime 数据目录，运行不依赖原始目录继续存在。
 - Skills 会出现在技能页并标记为 Plugin 来源。
@@ -398,6 +415,16 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 
 这项授权只适用于 Agent 受管草稿。`install_plugin_bundle` 和能力页的本地目录导入仍按开发者侧载处理，不会因为目录存在就自动信任 Hook 或可执行扩展；随应用发布的内置市场继续使用应用控制的可信来源规则。
 
+### 应用创建入口
+
+`app-builder` 和 `plugin-builder` 是随应用提供的必备内置构建器，无需用户安装。前者服务侧栏应用创建与修改，后者服务能力页的插件创建。Runtime 在后台同步内置内容；仅相关能力的读取等待同步，核心就绪和普通对话不依赖它，关闭时取消同步并排空已开始的写入。同步会自动补齐缺失内容，并更新到当前应用附带的较新版本；忽略旧版 `default-plugins.json` 的一次性安装标记，保留用户编辑或禁用的 Skill。内置市场来源的构建器不提供卸载入口，底层存储同时拒绝 API、AI 工具等路径的卸载请求；同 ID 的用户本地包仍可正常移除。
+
+构建器通过 `ui-design`、`ui-base`、`ui-patterns` 三个资源提供系统设计规范、沙箱基础 CSS 和表格/表单/ECharts 模板。Skill 在生成界面前引导模型使用 `read_plugin_resource` 读取；Markdown 按界面语言切换，CSS 通过现有 `--setsuna-*` 主题变量适配宿主。生成应用将所需样式复制到自己的 CSS resource，不依赖跨插件运行时引用；这套默认规范不限制用户明确指定的风格，也不会改写已有应用。
+
+`ui-component-guide`、`ui-components`、`ui-icons` 补充公共 DOM 组件与离线 Lucide 图标。按钮、字段、下拉选择、标签页和弹窗可复用 `SetsunaComponents`，标签页与弹窗包含键盘/焦点行为；表格等基础结构继续使用 HTML + 共享 CSS。图标资源由 `pnpm generate:app-icons` 从仓库安装的 `lucide-react` 导出，保留许可证，不在沙箱加载 React。生成应用按图标、组件、业务代码的顺序合入自己的 JS resource；两者不增加宿主 API 或第三方运行时权限。
+
+侧栏顺序、应用名称和头像是宿主外观偏好，保存在用户设置中，不改写插件清单。通过侧栏创建应用时，构建器引用随新对话的草稿填入，由用户确认发送。
+
 ## 安全约束
 
 安装在写入任何 runtime 状态前执行完整校验：
@@ -410,9 +437,9 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 - worker 使用环境变量 allowlist，不继承 runtime/native bridge token；但被信任代码仍拥有当前用户的文件系统和网络权限，不宣称 OS 沙箱隔离。
 - 安装失败会回滚已复制文件、Hooks 和由该次安装新建的 MCP；卸载在提交索引前也会恢复已移除的 MCP 与 Hook 配置。
 
-能力页不再提供独立 Hooks 目录或手动 Hook 表单。新的 Hook 通过“用对话创建插件”生成，或随本地 Bundle 导入，执行链仍由 runtime 兼容处理。内置的文件改动审计提示、会话开始读取项目提示、压缩前状态提示和结束前检查未完成 TODO 已退役：前者只追加 Review 提醒，项目指令加载与压缩状态已有核心链路，TODO Hook 仅凭回复中的关键词阻止结束。内置安装及其 Hook 配置复用退役迁移清理；同名本地或仓库插件保留。启动目录读取仅隐藏退役项，卸载沿用后续扩展/工具读取时机，不增加启动等待。
+通过对话创建插件或导入本地 Bundle 均可添加 Hook。升级时清理已退役的内置 Hook 安装及其配置，同名的本地或仓库插件继续保留。
 
-内置市场是随应用发布的精选目录，已包含网络搜索、图片生成、视觉识别、OpenAI 官方文档、Context7 文档查询、PDF 文档处理、Word 文档处理、任务清单、Claude Rules 兼容，以及危险命令防护、敏感路径防护、生成目录防护和消息密钥提醒 4 个 Hook 插件。任务清单和 Claude Rules 兼容由 Setsuna 使用原生扩展 API 实现；其行为设计参考与许可记录保留在 Bundle 源码内部，不作为用户侧品牌或能力资源。网络搜索插件使用 Tavily keyless 搜索并受匿名额度限制；图片生成插件调用用户配置的 OpenAI 兼容 `POST /v1/images/generations` 服务；视觉识别插件通过现有模型 adapter 调用用户选定的视觉模型，并使用当前会话受管图片，因此实际协议和端点跟随该模型的 provider 配置；Word 文档插件复用 runtime 的 Python/uv、工作区图片读取和成品发布能力。LibreOffice 仍是可选的外部渲染依赖，缺失时只能进行结构检查。远程来源目前固定为 openai/plugins；不提供任意仓库管理、后台自动升级、签名验证或安装脚本执行。内置可信目录和仓库 Skill/MCP 来源保持各自的权限边界。
+仓库来源固定为 OpenAI 的插件仓库，更新需要明确操作。安装器不会执行包中的安装脚本，也不验证第三方发布者签名。Word 文档插件使用本机 Python/uv；渲染页面还需外部 LibreOffice，缺失时只做结构检查。
 
 ## 在对话中选择插件
 
@@ -428,55 +455,16 @@ CLI 连接器的 `command` 也用于工具调用归属：runtime 按本轮已安
 
 识别覆盖直接命令、管道、POSIX 条件与循环体，以及 macOS / Windows 可执行文件路径；仅在文本中提及命令不算调用。脚本字符串、命令替换、函数和 heredoc 保持不透明；多个插件声明同一程序或一条调用涉及多个插件时不猜测单一归属。同一插件重复声明同一程序会去重。此信息仅用于展示，不授予权限，不探测安装或登录状态，不改变工具选择策略；旧运行记录不回填。
 
-## 实现入口
+## 维护精选插件市场
 
-| 层 | 入口 |
-| --- | --- |
-| Contract | `packages/contracts/src/plugins.ts`、`plugin-reference.ts` |
-| Bundle model | `packages/desktop-runtime/src/adapters/plugin/file-plugin-bundle-model.ts` |
-| 安装/卸载 | `file-plugin-bundle-store.ts` |
-| Agent 受管草稿 | `file-plugin-draft-store.ts` |
-| 市场与仓库来源 | `composite-plugin-marketplace.ts`、`file-plugin-marketplace.ts`、`repository-plugin-marketplace.ts` |
-| 仓库索引与归档 | `repository-plugin-catalog.ts`、`repository-plugin-archive.ts` |
-| Agent 工具 | `adapters/tool/configure-plugin-tool.ts`、`plugin-bundle-tool-host.ts` |
-| 可执行扩展 | `extensions/extension-manager.ts`、`extension-worker-{client,entry}.ts`、`adapters/tool/extension-tool-host.ts` |
-| Skill 投影 | `adapters/skill/file-skill-registry.ts` |
-| Runtime REST | `server/runtime-rest-routes.ts` |
-| Renderer | `packages/features/plugin-management/src/renderer/PluginCapabilitiesPage.tsx`、`PluginDetail.tsx`、`PluginItemDialog.tsx` |
+随应用发布的精选插件位于[仓库的 plugins 目录](../../../plugins/)。每个包使用稳定的小写目录 ID，在 `.setsuna-plugin/plugin.json` 声明包内相对路径。分发 Skill 时提供完整的 `SKILL.md`；提供 Hook 时确认命令可在 macOS 和 Windows 运行，或声明平台专用命令。Manifest 只能引用凭据，不写入密钥、带凭据的 URL 或请求头。权限与文件预算见[安全约束](#安全约束)。
 
-## 验证
+应用目录是只读市场来源。用户从市场选择插件后，runtime 才校验并复制到用户数据目录。打开详情可预览清单里声明的 Skill、Hook 和文本资源。修改精选包时，从仓库根运行 `pnpm test:unit packages/desktop-runtime/test/adapters/plugin`，检查市场读取和安装校验；如果改变 manifest 的结构，再核对市场摘要、详情页、打包输入和旧安装数据能否读取。[市场与安装实现](../../../packages/desktop-runtime/src/adapters/plugin/)
 
-- `packages/desktop-runtime/test/adapters/plugin/file-plugin-bundle-store.test.ts`
-- `packages/desktop-runtime/test/adapters/plugin/file-plugin-draft-store.test.ts`
-- `file-plugin-marketplace.test.ts`
-- `bundled-hook-plugins.test.ts`
-- `packages/desktop-runtime/test/adapters/tool/plugin-bundle-tool-host.test.ts`
-- `packages/desktop-runtime/test/extensions/`
-- `packages/desktop-runtime/test/integration/agent-loop/extensions.test.ts`
-- `packages/features/plugin-management/test/renderer/`
+### 内置插件语言
 
-修改 manifest schema 时还要同步 contracts、市场摘要、renderer detail、打包文件列表和数据根迁移校验。
+每个精选 Bundle 在 `.setsuna-plugin/i18n.json` 中维护 `zh-CN`、`en-US` 两份译文，以源展示文本为键。名称、说明和标签随界面语言变化。ID、工具名、参数名、枚举、默认值、路径、命令和权限是机器读取的值，必须稳定。未提供翻译的文案回退到原文。
 
-### 应用创建入口
+Skill 和 Markdown 资源可在原文件旁提供 `SKILL.<locale>.md`、`<name>.<locale>.md`。详情预览、`read_skill`、资源读取和模型注入选择同一语言。用户覆盖优先，本地导入插件使用自身内容，即使它与市场插件同 ID。worker 从 `context.interfaceLanguage`、命令 Hook 从 stdin JSON 的 `interface_language` 读取当前语言，用于工具提示和结果摘要。用户输入与外部结果保留原文。
 
-`app-builder` 和 `plugin-builder` 是随应用提供的必备内置构建器，无需用户安装。前者服务侧栏应用创建与修改，后者服务能力页的插件创建。Runtime 在后台同步内置内容；仅相关能力的读取等待同步，核心就绪和普通对话不依赖它，关闭时取消同步并排空已开始的写入。同步会自动补齐缺失内容，并更新到当前应用附带的较新版本；忽略旧版 `default-plugins.json` 的一次性安装标记，保留用户编辑或禁用的 Skill。内置市场来源的构建器不提供卸载入口，底层存储同时拒绝 API、AI 工具等路径的卸载请求；同 ID 的用户本地包仍可正常移除。
-
-构建器通过 `ui-design`、`ui-base`、`ui-patterns` 三个资源提供系统设计规范、沙箱基础 CSS 和表格/表单/ECharts 模板。Skill 在生成界面前引导模型使用 `read_plugin_resource` 读取；Markdown 按界面语言切换，CSS 通过现有 `--setsuna-*` 主题变量适配宿主。生成应用将所需样式复制到自己的 CSS resource，不依赖跨插件运行时引用；这套默认规范不限制用户明确指定的风格，也不会改写已有应用。
-
-`ui-component-guide`、`ui-components`、`ui-icons` 补充公共 DOM 组件与离线 Lucide 图标。按钮、字段、下拉选择、标签页和弹窗可复用 `SetsunaComponents`，标签页与弹窗包含键盘/焦点行为；表格等基础结构继续使用 HTML + 共享 CSS。图标资源由 `pnpm generate:app-icons` 从仓库安装的 `lucide-react` 导出，保留许可证，不在沙箱加载 React。生成应用按图标、组件、业务代码的顺序合入自己的 JS resource；两者不增加宿主 API 或第三方运行时权限。
-
-侧栏应用支持拖动图标调整顺序，顺序沿用宿主 Renderer 布局偏好保存，不改写插件清单；列表末尾始终显示「+」，没有应用时位于插件导航下方；侧栏内容超出高度后可滚动，悬浮滚动条不占布局宽度，底部用户菜单固定；介绍弹窗提供表格、表单、ECharts 看板和对话汇总快捷选项。选项创建无项目新对话，使用可恢复的插件 mention 填充草稿，保留原对话输入和附件，不自动发送。
-
-「编辑应用」的头像标题右侧提供圆形色块，包含跟随主题的正文颜色与红、橙、黄、绿、蓝、紫、粉七种鲜亮配色，点击后统一预览全部内置头像。保存后的配色归属当前应用的宿主外观偏好，同步用于侧栏、应用标题、插件详情和对话引用；取消不保存，上传图片沿用原图。旧版低饱和配色在读取与渲染时映射为新色板，保留头像、名称和正文颜色。
-
-
-Schema v2 的标量表单字段：
-
-```json
-[
-  { "type": "number", "name": "strength", "label": "强度", "min": 0, "max": 1, "step": 0.1, "defaultValue": 0.5, "required": true },
-  { "type": "boolean", "name": "enabled", "label": "启用", "defaultValue": false }
-]
-```
-
-`number` 的默认值、上下界、步长必须是有限数字，步长大于零且相对 `min`（未设置时为零）对齐；`boolean` 默认值为 JSON 布尔值。manifest、宿主表单和 runtime action 边界使用同一校验，伪造 action 不能绕过范围与步长。为兼容已有 handler，`input.values` 仍使用字符串（例如 `"0.5"`、`"false"`），handler 可用 `Number(input.values.strength)`、`input.values.enabled === 'true'` 转换。保存后通过现有 data/state 机制恢复；普通字符串字段的语法保持兼容。
+语言切换更新目录投影与 revision，安装副本和执行信任哈希保持稳定。缺少文案表的旧安装可使用应用附带的展示译文；安装后的 Skill 正文和执行提示通过插件更新取得。

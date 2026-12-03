@@ -69,10 +69,12 @@ Distinguish registration APIs from execution context. `activate(api)` provides *
 
 Network, state, interactive UI, and cancellation are on the handler's second argument, `context`. Do not use `api.network`, `api.state`, or `api.ui`:
 
+In this example, the worker returns a text result. The service URL and its temperature field are illustrative. Configure the real service origin in `extension.network.allowedOrigins` and check its actual response fields.
+
 ```js
 api.registerTool({
   name: 'get_weather',
-  description: 'Call when the user asks for current weather at a location and return a weather card.',
+  description: 'Look up the current temperature in the requested city.',
   inputSchema: {
     type: 'object',
     properties: { city: { type: 'string' } },

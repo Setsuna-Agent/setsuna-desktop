@@ -28,7 +28,7 @@ App-server 是与普通 renderer REST 平行的 JSON-RPC/SSE 协议面，用于 
 ### Runtime REST / Thread SSE
 
 - 面向本项目 renderer。
-- Snapshot + `RuntimeEvent`。
+- 先取得线程快照，再接收 `StoredThreadEvent`。其中包含 Core 事件、Feature 事件封套和可读的历史记录。[存储事件契约](../../../packages/contracts/src/events.ts)
 - 使用 thread `seq` 恢复。
 
 ### App-server JSON-RPC / notification SSE
@@ -40,7 +40,7 @@ App-server 是与普通 renderer REST 平行的 JSON-RPC/SSE 协议面，用于 
 
 App-server mapper 可以读取 runtime event，但 notification 不是新 `RuntimeEvent`，也不写 thread store。
 
-关闭自动协作时，线程的 SWE 事件流通过 `item/tool/requestUserInput` 发出一次性派发审批，列出每个接收方和任务。客户端在同一请求 ID 下回答该问题，允许或拒绝后轮次继续执行。
+协作派发需要人工审批时，SWE 格式的线程事件流通过 `item/tool/requestUserInput` 列出接收方和任务。客户端使用原审批 ID 回答，一次允许或拒绝这批派发。[协作审批映射](../../../packages/desktop-runtime/src/server/app-server/collaboration-approval.ts)
 
 ## Mapper state
 
@@ -126,4 +126,4 @@ Runtime：
 - `packages/desktop-runtime/test/integration/runtime-server/app-server-*.test.ts`
 - `packages/desktop-runtime/test/support/runtime-server/app-server-*`
 
-测试需覆盖历史 projection、live stream、不同 capabilities、connection teardown、approval、file changes、shell 和 collaboration。
+选择与改动相关的可观察结果。例如，修改事件映射时比较历史重放和实时流给出的 item，修改连接管理时验证断开后对应资源已回收。

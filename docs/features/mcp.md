@@ -1,5 +1,9 @@
 # MCP Feature
 
+如果你已经有 MCP 服务，在 MCP 管理页点「新增 MCP 服务」，按服务提供的配置填写本机命令或远程地址，点「获取工具」并选择允许使用的工具。需要登录的服务按「连接」提示完成授权。要让其他 Agent 读取 Setsuna 当前的画布，请到稿件的[设计设置中开启外部访问](design.md#在外部-agent-中读取设计)。
+
+详情操作菜单中的「复制配置」会创建默认关闭的副本，生成新的 key，保留传输、命令、地址、工具筛选和超时。副本需要重新填写环境变量、请求头或凭据，并重新发现工具。
+
 MCP 的协议实现与 Agent 工具业务位于 `packages/features/mcp/`。Desktop runtime 只保留持久化、本机能力、审批事件以及与现有 REST/App Server/ToolHost 的兼容适配。
 
 ## 所有权
@@ -74,17 +78,8 @@ GitHub 官方远程 MCP 使用 Setsuna 已注册的 OAuth App 和 Device Flow，
 
 未配置 OAuth Client ID/Resource 且没有已保存凭据的远程 MCP 返回 `unknown`，表示尚未发现认证方式，仍提供“连接”操作；不能据此判定不支持 OAuth。OAuth 元数据发现和动态客户端注册由连接流程按需执行，读取列表、插件恢复和启动不增加网络探测。stdio 仍返回 `unsupported`，已配置 Token 或凭据配置错误的连接沿用原有处理。
 
-默认市场的筛选策略由 `packages/desktop-runtime/src/adapters/plugin/repository-plugin-catalog.ts` 维护，见 [仓库插件接入](../extensions/plugins/bundles.md#从-openai-仓库安装)。重新接入被排除的平台时，应重新核实平台要求与授权链路，不沿用历史申请步骤。
-
-Vercel 已恢复到默认市场，使用官方 `https://mcp.vercel.com` 端点和现有 OAuth 流程。其动态注册端点接受 `Setsuna Desktop` 的公开客户端声明与动态 loopback 回调，无需在插件中预置 Client ID 或 Client Secret。注册成功与授权页可访问不等于账号授权完成；实际登录和工具访问仍需用户完成 Vercel 授权。
+默认市场中的 Vercel MCP 使用 `https://mcp.vercel.com` 和动态客户端注册。插件无需预置 Client ID 或 Client Secret，用户完成 Vercel 账号授权后才可访问工具。其他仓库插件能否导入，见[仓库来源与兼容规则](../extensions/plugins/bundles.md#从-openai-仓库安装)。
 
 ## 验证
 
-- `packages/features/mcp/test/`：operation codec、renderer 收敛、SDK transport、OAuth、elicitation、control 事务、Tool service 与 Feature lifecycle。
-- `packages/desktop-runtime/test/adapters/mcp/`：宿主 bindable/control 与 elicitation 适配。
-- `packages/desktop-runtime/test/integration/runtime-server/mcp.test.ts`：REST、headers/env、resources、tools 与配置兼容。
-
-静态验收要求 `packages/desktop-runtime` 中没有 `@modelcontextprotocol/sdk` import，Feature 实现只由 runtime composition root 通过公开 runtime 入口装配。
-
-
-详情操作菜单的「复制配置」打开创建草稿，生成不冲突的新 key，保留传输方式、命令/参数、地址、工具筛选和超时；不会携带系统凭据、环境变量值、请求头或 OAuth 登录状态。副本默认关闭且不复制工具发现缓存，保存前可以修改连接配置。
+修改认证和传输时，用 [MCP Feature 的测试](../../packages/features/mcp/test/)核对取消、认证与工具范围。修改桌面兼容面时，用 [Runtime 服务集成用例](../../packages/desktop-runtime/test/integration/runtime-server/mcp.test.ts)核对保存后的 headers/env、资源和工具是否仍能读取。SDK 由 Feature 持有，desktop-runtime 通过公开入口装配。

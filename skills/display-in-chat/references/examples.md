@@ -1,8 +1,8 @@
-# OpenUI presentation examples
+# OpenUI 展示示例
 
-These programs use embedded data and local state only. Replace example data with the user's actual data. Emit the program in a top-level `openui` fence.
+示例使用内嵌数据和局部状态。将数据替换为用户的实际数据，再把完整程序放进顶层 `openui` 代码块。
 
-## Search and switch between chart and table
+## 搜索并切换图表和表格
 
 ```text
 root = Stack([heading, controls, search, view])
@@ -18,7 +18,7 @@ table = Table([Col("项目", filtered.name), Col("数量", filtered.value, "numb
 view = $mode == "chart" ? chart : table
 ```
 
-## Trends, composition and local tabs
+## 用标签页切换趋势、占比和明细
 
 ```text
 root = Stack([tabs, details])
@@ -30,7 +30,7 @@ table = Table([Col("月份", months), Col("访问", [120, 180, 240], "number"), 
 details = Accordion([AccordionItem("method", "统计口径", [TextContent("按自然月汇总。")])])
 ```
 
-## Local category filtering and ordering
+## 按类别筛选并排序
 
 ```text
 root = Stack([filters, table])
@@ -45,7 +45,7 @@ sorted = @Sort(filtered, "value", $order)
 table = Table([Col("名称", sorted.name), Col("数值", sorted.value, "number")])
 ```
 
-## Cards and details
+## 比较卡片并展示决策步骤
 
 ```text
 root = Stack([cards, steps])

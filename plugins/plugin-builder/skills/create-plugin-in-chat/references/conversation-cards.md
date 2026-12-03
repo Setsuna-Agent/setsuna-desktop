@@ -1,6 +1,6 @@
 # 对话交互卡片
 
-先在 manifest 中声明卡片目录信息和一份无副作用的静态示例；插件详情页会把它列在“界面”并在同一安全沙箱中提供预览。真实运行时源码仍由工具结果返回，不要把联网或宿主操作放进 `preview`：
+先在 manifest 中声明卡片目录信息和一份无副作用的静态示例；插件详情页会把它列在“界面”并在同一安全沙箱中提供预览。将示例天气服务的 origin 替换为 worker 实际请求的 origin。真实运行时源码仍由工具结果返回，不要把联网或宿主操作放进 `preview`：
 
 ```json
 {
@@ -12,6 +12,7 @@
     "runtime": "node-worker",
     "entry": "extension/entry.mjs",
     "capabilities": ["tools", "ui", "network"],
+    "network": { "allowedOrigins": ["https://api.example.com"] },
     "uiCards": [
       {
         "id": "weather.current",
@@ -19,9 +20,9 @@
         "description": "在对话中展示当前天气和短期预报。",
         "toolName": "get_weather",
         "preview": {
-          "html": "<main id=\"weather\"></main>",
+          "html": "<main class=\"card\"><div id=\"summary\"></div><div id=\"temperature\" class=\"temp\"></div></main>",
           "css": "html,body{margin:0;background:transparent}.card{padding:16px;border:1px solid var(--setsuna-color-border);border-radius:10px;color:var(--setsuna-color-text);background:var(--setsuna-color-surface);font:14px/1.5 var(--setsuna-font-family)}.temp{font-size:28px;font-weight:600}",
-          "js": "window.setsunaUI.ready.then(({data})=>{document.querySelector('#weather').innerHTML=`<section class=\"card\"><div>${data.city} · ${data.condition}</div><div class=\"temp\">${data.temperature}°C</div></section>`})",
+          "js": "window.setsunaUI.ready.then(({data}) => { document.querySelector('#summary').textContent = data.city + ' · ' + data.condition; document.querySelector('#temperature').textContent = data.temperature + '°C'; })",
           "data": { "city": "杭州", "condition": "晴", "temperature": 28 }
         }
       }

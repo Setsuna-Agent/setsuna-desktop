@@ -151,6 +151,16 @@ seq 由事件表主键保证唯一。大事件可以混合 TEXT 与 gzip BLOB。
 - 释放的 SQLite 页先供后续写入复用；物理文件缩小需要离线 `VACUUM`，正常对话热路径不执行全库整理。
 - 结算 stale streaming turn 由 server lifecycle 完成。
 
+#### 启动时需要读取哪些数据
+
+Goal 和 Collaboration 的 Feature 投影使用 SQLite `feature_projection_checkpoints` 保存状态与已处理事件序号。读取时先校验 Feature 自己的 codec 和带 reducer 版本的 key，再回放检查点之后的事件；首次访问、版本变化或缓存损坏时从历史事件重建。检查点只是可重建缓存，历史事件仍是真源。Core 异常 turn 结算和 Goal 恢复仍在 runtime ready 前完成；Collaboration 的执行/交付账本仅在访问对应父线程时修复，不进行启动全量扫描。事件高水位直接查询线程序号，不加载或复制完整聊天记录。
+
+异常 turn 结算从 store 提取活动 turn ID。分区 checkpoint 的小型 recovery 摘要随 checkpoint 一起保存活动 turn ID 和生成图片引用；只有 checkpoint 序号等于最新事件序号时才能使用。旧 checkpoint 缺少摘要时读取一次消息/turn 状态并补齐摘要，不还原历史模型请求快照或填充完整会话缓存；旧版快照或尚未 checkpoint 的事件尾仍走完整迁移和回放。Goal 启动恢复直接读取已枚举线程的 Feature 投影，不为检查线程存在而再次读取完整会话。
+
+生成图片清理先枚举本地 asset ID，再读取 checkpoint 的图片引用摘要；旧 store 可回退到单个会话的一致消息快照，避免分页期间消息变动导致漏掉引用。没有本地图片时不读取历史，已找到全部候选引用时提前结束扫描。
+
+消息分页在完整 checkpoint 上按消息索引只读取请求区间。页面含需要推断阶段的旧助手消息或需要结算取消状态的工具时，回退到完整消息投影；未完成 checkpoint 的事件尾仍先回放，保证分页与完整会话的内容一致。Automation 启动迁移先只检查首条消息，私有 seed 匹配后才读取旧欢迎消息，避免读取无关会话的后续正文。
+
 ### Legacy JSON import
 
 `legacy-json-thread-reader.ts` 支持旧 `threads/*.json/.jsonl`：
@@ -192,8 +202,8 @@ Legacy import 测试使用冻结的历史 JSON/JSONL fixture，避免由当前�
 `file-mcp-store.ts`：
 
 - `mcp.json` 兼容 `mcpServers` 和 legacy `servers`。
-- `stdio` / `streamable_http`。
-- Enabled、required、timeout、approval、tool allow/deny。
+- 对外传输类型为 `stdio` 或 `streamableHttp`，存储适配器兼容旧配置拼写。
+- `enabled` 控制服务器是否启用，`allowedTools` 和 `disabledTools` 确定可用工具。启动和调用各有超时设置。可写字段见 [MCP 配置契约](../../../packages/contracts/src/mcp.ts)。
 - Env/header secret 通过 native bridge/store 分离。
 - List 只返回 key，不返回 value。
 - 启动时迁移 legacy secrets。
@@ -253,7 +263,7 @@ Core reducer 仅推进序列，不将标题消耗计入主回答的 usage。
 
 ### `file-persistent-tool-approval-store.ts`
 
-保存用户选择的持久化工具批准规则，与 MCP 配置协调 key。
+用户批准可持久化的操作后，工具审批协调器在这里保存相应的键。后续遇到同一组键时可以复用授权。MCP 服务器的启用状态和工具范围保存在 `mcp.json`。
 
 ### `file-policy-amendment-store.ts`
 

@@ -1,18 +1,17 @@
-# Core
+# 共享基础和本地运行时
 
-Core 保存多个无关业务共同依赖、不能随单个 Feature 一起删除的技术与领域基础：
+一条回复从模型回到聊天界面，需要三方对同一件事达成一致。运行时负责执行并记录发生过什么，共享契约规定事件的含义，界面用这些事件还原对话。下面按你要改的内容找包。
 
-| Package | 文档 | 职责 |
-| --- | --- | --- |
-| `packages/contracts` | [Contracts](contracts/README.md) | Core 跨进程 DTO、线程事件、HTTP/bridge、SWE 映射 |
-| `packages/feature-core` | [Feature Core](feature-core/README.md) | Feature identity、Capability、Scope、operation、settings、进程组合协议 |
-| `packages/desktop-runtime` | [Desktop Runtime](runtime/README.md) | Agent loop、server、ports/adapters、Core stores 与 Feature 宿主组合 |
-| `packages/renderer-contracts` | [Renderer Plugin Runtime](../designs/current/renderer-plugin-runtime.md) | 仅 renderer 使用的 Shell、Chat、Settings、Workspace 与能力刷新契约 |
-| `packages/renderer-ui` | [共享 UI 与样式](../desktop/renderer/shared-ui-and-styles.md) | 仅 renderer 使用的通用控件和主题样式 |
+| 问题 | 负责的包与文档 |
+| --- | --- |
+| 消息、工具调用或审批结果该用什么数据结构？ | `packages/contracts` 持有跨进程的通用类型、事件和传输契约。[契约](contracts/README.md) · [线程与事件](contracts/threads-and-events.md) |
+| 请求怎样进入 Agent，在哪里调模型、调工具、存对话？ | `packages/desktop-runtime` 持有本地服务、执行循环和存储适配。[Runtime](runtime/README.md) |
+| 内置功能如何声明依赖、取得宿主能力、在关闭时释放资源？ | `packages/feature-core` 定义装配和生命周期。[Feature Core](feature-core/README.md) |
+| 聊天或设置页面在哪里给功能留出位置？ | `packages/renderer-contracts` 定义插槽契约，`packages/renderer-ui` 提供通用控件和主题。[界面扩展](../designs/current/renderer-plugin-runtime.md) · [共享 UI](../desktop/renderer/shared-ui-and-styles.md) |
 
 ## Core 与 Feature 的判断线
 
-一段能力应留在 Core，通常是因为它同时满足以下一项或多项：
+判断一项能力是否属于 Core，先看它的使用者和生命周期。
 
 - 多个彼此无关的业务 Feature 都依赖它。
 - 它定义线程、turn、message、tool run、审批或进程安全边界等系统语义。

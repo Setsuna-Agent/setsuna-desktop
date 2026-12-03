@@ -21,6 +21,8 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 `AppRouteSurface` 挂载窗口级 `PageSessionProvider`，保留扩展子页等轻量页面状态；分区、扩展子页和 `PageLayout` 按页面身份记录所属容器的滚动位置，首次进入从顶部开始，返回恢复。同一页面刷新不重置位置，不对内容节点调用 `scrollIntoView`。隐藏的设置与能力页面仍卸载，不因此增加启动加载。能力目录同样保留类别、详情选择、搜索和列表滚动；主动点击一级目录入口回到目录。
 
+沿用原有宽度规则：普通表单上限 720px，用量分析上限 1040px，模型服务保留原来的全宽工作区。滚动恢复直接使用 SettingsPage 的 viewport ref，不插入 DOM 包装层，避免破坏原有直接子节点选择器。
+
 `SettingsPage.tsx` 负责宿主 section 导航和数据/回调分发，并消费 `renderer.settings.page` keyed Slot 与当前 page 拥有的 `renderer.settings.page.extensions` Slot。页面 metadata 和 renderer 来自同一 contribution，导航不再维护第二份 Feature catalog。具体宿主内容位于：
 
 - `sections/`
@@ -46,6 +48,12 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 “存储空间”是设置侧栏“数据管理”组中的独立页面，点击后直接进入管理视图。`StorageUsageOverview` 将实际占用、分段占用条、分类图例和数据路径收在容量卡片内；历史对话、缓存与日志使用分组导航入口及独立选择弹窗。历史对话可按最后更新时间、归档状态和标题筛选，切换筛选清空旧选择，避免删除不可见的目标。
 
 `useStorageManagement` 独立加载磁盘占用和对话列表，任一完成即可使用对应入口。`storageUsageCache` 只持久化最近一次扫描的汇总大小和根目录身份；重新进入先读取匹配目录的统计，再后台更新，失败保留已有结果。扫描结束后即使页面已离开仍可保存统计，旧请求不能覆盖更新请求的缓存；切换根目录会重建页面，清空旧选择。首次扫描用共享 `Skeleton` 占位，不缓存对话内容或清理选择。扫描仅由进入页面、手动刷新或清理完成触发，不进入应用启动关键路径。清理前使用共享确认对话框，批量删除遇到跨窗口取消会停止后续操作，关联附件沿用原有 owner 清理。部分失败保留未完成选择；清理完成立即更新已删除的对话，重新统计占用在后台进行，不延长清理弹窗的忙碌状态。
+
+### 键盘快捷键
+
+头像菜单的「键盘快捷键」按需加载 `KeyboardShortcutsDialog`，以可搜索的分组列表展示当前平台的有效绑定；自定义或取消绑定后，总览直接使用 `KeyboardShortcutsProvider` 的结果。总览与设置编辑页共用快捷键目录和搜索逻辑，支持操作名称、描述、按键符号及 macOS 修饰键名称；总览不提供编辑控件。
+
+快捷键录制中的 Tab/Shift+Tab 退出录制并保留浏览器焦点导航；IME 组合输入和按键重复不会写入绑定。
 
 ### Sections
 
@@ -75,27 +83,9 @@ Network Proxy 同样通过 Settings page Slot 提供完整“代理服务器”�
 
 ### Provider settings
 
-模型服务由 `packages/features/model-provider/` 独立拥有，并通过 Settings page Slot 挂载到宿主设置页。renderer service 负责读取、暂存和串行保存，宿主只注入 Settings UI、品牌图标和网络代理能力。
+模型服务通过 Settings page Slot 注册页面，宿主提供设置控件、品牌图标和代理能力。其他页面只读取已确认保存的模型配置。防抖保存、离页时提交草稿和失败重试由常驻的 [Model Provider renderer service](../../features/model-provider.md#renderer) 管理。
 
-模型服务使用铺满设置内容区的 `wide` 布局。左栏承载标题、添加、搜索和服务选择，右栏承载服务开关、连接配置及单列模型列表；两栏独立滚动，窄内容区按容器宽度收缩。设置仍自动保存。防抖与离页 flush 由常驻 service 管理；失败保留草稿，由全局 Toast 提供重试，其他页面只读取已确认保存的投影。
-
-Feature 管理：
-
-- Pi 内置厂商/方案、API key 与模型目录。
-- 自定义兼容服务的协议、base URL 和模型同步。
-- Thinking effort、max output、vision 等能力。
-- Provider/model 品牌图标。
-- 模型批量选择与删除。
-
-规则：
-
-- API key 留空不能覆盖已保存 secret。
-- Renderer 只看到 `apiKeySet`/preview。
-- 厂商或方案变更保留已有模型、密钥及自定义配置，只更新所选连接的目录身份、协议与地址；显式选择自定义服务不能被旧配置迁移再次识别成预设厂商。
-- Provider capabilities 来自 Pi catalog 或 discovery，不在 UI 写死厂商私有 payload。
-- Base URL normalize 和 provider validation 最终仍由 runtime store 执行。
-- 模型列表没有厂商级“默认模型”概念；聊天和宿主任务各自保存 provider/model 引用。
-- 同步结果必须确认后应用，并在连接配置变化时丢弃旧请求结果。
+Git 的提交生成与冲突解决模型同时出现在“专用模型”设置和变更记录的“设置”弹窗中，均默认跟随当前对话模型。两处读取同一个 `desktop-review/git-settings` 文档；选定冲突解决模型不会自动打开解决冲突开关，开关和两种提示词在 Git 弹窗中配置。
 
 ### 访问模式与审批审查
 
@@ -127,31 +117,7 @@ Review Feature 在“专用模型”中分别贡献“代码审查”和“提�
 
 ### Usage
 
-Usage 是独立纵向 Feature，源码位于 `packages/features/usage/`。renderer setup 通过
-Usage 的 Renderer Feature 注册完整的“用量分析” Settings page entry，并归入宿主“模型与服务”导航组。
-`SettingsPage` 只渲染当前 Slot winner，不接收 usage 数据或 query callback。
-Usage 声明 view-owned page heading，把「时段 / 厂商 / 模型」三个 `ui.SelectField` 筛选框作为 `ui.PageHeading` 的 action 渲染在标题右侧。
-
-Feature 自己负责：
-
-- 总览主视觉：当前时段 Token 主数字、Token 构成条，以及近 30 天每日走势。
-- Provider/model 分布：前 5 项加“其他”合并，堆叠条分段之和等于时段总量。
-- 年度 Activity calendar 及活跃天数、最长连续、活跃日均等年度统计。
-- 调用明细。
-- Provider/model branding 的语义输入；宿主通过 `usage.renderer-host` 注入实际图标与 Tooltip。
-- 全部时间、今天、滚动 4h/24h/7d/30d 时段，可与厂商、模型筛选组合；厂商/模型选项取自未筛选快照的分桶 key。
-- 最近调用明细按 10 条分页，翻页通过 usage query 的 `limit`/`offset` 按需读取。
-
-用量页在 lazy chunk 和首次查询期间展示与内容区块对应的骨架。基线查询完成后先绘制概览，再按绘制帧逐块挂载模型/厂商分布、年度热力图与调用明细，避免全年 Tooltip 和表格一起阻塞首屏；刷新和筛选不重置已展示区块。`useUsageSettingsData` 持有基线查询、取消与重试，迟到结果不覆盖新快照，筛选/分页查询只返回结果；首次失败保留重试入口，后台刷新失败保留已有内容并通过 Toast 通知。
-
-筛选通过 Feature contract 中的 `RuntimeUsageQuery.from/to/provider/model` 传给 runtime：时间按 `[from, to)`，
-厂商/模型按与 `byProvider`/`byModel` 相同的分桶 key（含旧记录修正后的厂商名）过滤后再统一聚合；
-renderer 只负责范围选择与展示，不重新计算计费真源。近 30 天走势与年度 Activity calendar 始终使用未筛选的
-全局数据，避免短区间筛选把长期趋势图压缩成少量格子。所有图表只用强调色的明度梯度，跟随用户强调色与深浅主题。
-
-会话概览中的 Token/调用数也由 Usage Feature 的线程 controller 投影。它以持久化记录为基线，
-在 turn 运行或结算交接期间只补齐 thread 事件中的实时 token count，不再经过 App 级 `threadUsage` prop 链。
-宿主在确有用量的 turn 结算后发送 Feature 失效通知；已打开的全部时间统计和对应线程投影会重读，controller 在最后一个订阅者离开时释放。
+用量页从 Settings page Slot 挂载，自行读取统计。宿主在产生用量的轮次结算后通知 Feature 重新读取，使设置页和会话概览收敛到持久化数据。最后一个订阅者离开时释放 controller。[统计与事件来源](../../features/operations-and-environment.md#usage)
 
 ### Workspace dependencies
 
@@ -179,58 +145,19 @@ Hook 不再作为一级目录或独立表单暴露；它是 Plugin Bundle 内的
 
 ### Plugin market
 
-Plugin 管理的跨层所有权位于 `packages/features/plugin-management/`：contracts 声明聚合 snapshot、Hook projection 与安装、更新、卸载、详情、扩展信任、Renderer UI data/action/document、Hook 状态 typed operations；runtime 只通过 Plugin Store、Marketplace、Extension Manager 和 `RuntimeHookManagement` 窄 host 能力实现；renderer service 持有 Plugin/Hook snapshot、并发 refresh 与 mutation 后收敛。`PluginCapabilitiesPage`、`PluginDetail`、`PluginItemDialog` 和展示 helper 同样位于 Feature 包内，宿主不再保存或适配 Plugin/Hook 状态。
-
-默认市场来自随应用打包的 `plugins/`，renderer 只接收无路径摘要。市场首页展示市场目录，卡片直接表达安装、更新和打开状态；已安装插件统一从左侧列表进入详情，包含本地导入项和已离开市场目录的安装项。详情页展示声明的 Tool/Skill/MCP/Hook/resource 元数据，并负责 install/update/uninstall 动作。
-
-目录页的安装、导入和手动刷新失败通过宿主 `ui.Toast` 反馈，保留重试入口；页面进入时的后台仓库刷新失败不弹通知，也不插入常驻警告区域。
-
-Capabilities 的分类导航在 macOS、Windows 上共用左侧插件侧栏，详情面包屑继续通过 `AppRouteTopbarPortal` 挂载到顶部。各 Feature page 自己持有标题、搜索、刷新、创建/导入和详情返回动作，但复用宿主注入的 controls 与共享能力页布局样式。
-
-页面标题栏分别提供“用对话创建插件”和“导入本地插件”；存在旧版独立 Hook 时，目录页保留其清理入口。
-
-图片生成和视觉识别第一方 Plugin 的配置不在 Plugin Management 页面中硬编码。各自的 renderer Feature 在 setup 中通过 `context.ui` 向对应 Plugin 详情的 typed Slot 注册设置与测试视图：
-
-- `packages/features/image-generation/src/renderer/`
-- `packages/features/vision-recognition/src/renderer/`
-
-两个插件都默认不安装，只有用户从市场安装后详情页才显示 contribution。图片生成 Feature 维护自己的 Images API 服务配置；视觉识别 Feature 只列出“模型服务”中已启用服务下标记为支持图片的模型（不要求该模型是当前对话模型，因为 `model.enabled` 会随聊天模型切换被改写），在自己的 `model-selection` document 保存 provider/model 引用，并复用 provider 的服务地址、API key、协议和代理设置。组件只调用各自 typed Feature client，不读取根 Config，也不调用统一 `DesktopRuntimeClient` 的业务方法；输入框、文本域、选择器和按钮统一使用宿主注入的 `SettingsViewUi`，测试结果和图片预览仍由 Feature 自己布局。
-
-Bundle 规则见 [Plugin Bundle](../../extensions/plugins/bundles.md)。
+插件详情由 Plugin Management 挂载。图片生成等第一方功能通过详情插槽注入自己的设置和测试视图，未安装时不展示。市场只向 renderer 返回无路径摘要，本地目录安装走[原生选择器](../main/native-capabilities.md#plugin-management)。安装、升级和扩展声明见 [Plugin Bundle](../../extensions/plugins/bundles.md)。
 
 ### MCP
 
-`packages/features/mcp/src/renderer/McpCapabilitiesPage.tsx` 管理目录、详情和编辑状态：
-
-- `stdio` / `streamable_http` transport。
-- Command/args 或 URL。
-- Env/header 的 key/value 编辑。
-- Enabled、required、approval policy。
-- Allowed/disabled tools。
-- Fetch tools、OAuth login/logout。
-
-保存时保持结构化字段，不把 command/args 拼成 shell 文本。List/status 不显示 secret 值。
-
-目录按来源分为个人、插件、工作区、旧版配置和内置，仅显示非空分组。runtime 从插件索引的 `mcpServers[].owned` 投影 `pluginId`，仅由插件创建的服务归入插件分组；插件复用已有 MCP 配置时保留其原来源。Skill 与 MCP 目录共用分组样式，来源分类不改变服务的启停或编辑权限。
-
-MCP 的 renderer 状态与命令由 `packages/features/mcp/src/renderer` 持有。Feature service 通过 typed operations 管理 server snapshot、工具发现、保存、启停、删除和 OAuth 登录/登出，并用统一请求序列阻止迟到 refresh 回退 mutation 结果；旧 `/v1/mcp/*` REST 与 App Server 仍作为兼容 adapter 调用同一个 `McpControl`。
+宿主提供当前工作区和导航，MCP 页面负责服务状态、工具发现、OAuth 和写入后的刷新。列表隐藏凭据，运行时接收结构化参数。[MCP 管理接口](../../features/mcp.md)
 
 ### Skills
 
-- `SkillsCapabilitiesPage.tsx`：目录、详情、启用、默认选择和 MCP dependency 状态。
-- 同一 Feature 页面持有用户 Skill 创建/编辑状态；内置和 Plugin Skill 只读。
-
-内置和 Plugin Skill 只读；用户 Skill 才能修改正文。MCP dependency 的安装与认证通过 runtime coordinator。
-
-Skills 的 renderer snapshot 与命令由 `packages/features/skills/src/renderer/` 持有。Feature service 通过 `/v1/features/skills/*` typed operations 管理 catalog、extra roots、CRUD 和 MCP dependency，并串行化 mutation、阻止迟到 refresh 回退最新结果。额外 Skill 根目录也由 Skills Feature 通过 Settings extension Slot 挂到“运行时”，宿主 Settings 不再接收 Skills 专用 props。该设置扫描用户级的 `.agents`、Codex、Claude、Grok 和 Pi Skill 目录，由宿主把相对主目录约定解析为跨平台绝对路径；未继承且没有可发现 Skill 的目录不展示，其他目录显示 Skill 数量并支持一键继承，用户仍可通过系统目录选择器添加自定义根目录。
-
-“用对话创建 Skill”发出面向下一次主聊天 composer 的待消费请求，不绑定短生命周期 `composerKey`；切换到聊天或 composer 重建后，请求仍会插入对应 Skill slot 并聚焦输入框。
+从能力页发起“用对话创建 Skill”时，创建请求由下一次主聊天输入框消费，切换页面或重建 composer 后仍有效。目录发现、额外根目录和编辑权限由 [Skills](../../extensions/skills/README.md) 管理。
 
 ### Hooks
 
-能力页不提供独立 Hooks 标签、目录或手动编辑器。用户通过“用对话创建插件”让 AI 生成包含 Hook 的 Plugin Bundle，或导入已有 Bundle；插件详情继续展示 Hook 的声明和运行状态。renderer 只读取 Plugin Management 提供的无路径投影：管理动作使用 opaque ID + 当前 command hash，Plugin Hook 的绝对命令也不会跨过 Feature boundary；旧版独立用户 Hook 只保留管理所需的命令预览。
-
-随应用发布的内置插件由应用控制的可信来源规则启用 Hook；Agent 创建插件时，Hook 内容和信任包含在同一次 `configure_plugin` 审批中。开发者本地导入仍按侧载边界处理，不因选中目录而自动取得信任。
+Hook 随插件创建、安装并在该插件的详情中查看。宿主接收无路径投影，管理操作使用不透明的 Hook ID 与当前命令哈希。安装来源和信任状态由 Plugin Management 校验。[插件声明](../../extensions/plugins/bundles.md)
 
 ## State 与 refresh
 
@@ -257,29 +184,4 @@ Skills 的 renderer snapshot 与命令由 `packages/features/skills/src/renderer
 
 ## 测试
 
-Settings：
-
-- `packages/features/model-provider/test/renderer/`
-- `packages/features/network-proxy/test/renderer/`
-- `packages/features/workspace-dependencies/test/renderer/`
-- `packages/features/usage/test/renderer/`
-- Data-root issue/backup UI。
-- Task model settings。
-
-Capabilities：
-
-- `apps/desktop/renderer/test/unit/composition/capabilities-refresh-coordinator.test.ts`
-- `apps/desktop/renderer/test/unit/composition/renderer-feature-composition.test.ts`
-- `packages/features/{plugin-management,skills,mcp}/test/renderer/` 的 service/presentation 测试。
-- Plugin Management Hook runtime/service。
-
-跨层修改还需要 runtime config/MCP/Skill/Plugin store 与 server integration tests。
-
-Git 的提交生成与冲突解决模型同时出现在“专用模型”设置和变更记录的“设置”弹窗中，均默认跟随当前对话模型。两处读取同一个 `desktop-review/git-settings` 文档；选定冲突解决模型不会自动打开解决冲突开关，开关和两种提示词在 Git 弹窗中配置。
-
-
-头像菜单的「键盘快捷键」按需加载 `KeyboardShortcutsDialog`，以可搜索的分组列表展示当前平台的有效绑定；自定义或取消绑定后，总览直接使用 `KeyboardShortcutsProvider` 的结果。总览与设置编辑页共用快捷键目录和搜索逻辑，支持操作名称、描述、按键符号及 macOS 修饰键名称；总览不提供编辑控件。
-
-快捷键录制中的 Tab/Shift+Tab 退出录制并保留浏览器焦点导航；IME 组合输入和按键重复不会写入绑定。设置开关标题关联真实 switch，点击标题可以切换；通用设置组按容器宽度折行，不依赖整个窗口尺寸。`Disclosure` 统一局部展开语义并保留折叠表单状态。设置分区由 App 导航层持有，滚动位置继续由 `PageSessionProvider` 维护，不保活隐藏设置页面。
-
-沿用原有宽度规则：普通表单上限 720px，用量分析上限 1040px，模型服务保留原来的全宽工作区。滚动恢复直接使用 SettingsPage 的 viewport ref，不插入 DOM 包装层，避免破坏原有直接子节点选择器。
+宿主导航和插槽变更检验页面缺失时的恢复、前进后退与离页后的请求。修改某个功能的保存或刷新时，回到对应 Feature 的 renderer 测试，验证旧响应无法覆盖新设置。[定向命令](../../development/testing.md#定向测试)

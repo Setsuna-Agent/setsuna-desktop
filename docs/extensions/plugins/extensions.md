@@ -6,7 +6,7 @@ Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命�
 
 ## 内置 Setsuna 工具
 
-普通用户通过“插件市场 → 工具与工作流”一键安装 Setsuna 原生扩展，不需要准备本地目录。首批随应用发布：
+从侧栏打开“插件”，在市场中选择并安装所需的扩展。随应用发布的扩展包括以下几种。
 
 - 任务清单：通过 thread scope Extension State 保存任务。
 - Claude Rules 兼容：在 `session.start` 中发现 `.claude/rules` 路径并追加上下文。
@@ -20,6 +20,8 @@ Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命�
 
 ## 最小 Bundle
 
+在本地创建 `worker-demo` 目录。这个插件提供一个 `echo` 工具，原样返回传入的文字。
+
 ```text
 worker-demo/
   .setsuna-plugin/
@@ -28,7 +30,7 @@ worker-demo/
     entry.mjs
 ```
 
-`.setsuna-plugin/plugin.json`：
+把以下清单保存为 `.setsuna-plugin/plugin.json`。
 
 ```json
 {
@@ -36,16 +38,45 @@ worker-demo/
   "id": "worker-demo",
   "name": "Worker Demo",
   "version": "1.0.0",
+  "tools": [{ "name": "echo", "description": "原样返回传入的文字。" }],
   "extension": {
     "apiVersion": 1,
     "runtime": "node-worker",
     "entry": "extension/entry.mjs",
-    "capabilities": ["tools", "events", "state", "ui"]
+    "capabilities": ["tools"]
   }
 }
 ```
 
-约束：
+### 激活入口
+
+把以下代码保存为 `extension/entry.mjs`。worker 加载入口后会调用默认导出的函数，也支持名为 `activate` 的导出。`api.registerTool` 注册的工具名必须与清单顶层 `tools` 声明的名称逐一对应。
+
+```js
+export default function activate(api) {
+  api.registerTool({
+    name: 'echo',
+    description: '原样返回传入的文字。',
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string' } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    execute(input) {
+      return input.text;
+    },
+  });
+}
+```
+
+### 在对话中试用
+
+1. 从侧栏打开“插件”，在插件目录的“创建”菜单中选择“导入本地插件”，选中包含 `.setsuna-plugin` 的 `worker-demo` 目录。
+2. 在 Worker Demo 详情页点击“信任并允许运行”，确认信任这份本地代码。
+3. 打开详情页的“更多操作”，选择“在对话中使用”。发送“请调用 `echo`，传入文字 `hello`”。如果出现执行审批，核对插件来源和参数后批准。展开工具调用，核对结果是否为 `hello`。
+
+### 清单约束
 
 - `entry` 必须是 Bundle 内已存在的相对 `.mjs` 文件，不能越出 Bundle，也不能经过符号链接。
 - 普通 Bundle 的 `capabilities` 至少声明一个能力，且只能使用 `tools`、`events`、`state`、`ui`、`network`；未声明的 API 不可用。
@@ -53,39 +84,6 @@ worker-demo/
 - 声明 `network` 时必须同时提供 `extension.network.allowedOrigins`，每一项都是无路径、无凭据的精确 HTTP(S) origin。
 - v1 不运行安装脚本，也不替扩展执行包管理器。依赖应预先 bundle 到 `.mjs`，或作为 Bundle 内相对模块一同分发。
 - Bundle 仍受 1,000 个文件、总计 32 MiB 和 manifest 256 KiB 的现有限制。
-
-## 激活入口
-
-`entry.mjs` 默认导出激活函数，也可以导出名为 `activate` 的函数：
-
-```js
-export default function activate(api) {
-  api.registerTool({
-    name: 'echo',
-    description: 'Return text and count calls in the current thread.',
-    inputSchema: {
-      type: 'object',
-      properties: { text: { type: 'string' } },
-      required: ['text'],
-      additionalProperties: false,
-    },
-    async execute(input, ctx) {
-      const count = Number(await ctx.state.get('count', 'thread') ?? 0) + 1;
-      await ctx.state.set('count', count, 'thread');
-      await ctx.ui.notify({ message: `Call ${count}` });
-      return {
-        content: `${input.text} (${count})`,
-        data: { count },
-      };
-    },
-  });
-
-  api.on('prompt.before', (payload) => ({
-    input: String(payload.input).trim(),
-    context: ['The prompt was normalized by Worker Demo.'],
-  }));
-}
-```
 
 激活函数完成后，worker 才向 runtime 公布工具和事件。普通本地扩展的工具在模型侧使用稳定命名空间 `extension__<plugin-id>__<tool-name>`；名称最长 64 个字符，必要时会规范化并追加哈希，避免不同原始名称碰撞。随应用发布的受控 marketplace Bundle 可以在顶层 `tools` 元数据中声明 `exposure: "direct"` 以及并行/审批提示，用于保留 `web_search` 这类第一方稳定工具名；这些放宽项对本地和 Agent 创建的插件一律忽略。UI 和工作记录继续显示真实 Plugin 来源。
 
@@ -278,7 +276,7 @@ const value = await ctx.ui.input({ message: 'Name', placeholder: 'example' });
 
 ## 信任与进程边界
 
-- 本地目录安装的可执行扩展默认 `untrusted`，不会激活。用户需要在“能力 → 插件”详情中确认信任。
+- 本地导入的可执行扩展默认 `untrusted`。从侧栏“插件”打开已安装插件的详情，点击“信任并允许运行”后，扩展才能激活。
 - 随应用发布的内置市场是受控来源，安装和升级时自动校验并启用完整包，能力页不会为内置扩展显示手动信任或撤销入口；普通本地更新不会把旧信任转移给变更后的内容。
 - Agent 通过 `configure_plugin` 创建或更新扩展时，工具审批会展示完整文本内容和逐文件哈希，并绑定本次动作的完整性 token。批准后只信任并启用该版 Bundle；任何内容更新都必须再次审批。
 - `configure_plugin` 的 staged activation 只验证模块加载和注册契约。Agent 创建的扩展还必须通过 `verify_plugin` 执行代表性的工具与 Renderer UI action 处理函数；该检查走真实 network/state bridge，并可断言卡片结果和页面状态路径。结果中的 `checksPassed` 只覆盖已执行的宿主检查；`pageInteractionsVerified:false` 表示未运行页面 JavaScript、点击按钮或验证弹窗，报告时必须保留这个范围。
@@ -292,9 +290,9 @@ const value = await ctx.ui.input({ message: 'Name', placeholder: 'example' });
 
 ## 安装、状态与调试
 
-- 内置市场：照常从“能力 → 插件”安装。
-- Agent 创建：从页面标题栏的“用对话创建插件”进入，由 `configure_plugin` 写入 runtime 受管草稿并安装，不需要选择本地目录。
-- 本地目录：从页面标题栏的“导入本地插件”进入，由 Electron 主进程选择目录并调用受保护的 Plugin Management operation；也可以通过 `install_plugin_bundle` 工具侧载。renderer REST 不接收任意本地路径。
+- 打开侧栏“插件”后，可以从插件目录选择内置插件并安装。
+- 在目录的“创建”菜单选择“用对话创建插件”，Agent 会用 `configure_plugin` 写入 runtime 受管草稿并安装。
+- 选择同一菜单的“导入本地插件”，由 Electron 主进程选择目录并调用受保护的 Plugin Management operation。也可以通过 `install_plugin_bundle` 工具侧载。renderer REST 不接收任意本地路径。
 - `GET /v1/features/plugin-management` 的 `extensions` 字段返回完整管理页初始状态；turn 结算只重读 `GET /v1/features/plugin-management/extensions`，避免为 worker 状态变化重新扫描整个插件市场。两个响应都携带 runtime 全局 `catalogRevision`；版本变化时 renderer 才重读完整快照，因此其他线程安装、更新、移除或配置 Plugin 也能同步到当前页面。两处均返回 worker 的 `stopped | starting | running | failed`、已注册工具、事件和错误。
 - `PUT /v1/features/plugin-management/installed/:pluginId/extension-trust` 使用 `{ "trusted": true | false }` 信任或撤销本地开发者侧载的当前安装包；内置市场扩展由安装和升级流程管理。
 - worker 的 `console.log/info/debug` 会重定向到 stderr，避免破坏 JSONL 控制通道；异常会显示在 Plugin 详情的运行状态中。

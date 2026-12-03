@@ -1,40 +1,24 @@
 # Harness 执行与验收
 
-状态：已接入 runtime。本轮实现包括程序化工具调用、可回读工具工作集和 Goal 独立完成验收。目标是提高长任务的完成可靠性，并减少工具密集任务的上下文成本；产品收益仍需要同模型、同预算的真实任务对照，不能用单测通过率替代。
-
-## 实施范围与顺序
-
-1. 工具执行基础：统一最终参数的审批检查、有界并发和取消收口。PTC 的嵌套调用复用同一条执行链，不能建立第二套权限系统。
-2. 工具结果工作集：在已有 ToolResultStore 中保留有价值的工具原文；在上下文压力下将较早结果替换为可回读引用。保留最近结果、失败、附件、用户要求和 assistant 原生推理；摘要仍作为后续兜底。
-3. 程序化工具调用：提供 `run_code`，在按需加载的隔离 JavaScript 环境中组合已授权工具，只把显式输出送回模型。限制时间、内存、调用数、并发及输出，不向程序暴露 Node、文件系统、网络或宿主对象。嵌套执行仍持久化审计记录。
-4. Goal 完成验收：完成请求触发独立、无工具的证据审查，检查原始目标、执行结果与交付物，而不是只接受模型的完成声明。审查记录由 Goal Feature 持久化；失败反馈进入修复循环，后续工作使旧审查失效。验收失败与预算必须有界，取消和恢复不能误标完成。
-
-## 所有权与约束
-
-- Goal 私有验收状态与 codec 属于 `packages/features/goal`；Core 提供模型采样和事件适配。
-- PTC 协调属于 runtime tools；隔离引擎属于 adapter。按需创建执行环境，不增加 runtime ready 或 renderer 首屏的等待。
-- 上下文投影保留事件真源，不覆盖原始消息。引用按线程授权；存储失败或结果已淘汰时保留可用内容，不能静默丢弃。
-- 不新增 UI 文案。验收服从用户和仓库规则，不能强制全量构建、浏览器验证或无价值测试。
-- 保留普通工具调用，PTC 适用于条件查询、批量读取和结果筛选；禁止递归调用 PTC 或绕开权限过滤。
-- macOS / Windows 共用实现；隔离运行时不依赖本机编译工具或新增平台服务。
+Runtime 用三个机制处理长任务。模型可以通过 [`run_code`](#程序执行协议) 组合已获准的工具调用，通过[工具结果引用](#工具观察工作集)回读之前的大段输出。对于用户显式创建的 Goal，提交完成前还要[独立核对交付证据](#goal-验收与修复状态机)。
 
 ## 程序执行协议
 
-设计参考 [Codex Code Mode 的工具协议（固定修订）](https://github.com/openai/codex/blob/970111f6cb62cc02fe36a82ea7d71b37a2889c97/codex-rs/code-mode-protocol/src/description.rs)。本轮吸收工具代理、显式输出和显式数据保留；不把所有细节一次移植。
+工具调用由 [runtime 工具协调器](../../../packages/desktop-runtime/src/loop/tools/programmatic-tool.ts) 调度，JavaScript 在[独立 QuickJS worker](../../../packages/desktop-runtime/src/adapters/tool-program/quickjs-worker.ts) 内执行。每个嵌套操作都以最终参数经过原有工具权限、审批和 hooks。
 
 ```text
 run_code({ code }) → disposable Worker / QuickJS WASM
                    → tools.NAME(args)
                    → 有界调度 → 现有 ToolHost / hooks / approval
-                   ← { content, tool_call_id, result_id? }
+                   ← { content, tool_call_id, result_id?, data? }
                    → text / print → 父工具结果 → 下一次模型采样
 ```
 
-- 当前各供应商共用 JSON tool schema，入口为 `run_code({ code })`。支持 JavaScript、顶层 `await`、`Promise.all` 和条件/循环；直接接收原始源码的 freeform tool 协议需要模型供应商层另行支持。
+- 当前各供应商共用 JSON tool schema，入口为 `run_code({ code })`。支持 JavaScript、顶层 `await`、`Promise.all` 和条件/循环。
 - 每次执行创建新的 QuickJS context；普通变量消失。`text`、`print`、`console.log` 输出文本，根表达式返回值和中间工具结果不自动进入模型上下文。工具返回失败会拒绝 Promise，可在脚本中捕获。
 - `tools` 只包含当前请求经过权限过滤的 host 工具及 runtime 的 `search_tools` / `read_tool_result`。`ALL_TOOLS` 提供名称与描述，未知 schema 用 `search_tools` 查询。Goal、协作、AppServer 动态工具与递归 `run_code` 不进入程序目录。
 - 程序没有 Node、宿主文件系统、网络、包导入能力；真实外部操作必须走工具代理。引擎及内嵌 WASM 仅在首次执行时由 Worker 加载，runtime ready 不等待它。
-- 嵌套工具继续发布开始/结束事件和 transcript-only 结果，返回程序的是 hooks/extensions 处理后的文本；图片等附件复用既有资产链路附加到父结果。工具批次另行返回记忆保存状态：成功的 `remember_memory` 即使后续脚本失败也抑制轮次结束时的重复自动保存；保存失败则保留既有兜底逻辑。
+- 嵌套工具继续发布开始/结束事件和 transcript-only 结果，程序可从 `content` 读取处理后的文本。若内容是 JSON 对象、数组或字符串，也可以直接读取 `data`。图片等附件复用既有资产链路附加到父结果。工具批次另行返回记忆保存状态：成功的 `remember_memory` 即使后续脚本失败也抑制轮次结束时的重复自动保存；保存失败则保留既有兜底逻辑。
 - `store(key, value)` 保存 JSON，`load(key)` 返回反序列化副本，状态仅在线程内共享。最多 128 键、单值 2 MiB、线程总计 4 MiB；最多保留八个线程的状态，达到上限淘汰最久未使用且无运行程序的线程。执行退出时回传一次有界快照，避免连续 store 淹没宿主 IPC；强制终止可能丢失本次尚未同步的写入。删除线程或关闭 runtime 清理状态，不跨重启恢复。
 - 每个线程同时最多一个程序，runtime 最多四个；每个程序最多 64 次工具调用、六个可并行操作、64 MiB QuickJS heap、64 KiB 文本输出。源码 32 KiB、单次工具参数 256 KiB、桥接值 2 MiB。大文本可通过 `result_id` 分页读取。
 - 120 秒是执行截止时间，包含工具等待；取消/到期/失败终止 Worker、取消排队和在途工具并等待收口。已经产生的工具副作用不回滚，重试前必须检查。写操作依赖原有事务与权限机制。
@@ -49,8 +33,6 @@ const pages = await Promise.all([
 store('inspection', pages);
 text(pages.map(page => ({ call: page.tool_call_id, excerpt: page.content.slice(0, 500) })));
 ```
-
-后续若真实任务表明程序经常超过截止时间，再加入 `exec/wait`、增量输出与显式 cell 生命周期；`yield_time_ms` 必须与执行超时独立。`image`、`notify` 和 freeform 源码也属于后续协议扩展，当前未实现。
 
 ## 工具观察工作集
 
@@ -72,7 +54,10 @@ text(pages.map(page => ({ call: page.tool_call_id, excerpt: page.content.slice(0
 
 ## 验证
 
-- 定向行为测试覆盖：缺失/伪造证据、事务内及跨事务工具 ID 复用、修复后通过、证据失效、失败次数、最终截断及阻塞退出的完整计量；验收挂起期间的取消/暂停/清除、改走再改回目标时拒绝旧结论；线程状态隔离、实际 Worker 取消、并发上限、排队取消、改写后的审批和真实文件覆盖保护；嵌套记忆保存成功/失败及保存后脚本失败；连续采样间的真实配额淘汰、自动压缩后重新加载原文、快照读取失败、错误/附件及近期结果保留。现有 Goal 取消/恢复、输出存储和协议测试继续验证原链路。
-- `scripts/test/tool-program-bundle.test.ts` 使用生产 esbuild 配置生成独立 CJS Worker，实际运行其内嵌 WASM；release 测试加入程序 adapter 用例供 macOS/Windows 执行。本地 macOS 通过不等于已完成 Windows 实机验收。
-- 产品收益另用真实任务对照：固定模型、预算、权限、环境；记录完成率、用户补充提醒、工具/模型调用数、缓存 token、实际费用与耗时。先用代表性任务筛选，再用留出任务复验。
-- 可将完成率增加约 10 个百分点，或完成率保持且费用/耗时降低约 25%，作为验收目标；当前没有宣称已达到这些目标。
+| 改动涉及什么 | 怎么复核 |
+| --- | --- |
+| 工具审批、并发、取消或打包 | [程序执行集成测试](../../../packages/desktop-runtime/test/integration/adapters/tool-program.test.ts)在实际 Worker 中验证取消与线程隔离。[打包测试](../../../scripts/test/tool-program-bundle.test.ts)用生产 esbuild 配置生成 CJS Worker 并加载内嵌 WASM。跨平台交付还要检查对应平台的 release gate。 |
+| 工具原文丢失或窗口仍过大 | [工作集投影测试](../../../packages/desktop-runtime/test/loop/context/tool-result-working-set.test.ts)检查存储内容缺失或只保留前缀时能否保住可见原文，以及错误和附件能否保留；对照[投影实现](../../../packages/desktop-runtime/src/loop/context/tool-result-working-set.ts)核对读取与预算。 |
+| Goal 在无证据、取消或目标已编辑时完成 | [验收集成测试](../../../packages/desktop-runtime/test/integration/agent-loop/goal-verification.test.ts)与[并发验收测试](../../../packages/desktop-runtime/test/integration/agent-loop/goal-verification-concurrency.test.ts)核对修复上限、最终计量和迟到结论。 |
+
+运行方式见[定向测试命令](../../development/testing.md#定向测试)。要衡量真实任务的完成率、费用和耗时，按[任务对照评测](../../development/testing.md#harness-任务对照评测)复核。

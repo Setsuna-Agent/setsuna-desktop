@@ -50,7 +50,7 @@ Place labels above controls and keep the save action content-sized. Start with o
   </label>
   <p id="save-error" class="sa-error" role="alert" hidden></p>
   <div class="sa-toolbar">
-    <button id="save-record" type="button" class="sa-button sa-button--primary">Save</button>
+    <button id="save-record" type="submit" class="sa-button sa-button--primary">Save</button>
   </div>
 </form>
 ```

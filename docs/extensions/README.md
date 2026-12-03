@@ -1,35 +1,17 @@
-# Extensions
+# 怎样给 Setsuna 增加能力
 
-Setsuna Desktop 有四种容易混淆的扩展机制，它们的信任级别、安装方式和所有权不同：
+先看你希望别人怎样使用这项能力。让 AI 学会一套发版流程、连接已有服务、安装一整个工具包，分别有不同的入口。
 
-| 机制 | 来源 | 是否运行代码 | 主要 owner | 适合 |
-| --- | --- | --- | --- | --- |
-| 第一方 Feature | 编译进应用 | 是，进入指定进程 bundle | `packages/features/*` + Feature Core | 与产品同版本发布的完整业务闭环 |
-| Plugin Bundle | 内置市场、本地导入、Agent 创建 | 声明式内容；受信任 extension 可在隔离 worker 运行 | Plugin Management Feature + runtime adapters | 一组 Tool/Skill/MCP/Hook/resource 的可安装能力 |
-| Skill | 内置、用户、Plugin | `SKILL.md` 本身不执行任意代码 | Skills Feature + FileSkillRegistry | 给 Agent 的工作流说明、约束和依赖 |
-| MCP server | 用户配置或 Plugin 声明 | 在外部进程/服务运行 | MCP Feature | 标准化 tools/resources/prompts 与 OAuth |
+| 我想做什么 | 选哪种方式 | 接下来读 |
+| --- | --- | --- |
+| 教 Agent 按团队惯例做事，例如每次交接都按同样的格式整理待办 | **Skill**。在对话中描述这套步骤，保存后就可以在其他对话里选用。 | [创建并试用第一个 Skill](skills/README.md#把自己的工作流程保存为-skill) |
+| 接入已有的工具或数据服务 | **MCP 服务**。配置现有服务的连接和认证，让 Agent 发现它公开的工具或资源。 | [MCP 连接与认证](../features/mcp.md) |
+| 把工具、Skill 或 MCP 配置一起分发，允许用户安装、升级和卸载 | **Plugin Bundle**。用清单声明内容。自己的工具由可执行扩展注册，命令 Hook 则可直接在清单中声明。 | [创建与安装 Bundle](plugins/bundles.md) · [编写并验证第一个工具](plugins/extensions.md#最小-bundle) |
+| 给侧栏增加独立的 React 应用 | 在 **Plugin Bundle** 中声明页面和项目入口，通过受限的应用桥调用宿主。 | [React 自定义应用](plugins/react-apps.md) |
+| 为桌面产品增加随版本发布的功能，例如管理原生窗口和系统权限 | **内置 Feature**。在仓库中实现业务功能，并在实际参与的进程注册。 | [新增内置功能](../features/adding-a-feature.md) |
 
-## 选择边界
+## 安装以后在哪里运行
 
-- 需要 main/preload/renderer 原生闭环、产品级持久状态或编译期 UI：使用第一方 Feature。
-- 需要用户安装/卸载的一组 Agent 能力：使用 Plugin Bundle。
-- 主要内容是可读工作流和约束：使用 Skill。
-- 能力已经通过 MCP 协议提供：配置 MCP server，不复制成内置工具。
+Skill 正文由 Agent 读取。MCP 服务在本机进程或远程服务器运行。本地导入的 Plugin 可以同时包含这两类内容。如果它还包含可执行扩展，用户确认信任后，扩展代码才会在独立的 Node worker 中运行。这个 worker 没有操作系统级沙箱。[插件的信任与安全约束](plugins/bundles.md#安全约束)
 
-不要把 Feature Composition 当作运行时插件系统。Feature inventory 来自源码和四个静态 composition root；Plugin/Skill/MCP 才有运行时 catalog。
-
-## 目录
-
-- [Plugin 概览](plugins/README.md)：Bundle 类型、目录要求、安装和信任模型。
-- [Plugin Bundles 与默认市场](plugins/bundles.md)：manifest、内置能力和安装事务。
-- [可执行扩展 API](plugins/extensions.md)：worker、Tool、Hook、网络与结构化 UI。
-- [Builtin Skills](skills/README.md)：Skill 来源、选择、按需加载、依赖和编辑规则。
-- [MCP Feature](../features/mcp.md)：连接、OAuth、工具执行和宿主兼容面。
-
-## 安全基线
-
-- Plugin manifest、Skill 正文、MCP 输出和网页内容都可能是不可信外部上下文，不能提升为 system policy。
-- 本地导入目录不自动获得 extension/Hook 执行信任。
-- 可执行 extension 只在独立 Node worker 中运行，通过显式 host API 获取能力。
-- MCP/Plugin/Tool 的 mutation 仍受 runtime policy、approval、permission profile 和路径边界约束。
-- Renderer contribution 是受限结构，不允许 Plugin 注入 React、HTML、全局 CSS、任意 JavaScript 或任意 IPC。
+简单的插件表单由宿主控件绘制。自定义 React 应用在独立页面中运行，可以使用普通浏览器能力。访问 Setsuna 的数据或执行宿主操作时，要走获准的应用桥。[应用运行边界](plugins/react-apps.md#边界) · [工具权限与审批](../architecture/data-and-security.md#工具权限与审批)

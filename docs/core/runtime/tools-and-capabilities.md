@@ -29,28 +29,9 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 ## CompositeToolHost
 
-Factory 组合内置会话读取、按需启用的应用构建器 API，以及以下能力：
+一次工具调用经过两次选择。首先，[runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts) 把会话读写、本地文件与 shell、已启用的插件和各 Feature 工具装入同一个 `CompositeToolHost`。随后，[工具路由](#tool-routerts) 按本轮的权限和已加载的工具定义决定模型能看到什么。
 
-1. `UserInputToolHost`
-2. `BrowserToolHost`（Browser Feature service 的通用 adapter）
-3. `McpManagementToolHost`
-4. `McpRuntimeToolHost`
-5. `PluginBundleToolHost`
-6. `ExtensionToolHost`
-7. `WorkspaceImageToolHost`
-8. `ArtifactToolHost`（Artifact Feature service 的通用 adapter）
-9. `PcLocalToolHost`
-10. `SkillManagementToolHost`
-11. `MemoryToolHost`（绑定 `memory.control` 的通用 adapter）
-
-顺序影响模型看到的定义和 system prompt。新增 host 时检查：
-
-- Tool name 冲突。
-- 定义顺序。
-- Approval mode。
-- Preview。
-- Cleanup。
-- Plugin/Skill 归因。
+排查工具缺失时，先检查提供它的组件。会话读取由 `ThreadReadToolHost` 直接提供；设计工具需要 Design Feature 绑定到 `DesignToolHost`；MCP 的连接与工具目录由 MCP Feature 提供，经 `McpToolHostAdapter` 接入。新增工具时还要检查名称是否和现有工具冲突，以及是否实现预览、审批和取消清理。
 
 ## 内置会话读取
 
@@ -215,16 +196,8 @@ transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模
 - 模型采样构建器为每次请求创建宿主持有的 `samplingStepId`，同一响应中的串行/并行工具及执行重试共享该标识。完整读取记录其所属批次，仅后续采样生成的覆盖请求可使用；同批次读取以及批次不明的记录不能为模型覆盖授权。重复读取相同内容保留较早的有效批次，读到新内容则记录当前批次；非模型直接工具调用保持原有读取校验。
 - 工具的失败或拒绝必须以错误状态写入模型可见的 tool 消息，供供应商适配层映射 `isError`；UI 的执行完成事件不能替代这个结果。PostToolUse 的检查失败沿相同链路反馈，已完成的文件写入不会因此自动回滚。
 - 流式 `tool.preview` 只表示计划中的修改。文件路径集合不变时不重复持久化浮动 diff 计数；完整差异由 `tool.started` / `tool.completed` 接管。
-- Resolve/canonical path。
-- Workspace confinement。
-- Preview。
-- Approval/permission。
-- 同目录 staging。
-- 原子 rename。
-- 失败回滚。
-- 写后再次校验。
 
-允许 workspace 内 symlink，但真实目标越界时拒绝。
+写入前按实际权限验证可写根和符号链接解析后的目标。文件事务在同目录暂存和备份，再用 rename 提交；失败时回滚。直接文件工具的可读根还可以包含已授权的单个附件。[路径校验](../../../packages/desktop-runtime/src/adapters/tool/pc-local/pc-local-tool-paths.ts) · [附件读取范围](context-and-environment.md#attachments)
 
 Git 检查默认通过 shell 执行，模型工具目录不再提供单独的 status/log/show/diff 包装。
 优先查询状态、文件列表和统计，再按路径或 revision 读取需要的 patch。
@@ -348,51 +321,15 @@ renderer 通过只读 tool-result catalog 渲染卡片。打开文件和创建�
 
 ## MCP
 
-`packages/features/mcp/src/runtime` 持有 SDK connection、stdio/HTTP transport、OAuth、tools/resources、结果归一化、管理工具和 `mcp__server__tool` 映射。Desktop runtime 的 `BindableMcpControl` 与 `McpToolHostAdapter` 只负责激活前稳定引用、Capability 绑定和类型转换；`McpElicitationCoordinator` 留在宿主，把协议征询接入 approval/event。
-
-MCP server 只维护启用状态和工具可用范围，不再提供必需、调用确认或信任级别配置。Result/resource 仍统一作为外部不可信上下文处理。
-
-连接 scope 与 SDK 生命周期不进入宿主 contract。Feature setup 不主动连接，`FeatureScope` 在 runtime shutdown 时统一关闭 manager。完整边界见 [MCP Feature](../../features/mcp.md)。
+工具执行通过 `McpToolHostAdapter` 交给已绑定的 MCP 服务。协议征询由宿主接入现有审批与事件链；工具返回和远端资源按外部不可信内容处理。连接、认证和 SDK 异常由 [MCP Feature](../../features/mcp.md)负责；setup 不主动连接，退出时随 scope 关闭连接。
 
 ## Skills
 
-`packages/features/skills` 持有 Skill registry/control contract、typed runtime operations、change-notification 生命周期和 renderer external-store service。Desktop runtime 注入下面这些文件系统、MCP 与 ToolHost adapter；prompt/turn 仍通过同一个 Feature-owned `SkillRegistry` contract 读取，不复制 catalog 真源。
-
-`FileSkillRegistry`：
-
-- 读取 packaged builtins。
-- 读取 Plugin Skills。
-- 管理 `runtime/user-skills/<id>/SKILL.md`。
-- `skills.json` 保存 enabled。
-- Builtin 只读；Plugin 和 user Skill 可编辑、删除。Plugin Skill 的编辑副本和删除标记位于 `plugin-skill-overrides/`，不修改完整性校验覆盖的 Plugin 目录；卸载并重新安装后恢复 Plugin 原始内容。删除 Extra root Skill 时只移除其 `SKILL.md` 入口，不递归删除外部源目录中的其他文件。
-- 每轮从同一 registry 快照暴露所有 enabled Skill 的 `id/name/description/path/contentVersion` 路由元数据；`contentVersion` 由当前 SKILL.md 正文摘要生成。
-- 只有显式选择的 Skill、显式引用的 Plugin 所属 Skill 和项目默认 Skill 直接注入完整正文；其他 Skill 按当前任务需要通过 `read_skill` 加载，不做关键词自动注入。
-
-`SkillMcpDependencyCoordinator` 管理 Skill 声明的 MCP dependency 安装、状态和认证。
-
-`SkillManagementToolHost` 提供只读 `list_skills` 与 `read_skill`。前者查询全部已启用 Skill 的元数据，每页最多 20 项、16 KiB，并返回准确 ID 与 `content_version`，使被提示词目录预算省略的 Skill 仍可发现；不会加载正文或记为插件使用。后者按 `contentVersion` 分页加载当前轮未注入 Skill 的正文，并将单次结果限制在 16 KiB；版本变化时必须从 offset 0 重读，防止线程历史继续使用旧正文或混合两个版本。它也提供 Agent 创建/更新用户 Skill 的工具。Host system prompt 只描述当前采样实际暴露的工具。元数据目录受模型上下文预算约束，会先公平缩短 description，再在必要时省略条目并明确报告数量。
-
-仓库内置 Skill 见 [Skills 文档](../../extensions/skills/README.md)。
+采样和工具共用同一份 Skill registry。提示词没有列出的已启用 Skill 仍可由 `list_skills` 找到，`read_skill` 按内容版本分页，版本变化时从开头重读。创建、修改或删除沿 registry 与来源的写入权限执行。[Skill 指南](../../extensions/skills/README.md)说明注入、分页和编辑的具体规则。
 
 ## Plugins
 
-`FilePluginBundleStore`：
-
-- 校验 manifest、文件数量/大小/path/symlink。
-- 复制到 runtime 私有目录。
-- 安装 Skill/MCP/Hook/resource。
-- 从同一次可信 Bundle hash 快照读取 sandbox Renderer UI 资源。
-- 维护所有权。
-- 失败回滚。
-- 卸载时只删除仍归 Plugin 所有且未被用户修改的资源。
-
-`FilePluginMarketplace` 扫描应用内置只读 `plugins/`，只返回无路径摘要。
-
-`PluginBundleToolHost` 提供 `configure_plugin`、内部目录侧载、卸载和 resource 工具，模型发起 mutation 需要审批。`configure_plugin` 接收完整 Bundle v2 manifest 与 UTF-8 文本文件快照，由 `FilePluginDraftStore` 原子写入 runtime 受管草稿，再复用标准安装事务。审批预览与完整性 token 绑定本次内容；批准后当前版本直接安装并启用，后续修改需要重新审批。普通 renderer 只按 marketplace plugin ID 安装，开发者目录导入通过 Electron 窄桥接完成。
-
-安装事务验证 manifest、源码语法、引用完整性和 staged worker 激活，但不会虚构输入执行业务 handler。`PluginVerificationToolHost` 提供需要单独审批的 `verify_plugin`：它按本地工具名和 Renderer UI action ID 走真实 `ExtensionManager` 执行路径，因而会使用相同的 network/state bridge、结果归一化和取消机制；声明了 `uiCards` 的工具必须实际返回 `plugin.ui-card@1`，UI action 还可断言页面依赖的状态路径。Agent 创建可执行插件时，安装成功只能报告“已安装”，只有功能检查全部通过才能报告“可用”。
-
-详情见 [Plugin Bundle](../../extensions/plugins/bundles.md)。
+模型发起 `configure_plugin` 时，审批绑定当前内容。批准后才把该版本交给标准安装事务，不能拿旧审批放行新的 Bundle。要宣称工具或界面操作可用，还应通过单独授权的 `verify_plugin` 运行实际 handler。安装、资源所有权及卸载回滚见 [Plugin Bundle](../../extensions/plugins/bundles.md)。
 
 ## First-party Plugin tools
 
@@ -465,18 +402,7 @@ Hook output 是外部输入，不能直接修改任意 runtime state。Coordinat
 5. 定义 approval/permission/network/sandbox。
 6. 支持 cancel、timeout、output limit 和 cleanup。
 7. 通过 factory 组装。
-8. 添加 host 单元测试。
-9. 添加 AgentLoop integration 的 tool event/result 顺序。
-10. 涉及 UI 时更新 toolRun contract/projection/renderer。
+8. 涉及 UI 时更新 toolRun contract、投影与 renderer。
+9. 按工具的风险选择验证位置，例如在宿主验证权限决定，在 Agent loop 验证取消和最终事件顺序。[测试编写规范](../../development/writing-tests.md)
 
-## 测试
-
-- `packages/desktop-runtime/test/loop/tools/`
-- `packages/desktop-runtime/test/adapters/tool/`
-- `packages/desktop-runtime/test/adapters/mcp/`
-- `packages/desktop-runtime/test/adapters/skill/`
-- `packages/desktop-runtime/test/adapters/plugin/`
-- `packages/desktop-runtime/test/security/`
-- `packages/desktop-runtime/test/integration/agent-loop/tool-execution.test.ts`
-- Approval、hook、policy、sandbox integration。
-- `packages/desktop-runtime/test/integration/adapters/tool/pc-local-tool-host.*.test.ts`
+排查权限判断可从[安全策略用例](../../../packages/desktop-runtime/test/security/)入手。若单独调用 host 正常、模型却一直等待，沿 [Agent loop 工具执行集成场景](../../../packages/desktop-runtime/test/integration/agent-loop/tool-execution.test.ts)核对审批解除、取消和终态事件的顺序。

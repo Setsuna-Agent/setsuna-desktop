@@ -82,50 +82,16 @@ Bridge 类型约束 preload 和 renderer；main handler 的输入输出也应复
 
 ## 常见 REST 路由组
 
-实际路由以 `runtime-rest-routes.ts` 为准，主要包括：
+| 要找的操作 | 一个可以跟读的请求 | 定义与实现 |
+| --- | --- | --- |
+| 当前会话的运行状态 | `GET /v1/threads/:id/events` 按线程序号续接；`POST /v1/threads/:id/queued-turn-inputs` 将输入排队 | [轮次与队列路由](../../../packages/desktop-runtime/src/server/runtime-turn-routes.ts) |
+| 读取模型设置、从供应商发现模型 | `GET /v1/features/model-provider/settings` 读取设置；`POST /v1/features/model-provider/models` 发现模型 | [Model Provider 的 operation 契约](../../../packages/features/model-provider/src/contracts/operations.ts) |
+| 读取待处理审批 | `GET /v1/approvals` | [Core 审批入口](../../../packages/desktop-runtime/src/server/runtime-extension-routes.ts) |
+| 兼容历史客户端 | 旧客户端仍可通过 `GET /v1/memories` 读取记忆；新设置界面通过 Memory Feature 操作 | [兼容路由](../../../packages/desktop-runtime/src/server/runtime-memory-routes.ts) · [Memory 操作定义](../../../packages/features/memory/src/contracts/operations.ts) |
 
-```text
-/v1/config
-/v1/features/model-provider/settings
-/v1/features/model-provider/models
-/v1/threads
-/v1/threads/:id
-/v1/threads/:id/turns
-/v1/threads/:id/queued-turn-inputs
-/v1/threads/:id/events
-/v1/features/conversation-debug/threads/:id/events/:afterSeq/:throughSeq/:limit
-/v1/features/conversation-debug/threads/:id/traces/:afterSeq
-/v1/features/runtime-activity
-/v1/features/runtime-activity/tasks/:threadId/:turnId
-/v1/features/runtime-activity/services/:threadId
-/v1/features/runtime-activity/services/:threadId/:processId
-/v1/features/workspace-dependencies
-/v1/features/plugin-management
-/v1/features/plugin-management/extensions
-/v1/features/plugin-management/installed
-/v1/features/plugin-management/marketplace/:pluginId/install
-/v1/features/plugin-management/installed/:pluginId
-/v1/features/skills
-/v1/features/skills/:skillId
-/v1/features/skills/extra-roots
-/v1/features/mcp/servers
-/v1/features/mcp/servers/:serverKey
-/v1/features/mcp/tools/discover
-/v1/projects
-/v1/mcp/servers  # compatibility adapter
-/v1/memories
-/v1/features/usage/query
-/v1/approvals
-```
+新增 `/v1/features/*` 操作时，在所属 Feature 的 contracts 定义方法、路径、输入和结果，再从同包的 runtime 入口注册。其他 Core 请求从 [REST 分发入口](../../../packages/desktop-runtime/src/server/runtime-rest-routes.ts) 查找。
 
-不要把这份概览当路由注册真源。
-
-`/v1/features/*` 由对应 Feature contracts 声明 operation，并在 runtime Feature setup 时登记；它们不应回流为 `DesktopRuntimeClient` 的全局业务方法。
-
-`POST /v1/features/usage/query` 是 Usage Feature 的 typed operation，body 支持 `threadId`、`limit`、
-`offset` 以及 ISO-8601 `from`/`to`；返回值包含脱敏的 provider/model branding 投影与 usage 记录/汇总。
-`limit`/`offset` 只分页明细，汇总仍覆盖完整筛选结果。时间范围采用 inclusive start、exclusive end，
-确保汇总与最近记录使用相同边界。
+按会话或时间查询用量属于 [Usage Feature](../../features/operations-and-environment.md)。分页与汇总的输入、返回值由[所属契约](../../../packages/features/usage/src/contracts/)定义。
 
 ## Input、State 与 Secret
 
@@ -144,29 +110,9 @@ Bridge 类型约束 preload 和 renderer；main handler 的输入输出也应复
 
 Runtime store 和 main 必须再次执行脱敏，不能依赖 renderer “不显示”。
 
-## 本地数据布局与 Contract
+## 哪些磁盘字段可以对外暴露
 
-Contracts 不直接读写文件，但定义持久化内容的 JSON shape：
-
-```text
-<dataRoot>/
-├── window-preferences.json           # main-owned window behavior
-├── window-state.json                 # main internal
-├── secure-credentials.json           # main vault internal
-├── update-download-sources.json      # Updater Feature-owned download source config
-└── runtime/
-    ├── config.json                   # config contracts
-    ├── secrets.json                  # secret store internal
-    ├── projects.json                 # workspace contracts
-    ├── mcp.json                      # MCP contracts
-    ├── skills.json                   # Skill state
-    ├── plugins.json                  # Plugin ownership/index
-    ├── memories/                     # Memory Feature store text assets
-    ├── usage.jsonl                   # usage record
-    └── threads.sqlite                # event/message JSON payload
-```
-
-不是所有磁盘字段都应公开给 renderer。Store internal metadata、owner marker、lease、checksum 和 private path 应留在 adapter。
+持久化格式和跨进程返回值分别维护。线程恢复需要保存消息和事件；renderer 读取的是按权限投影后的线程快照。位置指针、所有权标记、文件锁和私有路径留在 main 或存储 adapter。查文件位置、恢复来源与迁移步骤，分别见 [Runtime 存储](../runtime/storage.md)和[桌面数据根](../../desktop/main/data-root.md)。
 
 ## 兼容策略
 

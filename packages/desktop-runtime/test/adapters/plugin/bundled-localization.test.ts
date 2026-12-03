@@ -89,7 +89,8 @@ describe('bundled content localization', () => {
     const indexPath = path.join(root, 'plugins.json');
     const index = JSON.parse(await readFile(indexPath, 'utf8'));
     const builder = index.plugins.find((plugin: { id: string }) => plugin.id === 'app-builder');
-    builder.version = '1.4.4';
+    const bundledVersion = builder.version;
+    builder.version = '1.6.0';
     builder.resources = [];
     await writeFile(indexPath, JSON.stringify(index));
     const stylesheet = 'skills/create-plugin-in-chat/assets/ui-base.css';
@@ -97,7 +98,7 @@ describe('bundled content localization', () => {
     const skillPath = 'skills/create-plugin-in-chat/SKILL.md';
     await writeFile(path.join(builder.installPath, skillPath), '# Older builder: use an iframe.');
     await installDefaultPlugins(root, marketplace);
-    expect((await plugins.listPlugins()).plugins[0]).toMatchObject({ version: '1.6.0' });
+    expect((await plugins.listPlugins()).plugins).toContainEqual(expect.objectContaining({ id: 'app-builder', version: bundledVersion }));
     expect(await plugins.readResource('app-builder', 'ui-base')).toMatchObject({
       text: await readFile(path.join(catalogRoot, 'app-builder', stylesheet), 'utf8'),
     });
@@ -110,10 +111,12 @@ describe('bundled content localization', () => {
     const { root, marketplace, plugins } = await fixture();
     await writeFile(path.join(root, 'default-plugins.json'), JSON.stringify({ installedIds: ['app-builder'] }));
     await installDefaultPlugins(root, marketplace);
-    expect((await plugins.listPlugins()).plugins).toEqual([
-      expect.objectContaining({ id: 'app-builder', installationSource: 'marketplace', version: '1.6.0' }),
-      expect.objectContaining({ id: 'plugin-builder', installationSource: 'marketplace', version: '1.0.0' }),
-    ]);
+    const installed = (await plugins.listPlugins()).plugins;
+    expect(installed).toHaveLength(2);
+    for (const id of ['app-builder', 'plugin-builder']) {
+      const manifest = JSON.parse(await readFile(path.join(catalogRoot, id, '.setsuna-plugin/plugin.json'), 'utf8'));
+      expect(installed.find((plugin) => plugin.id === id)).toMatchObject({ installationSource: 'marketplace', version: manifest.version });
+    }
   });
 
   it.each(['SKILL.md', 'SKILL.en-US.md'])('installs the native website example from %s through configure_plugin without page resources', async (filename) => {

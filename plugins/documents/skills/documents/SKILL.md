@@ -29,14 +29,17 @@ uv run --with-requirements "<skill-dir>/requirements.txt" python "<skill-dir>/<s
 
 ## Required workflow
 
-1. Identify whether the task is create, edit, inspect, sanitize, or review.
-2. Inspect the relevant source document before changing it.
-3. Choose one design preset and keep it stable throughout a newly created document.
-4. Perform the smallest operation that satisfies the request.
-5. Run `scripts/inspect_docx.py` on the candidate output.
-6. Render the candidate with `render_docx.py` into a fresh workspace directory.
-7. When the active model supports images, inspect every rendered page with `view_image`. Fix clipping, overlap, broken tables, awkward page breaks, or missing glyphs and render again.
-8. Call `publish_artifact` exactly once for each final user-facing document.
+For a read-only question, inspect the original document using the `read-review-workflow` resource. Render it if the answer depends on layout or pagination, then answer the question directly.
+
+When the user needs a new, edited or sanitized file:
+
+1. Inspect the relevant source document before changing it.
+2. Choose one design preset and keep it stable throughout a newly created document.
+3. Perform the smallest operation that satisfies the request.
+4. Run `scripts/inspect_docx.py` on the candidate output.
+5. Render the candidate with `render_docx.py` into a fresh workspace directory.
+6. When the active model supports images, inspect every rendered page with `view_image`. Fix clipping, overlap, broken tables, awkward page breaks, or missing glyphs and render again.
+7. Call `publish_artifact` exactly once for each final user-facing document.
 
 If LibreOffice is unavailable, complete structural checks and clearly state that visual rendering was not completed. Never claim a document passed visual QA without rendered pages. If the active model cannot inspect images, report that limitation instead of treating file creation as visual verification.
 

@@ -6,73 +6,33 @@ auto-activate:
   - Portable Document Format
 ---
 
-# PDF Skill
+# Working with PDFs
 
-## Workflow
+For a text question, extract the relevant pages with `pdfplumber` or `pypdf`. Keep page numbers with your notes. Render the pages when the answer depends on a chart, the position of a label or the way a table breaks across pages.
 
-1. Prefer visual review: render PDF pages to PNGs and inspect them.
-   - Use `pdftoppm` from the current workspace or system Poppler when available.
-   - If unavailable, install Poppler or ask the user to review the output locally.
-2. Use `reportlab` to generate PDFs when creating new documents.
-3. Use `pdfplumber` or `pypdf` for text extraction and quick checks; do not rely on text extraction for layout fidelity.
-4. After each meaningful update, re-render pages and verify alignment, spacing, and legibility.
+## Create or edit a PDF
 
-## Temp And Output Conventions
+1. Use `reportlab` to create the PDF. Write the final file to the user's requested path, or to `output/pdf/` in a repository. Choose a descriptive filename.
+2. Create a fresh directory for this task under `tmp/pdfs/`. Keep the source PDF and other tasks' files intact when clearing intermediate files.
+3. Use Poppler to check the page count and render the current file. Replace the paths below with the PDF and the prefix inside your task directory.
 
-- Use `tmp/pdfs/` for intermediate files; delete them when done.
-- Write final artifacts under `output/pdf/` when working in a repository.
-- Keep filenames stable and descriptive.
-
-## Dependencies
-
-Prefer dependencies already available in the current workspace or runtime:
-
-- Python packages: `reportlab`, `pdfplumber`, `pypdf`
-- Rendering tools: `pdftoppm` and `pdfinfo` from Poppler
-
-If a dependency is missing, install only what is needed.
-
-Python packages:
-
-```bash
-uv pip install reportlab pdfplumber pypdf
+```text
+pdfinfo "output/pdf/report.pdf"
+pdftoppm -png "output/pdf/report.pdf" "tmp/pdfs/report-review/page"
 ```
 
-If `uv` is unavailable:
+4. Inspect every rendered page for legibility, clipping, overlapping elements and missing glyphs. Check the table edges, chart labels, references, page numbers, headers and footers. Fix visible defects and render again after any change to the output.
 
-```bash
-python3 -m pip install reportlab pdfplumber pypdf
+Use consistent type, spacing, margins and section headings. Prefer ASCII hyphens for hyphenated text. Use readable citations and replace any drafting placeholders before the final render.
+
+## Dependencies and handoff
+
+Use the workspace's existing tools first. When Python packages are missing, run your script with the runtime-managed uv environment. For example, a generation script that only uses ReportLab can run with:
+
+```text
+uv run --with reportlab python "create_report.py"
 ```
 
-System tools for rendering:
+Use `--with pdfplumber` or `--with pypdf` for a script that imports that package. If Poppler is unavailable, complete the structural checks you can and identify any pages that still need visual review. A page count or successful text extraction alone cannot establish that the layout is correct.
 
-```bash
-# macOS (Homebrew)
-brew install poppler
-```
-
-If installation is not possible in the current environment, tell the user which dependency is missing and how to install it locally.
-
-## Environment
-
-No required environment variables.
-
-## Rendering Command
-
-```bash
-pdftoppm -png "$INPUT_PDF" "$OUTPUT_PREFIX"
-```
-
-## Quality Expectations
-
-- Maintain polished visual design: consistent typography, spacing, margins, and section hierarchy.
-- Avoid rendering issues: clipped text, overlapping elements, broken tables, black squares, or unreadable glyphs.
-- Charts, tables, and images must be sharp, aligned, and clearly labeled.
-- Use ASCII hyphens only. Avoid U+2011 and other Unicode dashes.
-- Citations and references must be human-readable; never leave tool tokens or placeholder strings.
-
-## Final Checks
-
-- Do not deliver until the latest PNG inspection shows zero visual or formatting defects.
-- Confirm headers, footers, page numbering, and section transitions look polished.
-- Keep intermediate files organized or remove them after final approval.
+On macOS with Homebrew, `brew install poppler` provides `pdfinfo` and `pdftoppm`.

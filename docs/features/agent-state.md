@@ -63,7 +63,7 @@ Collaboration 拥有主线程与协作子任务之间的业务状态，以及 `s
 - 主对话和设计对话的 `@` 菜单按需展示自建角色。选中后以 `[@显示名称](agent://role)` 保存显示名称和角色标识。菜单、草稿和已发送的引用共用按需读取的角色目录，按标识显示当前配置的头像。当前轮次的用户输入包含角色引用时，运行时提示主代理在委派时使用准确的 `spawn_agent.role`。工具执行从现有设置解析角色，并继承主对话的权限与审批策略。
 - 子代理优先使用角色指定的模型，其次沿用当前父轮次的模型。读取旧配置时，会把此前继承的共享模型和思考强度写入角色投影。供应商目录中存在的模型不构成子代理授权；`list_agent_profiles` 只返回各角色实际允许的模型及其思考强度。`spawn_agent.model` 通常省略，填写时必须与所选角色允许的模型一致，越界指定在创建子线程前拒绝。`reasoning_effort` 仍按显式参数 → 角色 → 父任务解析；未知角色、失效模型和不支持的显式思考强度会失败，不静默换模型。
 - 内置角色说明和指令用 null 表示跟随界面语言，编辑器与派发时共用中英文文案；自定义字符串（包括主动清空）保留原文。旧版只迁移未修改的内置英文文案，切换语言或只修改模型不会把默认指令固化成某种语言。
-- 头像可选内置图标与颜色，或沿用应用图标的图片格式与大小限制上传本地图片；未设置头像的任务保留原来的稳定生成方式。派发时把头像保存到任务 identity，恢复与历史展示复用快照；图片数据只进入 UI 事件/结果投影，不加入模型工具回复。颜色选择与图片读取复用 renderer-ui，不增加启动加载。
+- 派发时将角色头像保存到任务身份快照。恢复和历史展示使用当时的头像，图片数据只进入界面投影。
 - 创建时把角色说明、指令和最终模型/思考配置写入任务，继续执行复用该配置。模型工具恢复空闲子代理前再次检查当前模型授权，避免复用旧线程绕过主对话模型或子代理设置的变更；不再获准的旧任务需重新创建，不静默切换模型。真实用户通过独立操作继续旧任务时保留原配置。角色指令作为运行时上下文参与每次采样，不修改权限策略。配置和模型目录按需读取，不增加启动扫描或网络等待。
 
 恢复只在读取某个父线程状态或实际使用协作时进行，不在 runtime ready 前扫描全部线程。慢投影或损坏投影不会成为应用启动依赖。验证入口：Feature 的 coordinator/registry 行为测试，以及 runtime 的 `collaboration-lifecycle`、`collaboration-startup` integration 测试。
@@ -84,20 +84,9 @@ Side Conversation 拥有从主线程创建临时、时间点快照的业务事�
 
 ## Goal
 
-源码：`packages/features/goal/`
+[Goal Feature](../../packages/features/goal/) 持有目标、状态、累计用量和续轮决策。Core 按全局顺序持久化 `feature.event`；Goal 的 codec 和 reducer 重建状态，`goalRuntimeHostCapability` 将续轮接回队列、取消和审批流程。主对话通过 `readGoalState`、`updateGoalState`、`clearGoalState` 操作目标，冲突时须重新读取当前状态。
 
-Goal 拥有持久目标、状态、累计用量、自动续轮和用户更新/清除操作。产品不提供 Goal Token 预算，旧字段仅供兼容读取。Runtime coordinator 通过 `goalRuntimeHostCapability` 与 AgentLoop 调度、取消和上下文注入协作；Goal 的 projection 是判断后续动作的真源。
-
-关键边界：
-
-- `readGoalState`、`updateGoalState`、`clearGoalState` 是 owner typed operations。
-- Event codec/reducer 和 `RuntimeGoalCoordinator` 留在 Feature；Core 只保存 `feature.event` envelope 和全局 sequence。
-- 更新使用冲突语义保护当前 Goal，不能让迟到写入覆盖已变化状态。
-- Renderer 提供 composer status/goal 状态呈现与控制，业务状态不进入 App controller。
-- Goal 自动续轮仍必须服从 turn queue、取消、用量限制、终态和 tool approval 的 Core 规则。
-- `update_goal` 完成请求先运行无工具的独立证据验收，`goal.verification-recorded` 保存逐项依据与缺口；失败返回修复反馈，同一 turn 三次失败进入 blocked。通过后仍需成功结束该 turn，期间新的工具操作或用户输入会使验收失效。Core 提供采样/用量/事件适配，不持有 Goal 私有审查逻辑。
-
-完整状态机见 [持久化 Goal](../designs/current/persistent-goals.md)，证据验收见 [Harness 执行与验收](../designs/current/harness-execution.md)；与 active turn 输入的交互见 [Active turn 发送队列](../designs/current/queued-turn-inputs.md)。
+如何暂停、恢复或清除目标，见[持久化 Goal](../designs/current/persistent-goals.md)。完成请求的证据与验收条件见[执行与验收](../designs/current/harness-execution.md)，续轮中收到新输入时见[发送队列](../designs/current/queued-turn-inputs.md)。
 
 ## Memory
 
