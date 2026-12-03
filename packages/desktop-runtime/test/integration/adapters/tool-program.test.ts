@@ -55,6 +55,21 @@ describe('isolated tool programs', () => {
     await expect(runToolProgram({ ...input, arguments: { code: 'await tools.unavailable({});' } })).rejects.toThrow();
   });
 
+  it('locates a syntax error in the submitted source before any tool call executes', async () => {
+    const runtime = new QuickJsToolProgramRuntime();
+    let calls = 0;
+    try {
+      const program = (code: string) => runToolProgram({ arguments: { code }, runtime,
+        toolNames: ['write'], signal: new AbortController().signal, canRunInParallel: async () => false,
+        callTool: async () => { calls++; return { content: '', tool_call_id: 'write' }; },
+      });
+      await expect(program("await tools.write({});\r\nconst values = [\r\n 42;")).rejects.toThrow(/line 3, column 4/);
+      await expect(program("const a = '🎀';\rconst b = 2;\u2028const =;")).rejects.toThrow(/line 3, column 7/);
+      await expect(program("let a;\u2029const 🎀 =")).rejects.toThrow(/line 2, column 7/);
+      expect(calls).toBe(0);
+    } finally { runtime.shutdown(); }
+  });
+
   it('cancels admission even when a policy lookup does not settle', async () => {
     const controller = new AbortController();
     let entered!: () => void;
