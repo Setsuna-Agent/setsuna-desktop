@@ -20,16 +20,23 @@
 
 ## 开发启动
 
-打开终端，获取源码并启动开发版。
+获取源码。已经检出仓库时，直接进入仓库根目录。
 
 ```sh
 git clone https://github.com/Setsuna-Agent/setsuna-desktop.git
 cd setsuna-desktop
-corepack pnpm@7.33.7 install
-corepack pnpm@7.33.7 dev
 ```
 
-已有本地仓库时，从该仓库根目录执行最后两条命令。Vite 提供界面资源，Electron 构建并启动桌面窗口和 runtime。看到工作台后就可以新建对话验证链路。尚未配置模型时会得到内置测试应答；要使用实际供应商，按[第一次项目对话](../first-conversation.md)配置。
+在仓库根目录运行 `pnpm --version`，应输出 `7.33.7`。如果找不到 pnpm 或版本不符，本机有 Corepack 时可执行 `corepack enable pnpm` 后重新检查，让它读取仓库的 `packageManager`。没有 Corepack 时，可用 Node 自带的 npm 安装工具本身（`npm install --global pnpm@7.33.7`）。
+
+确认版本后，安装依赖并启动。
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Vite 提供界面资源，Electron 启动桌面窗口和 runtime。看到工作台后就可以新建对话。尚未配置模型时会得到内置测试应答；要使用实际供应商，按[第一次项目对话](../first-conversation.md)配置。
 
 命令 `pnpm dev:renderer` 只启动界面开发服务器。需要聊天、本机文件或系统窗口时，使用完整的 `dev` 命令。
 

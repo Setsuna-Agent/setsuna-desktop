@@ -27,7 +27,7 @@ Required fields:
 Optional fields:
 
 - `description`: supply a one-sentence trigger that helps the next reader decide when to use the Skill.
-- `id`: new Skills can derive it from the name. For an update, look up the existing Skill and pass its ID even if the display name changes.
+- `id`: for a new Skill, choose an unused ID. Supply one explicitly when the name is entirely in Chinese, for example `handoff-notes` for 交接笔记. For an update, look up the existing Skill and reuse its ID even if the display name changes.
 - `enabled`: defaults to `true`. When updating, pass the current value unless the user requested a change.
 
 ## Content rules

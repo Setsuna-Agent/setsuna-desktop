@@ -2,7 +2,7 @@
 
 模块导航见 [Plugins README](README.md)。本篇定义 Bundle schema、安装事务和安全边界；实现入口位于 `packages/desktop-runtime/src/adapters/plugin/`。
 
-Setsuna Plugin Bundle 用一个包同时分发 Skills、MCP 配置、Hooks、只读资源和可选的可执行扩展。普通用户可以在“能力 → 插件”市场选择内置插件，也可以通过页面标题栏的“导入本地插件”选择一个已准备好的 Bundle 目录；renderer 不会看到所选路径或 `.setsuna-plugin/plugin.json` 内容。随应用发布的内置插件统一使用 `schemaVersion: 2`；只有声明 `extension` 的 Bundle 才启动可执行 worker。旧的本地 `schemaVersion: 1` 静态 Bundle 继续兼容，但不再作为内置插件模板，详见 [可执行扩展 API v1](extensions.md)。
+Setsuna Plugin Bundle 用一个包同时分发 Skills、MCP 配置、Hooks、只读资源和可选的可执行扩展。从侧栏打开“插件”，可在插件目录中安装内置插件，或从“创建”菜单选择“导入本地插件”，选中准备好的 Bundle 目录。所选路径和 `.setsuna-plugin/plugin.json` 内容仅由宿主读取。随应用发布的内置插件统一使用 `schemaVersion: 2`；只有声明 `extension` 的 Bundle 才启动可执行 worker。旧的本地 `schemaVersion: 1` 静态 Bundle 继续兼容，但不再作为内置插件模板，详见 [可执行扩展 API v1](extensions.md)。
 
 - 自己编写插件时，先看下面的目录和 manifest。需要注册工具时，跟着[最小可执行扩展示例](extensions.md#最小-bundle)搭建。
 - 安装已有插件时，可以[导入本地 Bundle](#安装事务)或[从仓库安装](#从-openai-仓库安装)。如果包里是 `.codex-plugin/plugin.json`，先查[支持的 Codex 插件格式](#本地-codex-插件兼容)。让 Agent 代建或修改插件时，看[草稿、审批与验证](#agent-创建和更新)。
@@ -206,26 +206,29 @@ renderConversations(response.data.threads);
 
 ### 对话 HTML/CSS/JS 卡片
 
-声明 `ui` 的 extension 工具还可以在标准工具结果 `data` 中返回 `plugin.ui-card@1`。新 Bundle 应在 manifest 的 `extension.uiCards` 同时声明可展示的卡片模板和对应工具；这样详情页能在运行工具前列出它，而不把动态源码误列为静态资源：
+工具可以在返回值的 `data` 中提供 `plugin.ui-card@1` 卡片。下面的天气插件使用固定数据。清单中的 `ui` 能力允许工具返回卡片，`extension.uiCards` 提供详情页使用的预览。
 
 ```json
 {
-  "tools": [{ "name": "get_weather", "description": "查询实时天气并返回天气卡片。" }],
+  "schemaVersion": 2,
+  "id": "weather-demo",
+  "name": "Weather Demo",
+  "tools": [{ "name": "get_weather", "description": "显示示例天气卡片。" }],
   "extension": {
     "apiVersion": 1,
     "runtime": "node-worker",
     "entry": "extension/entry.mjs",
-    "capabilities": ["tools", "ui", "network"],
+    "capabilities": ["tools", "ui"],
     "uiCards": [
       {
         "id": "weather.current",
-        "label": "实时天气卡片",
-        "description": "展示当前天气和短期预报。",
+        "label": "天气卡片",
+        "description": "显示城市、天气和温度。",
         "toolName": "get_weather",
         "preview": {
           "html": "<main id=\"weather\"></main>",
-          "css": "html,body{margin:0;background:transparent}.card{padding:20px;border-radius:18px;color:#fff;background:#28506b}.temp{font-size:48px;font-weight:700}",
-          "js": "window.setsunaUI.ready.then(({data})=>{document.querySelector('#weather').innerHTML=`<section class=\"card\"><div>${data.city} · ${data.condition}</div><div class=\"temp\">${data.temperature}°C</div></section>`})",
+          "css": "#weather { padding: 20px; }",
+          "js": "window.setsunaUI.ready.then(({ data }) => { document.querySelector('#weather').textContent = `${data.city} · ${data.condition}，${data.temperature}°C`; });",
           "data": { "city": "杭州", "condition": "晴", "temperature": 28 }
         }
       }
@@ -234,7 +237,7 @@ renderConversations(response.data.threads);
 }
 ```
 
-卡片和上面的独立页面共用隔离 frame，但卡片源码随工具结果持久化，并显示宿主持有的 Plugin 来源标题；Chat 会把卡片放在该工具调用的真实时间线位置。v1 卡片支持联网和浏览器存储，不提供 host action：
+在 `extension/entry.mjs` 注册 `get_weather`，在工具的 `execute` 中返回下面的结果。卡片源码随工具结果保存，对话在对应工具调用处显示卡片和插件来源。v1 卡片可以联网、使用浏览器存储，宿主 action 仅供独立页面使用。
 
 ```js
 return {
@@ -247,8 +250,10 @@ return {
       title: '杭州天气',
       html: '<main id="weather"></main>',
       css: '#weather { padding: 20px; }',
-      js: 'window.setsunaUI.ready.then(({data}) => render(data));',
-      data: { temperature: 28, condition: '晴' },
+      js: `window.setsunaUI.ready.then(({ data }) => {
+        document.querySelector('#weather').textContent = data.city + ' · ' + data.condition + '，' + data.temperature + '°C';
+      });`,
+      data: { city: '杭州', temperature: 28, condition: '晴' },
       permissions: { network: true, hostActions: [] }
     }
   }
@@ -326,7 +331,7 @@ GitHub 插件声明的 `GITHUB_PAT_TOKEN` 是可选的手动认证方式。官�
 
 Device Flow 的提供方配置由 MCP runtime 宿主持有；插件不能指定授权/Token 端点。公开状态仅包含用户验证码、GitHub 验证地址和过期时间，私有 device code 留在运行中的登录操作内，Token 保存到现有安全凭据存储。轮询遵守 GitHub 的间隔和退避响应，支持取消及过期提示；带 refresh token 的凭据在请求前续期，退出登录会终止待处理认证并删除本地凭据。授权弹窗保留验证码复制和“复制并打开 GitHub”入口；复制成功通过图标反馈，复制失败会提示手动复制。关闭弹窗会取消当前登录操作。工具列表随窗口剩余高度伸展，内容超出后在列表内滚动。参见 [GitHub Device Flow 文档](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) 与 [MCP 宿主接入说明](https://github.com/github/github-mcp-server/blob/main/docs/host-integration.md)。
 
-用户仍可在启动 Setsuna 前设置 Token 环境变量，或在“能力 → MCP”编辑 github 的请求头，填写 `Authorization=Bearer <PAT>`。非空的手动 Authorization 优先于环境变量，两者均优先于 OAuth。修改过的 MCP 配置在插件更新、卸载时按现有规则保留。自定义 OAuth Client ID 保留通用 OAuth 流程；其他未注册提供方的缺失/空白 Token 环境变量仍属于 `configurationError`，详情页提供“配置凭据”。编辑页只回显变量名称，清空可移除引用；已有 Token 配置时，需要先移除该配置再切换 OAuth 登录。
+用户仍可在启动 Setsuna 前设置 Token 环境变量，或从侧栏“插件”进入“MCP”目录，打开 `github` 服务，在“更多操作”中选择“编辑”，在请求头填写 `Authorization=Bearer <PAT>`。非空的手动 Authorization 优先于环境变量，两者均优先于 OAuth。修改过的 MCP 配置在插件更新、卸载时按现有规则保留。自定义 OAuth Client ID 保留通用 OAuth 流程；其他未注册提供方的缺失/空白 Token 环境变量仍属于 `configurationError`，详情页提供“配置凭据”。编辑页只回显变量名称，清空可移除引用；已有 Token 配置时，需要先移除该配置再切换 OAuth 登录。
 
 首期支持 `.codex-plugin/plugin.json` 兼容格式；根目录 `plugin.json` / `mcp.json` 的 Agent Plugins 可移植格式，以及 OpenAI Connector 登录和专属 UI，不在此兼容范围内。参考 [GitHub 插件](https://github.com/openai/plugins/tree/main/plugins/github) 与 [OpenAI 插件打包说明](https://developers.openai.com/plugins/build/plugins)。
 
@@ -373,7 +378,7 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 
 应用根目录的 `plugins/` 是内置精选市场源，打包时随应用发布，与 OpenAI 仓库目录一起显示。Plugin Management renderer service 通过 `GET /v1/features/plugin-management` 获取不含本地路径、Hook 可执行命令或凭据的聚合投影；投影包含已安装插件、市场、extension 状态，以及详情页需要的 Tool、Skill、MCP、Hook、连接器和 resource 描述。点击安装后只向 `POST /v1/features/plugin-management/marketplace/:pluginId/install` 提交市场 ID。runtime 区分内置目录和仓库缓存后找到 Bundle，并复制到 Electron `userData/runtime/plugins/<plugin-id>`；安装目录完全由 Setsuna 管理。
 
-普通用户从随应用发布的市场卡片一键安装，不需要下载或解压 Bundle。页面标题栏提供“用对话创建插件”和“导入本地插件”：前者会选中内置的 `plugin-builder`（插件构建器），其 `plugin-builder.create-plugin-in-chat` Skill 指导模型调用 `configure_plugin` 创建或更新受管 Plugin；后者用于导入已经准备好的开发 Bundle 目录。能力页使用 Electron 原生目录选择器，主进程把用户选中的路径提交给 runtime 的受保护 Plugin Management operation；通用 renderer runtime proxy 明确拒绝该路径。内部开发工具 `install_plugin_bundle` 仍可执行目录侧载。模型发起的创建、更新、侧载和卸载始终需要审批。安装后：
+普通用户从随应用发布的市场卡片一键安装，不需要下载或解压 Bundle。插件目录的“创建”菜单提供“用对话创建插件”和“导入本地插件”：前者会选中内置的 `plugin-builder`（插件构建器），其 `plugin-builder.create-plugin-in-chat` Skill 指导模型调用 `configure_plugin` 创建或更新受管 Plugin；后者用于导入已经准备好的开发 Bundle 目录。能力页使用 Electron 原生目录选择器，主进程把用户选中的路径提交给 runtime 的受保护 Plugin Management operation；通用 renderer runtime proxy 明确拒绝该路径。内部开发工具 `install_plugin_bundle` 仍可执行目录侧载。模型发起的创建、更新、侧载和卸载始终需要审批。安装后：
 
 - Bundle 被复制到 runtime 数据目录，运行不依赖原始目录继续存在。
 - Skills 会出现在技能页并标记为 Plugin 来源。

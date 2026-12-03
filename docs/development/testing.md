@@ -4,6 +4,19 @@
 
 新增、修改或重写测试前，必须完整阅读 [测试编写规范](writing-tests.md)。本文维护运行命令、测试分层和验证范围，测试价值与编写规则统一在该规范中维护。
 
+## 首次运行完整测试
+
+在新检出的仓库安装依赖后，部分测试的子进程会从共享包的 `dist/` 读取 JavaScript。首次运行 `pnpm test` 时，按顺序准备这三个包，然后运行两个测试套件。
+
+```bash
+pnpm build:contracts
+pnpm build:feature-core
+pnpm build:renderer-ui
+pnpm test
+```
+
+如果只运行完整单元套件，只需先构建 contracts，再运行 `pnpm test:unit`。已有最新产物时可以直接运行对应的测试。CI 在安装依赖后也按套件准备这些包。[CI 配置](../../.github/workflows/ci.yml)
+
 ## 测试层
 
 ### Unit / lightweight
@@ -53,11 +66,7 @@ pnpm test:release
 
 ### All
 
-```bash
-pnpm test
-```
-
-本地依次运行 unit 和 integration。CI 将 typecheck/lint、unit、integration 放在独立 job 中并行运行，各项检查直接配置为分支保护的必需检查；详情见 [CI](build-and-release.md#ci)。`test:all` 使用默认全量串行 Vitest 配置，日常优先使用分层 script。
+`pnpm test` 依次运行 unit 和 integration。`pnpm test:all` 使用默认全量串行 Vitest 配置。CI 的类型检查、lint 和两个测试套件的分片安排见[构建与发布](build-and-release.md#ci)。
 
 ## 定向测试
 
