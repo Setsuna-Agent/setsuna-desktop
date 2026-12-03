@@ -32,6 +32,7 @@ it('keeps each draft bound to its own running task when opening another draft', 
   const cancel = vi.fn(async () => undefined);
   const tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel }, {
     read,
+    diff: (ref, ...args) => drafts.get(ref.path)!.service.diff(ref, ...args),
     commit: (input, ...args) => drafts.get(input.ref.path)!.service.commit(input, ...args),
   });
   const client = { ...original.client, read, tasks, listEntries: async () => [...drafts.keys()].map((path) => ({ path })) };
@@ -307,8 +308,10 @@ it('finds and selects sidebar indicators from a chart selection, then deletes ju
   const frame = { kind: 'frame', x: 0, y: 0, width: 200, height: 200 } as const;
   const rect = { kind: 'rectangle', x: 4, y: 8, width: 2, height: 16, cornerRadius: 0 } as const;
   const { read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'retarget', rootIds: ['chart', 'nav'], nodes: {
-    chart: { ...frame, name: 'Trend', childIds: [] }, nav: { ...frame, name: 'Navigation', x: 240, childIds: ['rail1', 'rail2', 'icon'] },
-    rail1: { ...rect, name: 'nav.indicator' }, rail2: { ...rect, name: 'nav.indicator', y: 40 }, icon: { ...rect, width: 16 },
+    chart: { ...frame, name: 'Trend', childIds: [] }, nav: { ...frame, name: 'Navigation', x: 240, childIds: ['rail1', 'rail2', 'later', 'submenu', 'icon'] },
+    rail1: { ...rect, name: 'nav.indicator' }, rail2: { ...rect, name: 'nav.indicator.active', y: 40 },
+    later: { ...rect, name: 'nav.indicator', y: 100 }, submenu: { ...frame, childIds: ['nested'] },
+    nested: { ...rect, name: 'nav.indicator' }, icon: { ...rect, width: 16 },
   } }, undefined, {
     renderChat: (bridge) => { chat = bridge; return null; },
     tasks(service) { return tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service); },
@@ -322,11 +325,14 @@ it('finds and selects sidebar indicators from a chart selection, then deletes ju
   const original = await read();
   try {
     await act(async () => {
-      const index = await call('design_inspect', { mode: 'index', scope: 'document' });
+      const index = await call('design_inspect', { mode: 'index', scope: 'document', maxDepth: 0 });
       expect(index).toMatchObject({ selection: ['chart'], boardCount: 2 });
-      const found = await call('design_inspect', { mode: 'index', name: 'nav.indicator' });
+      expect(index.layers.map((layer: { id: string }) => layer.id)).toEqual(['chart', 'nav']);
+      const found = await call('design_inspect', { mode: 'index', namePrefix: 'nav.indicator', parentId: 'nav',
+        rect: { x: 242, y: 16, width: 10, height: 40 } });
       const ids = found.layers.map((layer: { id: string }) => layer.id);
       expect(ids).toEqual(['rail1', 'rail2']);
+      await expect(call('design_edit', { action: 'delete', ids, revision: found.revision })).rejects.toThrow('Select the target layers');
       await call('design_view', { action: 'select', ids });
       await expect(call('design_view', { action: 'select', ids: ['chart', 'missing'] })).rejects.toThrow();
       expect((await call('design_preview', {})).ids).toEqual(ids);
@@ -334,7 +340,7 @@ it('finds and selects sidebar indicators from a chart selection, then deletes ju
       await call('design_edit', { action: 'delete', revision: found.revision });
       const { document } = await read();
       expect(document.nodes.chart).toEqual(original.document.nodes.chart);
-      expect(document.nodes.nav).toMatchObject({ childIds: ['icon'] });
+      expect(document.nodes.nav).toMatchObject({ childIds: ['later', 'submenu', 'icon'] });
       expect(document.nodes.rail1).toBeUndefined();
       expect(document.nodes.rail2).toBeUndefined();
     });

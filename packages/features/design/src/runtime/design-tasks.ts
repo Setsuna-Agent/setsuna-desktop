@@ -3,14 +3,28 @@ import { designFileKey, type DesignConversationOwner, type DesignSnapshot, type 
 import type { DesignCommandKey } from '../contracts/design-command-key.js';
 import { randomUUID } from 'node:crypto';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
-import { designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
+import { designDocumentDiff } from '../contracts/inspection/document-diff.js';
+import { designEditTargetRoots, designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
   type DesignToolName, type DesignToolService, type DesignTurnHost } from '../contracts/design-task.js';
 import type { ChatDesignAssets } from './chat-design-assets.js';
 import type { DesignDocumentService } from './design-document-service.js';
-import { designToolDefinitions } from './design-tool-definitions.js';
+import { designEditProperties, designToolDefinitions } from './design-tool-definitions.js';
 import { resolveDesignInputSelection } from '../contracts/design-selection-mention.js';
 import { parseDesignLibraryPath } from '../contracts/design-resource-id.js';
 import { checkDesignWebEdits, checkDesignTaskEdits } from './design-task-scope.js';
+
+function validateEditArguments(args: Record<string, unknown>) {
+  // run_code sends arguments directly. Reject a misplaced filter before it can broaden a write.
+  for (const key of Object.keys(args)) {
+    if (!Object.hasOwn(designEditProperties, key)) throw new Error('Unknown design_edit argument: ' + key + '. Use where for layer filters.');
+  }
+  if (args.action === 'delete' && (args.mode !== undefined || (args.fields !== undefined && Object.keys(designTaskRecord(args.fields)).length))) {
+    throw new Error('delete takes layer filters in where and does not accept mode or nonempty fields.');
+  }
+  for (const key of ['dryRun', 'includeDiff']) {
+    if (args[key] !== undefined && typeof args[key] !== 'boolean') throw new Error(key + ' must be a boolean.');
+  }
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -61,7 +75,7 @@ export class DesignTasks implements DesignToolService {
   private readonly threads = new Map<string, Session>();
   private readonly workers = new Map<string, { session: Session; agent: DesignAgent; participant: Participant; controller: AbortController }>();
 
-  constructor(private readonly host: Pick<DesignTurnHost, 'resolveOwnedRoot' | 'cancel'>, private readonly documents: Pick<DesignDocumentService, 'read' | 'commit'>) {}
+  constructor(private readonly host: Pick<DesignTurnHost, 'resolveOwnedRoot' | 'cancel'>, private readonly documents: Pick<DesignDocumentService, 'read' | 'commit' | 'diff'>) {}
 
   chatCanvasRole(threadId: string, turnId?: string) {
     if (!turnId) return;
@@ -287,6 +301,12 @@ export class DesignTasks implements DesignToolService {
     const signal = AbortSignal.any([session.controller.signal, turnSignal]);
     signal.throwIfAborted();
     const args = designTaskRecord(input);
+    if (name === 'design_diff') {
+      const diff = await this.documents.diff(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize);
+      return { content: JSON.stringify(diff), containsExternalContext: true as const };
+    }
+    if (name === 'design_edit') validateEditArguments(args);
+    const explicitRoots = name === 'design_edit' ? designEditTargetRoots(args) : undefined;
     const assets = session.canvas?.assets;
     if (session.canvas && name === 'design_resources') {
       let paths: readonly string[] | undefined;
@@ -299,7 +319,6 @@ export class DesignTasks implements DesignToolService {
       ? parseDesignLibraryPath(designTaskRecord(args.fields).path) : undefined;
     const libraryId = session.canvas && libraryPath ? await session.canvas.libraryId(libraryPath, signal) : undefined;
     const selection = name === 'design_view' && args.action === 'select' && args.ids !== undefined ? readDesignSelection(args.ids) : undefined;
-    if (name === 'design_edit' && args.dryRun !== undefined && typeof args.dryRun !== 'boolean') throw new Error('dryRun must be a boolean.');
     if (bound.reset && bound.selection.length) {
       const { document } = await this.documents.read(session.start.ref, signal);
       if (bound.selection.some((id) => !Object.hasOwn(document.nodes, id))) throw new Error('A referenced design layer is no longer available.');
@@ -332,17 +351,26 @@ export class DesignTasks implements DesignToolService {
       let savedRevision = revision;
       const dryRun = args.dryRun === true;
       let refresh: Record<string, unknown> = {};
-      if (edits.length || dryRun) {
+      let diff: ReturnType<typeof designDocumentDiff> | undefined;
+      if (edits.length || dryRun || args.where !== undefined || args.includeDiff === true) {
+        let base: DesignSnapshot['document'] | undefined;
         let extended: ReadonlySet<string> | undefined;
         session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits }, signal, async (document, file) => {
           await session.canvas?.authorize(document.documentId, file);
           if (document.documentId !== session.start.documentId) throw new Error('Design document changed.');
           // Validate the resolved plan, including nested inserts, paste and duplication.
           if (!networkAccess && !dryRun) checkDesignWebEdits(document, edits);
-          if (bound.selection.length) extended = checkDesignTaskEdits(document, edits, roots, args);
+          if (explicitRoots) {
+            if ([...explicitRoots].some((id) => !Object.hasOwn(document.nodes, id))
+              || edits.some((edit) => edit.kind !== (args.action === 'delete' ? 'remove' : 'update'))) throw new Error('Invalid retargeted edit.');
+            checkDesignTaskEdits(document, edits, explicitRoots, args);
+          } else if (bound.selection.length) extended = checkDesignTaskEdits(document, edits, roots, args);
+          if (args.includeDiff === true && !dryRun) base = document;
         }, dryRun);
         try {
-          savedRevision = (await session.saving).revision;
+          const saved = await session.saving;
+          savedRevision = saved.revision;
+          if (base) diff = designDocumentDiff(base, saved.document, revision, savedRevision);
           if (!dryRun) extended?.forEach((id) => roots.add(id));
         } catch (error) {
           if (error instanceof FeatureOperationFailure && error.code === 'REVISION_CONFLICT') {
@@ -350,7 +378,7 @@ export class DesignTasks implements DesignToolService {
           }
           throw error;
         } finally { session.saving = undefined; }
-        if (!dryRun) {
+        if (!dryRun && edits.length) {
           // The save already succeeded. A lost canvas acknowledgement must not invite a duplicate write.
           try {
             const ack = await this.request(session, { kind: 'applied', revision: savedRevision, agent, id: randomUUID() }, session.controller.signal);
@@ -360,7 +388,7 @@ export class DesignTasks implements DesignToolService {
       }
       const annotationId = dryRun ? undefined : edits.find((edit) => edit.kind === 'addAnnotation')?.annotationId;
       content = JSON.stringify({ revision: savedRevision, applied: savedRevision !== revision, ids: dryRun ? [] : summary.ids,
-        count: summary.count, changes: summary.changes, validated: dryRun || undefined, layout: dryRun ? summary.layout : undefined, refreshed: refresh.refreshed,
+        count: summary.count, matchedCount: summary.matchedCount, matchedIds: summary.matchedIds, diff, changes: summary.changes, validated: dryRun || undefined, layout: dryRun ? summary.layout : undefined, refreshed: refresh.refreshed,
         insertedCount: refresh.insertedCount, inserted: refresh.inserted, annotationId });
     }
     const image = name === 'design_preview' ? result.image : undefined;

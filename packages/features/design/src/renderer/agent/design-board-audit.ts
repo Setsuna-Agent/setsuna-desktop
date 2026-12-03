@@ -32,10 +32,10 @@ export function auditDesignBoard(view: DesignReportView, roots: readonly string[
 }
 
 // The transport caps a tool reply. Page only issue details; totals always cover the whole board.
-export function designAuditPage(report: ReturnType<typeof auditDesignBoard>, offset: number, budget = 140_000) {
+export function designAuditPage(report: ReturnType<typeof auditDesignBoard>, offset: number, budget = 140_000, limit = Infinity) {
   const issues = [];
   let length = 0;
-  for (let i = offset; i < report.issues.length; i++) {
+  for (let i = offset; i < report.issues.length && issues.length < limit; i++) {
     const row = report.issues[i];
     length += JSON.stringify(row).length + 1;
     if (issues.length && length > budget) break;

@@ -1,5 +1,5 @@
 import type { DesignNode, DesignText } from '../../contracts/document.js';
-import { designLayoutChecks } from '../../contracts/design-task.js';
+import { designLayoutChecks } from '../../contracts/inspection/layout-checks.js';
 import { designFrameMask } from '../../contracts/design-references.js';
 import { containsBounds, intersectBounds, layerOutline } from '../design-geometry.js';
 import { orderDesignBranches } from '../design-canvas-edits.js';
@@ -11,7 +11,7 @@ import { designAuditSiblings } from './design-audit-siblings.js';
 import { checkDesignTextContrast, opaqueInteriorColor } from './design-text-contrast.js';
 import { boundsAreClipped, layoutTolerance as tolerance } from './design-clipping-groups.js';
 
-const pageSize = 32;
+export const maxLayoutPageLayers = 32;
 export type DesignReportView = Pick<DesignCommandContext, 'projected' | 'scene'>;
 
 export function designLayerPath({ scene, projected }: DesignReportView, roots: ReadonlySet<string>, id: string) {
@@ -40,7 +40,7 @@ function textOverflow(node: DesignText, box: DesignLayerBox) {
 }
 
 export function designLayoutReport(view: DesignReportView, roots: readonly string[], revision: string, offset: number,
-  includeExpectedOverlaps: boolean, requestedChecks: unknown, limit = pageSize) {
+  includeExpectedOverlaps: boolean, requestedChecks: unknown, limit = maxLayoutPageLayers, reportBudget?: number) {
   if (requestedChecks !== undefined && (!Array.isArray(requestedChecks) || !requestedChecks.length || requestedChecks.some((check) => !designLayoutChecks.includes(check)))) {
     throw new Error('checks must contain one or more of: ' + designLayoutChecks.join(', '));
   }
@@ -73,7 +73,11 @@ export function designLayoutReport(view: DesignReportView, roots: readonly strin
   const page = ids.slice(offset, offset + limit);
   const findings = [];
   const unverifiedContrast = [];
+  let checked = 0;
+  let chars = 0;
   for (const id of page) {
+    const previousFindings = findings.length;
+    const previousUnverified = unverifiedContrast.length;
     const node = projected.nodes[id];
     const box = scene[id];
     if (checks.has('outOfBounds') && box.parentId) {
@@ -138,12 +142,23 @@ export function designLayoutReport(view: DesignReportView, roots: readonly strin
         const reason = textOverflow(node, box);
         if (reason) findings.push({ kind: 'textOverflow' as const, id, reason });
       }
-      if (!checks.has('lowContrast') || !box.visibleBounds) continue;
-      const contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind);
-      if (contrast === undefined) unverifiedContrast.push(id);
-      else if (contrast) findings.push({ kind: 'lowContrast' as const, id, ...contrast });
+      if (checks.has('lowContrast') && box.visibleBounds) {
+        const contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind);
+        if (contrast === undefined) unverifiedContrast.push(id);
+        else if (contrast) findings.push({ kind: 'lowContrast' as const, id, ...contrast });
+      }
     }
+    if (reportBudget !== undefined) {
+      chars += JSON.stringify(findings.slice(previousFindings)).length + JSON.stringify(unverifiedContrast.slice(previousUnverified)).length;
+      // Keep each layer's diagnostics together so the next page can resume at its layer offset.
+      if (checked && chars > reportBudget) {
+        findings.length = previousFindings;
+        unverifiedContrast.length = previousUnverified;
+        break;
+      }
+    }
+    checked++;
   }
-  const next = offset + page.length;
-  return { revision, total: ids.length, checked: page.length, findings, unverifiedContrast, ...(next < ids.length ? { nextOffset: next } : {}) };
+  const next = offset + checked;
+  return { revision, total: ids.length, checked, findings, unverifiedContrast, ...(next < ids.length ? { nextOffset: next } : {}) };
 }

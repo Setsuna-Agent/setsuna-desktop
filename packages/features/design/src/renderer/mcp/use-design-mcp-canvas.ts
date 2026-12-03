@@ -1,5 +1,6 @@
 import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { DesignMcpCanvasEvent } from '../../contracts/design-mcp.js';
+import type { DesignDocument } from '../../contracts/document.js';
 import { designAgentFocus, type DesignAgentFocus } from '../agent/design-agent-focus.js';
 import { DesignUiHostContext } from '../context/design-ui-host.js';
 import type { DesignMcpCanvasView } from './read-design-canvas.js';
@@ -30,6 +31,8 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
   useLayoutEffect(() => {
     setFocus(undefined);
     if (!visible || !bridge) return;
+    // Retain only snapshots observed through this canvas. Unmounting or changing drafts drops its history.
+    const baselines = new Map<string, DesignDocument>();
     const reads = new Map<string, AbortController>();
     const highlights = new Map<string, Highlight>();
     const publish = () => setFocus(highlights.size ? [...highlights.values()].flatMap((value) => value.focus) : undefined);
@@ -56,8 +59,15 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
           if (targets) highlights.set(agent.id, { requestId, focus: targets.map((target) => ({ ...target, agent: label })) });
           else highlights.delete(agent.id);
           publish();
-        }, signal);
-        if (!signal.aborted) bridge?.reply(requestId, { ok: true, value });
+        }, signal, read.kind === 'diff' ? baselines.get(agent.id + ':' + read.baseRevision) : undefined);
+        if (signal.aborted) return;
+        if (read.kind === 'active') {
+          const key = agent.id + ':' + view.revision;
+          baselines.delete(key);
+          baselines.set(key, view.document);
+          if (baselines.size > 32) baselines.delete(baselines.keys().next().value!);
+        }
+        bridge?.reply(requestId, { ok: true, value });
       } catch (error) {
         if (!signal.aborted) bridge?.reply(requestId, { ok: false, error: error instanceof Error ? error.message : String(error) });
       } finally {
@@ -85,7 +95,7 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
       for (const entry of highlights.values()) window.clearTimeout(entry.timer);
       highlights.clear();
     };
-  }, [activate, bridge, canvasId, visible]);
+  }, [activate, bridge, canvasId, visible, view.document.documentId]);
 
   return { focus: visible ? focus : undefined, activate };
 }

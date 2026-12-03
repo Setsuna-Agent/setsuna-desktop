@@ -1,3 +1,4 @@
+import { designDocumentDiff } from '../contracts/inspection/document-diff.js';
 import { randomUUID } from 'node:crypto';
 import { WORKSPACE_ENTRY_EXISTS_ERROR_CODE, WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES } from '@setsuna-desktop/contracts';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
@@ -16,6 +17,7 @@ const historyDocuments = 12;
 type DesignHistory = {
   revision: string;
   document: DesignDocument;
+  recent: readonly Pick<DesignSnapshot, 'revision' | 'document'>[];
   undo: readonly DesignDocument[];
   redo: readonly DesignDocument[];
 };
@@ -104,6 +106,24 @@ export class DesignDocumentService {
     });
   }
 
+  diff(ref: DesignDocumentRef, documentId: string, args: Record<string, unknown>, signal: AbortSignal,
+    authorize?: (documentId: string, file: DesignWorkspaceDocument) => Promise<void>) {
+    const { baseRevision, revision, offset = 0 } = args;
+    if ((baseRevision !== undefined && typeof baseRevision !== 'string') || (revision !== undefined && typeof revision !== 'string')
+      || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || (offset > 0 && (!revision || !baseRevision))) throw new Error('Invalid revision range or diff offset.');
+    return this.files.withDocument(ref, signal, async (file) => {
+      const current = await this.readHistory(file);
+      await authorize?.(current.document.documentId, file);
+      signal.throwIfAborted();
+      if (current.document.documentId !== documentId) throw new Error('Design document changed.');
+      if (revision !== undefined) assertRevision(current, revision);
+      const base = baseRevision === current.revision ? current : baseRevision === undefined ? current.recent.at(-1)
+        : current.recent.find((snapshot) => snapshot.revision === baseRevision);
+      if (!base) throw new Error(JSON.stringify({ code: 'BASE_REVISION_UNAVAILABLE', revision: current.revision }));
+      return designDocumentDiff(base.document, current.document, base.revision, current.revision, offset);
+    });
+  }
+
   commit(input: CommitDesignEditsInput, signal: AbortSignal, check?: (document: DesignDocument, file: DesignWorkspaceDocument) => void | Promise<void>, dryRun = false): Promise<DesignSnapshot> {
     return this.files.withDocument(input.ref, signal, async (file) => {
       const state = await this.readHistory(file);
@@ -111,6 +131,7 @@ export class DesignDocumentService {
       await check?.(state.document, file);
       assertRevision(state, input.expectedRevision);
       signal.throwIfAborted();
+      if (!input.edits.length) return toSnapshot(state);
       const edited = applyDesignEdits(state.document, input.edits);
       const content = serializeDocument(edited);
       if (content === serializeDocument(state.document)) return toSnapshot(state);
@@ -146,7 +167,7 @@ export class DesignDocumentService {
     // File changes from outside this service invalidate the in-memory undo chain.
     this.histories.delete(file.key);
     try {
-      return { revision, document: designDocumentCodec.parse(JSON.parse(content)), undo: [], redo: [] };
+      return { revision, document: designDocumentCodec.parse(JSON.parse(content)), recent: [], undo: [], redo: [] };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Invalid design document.';
       throw new FeatureOperationFailure({ code: 'INVALID_DESIGN_DOCUMENT', message, retryable: false });
@@ -154,10 +175,11 @@ export class DesignDocumentService {
   }
 
   private async replace(
-    file: DesignWorkspaceDocument, previous: DesignHistory, content: string, next: Omit<DesignHistory, 'revision'>,
+    file: DesignWorkspaceDocument, previous: DesignHistory, content: string, next: Omit<DesignHistory, 'revision' | 'recent'>,
   ): Promise<DesignSnapshot> {
     const revision = await file.replace(content, previous.revision, previous.document, next.document);
-    const state = { revision, ...next };
+    const recent = [...previous.recent, { revision: previous.revision, document: previous.document }].slice(-historyDepth);
+    const state = { revision, recent, ...next };
     this.histories.delete(file.key);
     this.histories.set(file.key, state);
     if (this.histories.size > historyDocuments) {

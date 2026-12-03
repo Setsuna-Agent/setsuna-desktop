@@ -4,6 +4,7 @@ import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { build } from 'esbuild';
+import { Util } from 'konva/lib/Util.js';
 import { getStaticTOMLValue, parseTOML } from 'toml-eslint-parser';
 import { expect, it, vi } from 'vitest';
 import { createElectronBuildOptions } from '../../../../../scripts/build-electron.js';
@@ -19,14 +20,16 @@ import { readDesignMcpCanvas, type DesignMcpCanvasView } from '../../src/rendere
 
 const fullReviewNote = 'Review the checkout navigation and confirm the updated payment summary.\n核对订单明细与总额。📝\n'.repeat(1_500);
 
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
+
 async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
   const frame = (name: string, childIds: string[]) => ({ kind: 'frame' as const, name, x: 0, y: 0, width: 320, height: 160, childIds });
   const title = (character: string) => ({ kind: 'text' as const, name: 'Header', x: 0, y: 0, width: 200, fontSize: 14, text: character.repeat(18_000) });
   const document: DesignDocument = {
-    documentId: 'catalog', schemaVersion: designDocumentVersion, rootIds: ['grid', 'list', 'notes'], nodes: {
+    documentId: 'catalog', schemaVersion: designDocumentVersion, rootIds: ['grid', 'list', 'notes', 'loose'], nodes: {
       grid: frame('Grid', ['grid-header']), 'grid-header': frame('Header', ['grid-title']), 'grid-title': title('A'),
       list: frame('List', ['list-header']), 'list-header': frame('Header', ['list-title']), 'list-title': title('B'),
-      notes: frame('Notes', []),
+      notes: frame('Notes', []), loose: { kind: 'rectangle', name: 'Loose', x: -20, y: 0, width: 10, height: 10, cornerRadius: 0 },
     }, annotations: [
       { id: 'grid-review', kind: 'note', text: 'Check keyboard navigation.\n检查键盘导航。', anchor: { frameId: 'grid-header', x: 10, y: 24 } },
       { id: 'grid-callout', kind: 'note', text: 'Review this badge.', anchor: { x: 350, y: 20 }, target: { frameId: 'grid', x: 280, y: 36 } },
@@ -37,7 +40,7 @@ async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
   const layoutEngine = await loadDesignLayoutEngine();
   return { name: 'Catalog', revision: 'edit:1', selection: ['notes'], document, layoutEngine, projected: document,
     resources: emptyDesignLibraryResources, scene: resolveDesignScene(layoutEngine, document, () => ({ width: 200, height: 20 })),
-    preview: async () => { throw new Error('This canvas is a layer inspection fixture.'); } };
+    preview: async (_ids, _signal, _network, rect) => ({ image: 'data:image/png;base64,' + png, bounds: rect ?? { x: 0, y: 0, width: 320, height: 160 } }) };
 }
 
 it('serves only the active canvas over stdio and revokes a disabled client independently', async () => {
@@ -53,23 +56,19 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
   let holdManual = false;
   let activeSender = 1;
   let copied = '';
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
   const cancelled: string[] = [];
   const canvas = new DesignMcpCanvasBroker(() => activeSender, (sender, event) => {
     if (event.kind === 'cancel') cancelled.push(event.requestId);
     else if (sender === 1) started.resolve(event);
     else if (holdCodex && event.agent.name === 'Codex') codexBeforeDisable.resolve(event);
     else if (holdManual && event.agent.name === 'Other client') manualStarted.resolve(event);
-    else if (event.read.kind === 'inspect') {
+    else if (event.read.kind !== 'active') {
       void readDesignMcpCanvas(view, event.read, () => undefined, signal).then(
         (value) => canvas.reply(sender, event.requestId, { ok: true, value }),
         (error: Error) => canvas.reply(sender, event.requestId, { ok: false, error: error.message }),
       );
     }
-    else canvas.reply(sender, event.requestId, { ok: true, value: {
-      content: 'Current canvas',
-      image: event.read.kind === 'preview' ? `data:image/png;base64,${png}` : undefined,
-    } });
+    else canvas.reply(sender, event.requestId, { ok: true, value: { content: 'Current canvas' } });
     return true;
   });
   const createIntegration = () => new DesignMcpIntegration({
@@ -102,6 +101,9 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
     const manualConfig = JSON.parse(copied).mcpServers[designMcpName] as DesignMcpStdio;
     await manual.connect(new StdioClientTransport(manualConfig));
 
+    const { tools } = await codex.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['diff_design', 'get_active_design', 'inspect_design', 'measure_design_text', 'preview_design']);
+    expect(tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
     const noDraft = await codex.callTool({ name: 'get_active_design' });
     expect(noDraft).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Open a design draft') }] });
     canvas.setCanvas(1, 'first', true);
@@ -115,8 +117,36 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
     canvas.reply(1, pending.requestId, { ok: true, value: { content: 'Previous canvas' } });
     await expect(preview).resolves.toMatchObject({ isError: true, content: [{ text: expect.stringContaining('active design changed') }] });
     expect(cancelled).toContain(pending.requestId);
-    await expect(codex.callTool({ name: 'preview_design', arguments: { layerId: 'artboard' } })).resolves.toMatchObject({
-      content: [{ text: 'Current canvas' }, { type: 'image', mimeType: 'image/png', data: png }],
+    const cropped = await codex.callTool({ name: 'preview_design', arguments: { layerId: 'grid', rect: { x: -4, y: 142, width: 20, height: 40 } } });
+    expect(cropped).toMatchObject({ content: [{ type: 'text' }, { type: 'image', mimeType: 'image/png', data: png }] });
+    expect(JSON.parse((cropped.content as { text: string }[])[0].text)).toMatchObject({
+      layerIds: ['grid'], coordinateSpace: 'board', bounds: { x: 0, y: 142, width: 16, height: 18 },
+    });
+    // In production the renderer supplies the native canvas metrics.
+    const context = { measureText: (text: string) => ({ width: text.length * 8 }) };
+    const createCanvas = vi.spyOn(Util, 'createCanvasElement').mockReturnValue({ getContext: () => context } as unknown as HTMLCanvasElement);
+    try {
+      const measured = await codex.callTool({ name: 'measure_design_text', arguments: { items: [{
+        text: 'data: 你好', fontSize: 14, runs: [{ start: 6, end: 8, fontSize: 22 }], maxWidth: 24,
+      }] } });
+      expect(measured.isError).toBeFalsy();
+      const [item] = JSON.parse((measured.content as { text: string }[])[0].text).items;
+      expect(item.natural.width).toBe(64);
+      expect(item.constrained.height).toBeGreaterThan(item.natural.height);
+      const labels = Array.from({ length: 256 }, () => ({ text: '字'.repeat(100), fontSize: 14, runs: [{ start: 0, end: 100 }] }));
+      const batch = await codex.callTool({ name: 'measure_design_text', arguments: { items: labels } });
+      expect(batch.isError).toBeFalsy();
+      expect(JSON.parse((batch.content as { text: string }[])[0].text).items).toHaveLength(256);
+      const oversized = await codex.callTool({ name: 'measure_design_text', arguments: {
+        items: [{ text: '字'.repeat(90_000), fontSize: 14 }],
+      } });
+      expect(oversized).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('256 KiB') }] });
+    } finally { createCanvas.mockRestore(); }
+    await expect(codex.callTool({ name: 'measure_design_text', arguments: { items: [{
+      text: '你', fontSize: 14, runs: [{ start: 0, end: 2, color: '#ffffff' }],
+    }] } })).resolves.toMatchObject({ isError: true, content: [{ text: expect.stringContaining('items[0]') }] });
+    await expect(codex.callTool({ name: 'diff_design', arguments: { baseRevision: 'unseen' } })).resolves.toMatchObject({
+      isError: true, content: [{ text: expect.stringContaining('BASE_REVISION_UNAVAILABLE') }],
     });
 
     async function inspect(args: Record<string, unknown>) {
@@ -125,6 +155,15 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
       if (reply.isError || content?.type !== 'text') throw new Error(content?.text ?? 'Missing inspection result.');
       return JSON.parse(content.text);
     }
+    const found = await inspect({ mode: 'index', namePrefix: 'Hea', parentId: 'list', minY: 0, maxY: 1,
+      rect: { x: 10, y: 10, width: 10, height: 10 } });
+    expect(found.layers).toMatchObject([{ id: 'list-header' }]);
+    expect((await inspect({ mode: 'index', parentId: null, namePrefix: 'Loo' })).layers).toMatchObject([{ id: 'loose' }]);
+    const audit = await inspect({ mode: 'audit', layerId: 'grid', checks: ['outOfBounds'] });
+    expect(audit).toMatchObject({ checked: 3, issueCount: 0, issues: [] });
+    const layout = { mode: 'layout', layerId: 'grid', limit: 2, checks: ['outOfBounds'] };
+    expect(await inspect(layout)).toMatchObject({ total: 3, checked: 2, nextOffset: 2 });
+    expect(await inspect({ ...layout, offset: 2 })).toMatchObject({ total: 3, checked: 1 });
     const headers = { layerIds: ['grid', 'list'], mode: 'index', name: 'Header', maxDepth: 1, limit: 1 };
     const first = await inspect(headers);
     expect(first).toMatchObject({ documentId: 'catalog', revision: 'edit:1', scope: 'layers', layerIds: headers.layerIds,

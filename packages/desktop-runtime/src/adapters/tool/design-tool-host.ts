@@ -94,7 +94,7 @@ export class DesignToolHost implements ToolHost {
     return [...launcher, ...crop, ...this.service.definitions.filter(({ name }) => {
       if (name === 'design_document') return writable && scope?.kind === 'document';
       if (name === 'design_preview') return context.modelCapabilities?.supportsImages === true;
-      return writable || ['design_inspect', 'design_resources', 'design_prototype'].includes(name);
+      return writable || ['design_inspect', 'design_measure_text', 'design_diff', 'design_resources', 'design_prototype'].includes(name);
     })];
   }
 
@@ -113,7 +113,7 @@ export class DesignToolHost implements ToolHost {
     }
     const scope = this.service?.scope(context.threadId, context.turnId, context.inputClientId);
     if (context.featureId !== 'design' || !scope) return null;
-    return 'Use canvas commands in this draft. The current selection is your starting point. When the request points elsewhere, find the target with design_inspect (scope:"document"), then select it yourself with design_view (action:"select", ids) and continue editing. '
+    return 'Use canvas commands in this draft. The current selection is your starting point. Find targets with design_inspect (scope:"document"). Edit explicit IDs directly within the task scope. For one update or delete outside the bound branches, pass explicit ids and retarget:true. To switch the selection for later edits, use design_view (action:"select", ids). '
       + 'When delegating independent canvas work, give each subagent a short name and separate target board or layer IDs. Each has its own selection. Read the latest revision again after a conflicting edit. '
       + 'For requested web implementations use workspace tools in the current conversation workspace. '
       + 'Design location: ' + JSON.stringify({ root: scope.root, path: scope.path }) + '. '

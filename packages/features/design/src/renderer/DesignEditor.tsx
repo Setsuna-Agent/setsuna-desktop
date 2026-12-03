@@ -46,7 +46,7 @@ import {
   alignDesignLayers, alignDesignLayerToFrame, changeDesignLayout, dropDesignLayer, duplicateDesignLayers, isFlowChild, moveDesignLayer,
   movePositions, orderDesignBranches, planDesignLayerUpdate, transformDesignLayer,
 } from './design-canvas-edits.js';
-import type { Point } from './design-geometry.js';
+import type { Bounds, Point } from './design-geometry.js';
 import { DesignDocumentLoading } from './document/DesignDocumentLoading.js';
 import { clipboardDesignImage, importLocalDesignImage, useDesignImageLoader, type LoadDesignImage } from './design-images.js';
 import { centerDesignLayer, designDrawingPlacement, resolveDesignInsertion, type DesignInsertionTarget } from './design-insertion.js';
@@ -56,7 +56,7 @@ import { hasEditableLayout } from './design-layout-adjustment.js';
 import { resolveDesignScene, type DesignScene } from './design-layout.js';
 import { compositeDesignFill, defaultDesignStroke } from './design-paint.js';
 import { designTextStyle, measureDesignText } from './design-text.js';
-import { designExportScriptIds } from './export/design-export-scene.js';
+import { designExportScriptIds, prepareDesignExportSelection } from './export/design-export-scene.js';
 import { useDesignExports, type DesignExportRequest } from './export/use-design-exports.js';
 import type { CaptureDesignWebImages } from './canvas/use-design-web-previews.js';
 import { DesignShaderAssetsContext, useDesignShaderAssets } from './shaders/use-design-shader-assets.js';
@@ -767,12 +767,12 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       : toolPanel?.kind === 'icon' ? <DesignIconPicker translate={t} onInsert={(source) => importSvg(source, toolPanel.target)}
         onClose={() => changeToolPanel('icon', false)} /> : imagePicker;
 
-  function projectExport(ids: readonly string[], networkAccess?: boolean) {
-    if (designExportScriptIds({ document: projected, scene, ids }).some((id) => !currentScripts.has(id))) throw new Error(t('feature.design.scriptFailed'));
-    return { ...projectOutput(), networkAccess, ids: orderDesignBranches(projected, ids) };
+  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds) {
+    const selection = { ...projectOutput(), ids: orderDesignBranches(projected, ids), networkAccess };
+    return prepareDesignExportSelection(selection, t, rect);
   }
-  const designView = { document, projected, resources, scene, layoutEngine,
-    preview: (ids: readonly string[], signal: AbortSignal, network = false) => exportActions.preview(projectExport(ids, network), signal) };
+  const designView = { document, projected, resources, scene, layoutEngine, prepareFonts: fontCatalog?.prepareFonts,
+    preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds) => exportActions.preview(projectExport(ids, network, rect), signal, rect) };
   const mcp = useDesignMcpCanvas(visible, { ...designView, name: documentRef.path.split('/').at(-1)!, selection: selectedIds });
   const bridge = !libraryPreview && (renderChat || chatActivity) && client.tasks ? <DesignChatBridge client={client.tasks}
     canvasRequest={chatActivity?.request} renderChat={renderChat && ((binding) => renderChat(binding, linkedProjectId))}

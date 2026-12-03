@@ -1,20 +1,37 @@
-import { designFontFamilies, designLayerShaderPaths, type DesignDocument, type DesignNode } from '../../contracts/index.js';
+import { designLayerShaderPaths, type DesignDocument, type DesignNode } from '../../contracts/index.js';
 import { designFrameMask } from '../../contracts/design-references.js';
-import { designFontNameKey } from '../../contracts/design-fonts.js';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { CaptureDesignWebImages, DesignWebImages, DesignWebLayer } from '../canvas/use-design-web-previews.js';
-import { directionOfRotation, intersectBounds, toLocal, transformedLocalBounds, unionBounds, type Bounds } from '../design-geometry.js';
+import { directionOfRotation, intersectBounds, readDesignRect, toLocal, transformedLocalBounds, unionBounds, type Bounds } from '../design-geometry.js';
 import { designLayerImagePaths, type LoadDesignImage } from '../design-images.js';
 import type { DesignLayerBox, DesignScene } from '../design-layout.js';
 import { designFills, designStrokeBounds, designStrokeOutset, visibleDesignStrokes } from '../design-paint.js';
 import type { DesignFontRequest } from '../text/design-font-loader.js';
-import { designTextSegments } from '../text/design-rich-text.js';
+import { collectDesignFontRequests } from '../text/design-text-font-requests.js';
 import { designArrowInkBounds } from '../vectors/design-vector.js';
 
 export type DesignExportSelection = Readonly<{
   document: DesignDocument; scene: DesignScene; ids: readonly string[]; paintedLayerIds?: ReadonlySet<string>;
   networkAccess?: boolean; webImages?: DesignWebImages;
 }>;
+
+export function designPreviewRect(document: DesignDocument, scene: DesignScene, ids: readonly string[], value: unknown) {
+  if (value === undefined) return;
+  const board = scene[ids[0]];
+  if (ids.length !== 1 || !board?.visible || board.parentId !== null || document.nodes[ids[0]].kind !== 'frame') {
+    throw new Error('Choose one visible top-level frame for a rectangular preview.');
+  }
+  const crop = intersectBounds(readDesignRect(value), { x: 0, y: 0, width: board.width, height: board.height });
+  if (!crop) throw new Error('The preview rectangle falls outside the board.');
+  return crop;
+}
+
+export function prepareDesignExportSelection(output: DesignExportSelection, t: RendererTranslate, rect?: Bounds): DesignExportSelection {
+  const selection = rect ? { ...output, paintedLayerIds: designArtboardPaintLayerIds(output, rect) } : output;
+  // Successfully evaluated scripts are already frames in the export projection.
+  if (designExportScriptIds(selection).length) throw new Error(t('feature.design.scriptFailed'));
+  return selection;
+}
 
 function visitDesignExportLayers({ document, scene, ids, paintedLayerIds }: DesignExportSelection, apply: (node: DesignNode, id: string) => void) {
   function visit(id: string) {
@@ -44,7 +61,7 @@ export function designExportScriptIds(selection: DesignExportSelection) {
 export function designExportWebLayers(selection: DesignExportSelection): readonly DesignWebLayer[] {
   const layers: DesignWebLayer[] = [];
   visitDesignExportPaint(selection, (node, box, id, clip) => {
-    if (node.kind === 'web' && node.url && (!clip || intersectBounds(clip, box.paintBounds))) {
+    if (node.kind === 'web' && node.url && (!selection.paintedLayerIds || selection.paintedLayerIds.has(id)) && (!clip || intersectBounds(clip, box.paintBounds))) {
       layers.push({ id, node: { ...node, url: node.url }, box });
     }
   });
@@ -63,37 +80,29 @@ export async function loadExportImages(selection: DesignExportSelection, loadIma
   return new Map(await Promise.all(designExportImagePaths(selection).map(async (path) => [path, await loadImage(path, { fresh: true })] as const)));
 }
 
-const systemFontFamilies = new Set<string>(designFontFamilies);
-
 export function designExportFontRequests({ document, scene, ids }: Pick<DesignExportSelection, 'document' | 'ids'> & { scene?: DesignScene }) {
   const requests = new Map<string, DesignFontRequest>();
   function visit(id: string) {
     const node = document.nodes[id];
     if (scene ? !scene[id]?.visible : node.hidden) return;
-    if (node.kind === 'text') for (const { text, run } of designTextSegments(node.text, node.runs)) {
-      const family = run?.fontFamily ?? node.fontFamily;
-      if (!family || !text || systemFontFamilies.has(family)) continue;
-      const weight = run?.fontWeight ?? node.fontWeight ?? 400;
-      const style = node.fontStyle ?? 'normal';
-      requests.set(JSON.stringify([designFontNameKey(family), weight, style]), { family, weight, style });
-    }
+    if (node.kind === 'text') collectDesignFontRequests(node, requests);
     if (node.kind === 'frame') node.childIds.filter((child) => child !== node.maskId).forEach(visit);
   }
   ids.forEach(visit);
   return [...requests.values()];
 }
 
-export function designArtboardPaintLayerIds(selection: DesignExportSelection): ReadonlySet<string> {
+export function designArtboardPaintLayerIds(selection: DesignExportSelection, rect?: Bounds): ReadonlySet<string> {
   const painted = new Set<string>();
   visitDesignExportPaint(selection, (node, box, id, clip) => {
     if (clip && intersectBounds(clip, paintedBounds(node, box))) painted.add(id);
-  }, true);
+  }, (box) => rect ?? { x: 0, y: 0, width: box.width, height: box.height });
   return painted;
 }
 
 function visitDesignExportPaint({ document, scene, ids }: DesignExportSelection,
   apply: (node: DesignNode, box: DesignLayerBox, id: string, clip?: Bounds) => void,
-  cropArtboards = false,
+  artboardClip?: (board: DesignLayerBox) => Bounds,
 ) {
   function visit(id: string, clip?: Bounds | null, artboard?: DesignLayerBox) {
     const node = document.nodes[id];
@@ -114,8 +123,8 @@ function visitDesignExportPaint({ document, scene, ids }: DesignExportSelection,
     }
   }
   for (const id of ids) {
-    const artboard = cropArtboards ? scene[id] : undefined;
-    visit(id, artboard && { x: 0, y: 0, width: artboard.width, height: artboard.height }, artboard);
+    const board = artboardClip ? scene[id] : undefined;
+    visit(id, board && artboardClip?.(board), board);
   }
 }
 

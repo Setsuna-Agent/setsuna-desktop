@@ -1,8 +1,11 @@
 import type { DesignMcpRead, DesignMcpReadResult } from '../../contracts/design-mcp.js';
 import type { DesignAnnotation } from '../../contracts/design-annotations.js';
-import { isDesignPrototypeBoard } from '../../contracts/document.js';
+import { isDesignPrototypeBoard, type DesignDocument } from '../../contracts/document.js';
 import type { DesignCommandContext } from '../agent/design-command.js';
 import { inspectDesignLayers } from '../agent/design-layer-inspection.js';
+import { hasDesignLayerFilter } from '../agent/design-layer-query.js';
+import type { PrepareDesignFonts } from '../agent/design-text-measurement.js';
+import { designPreviewRect } from '../export/design-export-scene.js';
 import { designResumeContext } from '../agent/design-resume.js';
 import type { Bounds } from '../design-geometry.js';
 
@@ -10,15 +13,16 @@ export type DesignMcpCanvasView = DesignCommandContext & Readonly<{
   name: string;
   revision: string;
   selection: readonly string[];
-  preview(ids: readonly string[], signal: AbortSignal): Promise<{ image: string; bounds: Bounds }>;
+  prepareFonts?: PrepareDesignFonts;
+  preview(ids: readonly string[], signal: AbortSignal, networkAccess: false, rect?: Bounds): Promise<{ image: string; bounds: Bounds }>;
 }>;
 
-const maxAnnotationPageChars = 35_000;
+const maxPageChars = 35_000;
 const maxAnnotationsPerPage = 64;
 
 function* annotationEntries(items: readonly DesignAnnotation[]) {
   for (const item of items) {
-    if (item.kind !== 'note' || (item.text.length <= maxAnnotationPageChars && JSON.stringify(item).length <= maxAnnotationPageChars)) {
+    if (item.kind !== 'note' || (item.text.length <= maxPageChars && JSON.stringify(item).length <= maxPageChars)) {
       yield item;
       continue;
     }
@@ -51,7 +55,7 @@ function annotationPage({ document, scene }: DesignMcpCanvasView, layerIds: read
   for (const annotation of annotationEntries(items)) {
     if (cursor < offset) { cursor++; continue; }
     const size = JSON.stringify(annotation).length + 1;
-    if (annotations.length === pageSize || (annotations.length && chars + size > maxAnnotationPageChars)) {
+    if (annotations.length === pageSize || (annotations.length && chars + size > maxPageChars)) {
       return { annotations, nextOffset: cursor };
     }
     annotations.push(annotation);
@@ -62,7 +66,7 @@ function annotationPage({ document, scene }: DesignMcpCanvasView, layerIds: read
 }
 
 export async function readDesignMcpCanvas(
-  view: DesignMcpCanvasView, read: DesignMcpRead, focus: (ids: readonly string[]) => void, signal: AbortSignal,
+  view: DesignMcpCanvasView, read: DesignMcpRead, focus: (ids: readonly string[]) => void, signal: AbortSignal, baseDocument?: DesignDocument,
 ): Promise<DesignMcpReadResult> {
   const { document, scene, revision, selection } = view;
   const { documentId } = document;
@@ -82,28 +86,44 @@ export async function readDesignMcpCanvas(
   }
   if (read.documentId !== undefined && read.documentId !== documentId) throw new Error('The active design changed. Call get_active_design again.');
   if (read.revision !== undefined && read.revision !== revision) throw new Error('The design revision changed. Call get_active_design again.');
+  if (read.kind === 'measure') {
+    const { measureDesignTextBatch } = await import('../agent/design-text-measurement.js');
+    const items = await measureDesignTextBatch(read.items, signal, view.prepareFonts);
+    return { content: JSON.stringify({ documentId, revision, items }) };
+  }
+  if (read.kind === 'diff') {
+    if (read.offset && !read.revision) throw new Error('Pass revision with the diff cursor.');
+    if (baseDocument?.documentId !== documentId) throw new Error('BASE_REVISION_UNAVAILABLE: Capture a baseline with get_active_design before editing.');
+    const { designDocumentDiff } = await import('../../contracts/inspection/document-diff.js');
+    signal.throwIfAborted();
+    return { content: JSON.stringify({ documentId, ...designDocumentDiff(baseDocument, document, read.baseRevision, revision, read.offset) }) };
+  }
   const batch = read.kind === 'inspect' ? read.layerIds : undefined;
   if (read.layerId && batch) throw new Error('Choose layerId or layerIds.');
   const layerIds = batch ? [...new Set(batch)] : read.layerId ? [read.layerId] : undefined;
   if (layerIds?.some((id) => !Object.hasOwn(scene, id))) throw new Error('A requested layer is missing from the active design.');
 
   if (read.kind === 'preview') {
+    if (read.rect && !layerIds) throw new Error('Pass the board layerId with the preview rectangle.');
     const target = layerIds ?? suggestedTargets();
+    const rect = designPreviewRect(view.projected, scene, target, read.rect);
     if (!target.some(visible)) throw new Error('Choose a visible layer or artboard to preview.');
     focus(target);
-    const { image, bounds } = await view.preview(target, signal);
-    return { image, content: JSON.stringify({ documentId, revision, layerIds: target, bounds }) };
+    const { image, bounds } = await view.preview(target, signal, false, rect);
+    return { image, content: JSON.stringify({ documentId, revision, layerIds: target, bounds, coordinateSpace: rect && 'board' }) };
   }
   if (read.mode === 'annotations') {
-    if (read.name !== undefined || read.maxDepth !== undefined) throw new Error('Use layer inspection to search by name or depth.');
+    if (hasDesignLayerFilter(read) || read.maxDepth !== undefined || read.checks || read.includeExpectedOverlaps !== undefined) {
+      throw new Error('Annotation inspection supports layer roots, offset and limit.');
+    }
     const page = annotationPage(view, layerIds, read.offset, read.limit);
     focus(layerIds ?? suggestedTargets());
     return { content: JSON.stringify({ documentId, revision, scope: layerIds ? 'layers' : 'document', layerIds, ...page }) };
   }
   const { inspection, focusIds } = await inspectDesignLayers(
-    { ...view, resolvedProperties: true }, layerIds ?? document.rootIds, revision, read, !layerIds, selection,
+    { ...view, resolvedProperties: true }, layerIds ?? document.rootIds, revision, read, !layerIds, selection, maxPageChars,
   );
   signal.throwIfAborted();
-  focus(layerIds || read.name !== undefined ? focusIds : suggestedTargets());
+  focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());
   return { content: JSON.stringify({ documentId, ...inspection, ...(layerIds ? { scope: 'layers', layerIds } : {}) }) };
 }

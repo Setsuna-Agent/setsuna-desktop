@@ -44,6 +44,12 @@ ZIP 预览显示文件清单。ZIP 保存一份可编辑副本，包含主稿、
 
 浏览结构时传 `mode:"index", maxDepth:1`，先看根图层及其直接子层。用 `name` 按完整图层名查找，或传 `layerIds` 一次读取最多 32 个指定图层。`maxDepth:0` 只读取指定层本身。查询结果中的 `layerIds` 是请求的根图层，`selection` 是画布当前选区。按 `nextOffset` 翻页时保留同一份 `documentId`、`revision`、查询条件和 `limit`。
 
+查询长稿时，`namePrefix`、`parentId`、`rect` 和 `minY` / `maxY` 可以组合使用。`parentId:null` 枚举文档根层，包括画板外的文本和线条。查询矩形使用画布坐标。检查整块画板可传 `mode:"audit"` 和画板的 `layerId`，首个回执包含整板统计，问题明细过长时用 `nextOffset` 续读。`mode:"layout"` 按图层分页。
+
+局部预览使用 `preview_design({layerId, rect:{x:0,y:1176,width:400,height:256}})`。这里的坐标从画板左上角起算，返回的 `bounds` 是与画板相交后的实际区域。`measure_design_text` 接受一批带 `text`、`fontSize` 的文本，可带 `fontFamily` 和富文本 `runs`。一批最多 256 项，`items` 数组序列化为 UTF-8 JSON 后最多 256 KiB。结果按传入顺序给出自然宽高，传入 `maxWidth` 还会得到折行宽高。
+
+要核对后续修改，在改稿前用 `get_active_design` 取得 `revision`，改稿后用同一连接调用 `diff_design({documentId, baseRevision})`。返回图层字段、层级和顺序、稿内资源及标注的变化。新增、删除和换父层的条目用 `beforeIndex`、`afterIndex` 表示改动前后在各自同级中的位置，从 0 起算。翻页时传返回的当前 `revision` 和 `nextOffset`。每个打开的画布最多保留最近 32 个由外部连接读取的基线记录，各连接只能使用自己读取的基线。重新打开稿件、重新授权或基线被淘汰后，使用旧基线会返回 `BASE_REVISION_UNAVAILABLE`。
+
 使用 `inspect_design({mode:"annotations"})` 可读取当前稿件的标注。便签返回 `text` 正文和 `anchor` 位置，箭头便签还返回 `target` 指向。传入 `layerId` 或 `layerIds` 可筛选锚定或指向这些分支的标注。超长便签按段返回，沿 `nextOffset` 翻页，按同一便签 ID 和 `textOffset` 顺序拼接正文即可。
 
 设计 MCP 由独立的 stdio 入口连接本机应用。Main 用每个接入来源的私有凭据认证请求，并转发给当前画布，画布切换或关闭会取消未完成的读取。启动时已授权的连接在首帧揭示后恢复。预览沿用画布的 PNG 渲染，外部工具只提供读取操作。
@@ -64,7 +70,7 @@ ZIP 预览显示文件清单。ZIP 保存一份可编辑副本，包含主稿、
 
 给设计助手发截图并说「只设计右半边」，支持图像输入的模型可调用 `design_crop_image`。工具按附件 ID 读取本会话的图片，用 0 到 1 的相对边界裁切，并把裁图作为图片返回模型。裁切在本机执行，保留原始附件。
 
-每个新轮次以发送时的选区为起点。聊天中指向其他区块时，模型可按名称查找，或用 `design_inspect({mode:"index",scope:"document"})` 浏览整稿，再用 `design_view({action:"select",ids:[...]})` 自行切换选区。后续省略 ID 的修改和预览使用新选区。每条画布编辑命令通过人工编辑使用的文档服务提交，独立进入撤销历史。命令保存后，当前编辑器会立即重读稿件并选中操作结果。在执行中点击聊天输入器的停止按钮可以继续手工编辑、撤销或重做。其他窗口先行保存时，旧版本的命令会被拒绝，模型可以重新读稿再调整。
+每个新轮次以发送时的选区为起点。聊天中指向其他区块时，模型可按名称查找，或用 `design_inspect({mode:"index",scope:"document"})` 浏览整稿，再用 `design_view({action:"select",ids:[...]})` 自行切换选区。后续省略 ID 的修改和预览使用新选区。每条画布编辑命令通过人工编辑使用的文档服务提交，独立进入撤销历史。命令保存后，当前编辑器会立即重读稿件。常规编辑选中操作结果，单次跨选区命令保留原选区。在执行中点击聊天输入器的停止按钮可以继续手工编辑、撤销或重做。其他窗口先行保存时，旧版本的命令会被拒绝，模型可以重新读稿再调整。
 
 可以对设计聊天说「在登录页旁边加一张便签，写『检查空状态』」，也可以指定箭头指向某个控件。`design_edit` 的 `addNote` 会保存原生便签，并返回 `annotationId`。便签可以在画布上继续编辑，也可用撤销移除。
 
@@ -104,7 +110,15 @@ ZIP 预览显示文件清单。ZIP 保存一份可编辑副本，包含主稿、
 
 整板验稿使用 `design_inspect({ids:[boardId],mode:"audit"})`。一次检查所有可见图层，返回 `checked`、`issueCount`、按类别计数的 `summary` 及带图层 ID 和路径的 `issues`。超出传输预算时只对问题明细分页。侧边工具条的「检查布局」使用同一报告，点击条目会选中并缩放到图层。报告区分裁切、仅超出父框、裁切待复核及对比度无法判定。同一裁切边界的报告提供定位用的 `id`、范围内的 `clipperId`、受影响层数 `affectedCount` 和最多四个样例 ID（`examples`）。独立的内层裁切、文字自身溢出分别计数。`mode:"layout"` 保留逐层明细。
 
-整稿范围的 `design_inspect({ids:[],mode:"index"})` 同时返回根图层数量、画板数量和前 64 个画板。较早的稿件可能没有 `lastSaved`。下一次成功保存图层编辑后，该位置随稿件持久化，撤销或重做也会恢复对应的位置。空选区的图层列表用历史图标标记最近保存的画板和区块。
+设计聊天中的 `design_inspect` 在 `index`、`layers` 模式下可组合精确名称、`namePrefix`、直接父层 `parentId` 和画布矩形 `rect:{x,y,width,height}`。匹配条件同时生效，区域按解算后的画布边界相交判断。用 `scope:"document",maxDepth:0` 并省略 `ids` 可枚举顶层。分页时沿用相同条件和版本，将 `nextOffset` 作为下一页的 `offset`。可用 `minY` 和 `maxY` 匹配上沿坐标，前者含下界，后者不含上界。将同一组条件传给 `design_edit` 的 `where` 即可一次更新或删除匹配层。显式 `ids` 限定分支，缺省时查询绑定范围。跨选区的一次性更新或删除使用明确的分支 ID 和 `retarget:true`；连续切换编辑目标可用 `design_view` 选择分支。
+
+`design_measure_text` 在当前编辑器中使用画布的测量和换行逻辑，一次可测量 1 至 256 条文本。各项必传 `text`、`fontSize`，可指定字体、字重、字间距、行高和富文本 `runs`。结果按请求顺序返回自然尺寸和指定 `maxWidth` 时的受限尺寸，单位为画布像素。
+
+`design_diff({baseRevision})` 比较已保存的图层、层级顺序、共享资源、原型起点和标注。省略基准时比较上一次保存。写命令使用 `includeDiff:true` 可直接取得本次提交的同格式差异。`summary.updated` 按变化字段计数。明细较长时按两个版本号翻页，超长值以带长度的摘要返回。与撤销历史共用运行时生命周期，至多缓存 12 份稿件、每份 32 个先前版本；外部改写、缓存淘汰或重启后，已失效的基准返回 `BASE_REVISION_UNAVAILABLE`。
+
+查看长画板的局部时，调用 `design_preview({ids:[boardId],rect:{x,y,width,height}})`。矩形相对画板左上角，回执带 `coordinateSpace:"board"` 和实际裁取的边界。区域超出画板时取交集，完全在画板外时返回错误。省略 `rect` 时使用原有的图层选集预览。
+
+任意选区下的 `design_inspect({ids:[],mode:"index"})` 同时返回根图层数量、画板数量和前 64 个画板。较早的稿件可能没有 `lastSaved`。下一次成功保存图层编辑后，该位置随稿件持久化，撤销或重做也会恢复对应的位置。空选区的图层列表用历史图标标记最近保存的画板和区块。
 
 `design_inspect({mode:"layout"})` 默认检查越界、文字裁切或溢出、低对比度，以及被不透明同级矩形或画框完全盖住的文字。越界项包含图层名与选区内的层级路径。对比度按普通文字 4.5:1、大字 3:1 检查，无法确定背景色时列入 `unverifiedContrast`。使用 `checks:["outOfBounds","textOverflow","lowContrast"]` 可只检查指定项目。需要排查模糊的相交时，在 `checks` 中加入 `possibleOverlap`，传入 `includeExpectedOverlaps:true` 可同时查看文字、图标与底板的预期叠层。每类相交每层最多列出 4 个对象并给出总数。每页检查 32 层，使用返回的 `revision` 和 `nextOffset` 翻页。
 

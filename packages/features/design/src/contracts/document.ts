@@ -213,7 +213,7 @@ export const designDocumentCodec = defineRuntimeCodec<DesignDocument>((input) =>
   const legacyPaint = version < 8;
   // The v10 arrow tool stored its outline as SVG.
   const legacyArrows = version === 10;
-  const nodes = Object.fromEntries(Object.entries(record(value.nodes)).map(([id, node]) => [nodeId(id), parseNode(node, legacyPaint, legacyArrows)]));
+  const nodes = Object.fromEntries(Object.entries(record(value.nodes)).map(([id, node]) => [nodeId(id), parseDesignNode(node, legacyPaint, legacyArrows)]));
   const rootIds = idList(value.rootIds);
   const startId = typeof value.prototypeStartId === 'string' ? value.prototypeStartId : undefined;
   const document = { schemaVersion: designDocumentVersion, documentId: nodeId(value.documentId), rootIds, nodes,
@@ -304,13 +304,13 @@ export function parseDesignEdit(input: unknown): DesignEdit {
   const id = nodeId(value.nodeId);
   switch (value.kind) {
     case 'insert':
-      return { kind: 'insert', nodeId: id, parentId: nullableId(value.parentId), node: parseNode(value.node) };
+      return { kind: 'insert', nodeId: id, parentId: nullableId(value.parentId), node: parseDesignNode(value.node) };
     case 'move':
       return { kind: 'move', nodeId: id, ...position(value) };
     case 'updateText':
       return { kind: 'updateText', nodeId: id, text: text(value.text) };
     case 'update':
-      return { kind: 'update', nodeId: id, node: parseNode(value.node) };
+      return { kind: 'update', nodeId: id, node: parseDesignNode(value.node) };
     case 'reorder':
       return { kind: 'reorder', nodeId: id, beforeId: nullableId(value.beforeId) };
     case 'reparent':
@@ -322,7 +322,7 @@ export function parseDesignEdit(input: unknown): DesignEdit {
   }
 }
 
-function parseNode(input: unknown, legacyPaint = false, legacyArrows = false): DesignNode {
+export function parseDesignNode(input: unknown, legacyPaint = false, legacyArrows = false): DesignNode {
   const value = record(input);
   const minWidth = optional(value.minWidth, spacing);
   const maxWidth = optional(value.maxWidth, dimension);

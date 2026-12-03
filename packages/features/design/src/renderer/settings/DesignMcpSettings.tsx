@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Cpu, FileText, Image as ImageIcon, Layers, PenTool, Plus } from 'lucide-react';
+import { ChevronDown, Copy, Cpu, FileText, GitCompare, Image as ImageIcon, Layers, PenTool, Plus, Ruler } from 'lucide-react';
 import { useContext, useEffect, useId, useState } from 'react';
 import type { RendererFeatureMessageKey, RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Switch, useToast } from '@setsuna-desktop/renderer-ui';
@@ -11,6 +11,8 @@ const toolIcons = {
   [designMcpToolNames.active]: FileText,
   [designMcpToolNames.inspect]: Layers,
   [designMcpToolNames.preview]: ImageIcon,
+  [designMcpToolNames.measure]: Ruler,
+  [designMcpToolNames.diff]: GitCompare,
 };
 
 export function DesignMcpSettings({ bridge, copyText, translate: t }: Readonly<{
@@ -91,8 +93,10 @@ export function DesignMcpSettings({ bridge, copyText, translate: t }: Readonly<{
                 <h3>{t(`feature.design.settings.mcp.title.${kind}`)}</h3>
                 <code>{name}</code>
               </div>
-              <p>{t(`feature.design.settings.mcp.tool.${kind}`)}</p>
-              <p className="design-settings__mcp-tool-example">{t(`feature.design.settings.mcp.example.${kind}`)}</p>
+              {(kind === 'active' || kind === 'inspect' || kind === 'preview') && <>
+                <p>{t(`feature.design.settings.mcp.tool.${kind}`)}</p>
+                <p className="design-settings__mcp-tool-example">{t(`feature.design.settings.mcp.example.${kind}`)}</p>
+              </>}
             </div>
           </li>;
         })}
