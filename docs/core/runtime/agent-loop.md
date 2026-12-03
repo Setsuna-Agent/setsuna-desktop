@@ -45,7 +45,7 @@ Run 写入：
 - Provider native replay compatibility。
 - Approval/permission/world-state snapshot。
 
-详情见 [上下文与环境](context-and-environment.md)。
+每次采样前会核对上下文预算。需要压缩时，runtime 保留用户要求和完整工具调用关系，只有新窗口通过校验后才安装。后台候选也在这个边界安装。[上下文的组成](context-and-environment.md#sampling-context-builder) · [压缩与恢复](context-and-environment.md#context-compaction)
 
 ### 4. Model stream
 
@@ -70,38 +70,7 @@ Stream publisher 把可见状态转成 runtime events；provider raw event 不�
 5. 在安全检查点 drain steer。
 6. 开始下一次 sampling。
 
-工具链不按固定调用次数硬截断；直到模型正常结束、取消、hook 阻断或 provider/resource 错误。每次 sampling 前仍可因上下文边界触发压缩。
-
-压缩交接由 `context-compaction-summary.ts` 构造和校验：保留已完成进度、结论与证据、
-剩余缺口及下一步；旧摘要不再按普通工具结果截短。当前 turn 的用户请求和修正在有界预算内
-保留原文，工具调用/结果仍按完整事务切分。最终交接文本最多约 16384 tokens，同时受保留
-上下文后的剩余空间约束。`context-compaction-request.ts` 单独按实际摘要模型的上下文窗口、
-完整摘要输入和模型输出上限计算生成预算；生成预算包含思考，不与最终摘要长度共用上限。
-手动和自动压缩复用同一流程，按当前任务模型预留续跑输出及摘要包装空间；最新文本输入与
-固定消息合计超出保留预算时，可将该输入纳入摘要。可用摘要空间不足 256 tokens，或完整
-单个不可拆分的图片输入无法装入摘要模型窗口时，在模型调用前失败并保留原历史；长文本完整分批处理。
-摘要使用普通交接文本，无需 JSON；仅完整结束、非空且不超长的摘要可替换历史。
-仅残缺或非法摘要重试一次；鉴权与传输失败不会触发额外生成。失败保留原历史。
-每次摘要或原生压缩调用结束时独立发布 `token.count`，统一模型 adapter 写入 UsageRecorder；截断、取消或
-最终压缩提交失败都不丢弃供应商已返回的用量，同一调用的重复 usage 通知只结算一次。
-
-显式配置摘要任务模型时只调用该模型。否则优先尝试 Responses V2 原生压缩；仅明确不支持协议、
-context overflow 或有效结果不能满足目标窗口时转入可移植交接，其他失败不能静默降级。原生检查点通过
-`nativeSourceMessageIds` 引用已有 transcript 中的原文；Contracts 的 `event-projections/native-compaction.ts`
-在模型、供应商、端点或语义不兼容时先恢复原文，再检查预算和组织请求。恢复可递归展开多次
-压缩，缺失原文时明确失败。无法保留原文的临时 model-only 消息使用文本摘要路径。
-侧聊复制前递归展开原生检查点，把原文作为独立的 model-only 快照交接，再按侧聊窗口压缩。
-
-后台预计算复用同一候选流程，并且只在 sampling 边界安装。软阈值不阻塞当前回答，硬阈值复用已有生成；
-轮次结束后可继续生成，Goal 的计量结算会等待属于该轮的 usage，避免提前推进计量水位。
-配置、取消、删除、迁移和关闭边界见[上下文与环境](context-and-environment.md#后台预计算)。
-删除和截断事件在共享投影中移除受影响的原生检查点，恢复剩余有效原文；不能仅剪掉引用 ID
-而继续回放含有已删除内容的 opaque 状态。无关检查点与其归档原文保持不变。
-
-`ContextTokenCalibration` 用最近一次请求的供应商 input usage 补足本地估算的低估部分，
-新增消息和新加载的工具继续独立估算；cached input 和账单累计 total 不额外计入。
-模型/供应商变化或新的压缩摘要会使旧基准失效。压缩触发和采样快照使用同一预算口径，
-输出预留只计算一次；这仍是保守估算，不承诺与供应商 tokenizer 完全一致。
+每轮可多次往返模型与工具，直到模型给出最终答复、用户取消、hook 阻断或出现供应商或资源错误。工具结果已返回但模型没有继续时，可以沿[工具调用链](tools-and-capabilities.md#loop-tool-pipeline)检查审批和执行记录。
 
 #### 自动审批审查
 
@@ -121,17 +90,9 @@ Core 保留 sandbox/policy、人工审批、事件投影和审计 DTO；Feature 
 
 ### 6. Finalize
 
-`RuntimeTurnFinalizer` 按固定顺序：
+成功时，[RuntimeTurnFinalizer](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-finalizer.ts) 依次完成助手消息、发布审查退出消息（如适用）、保存用户明确要求记住的信息，再写入 `turn.completed`。该事件携带本轮已取得的用量。被动记忆抽取在事件持久化后才进后台队列。
 
-1. 结算累计 usage（只有 provider 返回时才记录）。
-2. 完成当前 assistant message。
-3. 提交自动标题。
-4. 退出 review 等临时状态。
-5. 保存本轮显式 memory。
-6. 写 `turn.completed`。
-7. 排队被动 memory consolidation。
-
-被动 memory 在串行可取消后台队列运行，失败不能把已完成回答改成失败。
+自动标题在符合条件的轮次开始时另行生成。主回答完成时无需等待标题结果。[标题的生成与覆盖](#title)
 
 ## Cancel 与终态
 

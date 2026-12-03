@@ -203,7 +203,7 @@ Review turn 使用独立 profile：
 
 - UI source message 与 model prompt 分离。
 - 注入 review target。
-- 保持 workspace/permission 不变。
+- 沿用对话工作区，在本轮额外施加只读工具限制。用户的常规权限设置不因发起审查而被改写。[审查轮次的工具访问](../../../packages/desktop-runtime/src/loop/core/runtime-agent-turn-runner.ts)
 - 完成/取消后退出 review state。
 
 Review 不是另一个绕过 thread event 的执行器。
@@ -251,7 +251,7 @@ Review 不是另一个绕过 thread event 的执行器。
 
 ### 压缩路径
 
-所有 provider 支持 portable summary；显式配置压缩任务模型时只调用该模型。
+所有 provider 支持 portable summary。显式配置压缩任务模型时只调用该模型。最终交接摘要上限为 16,384 tokens，可用空间不足 256 tokens 时在调用模型前失败，原历史保留。摘要生成预算还要考虑实际模型的输出上限和思考开销。[预算实现](../../../packages/desktop-runtime/src/loop/context/context-compaction.ts)
 
 Portable summary 读取完整源内容，不再先按每条消息固定字符数截断；工具工作集引用先从持久 transcript 恢复正文。
 按实际摘要模型窗口给输入、输出和思考留出预算。历史超过该预算时分批处理，

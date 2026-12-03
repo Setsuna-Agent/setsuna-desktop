@@ -202,8 +202,8 @@ Legacy import 测试使用冻结的历史 JSON/JSONL fixture，避免由当前�
 `file-mcp-store.ts`：
 
 - `mcp.json` 兼容 `mcpServers` 和 legacy `servers`。
-- `stdio` / `streamable_http`。
-- Enabled、required、timeout、approval、tool allow/deny。
+- 对外传输类型为 `stdio` 或 `streamableHttp`，存储适配器兼容旧配置拼写。
+- `enabled` 控制服务器是否启用，`allowedTools` 和 `disabledTools` 确定可用工具。启动和调用各有超时设置。可写字段见 [MCP 配置契约](../../../packages/contracts/src/mcp.ts)。
 - Env/header secret 通过 native bridge/store 分离。
 - List 只返回 key，不返回 value。
 - 启动时迁移 legacy secrets。
@@ -263,7 +263,7 @@ Core reducer 仅推进序列，不将标题消耗计入主回答的 usage。
 
 ### `file-persistent-tool-approval-store.ts`
 
-保存用户选择的持久化工具批准规则，与 MCP 配置协调 key。
+用户批准可持久化的操作后，工具审批协调器在这里保存相应的键。后续遇到同一组键时可以复用授权。MCP 服务器的启用状态和工具范围保存在 `mcp.json`。
 
 ### `file-policy-amendment-store.ts`
 

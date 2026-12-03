@@ -22,13 +22,13 @@ Ask only for information needed to create the Skill that the user has not alread
 Required fields:
 
 - `name`: display name.
-- `description`: one sentence explaining when the Skill should be used.
 - `content`: complete `SKILL.md` body.
 
 Optional fields:
 
-- `id`: stable identifier; the tool derives it from the name when omitted.
-- `enabled`: defaults to `true`.
+- `description`: supply a one-sentence trigger that helps the next reader decide when to use the Skill.
+- `id`: new Skills can derive it from the name. For an update, look up the existing Skill and pass its ID even if the display name changes.
+- `enabled`: defaults to `true`. When updating, pass the current value unless the user requested a change.
 
 ## Content rules
 

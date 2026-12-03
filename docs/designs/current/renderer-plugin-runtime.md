@@ -1,27 +1,15 @@
 # Renderer Plugin Runtime
 
-状态：当前实现。内置 React UI 静态编译；第三方 UI 通过声明式 gateway 或隔离 iframe 接入。自定义 React 应用由受管 Vite 构建并在隔离页面运行，见[React 自定义应用](../../extensions/plugins/react-apps.md)。
-
-本文描述 Renderer 内的 UI 所有权、注册事务、Slot 选择、恢复与安全边界。跨进程业务生命周期仍由 [Feature Composition](../../architecture/feature-composition.md) 管理。已完成的迁移步骤和一次性测试统计不再作为当前规范保留。
+一个功能要把面板放进桌面，需要先确定谁提供插槽、谁注册内容、关闭后谁清理。本篇说明内置 React 界面怎样组合，以及第三方插件可以使用哪些界面入口。各进程如何装配业务依赖见[功能装配](../../architecture/feature-composition.md)。
 
 ## 决策摘要
 
-Setsuna 采用以下方向：
-
-1. 保留现有纵向 Feature、Capability、`FeatureScope` 和四个进程唯一 composition root；不复制一套 Cordis，也不新增第二套业务插件容器。
-2. `/renderer` 就是 Feature 的浏览器端入口，不增加语义重复的 `/client` export。
-3. 在 Renderer 内增加轻量 Plugin Runtime。宿主 UI 与 Feature UI 都通过作用域绑定的激活上下文注册，不在 React 组件生命周期中注册。
-4. UI 组合使用有父子所有权的 typed Slot Tree，支持 `single / list / keyed / chain`。
-5. 所有内置 React 插件均静态编译进 Desktop bundle；不向主 Renderer 动态装载第三方 client bundle、Module Federation 或 import map。
-6. 普通第三方 Plugin 继续运行在 Node worker。简单 UI 通过声明式 gateway 进入白名单 Slot；自由 HTML/CSS/JavaScript 和受管 React 应用使用独立 web origin，配置已有网站时直接使用原生浏览器网页，不能向主 Renderer 注入 React、脚本或全局样式。
-7. `preload` 继续是窄桥接。Renderer Plugin 只能获得显式注入的 Capability，不能直接访问 runtime token、端口、文件系统或完整的 `window.setsunaDesktop`。
-8. 布局偏好是 Slot Runtime 之上的可迁移投影，不是插件 inventory、Slot 声明或业务状态的第二真源。
-9. 安全审批、凭据、更新完整性、顶层恢复与桥接授权属于不可替换 Kernel；“万物可修改”只覆盖产品组合层。
-10. 只有真实满足独立分发门槛后，才为受信 React bundle 另开设计，不把动态加载作为本方案的隐含终点。
-
-一句话目标：
-
-> Feature 仍然拥有业务闭环；Renderer Plugin Runtime 拥有 UI 的组合、替换和生命周期；Slot contract 决定可替换边界；Kernel 保留安全与恢复根。
+| 要解决的问题 | 当前实现 |
+| --- | --- |
+| 内置功能怎样注册界面？ | Feature 在自己的 `/renderer` 入口使用激活上下文注册。宿主把这些 React 组件编译进应用，注册与清理由同一个 Feature scope 管理。[激活与退出](#激活与退出模型) |
+| 多个功能怎样共用一个位置？ | 宿主声明带类型和父子关系的 Slot，贡献方按 `single / list / keyed / chain` 的约定提供内容。[Slot 模型](#slot-模型) |
+| 用户能调整什么？ | 布局偏好决定显示和顺序。凭据、审批、更新完整性和顶层恢复仍由宿主负责。[布局偏好](#layout-preferences) |
+| 可安装插件怎样提供页面？ | 简单控件通过受限入口进入指定插槽。HTML 和受管 React 应用使用独立 web origin，已有网站用原生浏览器。各类入口只获得获准的桥接能力。[信任边界](#信任与安全边界) · [React 自定义应用](../../extensions/plugins/react-apps.md) |
 
 ## 源码入口
 

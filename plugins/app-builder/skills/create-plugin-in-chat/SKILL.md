@@ -105,11 +105,11 @@ Renderer UI v2 支持这些受控位置：
 - `renderer.settings.page.extensions`：扩展宿主允许的设置分区，目前 target 使用 `general` 或 `about`。
 - `renderer.chat.composer.status`：输入框附近的紧凑状态，只使用 `stack`、`text`、`badge`、`notice`、`button`。
 
-`tree` 功能页可使用 `stack`、`text`、`badge`、`notice`、`field`、`select`、`button`。动态文本和表单默认值使用 `{ "path": "summary.label", "fallback": "尚未运行" }`，路径只会从该 contribution 的 `data.stateKey` 对应状态对象中解析。`data.scope` 必须是 `global`、`project` 或 `thread`；侧栏入口始终可见，缺少所需上下文时页面显示宿主提示。Settings 数据只能用 `global`，Chat 状态可用 `global` 或 `thread`。
+`tree` 功能页可使用 `stack`、`text`、`badge`、`notice`、`field`、`select`、`number`、`boolean`、`button`。动态文本和表单默认值使用 `{ "path": "summary.label", "fallback": "尚未运行" }`，路径只会从该 contribution 的 `data.stateKey` 对应状态对象中解析。`data.scope` 必须是 `global`、`project` 或 `thread`；侧栏入口始终可见，缺少所需上下文时页面显示宿主提示。Settings 数据只能用 `global`，Chat 状态可用 `global` 或 `thread`。
 
 `stateKey` 和 `scope` 必须放在 contribution 的 `data` 对象内，不能直接放在 contribution 顶层。
 
-发布检查器的核心 manifest 形状：
+下面的表单按项目保存团队使用的发布检查命令：
 
 ```json
 {
@@ -120,29 +120,16 @@ Renderer UI v2 支持这些受控位置：
     "capabilities": ["ui", "state"],
     "rendererUi": {
       "schemaVersion": 2,
-      "actions": [
-        {
-          "id": "release.run",
-          "approval": { "title": "运行发布检查", "message": "将在当前项目运行已配置的检查。" }
-        }
-      ],
+      "actions": [{ "id": "release.save-command" }],
       "contributions": [
         {
           "id": "release.page",
           "slot": "renderer.plugin.page",
-          "navigation": {
-            "label": "发布检查器",
-            "badge": { "path": "summary.label", "fallback": "未运行" }
-          },
+          "navigation": { "label": "发布设置" },
           "data": { "stateKey": "release.view", "scope": "project" },
           "tree": {
             "type": "stack",
             "children": [
-              {
-                "type": "notice",
-                "title": "最近结果",
-                "text": { "path": "summary.detail", "fallback": "运行检查以生成结果。" }
-              },
               {
                 "type": "field",
                 "name": "command",
@@ -150,7 +137,7 @@ Renderer UI v2 支持这些受控位置：
                 "defaultValue": { "path": "config.command", "fallback": "pnpm test" },
                 "required": true
               },
-              { "type": "button", "actionId": "release.run", "label": "运行检查", "variant": "primary" }
+              { "type": "button", "actionId": "release.save-command", "label": "保存命令", "variant": "primary" }
             ]
           }
         }
@@ -164,13 +151,8 @@ extension 必须用同一个 action ID 注册处理器，并把完整视图模�
 
 ```js
 export default function activate(api) {
-  api.onUiAction('release.run', async (input, context) => {
-    const command = String(input.values.command);
-    // 在这里完成实际检查，并始终写入一个有界、可 JSON 序列化的视图模型。
-    await context.state.set('release.view', {
-      config: { command },
-      summary: { label: '已完成', detail: '所有发布检查均已通过。' },
-    });
+  api.onUiAction('release.save-command', async (input, context) => {
+    await context.state.set('release.view', { config: { command: input.values.command } });
   });
 }
 ```

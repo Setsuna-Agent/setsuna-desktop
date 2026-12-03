@@ -1,5 +1,7 @@
 # Dependency patches
 
+The root [package manifest](../package.json) pins these patches. When updating a dependency, check the behavior described here against the unpatched version first.
+
 ## @pierre/diffs 1.3.3: live editor cache
 
 `@pierre__diffs@1.3.3.patch` keeps the renderer's live text cache during plain-text
@@ -39,3 +41,11 @@ and remove the patch once the fixture passes against an unpatched release.
 Upstream source:
 - https://github.com/yukiyokotani/office-open-xml-viewer/blob/v0.88.0/packages/docx/src/layout/page-factory.ts
 - https://github.com/yukiyokotani/office-open-xml-viewer/blob/v0.88.0/packages/docx/src/layout/invariants.ts
+
+## node-pty 1.1.0 on Windows
+
+The [ConPTY helper patch](node-pty@1.1.0.patch) handles a shell that exits before the helper can query its console process list. It returns the shell PID, matching the parent agent’s timeout fallback. Both the TypeScript source and the published JavaScript include the fix. Check short-lived Windows terminals when upgrading.
+
+## electron-chrome-web-store 0.13.0
+
+The [Web Store patch](electron-chrome-web-store@0.13.0.patch) limits the install preload to the store’s main frame, downloads through the active Electron session, and checks the downloaded manifest against the version and permissions the user approved. When upgrading, check the install approval and session handling in both the CommonJS and ESM builds.

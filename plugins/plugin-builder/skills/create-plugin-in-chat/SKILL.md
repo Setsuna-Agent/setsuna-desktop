@@ -69,10 +69,12 @@ export default function activate(api) {
 
 网络、状态、交互 UI 和取消信号只存在于 handler 的第二个参数 `context` 上；不要使用 `api.network`、`api.state` 或 `api.ui`：
 
+下面的 worker 返回文字结果。示例 URL 和温度字段用于说明调用方式，接入真实服务时请在 `extension.network.allowedOrigins` 填写其来源，并核对实际响应字段。
+
 ```js
 api.registerTool({
   name: 'get_weather',
-  description: '当用户询问某地实时天气时调用，并返回天气卡片。',
+  description: '查询用户指定城市的当前气温。',
   inputSchema: {
     type: 'object',
     properties: { city: { type: 'string' } },

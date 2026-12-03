@@ -42,7 +42,7 @@
 
 - 只监听 `127.0.0.1`。
 - `/v1/*` 需要随机 bearer token。
-- token 和端口只由 Electron main 持有。
+- Electron main 选择本机端口，并通过子进程环境把 token 交给 runtime 校验。renderer 通过 preload 请求 main 转发。
 - Renderer 不能设置任意 URL、header 或 token。
 - `RuntimeHost` 只代理 `/health` 和 `/v1/*`。
 
@@ -82,7 +82,7 @@
 常见规则：
 
 - 使用 `path.resolve`、`path.relative` 和必要的 `realpath` 判定包含关系。
-- 拒绝绝对路径逃逸、`..` 逃逸和跨 workspace 目标。
+- 项目文件面板以所选项目为根。Agent 的直接文件工具按当前权限分别检查可读和可写根；单个链接附件只授予该文件的读取权。两处都要根据解析后的真实目标判断范围。[工作区与附件](../core/runtime/context-and-environment.md#attachments)
 - 写入前后重新校验 canonical target。
 - 写入使用同目录 staging、rename、备份和失败回滚。
 - Review 的路径始终是 git-root-relative。
@@ -109,7 +109,7 @@ Runtime 在多个层面约束工具：
 
 线程状态的可靠性依赖以下不变量：
 
-1. `RuntimeEvent` 先写入 SQLite，再通过 event bus 广播。
+1. 线程的持久事件（包括 Feature 事件）先写入 SQLite，再通过 event bus 广播。
 2. `seq` 在线程内单调递增，`(thread_id, seq)` 与事件 ID 唯一。
 3. Snapshot 带 `snapshot_seq` checkpoint；头部、消息和回合分行持久化，步骤诊断引用事件；恢复只重放 checkpoint 后事件。
 4. Runtime ownership lease 与 fencing token 防止两个进程并发写同一数据目录。

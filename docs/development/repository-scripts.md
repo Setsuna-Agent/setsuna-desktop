@@ -32,15 +32,7 @@ profile；不修改依赖包，不需要开发者证书。
 
 ### `build-electron.ts`
 
-用 esbuild 输出：
-
-- `dist/electron/main/index.js`
-- `dist/electron/preload/index.cjs`
-- `dist/runtime/cli.cjs`
-- `dist/runtime/extension-worker-entry.js`
-- `dist/electron/preload/browser-extensions.cjs`
-
-Main/preload/runtime 的 external、format 和 platform 设置在这里统一维护。
+负责 Electron 主进程、preload、runtime 及其独立 worker 的入口、模块格式和 external 配置。排查打包文件缺失时，对照[构建产物清单](build-and-release.md#scriptsbuild-electronts)与[构建脚本](../../scripts/build-electron.ts)。
 
 ### `feature-package-aliases.ts`
 
@@ -138,7 +130,7 @@ Electron Builder 收集文件前：
 
 ### `validate-release-version.mjs`
 
-验证 package version、tag/输入和 release 约束。所有 package/release script 都前置调用。
+校验包版本及发布时传入的 tag。标准桌面打包和 `release:dry-run` 都先执行此检查。桌面控制实验包使用独立配置。
 
 ### `release-assets.mjs`
 
@@ -163,7 +155,8 @@ Publish job 只接收清单中的三个安装包和两个 macOS 更新 ZIP，拒
 | `pnpm dev` | Vite + `start-electron-dev.ts` |
 | `pnpm build:electron` | `build-electron.ts` |
 | `pnpm check:architecture` | `check-architecture.mjs`（含 Feature 边界检查） |
-| `pnpm package:*` | version validate + build + electron-builder pack hooks |
+| `pnpm package`、`package:mac:arm64`、`package:mac:x64`、`package:win:x64` | 校验版本、构建，再由 electron-builder 打包 |
+| `pnpm package:computer-use-lab:mac` | 构建后使用实验配置打 macOS 目录包 |
 | `pnpm test:release` | prepare ripgrep + 跨平台边界 Release Gate |
 | `pnpm release:dry-run` | validate + build + `release-dry-run.mjs` |
 

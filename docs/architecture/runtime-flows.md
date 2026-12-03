@@ -40,7 +40,7 @@
 
 ### 3. 启动 runtime 子进程
 
-`apps/desktop/main/src/runtime/host.ts`：
+主进程的 [RuntimeHost](../../apps/desktop/main/src/runtime/host.ts) 提供请求和订阅接口。[RuntimeProcess](../../apps/desktop/main/src/runtime/runtime-process.ts) 管理子进程的启动和恢复。启动时由它完成以下工作。
 
 - 分配随机 loopback 端口和 bearer token。
 - 解析 runtime CLI、工作目录和 bundled dependency 路径。
@@ -105,7 +105,7 @@ Core feature / hook
 关键规则：
 
 - Core renderer 模块不能自己拼 URL；使用 `DesktopRuntimeClient`。纵向 Feature 使用 contracts 声明的 typed operation 与宿主注入的 `FeatureOperationTransport`。
-- Renderer 只提交 `path`、`method`、`body`，不能设置 token 或任意 header。
+- Renderer 提交本机路径、方法和请求体。可选的 `requestId` 用于取消，`responseMode` 控制错误如何跨 IPC 返回。地址和认证头由 main 设置。
 - Main 只代理 `/health` 和 `/v1/*`。
 - Runtime 先鉴权再进入 REST 或 app-server 分发。
 - 错误应保持结构化语义；不能靠解析任意日志文本判断业务结果。

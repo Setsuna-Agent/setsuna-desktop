@@ -26,7 +26,7 @@
 run_code({ code }) → disposable Worker / QuickJS WASM
                    → tools.NAME(args)
                    → 有界调度 → 现有 ToolHost / hooks / approval
-                   ← { content, tool_call_id, result_id? }
+                   ← { content, tool_call_id, result_id?, data? }
                    → text / print → 父工具结果 → 下一次模型采样
 ```
 
@@ -34,7 +34,7 @@ run_code({ code }) → disposable Worker / QuickJS WASM
 - 每次执行创建新的 QuickJS context；普通变量消失。`text`、`print`、`console.log` 输出文本，根表达式返回值和中间工具结果不自动进入模型上下文。工具返回失败会拒绝 Promise，可在脚本中捕获。
 - `tools` 只包含当前请求经过权限过滤的 host 工具及 runtime 的 `search_tools` / `read_tool_result`。`ALL_TOOLS` 提供名称与描述，未知 schema 用 `search_tools` 查询。Goal、协作、AppServer 动态工具与递归 `run_code` 不进入程序目录。
 - 程序没有 Node、宿主文件系统、网络、包导入能力；真实外部操作必须走工具代理。引擎及内嵌 WASM 仅在首次执行时由 Worker 加载，runtime ready 不等待它。
-- 嵌套工具继续发布开始/结束事件和 transcript-only 结果，返回程序的是 hooks/extensions 处理后的文本；图片等附件复用既有资产链路附加到父结果。工具批次另行返回记忆保存状态：成功的 `remember_memory` 即使后续脚本失败也抑制轮次结束时的重复自动保存；保存失败则保留既有兜底逻辑。
+- 嵌套工具继续发布开始/结束事件和 transcript-only 结果，程序可从 `content` 读取处理后的文本。若内容是 JSON 对象、数组或字符串，也可以直接读取 `data`。图片等附件复用既有资产链路附加到父结果。工具批次另行返回记忆保存状态：成功的 `remember_memory` 即使后续脚本失败也抑制轮次结束时的重复自动保存；保存失败则保留既有兜底逻辑。
 - `store(key, value)` 保存 JSON，`load(key)` 返回反序列化副本，状态仅在线程内共享。最多 128 键、单值 2 MiB、线程总计 4 MiB；最多保留八个线程的状态，达到上限淘汰最久未使用且无运行程序的线程。执行退出时回传一次有界快照，避免连续 store 淹没宿主 IPC；强制终止可能丢失本次尚未同步的写入。删除线程或关闭 runtime 清理状态，不跨重启恢复。
 - 每个线程同时最多一个程序，runtime 最多四个；每个程序最多 64 次工具调用、六个可并行操作、64 MiB QuickJS heap、64 KiB 文本输出。源码 32 KiB、单次工具参数 256 KiB、桥接值 2 MiB。大文本可通过 `result_id` 分页读取。
 - 120 秒是执行截止时间，包含工具等待；取消/到期/失败终止 Worker、取消排队和在途工具并等待收口。已经产生的工具副作用不回滚，重试前必须检查。写操作依赖原有事务与权限机制。

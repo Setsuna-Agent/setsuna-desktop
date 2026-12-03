@@ -25,7 +25,7 @@ metadata:
 - `key`：稳定服务标识，优先使用小写英文、数字、短横线或下划线。
 - `label`：展示名称，可从用户描述推断。
 - `description`：一句话说明该 MCP 提供什么能力。
-- `enabled`：默认 `true`，除非用户明确要求先禁用。
+- `enabled`：新建服务默认启用。更新时省略此字段会保留原设置。
 
 `stdio` 服务字段：
 
@@ -41,7 +41,8 @@ metadata:
 
 - `transport`: `streamableHttp`。
 - `url`：MCP 服务地址。
-- `headers`：可选固定请求头。
+- `headers` 可填写固定请求头。请求头从 runtime 环境取值时用 `env_http_headers`，例如 `{"X-API-Key":"WEATHER_API_KEY"}`。Bearer 认证可用 `bearer_token_env_var` 指定环境变量名。
+- 使用 OAuth 的服务按登录要求填写 `oauth_client_id` 或 `oauth_resource`。
 - `allowed_tools` / `disabled_tools`：可选工具过滤。
 - `timeout_ms`：可选超时时间。
 
@@ -50,7 +51,7 @@ metadata:
 - 用户给出 `http://` 或 `https://` 地址时，默认使用 `streamableHttp`。
 - 用户给出命令、包名、`npx`、`node`、`uvx`、`python`、`bunx` 等启动方式时，默认使用 `stdio`。
 - 用户只给了一个安装说明时，拆分为 `command` 和 `args`；例如 `npx -y @example/mcp` 应写成 `command: "npx"`、`args: ["-y", "@example/mcp"]`。
-- 不要编造 token、API key、header 值或私有路径。当前工具只保存固定 `env` 或 `headers` 键值；缺少密钥时先询问用户，不要传不存在的字段名。
+- 凭据来自 runtime 环境时，只需确认变量名。对话、授权摘要和最终回复都应避免包含密钥值。
 
 ## 执行流程
 

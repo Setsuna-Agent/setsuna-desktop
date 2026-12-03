@@ -29,28 +29,9 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 ## CompositeToolHost
 
-Factory 组合内置会话读取、按需启用的应用构建器 API，以及以下能力：
+一次工具调用经过两次选择。首先，[runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts) 把会话读写、本地文件与 shell、已启用的插件和各 Feature 工具装入同一个 `CompositeToolHost`。随后，[工具路由](#tool-routerts) 按本轮的权限和已加载的工具定义决定模型能看到什么。
 
-1. `UserInputToolHost`
-2. `BrowserToolHost`（Browser Feature service 的通用 adapter）
-3. `McpManagementToolHost`
-4. `McpRuntimeToolHost`
-5. `PluginBundleToolHost`
-6. `ExtensionToolHost`
-7. `WorkspaceImageToolHost`
-8. `ArtifactToolHost`（Artifact Feature service 的通用 adapter）
-9. `PcLocalToolHost`
-10. `SkillManagementToolHost`
-11. `MemoryToolHost`（绑定 `memory.control` 的通用 adapter）
-
-顺序影响模型看到的定义和 system prompt。新增 host 时检查：
-
-- Tool name 冲突。
-- 定义顺序。
-- Approval mode。
-- Preview。
-- Cleanup。
-- Plugin/Skill 归因。
+排查工具缺失时，先检查提供它的组件。会话读取由 `ThreadReadToolHost` 直接提供；设计工具需要 Design Feature 绑定到 `DesignToolHost`；MCP 的连接与工具目录由 MCP Feature 提供，经 `McpToolHostAdapter` 接入。新增工具时还要检查名称是否和现有工具冲突，以及是否实现预览、审批和取消清理。
 
 ## 内置会话读取
 
@@ -215,16 +196,8 @@ transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模
 - 模型采样构建器为每次请求创建宿主持有的 `samplingStepId`，同一响应中的串行/并行工具及执行重试共享该标识。完整读取记录其所属批次，仅后续采样生成的覆盖请求可使用；同批次读取以及批次不明的记录不能为模型覆盖授权。重复读取相同内容保留较早的有效批次，读到新内容则记录当前批次；非模型直接工具调用保持原有读取校验。
 - 工具的失败或拒绝必须以错误状态写入模型可见的 tool 消息，供供应商适配层映射 `isError`；UI 的执行完成事件不能替代这个结果。PostToolUse 的检查失败沿相同链路反馈，已完成的文件写入不会因此自动回滚。
 - 流式 `tool.preview` 只表示计划中的修改。文件路径集合不变时不重复持久化浮动 diff 计数；完整差异由 `tool.started` / `tool.completed` 接管。
-- Resolve/canonical path。
-- Workspace confinement。
-- Preview。
-- Approval/permission。
-- 同目录 staging。
-- 原子 rename。
-- 失败回滚。
-- 写后再次校验。
 
-允许 workspace 内 symlink，但真实目标越界时拒绝。
+写入前按实际权限验证可写根和符号链接解析后的目标。文件事务在同目录暂存和备份，再用 rename 提交；失败时回滚。直接文件工具的可读根还可以包含已授权的单个附件。[路径校验](../../../packages/desktop-runtime/src/adapters/tool/pc-local/pc-local-tool-paths.ts) · [附件读取范围](context-and-environment.md#attachments)
 
 Git 检查默认通过 shell 执行，模型工具目录不再提供单独的 status/log/show/diff 包装。
 优先查询状态、文件列表和统计，再按路径或 revision 读取需要的 patch。
@@ -465,9 +438,8 @@ Hook output 是外部输入，不能直接修改任意 runtime state。Coordinat
 5. 定义 approval/permission/network/sandbox。
 6. 支持 cancel、timeout、output limit 和 cleanup。
 7. 通过 factory 组装。
-8. 添加 host 单元测试。
-9. 添加 AgentLoop integration 的 tool event/result 顺序。
-10. 涉及 UI 时更新 toolRun contract/projection/renderer。
+8. 涉及 UI 时更新 toolRun contract、投影与 renderer。
+9. 按工具的风险选择验证位置，例如在宿主验证权限决定，在 Agent loop 验证取消和最终事件顺序。[测试编写规范](../../development/writing-tests.md)
 
 ## 测试
 

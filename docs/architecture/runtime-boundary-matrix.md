@@ -1,8 +1,6 @@
 # Runtime 边界与事件去向
 
-状态：当前实现。历史取舍见 [架构复杂度收敛决策](../designs/history/architecture-complexity-review.md)。
-
-本文描述已经落地的协议边界与事件投影约束。成员和事件的完整 inventory 由类型化源码持有；本文只记录选择规则和不变量，不再复制会随功能增长而漂移的数量清单。
+改同一项业务时，桌面界面和 SWE 客户端可能使用不同协议。本页用两张表说明该调哪个入口、旧客户端如何继续工作。后半篇说明事件由谁投影，以及新的事件需要更新哪些消费者。[历史决策](../designs/history/architecture-complexity-review.md)
 
 ## DesktopRuntimeClient 传输边界
 
@@ -20,27 +18,24 @@
 | `deleteThread` | `DELETE /v1/threads/:id` | `thread/delete` | `thread-operations.ts` |
 | Agent Review | `POST /v1/features/desktop-review/threads/:id/reviews` | `review/start` | `@setsuna-desktop/feature-review` 的 `ReviewControl` |
 
-`appServerRequest` 和公开 raw `request` 已从 renderer business client 删除。底层 request closure 只存在于 client adapter 内部。架构检查会拒绝 renderer 源码重新引用 `/v1/swe/app-server`；app-server 自身仍作为 SWE 客户端兼容协议保留。
+Review 的目标、只读策略和模型设置由 Review Feature 负责；Core 执行通用轮次并持久化事件。旧 `POST /v1/threads/:id/reviews`、SWE `review/start`、app-server 的 `review_model` 和 Core 配置中的 `taskModels.review` 都由同一份 Review 实现解释。Review 设置损坏时，兼容读取省略该投影。写入 Review 和 Core 配置需分成两个请求，避免跨文件部分提交。
 
-Agent Review 也已退出 `DesktopRuntimeClient`：renderer 通过 Review Feature typed client 调用 `ReviewControl`。Feature 拥有 target contract、语言化 prompt、只读审查策略和专用模型设置；Core 只负责通用 thread/turn 调度、事件持久化与 read-only tool 边界。旧 `POST /v1/threads/:id/reviews`、SWE `review/start`、AppServer `review_model` 和 `/v1/config taskModels.review` 仅作为兼容 adapter 保留，并汇入同一个 Feature control/settings document。兼容配置读取会在 Review settings 损坏时省略投影；Review 与 Core 配置写入必须分请求提交，避免跨文件半提交。
+| 业务 | 桌面界面调用 | 其他客户端与兼容入口 |
+| --- | --- | --- |
+| Hook 管理 | Plugin Management 的 `/v1/features/plugin-management/hooks/*` | `GET /v1/hooks` 和 SWE `hooks/list` 共用 discovery，返回各自协议要求的元数据。 |
+| MCP | MCP Feature 的 `/v1/features/mcp/*` | 见下表。 |
+| Skill 管理 | Skills Feature 的 `/v1/features/skills/*` | SWE 的 `skills/list`、`skills/config/write` 和 `skills/extraRoots/set` 复用 `SkillsControl`，并保留 `skills/changed` 通知。 |
+| Goal | `GET/PATCH/DELETE /v1/features/goal/threads/:threadId/state` | SWE 的 `thread/goal/set` 和 `thread/goal/clear` 委托给 `GoalControl`。 |
+| 创建侧聊 | `POST /v1/features/side-conversation/threads/:parentThreadId` | 侧聊使用独立快照，后续读写、SSE 和删除使用普通线程接口。被取消后迟到的创建结果由侧聊服务清理。 |
+| 后台 shell 进程 | Runtime Activity 的 `GET /v1/features/runtime-activity/services/:threadId` 和 `DELETE /v1/features/runtime-activity/services/:threadId/:processId` | 当前会话和全局运行中心共享该操作。实际进程由 pc-local 管理。 |
 
-Hook renderer 管理也已退出 `DesktopRuntimeClient`，由 `@setsuna-desktop/feature-plugin-management/renderer` 经 `/v1/features/plugin-management/hooks/*` typed operations 调用 `RuntimeHookManagement`。旧 `GET /v1/hooks` 与 SWE `hooks/list` 只作为兼容 query adapter，复用同一个 discovery owner；它们仍可返回协议要求的原始 metadata，但不再进入宿主 renderer。
+MCP 仍提供以下兼容操作。两种协议的请求最终都进入 `capability-operations.ts`。
 
-MCP renderer 管理已退出 `DesktopRuntimeClient`，由 `@setsuna-desktop/feature-mcp/renderer` 经 `/v1/features/mcp/*` typed operations 调用 `McpControl`。以下 status/resource/tool REST 仍作为非 renderer 的第一方兼容协议保留，并与 SWE adapter 共享原有 use case：
-
-| 兼容能力 | 第一方兼容 REST | SWE adapter | 共享业务所有者 |
-| --- | --- | --- | --- |
-| MCP server status | `GET /v1/mcp/statuses` | `mcpServerStatus/list` | `capability-operations.ts` |
-| MCP resource read | `POST /v1/mcp/resources/read` | `mcpServer/resource/read` | `capability-operations.ts` |
-| MCP tool call | `POST /v1/mcp/tools/call` | `mcpServer/tool/call` | `capability-operations.ts` |
-
-Skills renderer 管理也已退出 `DesktopRuntimeClient`。`@setsuna-desktop/feature-skills` 拥有 Skill contract、`/v1/features/skills/*` typed operations、runtime route 和 renderer service；宿主注入文件 registry、MCP dependency coordinator 与 `skills/changed` 发布能力。SWE `skills/list`、`skills/config/write`、`skills/extraRoots/set` 及通知继续作为兼容 adapter，复用同一个 `SkillsControl`，不再要求 renderer 保留旧 `/v1/skills*` REST。
-
-Goal 已退出 `DesktopRuntimeClient`：renderer 使用 `@setsuna-desktop/feature-goal/renderer` 的 typed client，经 `GET/PATCH/DELETE /v1/features/goal/threads/:threadId/state` 调用同一个 `GoalControl`。现有 SWE `thread/goal/set` / `thread/goal/clear` 作为协议 adapter 保留，也只转发该 capability，不再拥有另一份业务实现或旧 REST 真源。
-
-Side Conversation 创建也已退出 `DesktopRuntimeClient`。`@setsuna-desktop/feature-side-conversation` 通过 `POST /v1/features/side-conversation/threads/:parentThreadId` 创建临时快照，renderer Feature service 负责迟到 owner 的删除收敛；通用 thread 读取、SSE、turn 和删除仍复用 Core client，不在 Feature 中复制第二套线程协议。旧 `/v1/threads/:parentThreadId/side-conversations` 不再作为平行入口保留。
-
-后台 shell service 的 renderer 管理也已退出 `DesktopRuntimeClient`。`@setsuna-desktop/feature-runtime-activity` 通过 `GET /v1/features/runtime-activity/services/:threadId` 和 `DELETE /v1/features/runtime-activity/services/:threadId/:processId` 同时服务当前对话概览与全局运行中心；Core 仅保留 pc-local 进程生命周期与窄 host capability。
+| 操作 | 兼容 REST | SWE 方法 |
+| --- | --- | --- |
+| 读服务器状态 | `GET /v1/mcp/statuses` | `mcpServerStatus/list` |
+| 读资源 | `POST /v1/mcp/resources/read` | `mcpServer/resource/read` |
+| 调用工具 | `POST /v1/mcp/tools/call` | `mcpServer/tool/call` |
 
 ### 双协议能力的准入规则
 

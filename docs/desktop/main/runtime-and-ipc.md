@@ -125,15 +125,15 @@ Terminal 的固定 handler 已由 `packages/features/terminal/src/main/ipc.ts` �
 
 Terminal IPC 按创建会话的 WebContents 记录归属，读写、附着、重启和关闭只接受所属窗口。窗口销毁时释放其全部会话，其他窗口和共享 Feature 继续运行；窗口关闭期间尚未完成的创建请求在返回时立即释放会话。Feature 退出时也会撤销窗口监听。
 
-Updater 的固定 handler、channel contract 和状态机由 `packages/features/updater/{contracts,main}` 拥有。Main composition 只注入版本、路径与代理 fetch；Feature scope 排空在途检查后撤销全部 handler。更新就绪确认由 renderer 共享弹窗显示，确认后才通过安装 IPC 打开安装包或重启。
+Updater 的固定 handler、channel contract 和状态机由 `packages/features/updater/src/{contracts,main}` 拥有。Main composition 只注入版本、路径与代理 fetch；Feature scope 排空在途检查后撤销全部 handler。更新就绪确认由 renderer 共享弹窗显示，确认后才通过安装 IPC 打开安装包或重启。
 
-Network Proxy 的固定 handler 和 channel contract 由 `packages/features/network-proxy/{contracts,main}` 拥有。Main composition 注入配置、凭据、系统 fetch 与 runtime 删除入口；Feature scope 负责撤销 handler、停止 browser proxy 更新并关闭 fetch dispatcher 与通用 relay。
+Network Proxy 的固定 handler 和 channel contract 由 `packages/features/network-proxy/src/{contracts,main}` 拥有。Main composition 注入配置、凭据、系统 fetch 与 runtime 删除入口；Feature scope 负责撤销 handler、停止 browser proxy 更新并关闭 fetch dispatcher 与通用 relay。
 
-Plugin Management 的本地 Bundle 目录选择、可信 renderer 校验和固定 IPC 由 `packages/features/plugin-management/{contracts,main,preload}` 拥有。绝对路径只由 main 传给 runtime 的受保护 typed operation；通用 renderer runtime proxy 会拒绝该路径，Capabilities renderer 只能通过 Feature 子桥触发原生选择器。
+Plugin Management 的本地 Bundle 目录选择、可信 renderer 校验和固定 IPC 由 `packages/features/plugin-management/src/{contracts,main,preload}` 拥有。绝对路径只由 main 传给 runtime 的受保护 typed operation；通用 renderer runtime proxy 会拒绝该路径，Capabilities renderer 只能通过 Feature 子桥触发原生选择器。
 
-Windows Sandbox 的 sidecar 资源、UAC 生命周期、固定 IPC、curl 信任快照与受限出口由 `packages/features/windows-sandbox/{contracts,main}` 拥有。Main composition 只注入可信 renderer 判定和 runtime 路由解析；native bridge 通过激活后的窄服务取得一次性认证环境。
+Windows Sandbox 的 sidecar 资源、UAC 生命周期、固定 IPC、curl 信任快照与受限出口由 `packages/features/windows-sandbox/src/{contracts,main}` 拥有。Main composition 只注入可信 renderer 判定和 runtime 路由解析；native bridge 通过激活后的窄服务取得一次性认证环境。
 
-Workspace Apps 的固定 handler、应用检测和平台启动参数由 `packages/features/workspace-apps/{contracts,main}` 拥有。Feature scope 会先排空在途打开/检测操作，再撤销全部 handler；宿主 composition 只登记该 Feature，不再持有业务实现。
+Workspace Apps 的固定 handler、应用检测和平台启动参数由 `packages/features/workspace-apps/src/{contracts,main}` 拥有。Feature scope 会先排空在途打开/检测操作，再撤销全部 handler；宿主 composition 只登记该 Feature，不再持有业务实现。
 
 ## IPC 设计规则
 
@@ -179,6 +179,14 @@ Main handler 要确认请求来自 `DesktopWindowRegistry` 登记的可信桌面
 
 如果能力本质属于 runtime 数据或 Agent 行为，应走 Runtime REST/port，而不是新增 main IPC。
 
+## 任务防休眠、全局唤起与托盘
+
+`DesktopActivityPreferencesController` 持有设备级 `activity-preferences.json`。一般设置提供任务期间防休眠和单个全局唤起快捷键，两项默认关闭；快捷键冲突或持久化失败保留原设置。只注销自身的快捷键，不影响 Computer Use 的紧急停止键。托盘的「新建对话」经窄 preload 事件进入现有全局新对话流程。
+
+Runtime 在恢复结束后观察实时持久化事件，用 stdout 控制帧 `{type:"activity",activeTurns:N}` 报告实际活动轮次。排队输入不会计入；完成、取消、失败和 shutdown 清理计数。Main 只接受当前子进程的帧，进程退出清零。多个任务共用一个 `prevent-app-suspension` blocker，允许屏幕息屏；未开启偏好时不申请 blocker。
+
+偏好恢复在首帧等待结束、splash reveal 之后后台执行，不加入 `whenReady` 或 runtime health 关键路径。启动观察仅注册内存监听，不读取历史、不请求网络。销毁时立即释放 blocker、已注册及保存中的快捷键；迟到读取不能重新注册。
+
 ## 测试
 
 重点测试：
@@ -193,12 +201,3 @@ Main handler 要确认请求来自 `DesktopWindowRegistry` 登记的可信桌面
 - `apps/desktop/main/test/unit/security/credential-vault.test.ts`
 
 IPC 的领域行为通常由被调用 service 的测试和 renderer bridge/client 测试共同覆盖；新增复杂校验时应为 IPC helper 提取可测试的纯函数。
-
-
-### 任务防休眠、全局唤起与托盘
-
-`DesktopActivityPreferencesController` 持有设备级 `activity-preferences.json`。一般设置提供任务期间防休眠和单个全局唤起快捷键，两项默认关闭；快捷键冲突或持久化失败保留原设置。只注销自身的快捷键，不影响 Computer Use 的紧急停止键。托盘的「新建对话」经窄 preload 事件进入现有全局新对话流程。
-
-Runtime 在恢复结束后观察实时持久化事件，用 stdout 控制帧 `{type:"activity",activeTurns:N}` 报告实际活动轮次。排队输入不会计入；完成、取消、失败和 shutdown 清理计数。Main 只接受当前子进程的帧，进程退出清零。多个任务共用一个 `prevent-app-suspension` blocker，允许屏幕息屏；未开启偏好时不申请 blocker。
-
-偏好恢复在首帧等待结束、splash reveal 之后后台执行，不加入 `whenReady` 或 runtime health 关键路径。启动观察仅注册内存监听，不读取历史、不请求网络。销毁时立即释放 blocker、已注册及保存中的快捷键；迟到读取不能重新注册。

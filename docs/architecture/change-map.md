@@ -11,7 +11,7 @@ Setsuna Desktop 的关键功能通常跨越多个模块。这篇文档列出常�
 
 ## 新增 Runtime query 或 command
 
-先判定业务 owner：
+先看谁负责这个行为，再选实现入口。
 
 - Feature 专用行为：在 `packages/features/<feature>/src/contracts` 定义 typed operation，由同 Feature runtime module 注册 route，renderer 使用 Feature-owned typed client/controller。不要扩充 `DesktopRuntimeClient`。
 - Core 通用行为：在 `packages/contracts` 定义 DTO/client contract，由 runtime Core route 调用现有 use case/port，renderer domain client 实现对应方法。
@@ -37,7 +37,7 @@ Core Event：
 4. 检查 SQLite checkpoint 和 legacy normalization 是否需要兼容。
 5. 检查 renderer 的 `services/runtime-client/runtimeThreadState.ts`、`useRuntimeThreadState.ts` 与相关 display helper；activity 分类复用 contracts 的 disposition。
 6. 如果 app-server 需要感知，再更新 `packages/contracts/src/swe/` mapper。
-7. 先补 contracts reducer 测试，再补 runtime 与 renderer 测试。
+7. 先用已有检查验证事件重放；新增验证时，选择能区分正确与错误行为的层。[测试编写规范](../development/writing-tests.md)
 
 Feature Event：
 
@@ -55,7 +55,7 @@ Feature Event：
 3. 使用 host sender policy 校验可信 sender，并保持路径、凭据和 guest WebContents 边界。
 4. Feature `/preload` 只向 builder 贡献固定子桥；Core preload 也只暴露固定方法。任何入口都不得提供泛型 dispatch。
 5. renderer 通过注入的窄 bridge 或 host adapter 调用。
-6. 补 main 单元/集成测试和 renderer helper 测试。
+6. 根据改动验证边界。例如，新增敏感操作时检查未授权 sender 会在 main 被拒绝。
 
 涉及路径、外链、凭据、clipboard 或 guest `WebContents` 时，必须写清输入边界和失败语义。
 
@@ -120,7 +120,7 @@ threads.ts / events.ts
 先区分页面内局部模块与纵向 Feature：
 
 - 只有 renderer 局部交互、没有跨层状态和中央扩散的模块留在 `apps/desktop/renderer/src/features/<name>/`。
-- 拥有独立 contracts/use case/settings/event、可独立删除的业务能力进入 `packages/features/<name>/renderer`。
+- 拥有独立 contracts/use case/settings/event、可独立删除的业务能力进入 `packages/features/<name>/src/renderer/`。
 
 纵向 renderer Feature：
 

@@ -109,7 +109,7 @@ Windows 用户可选择关闭窗口时直接退出或隐藏到系统托盘。托
 ## 新增 main 模块
 
 1. 先判断能力是否真的需要 Electron/Node 信任边界。
-2. 若能力具备独立业务 owner，放入 `packages/features/<feature>/main`；宿主模块才留在 app main。
+2. 若能力具备独立业务 owner，放入 `packages/features/<feature>/src/main/`；宿主模块才留在 app main。
 3. 在对应 Feature contracts 或共享 contracts 定义输入输出。
 4. 注册窄 handler，并校验 sender；Feature handler 由其 scope 负责撤销。
 5. 通过 preload composition 暴露固定子对象。

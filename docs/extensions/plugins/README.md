@@ -18,19 +18,7 @@ repository plugins/
   → runtime/plugins/<plugin-id>
 ```
 
-Renderer 只能看到安全摘要：
-
-- ID、name、version、publisher、description、tags、icon token。
-- 声明的 Skill/MCP/Hook/resource 展示信息。
-- 安装/更新状态。
-
-Renderer 看不到：
-
-- Bundle 本地路径。
-- 私有安装目录。
-- Hook command。
-- MCP secret。
-- 任意可执行文件内容。
+市场列表返回插件名称、版本、发布者、已声明的能力和安装状态。打开插件详情后，可以按条目预览关联的 Skill、Hook 脚本或文本资源。Runtime 按插件 ID 和条目 ID 从包内读取声明的文件。安装、可执行内容审批和 MCP 凭据分别走对应的接口。[安装和信任规则](bundles.md#安装事务)
 
 ## 当前插件类型
 

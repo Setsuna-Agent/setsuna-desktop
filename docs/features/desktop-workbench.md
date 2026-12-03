@@ -21,7 +21,7 @@ Feature main service/handler
 
 这条链路的约束：
 
-- Renderer 不 import Electron/Node，不持有任意 IPC、runtime token、credential 或绝对路径。
+- Renderer 不 import Electron/Node。宿主只注入该功能使用的具名 IPC 方法，runtime token 和供应商凭据由宿主持有。
 - Preload 只暴露 contract 中的固定方法，并返回可撤销 event subscription。
 - Main 对 sender、路径、URL、ID 和状态重新校验，不依赖 UI 已检查。
 - IPC handler、listener、server、PTY、download 等资源必须登记到 FeatureScope。
@@ -165,7 +165,7 @@ Windows Sandbox 横跨 runtime/main/preload/renderer，并拥有 Rust sidecar、
 
 源码：`packages/features/workspace-apps/`
 
-Workspace Apps 拥有 IDE/系统应用检测、结构化启动参数、preload bridge、launcher、图标和偏好。它支持 VS Code/Cursor、JetBrains、Finder/Explorer、Terminal 等平台应用，但 renderer 只传稳定 app ID、workspace root、相对文件路径和可选行号。
+Workspace Apps 拥有 IDE/系统应用检测、结构化启动参数、preload bridge、打开方式菜单、图标和偏好。它支持 VS Code/Cursor、JetBrains、Finder/Explorer、Terminal 等平台应用，但 renderer 只传稳定 app ID、workspace root、相对文件路径和可选行号。
 
 HTML/HTM 文件的打开方式还会显示已安装的 Microsoft Edge、Safari（macOS）、Google Chrome 和 Firefox。浏览器使用规范化文件 URL，不拼接代码行号；浏览器偏好只适用于 HTML，项目和其他文件回退到可用的普通应用。浏览器检测沿用按项目加载应用列表的链路，不加入启动就绪等待。
 
@@ -174,8 +174,8 @@ HTML/HTM 文件的打开方式还会显示已安装的 Microsoft Edge、Safari�
 - Main 根据平台重新检测 app，并规范化 workspace/file path。
 - Renderer 只传结构化参数；终端打开文件由 Main 构造固定编辑命令，路径必须按目标 shell 转义，不接收任意命令。
 - 应用不存在、已移动、路径无效或启动失败要返回明确结果。
-- Renderer Feature 拥有图标、文案和 launcher；宿主 Workspace 只提供当前 project/panel 接缝。
-- Main/preload/renderer 都是 required，因为 workspace launcher 是基础工作台能力；该 Feature 不需要 runtime entry。
+- Renderer Feature 拥有图标和「打开方式」菜单。对话菜单与文件右键菜单通过宿主 adapter 使用同一套应用列表和偏好。
+- Main 和 renderer 将它列为 required；preload 静态提供 `workspaceApps` 子桥。打开工作区及文件无需 runtime entry。
 
 Terminal 打开文件时启动 Vim 并传入绝对文件路径和可选行号，项目级入口仍打开项目目录。macOS 用固定 AppleScript 向新 Terminal 会话发送已转义的命令；Windows 使用 PATH 中的 `vim.exe`，通过 Windows Terminal 或独立 PowerShell 窗口运行，路径放入 UTF-16LE 编码的 PowerShell 命令以避开 cmd 展开和 Terminal 分号解析。Windows 未找到 Vim 时返回现有操作错误反馈，不降级为仅打开目录。启动命令只在用户点击时构造。
 
@@ -184,7 +184,7 @@ Terminal 打开文件时启动 Vim 并传入绝对文件路径和可选行号，
 1. 能力是否应该属于已有 Feature，而不是加到通用 `desktop-ipc.ts`？
 2. Contract 是否只暴露结构化输入和最小结果？
 3. Main 是否重新校验 sender、路径、URL、ID、平台和当前状态？
-4. Secret、绝对路径、token、WebContents/PTY/native handle 是否停留在可信进程？
+4. 凭据、runtime token 和原生句柄是否保留在可信进程？若显示或传递路径，执行操作的进程是否重新验证目标？
 5. 所有 handler/listener/process/server 是否跟随 FeatureScope 或 app shutdown？
 6. macOS、Windows 的路径、shell、app bundle、installer 和 GUI PATH 是否分别考虑？
 7. 数据迁移/restore/update 等 destructive 或不可逆动作是否有 staging、校验、取消和恢复语义？

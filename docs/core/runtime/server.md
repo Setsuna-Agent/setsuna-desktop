@@ -30,10 +30,10 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 1. `createRuntimeFactory()` 组装 container。
 2. 迁移 MCP legacy secrets。
 3. 恢复 thread store 和 owner lease。
-4. 恢复 generated image / attachment store。
+4. 按仍在使用的图片和线程 ID 恢复图片、附件及工具结果存储。
 5. 结算异常退出遗留的 streaming turn。
 6. 激活 Runtime Feature composition；MCP Feature 此时只建立 control 与生命周期 owner、不连接 server，Skills Feature 登记 typed routes 和 change-notification cleanup。
-7. 排队 startup memory extraction。
+7. 核对恢复出来的 Goal，等待用户明确恢复后才继续执行。核心恢复完成后，把历史记忆抽取排到后台。
 8. 创建 app-server command/fs manager、connection registry 和 HTTP server。
 
 恢复失败时必须 dispose 已激活的 Feature scope，并关闭 thread store，再把错误交给 main。
@@ -45,13 +45,10 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 1. `InFlightRequestTracker.begin()` 登记。
 2. Shutdown 中直接返回 503。
 3. `/health` 无需 bearer token，但只暴露健康元数据。
-4. 其他请求校验 Authorization。
-5. App-server notification SSE。
-6. Thread event SSE。
-7. App-server JSON-RPC。
-8. 普通 REST。
-9. 未匹配返回 404。
-10. `finally` 结束 in-flight 登记。
+4. 其他请求先校验 Authorization，再检查数据迁移准入。
+5. SWE 通知走独立的 SSE handler，SWE JSON-RPC 进入 dispatcher。线程事件连接在这里登记，交由 REST 的轮次路由启动 SSE。
+6. 其余路径按顺序分派到 REST handler，未匹配返回 404。
+7. `finally` 结束在途请求登记。
 
 异常通过 `RuntimeHttpError` 映射稳定 status/code；未知异常返回安全 message，不能回传任意内部对象。
 
@@ -63,8 +60,8 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 - `runtime-extension-routes.ts`：MCP 和 Approvals 兼容入口。
 - `runtime-resource-routes.ts`：Attachment 创建、读取与清理。
 - `RuntimeRouteRegistry`：由 Skills、Usage、Runtime Activity、Plugin Management 等 runtime Feature setup 登记 typed operations；在中央 route family 之前分发。
-- `runtime-thread-routes.ts`：Thread、message、attachment、context 与 queue；debug trace 由 Conversation Debug typed operations 持有。
-- `runtime-turn-routes.ts`：Turn start/steer/cancel 与 review。
+- `runtime-thread-routes.ts` 处理线程、消息和上下文读写。
+- `runtime-turn-routes.ts` 处理轮次启动、插入指引、取消、排队输入和线程事件 SSE。
 - `runtime-thread-command-routes.ts`：删除和 Review 兼容入口；Goal 状态操作由 Goal Feature 持有。
 - `runtime-capability-routes.ts`：旧 Hook query 与 MCP status/resource/tool 兼容入口。
 - `runtime-workspace-routes.ts`：Projects、entries、read/search 和 workspace status。
@@ -72,50 +69,7 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 
 Route family 只做 method/path/body 解析、错误映射和 response DTO。跨 port 的业务事务下沉到 `runtime/use-cases/`；例如项目归档由 `workspace-operations.ts` 持有。Feature-owned typed operation 则由对应 Feature runtime 入口登记；Runtime Activity 在 `packages/features/runtime-activity/src/runtime/` 聚合 active turn、approval 与后台服务，Core 只注入线程和生命周期窄接口。Review 的 commit message prompt、安全边界与 fallback 位于 `packages/features/review/src/runtime/commit-message-generation.ts`。
 
-覆盖领域：
-
-### Runtime 与配置
-
-- Data migration readiness。
-- Config。
-- Provider model discovery。
-- Feature management 与 Feature-owned typed operations；Workspace Dependencies 使用 `/v1/features/workspace-dependencies*`。
-
-### Threads
-
-- 全局运行活动列表。
-- List/get/create/update/delete/archive。
-- Attachments。
-- Messages update/delete/regenerate。
-- Turn start/steer/cancel/review。
-- Goal、memory mode。
-- Queued turn inputs。
-- Context clear/compact。
-- Background shell processes。
-- Event SSE 与 debug traces。
-
-### 能力
-
-- Skills catalog、extra roots、CRUD 与 MCP dependencies 通过 Skills Feature typed operations 暴露。
-- MCP servers/tools/resources/OAuth。
-- Hook 管理通过 Plugin Management typed operations 暴露；旧 Hook query 作为兼容入口保留。
-- Plugins、marketplace、image generation 配置/测试与 vision recognition 模型选择/测试。
-- Approvals。
-
-### 数据域
-
-- Projects、entries、search、file read、workspace status；项目归档事务由 `runtime/use-cases/workspace-operations.ts` 持有。
-- Usage 通过 `/v1/features/usage/query` typed operation 查询；旧 Memory REST 只作为兼容 adapter 调用 Feature-owned store contract，设置与新管理面走 `MemoryControl`/typed operations。
-
-Route 应：
-
-- 解析 path/query/body。
-- 验证 method 和必要字段。
-- 把已知错误转换为 HTTP status/code。
-- 调用 container 的明确方法。
-- 发送 contract DTO。
-
-复杂调度、存储和权限逻辑必须下沉。
+查一个具体端点时，先分清它属于 Core 还是某个 Feature。Core 从 [REST 分发入口](../../../packages/desktop-runtime/src/server/runtime-rest-routes.ts) 跟进对应 handler；Feature 从所属包的 `src/contracts/` 找 operation，再到同包的 `src/runtime/` 找注册和实现。路由要校验输入、调用业务接口并映射错误。[传输契约与示例](../contracts/transport-and-data.md#常见-rest-路由组)
 
 ## 数据迁移准入
 
@@ -159,29 +113,7 @@ Conversation Debug Feature 注册两个只读数据入口：
 
 ## App-server
 
-`server/app-server/`：
-
-| 模块 | 职责 |
-| --- | --- |
-| `rpc.ts` / `dispatcher.ts` | JSON-RPC parse/dispatch |
-| `connections.ts` | Connection ID 与 capability |
-| `thread-protocol.ts` | Thread/turn/review/steer |
-| `config-protocol.ts` | Config read/write、model、memory 与 sandbox 映射 |
-| `feature-protocol.ts` | Experimental feature 目录、默认值与 enablement 写入 |
-| `approval-protocol.ts` | Approval |
-| `command-exec.ts` | Command/exec session facade 与兼容导出 |
-| `process-manager.ts` | Process session、background terminal 与连接生命周期 |
-| `command-process-runtime.ts` | PTY、output cap、stdin、env 与 termination 共享基础设施 |
-| `command-sandbox.ts` | Permission/sandbox policy、Seatbelt profile 与 fail-closed spawn 包装 |
-| `fs-protocol.ts` | File protocol |
-| `hooks-protocol.ts` | Hooks |
-| `skills-protocol.ts` | Skills |
-| `dynamic-tools.ts` | Dynamic tool catalog/call |
-| `errors.ts` / `input.ts` / `pagination.ts` / `platform.ts` | Boundary helper |
-
-Notification SSE 可以通过 header/query 获得显式 connection ID；连接关闭要终止相应 fs/command resources。
-
-Contract 映射详见 [SWE/app-server](../contracts/swe-app-server.md)。
+SWE 客户端通过 JSON-RPC 请求和通知 SSE 访问 runtime。显式 connection ID 在请求和通知间关联同一连接；断开时，应回收该连接建立的命令进程和文件订阅。[协议映射与实现入口](../contracts/swe-app-server.md)
 
 ## Graceful shutdown
 
@@ -207,9 +139,8 @@ Contract 映射详见 [SWE/app-server](../contracts/swe-app-server.md)。
 3. 复用现有 container service；必要时先加 port/adapter。
 4. 不在 route 内直接读取私有 JSON 文件。
 5. 确认 shutdown/data migration 准入语义。
-6. 添加对应 `packages/desktop-runtime/test/server/runtime-*-routes.test.ts` 的边界测试。
-7. 添加 `packages/desktop-runtime/test/integration/runtime-server/` 的协议场景。
-8. 更新宿主 renderer client 或 Feature-owned typed client。
+6. 更新实际调用方使用的宿主 client 或 Feature typed client。
+7. 根据风险验证协议行为，例如确认取消后哪些写入仍需等待。[测试编写规范](../../development/writing-tests.md)
 
 ## 测试
 

@@ -1,6 +1,6 @@
 # DOCX content specification
 
-`create_docx.py` accepts one UTF-8 JSON object. Unknown fields are ignored only at the document-property level; unknown block types fail fast.
+`create_docx.py` accepts one UTF-8 JSON object. Use the fields below. A misspelled field may be ignored. An unknown block type raises an error.
 
 ## Root fields
 
@@ -44,11 +44,15 @@ Run fields: `text`, `bold`, `italic`, `underline`, `color`, `size`, and `code`.
 
 ## Blocks
 
+Put each block object in the root `blocks` array. Examples that show several objects give the array value.
+
 ### Heading and paragraph
 
 ```json
-{ "type": "heading", "level": 1, "text": "Overview" }
-{ "type": "paragraph", "text": "Body copy.", "align": "justify" }
+[
+  { "type": "heading", "level": 1, "text": "Overview" },
+  { "type": "paragraph", "text": "Body copy.", "align": "justify" }
+]
 ```
 
 Heading levels are 1–3. Paragraph alignment accepts `left`, `center`, `right`, or `justify`.
@@ -56,15 +60,17 @@ Heading levels are 1–3. Paragraph alignment accepts `left`, `center`, `right`,
 ### Lists and checklist
 
 ```json
-{ "type": "bullets", "items": ["First", "Second"] }
-{ "type": "numbered", "items": ["Prepare", "Review", "Publish"] }
-{
-  "type": "checklist",
-  "items": [
-    { "text": "Legal review", "checked": true },
-    { "text": "Final approval", "checked": false }
-  ]
-}
+[
+  { "type": "bullets", "items": ["First", "Second"] },
+  { "type": "numbered", "items": ["Prepare", "Review", "Publish"] },
+  {
+    "type": "checklist",
+    "items": [
+      { "text": "Legal review", "checked": true },
+      { "text": "Final approval", "checked": false }
+    ]
+  }
+]
 ```
 
 List items may also be inline-content objects. An item may specify `level` from 0–2.
@@ -72,13 +78,15 @@ List items may also be inline-content objects. An item may specify `level` from 
 ### Callout and quote
 
 ```json
-{
-  "type": "callout",
-  "label": "Recommendation",
-  "text": "Start with a controlled pilot.",
-  "tone": "info"
-}
-{ "type": "quote", "text": "A short attributed quotation.", "attribution": "Source" }
+[
+  {
+    "type": "callout",
+    "label": "Recommendation",
+    "text": "Start with a controlled pilot.",
+    "tone": "info"
+  },
+  { "type": "quote", "text": "A short attributed quotation.", "attribution": "Source" }
+]
 ```
 
 Callout tones: `info`, `success`, `warning`, and `neutral`.
@@ -116,9 +124,11 @@ Relative image paths resolve from the JSON specification directory.
 ### Layout controls
 
 ```json
-{ "type": "rule" }
-{ "type": "spacer", "points": 8 }
-{ "type": "pageBreak" }
+[
+  { "type": "rule" },
+  { "type": "spacer", "points": 8 },
+  { "type": "pageBreak" }
+]
 ```
 
 Use explicit page breaks sparingly. Prefer natural flow and heading keep-with-next behavior.

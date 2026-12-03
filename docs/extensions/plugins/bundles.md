@@ -4,6 +4,9 @@
 
 Setsuna Plugin Bundle 用一个包同时分发 Skills、MCP 配置、Hooks、只读资源和可选的可执行扩展。普通用户可以在“能力 → 插件”市场选择内置插件，也可以通过页面标题栏的“导入本地插件”选择一个已准备好的 Bundle 目录；renderer 不会看到所选路径或 `.setsuna-plugin/plugin.json` 内容。随应用发布的内置插件统一使用 `schemaVersion: 2`；只有声明 `extension` 的 Bundle 才启动可执行 worker。旧的本地 `schemaVersion: 1` 静态 Bundle 继续兼容，但不再作为内置插件模板，详见 [可执行扩展 API v1](extensions.md)。
 
+- 自己编写插件时，先看下面的目录和 manifest。需要注册工具时，跟着[最小可执行扩展示例](extensions.md#最小-bundle)搭建。
+- 安装已有插件时，可以[导入本地 Bundle](#安装事务)或[从仓库安装](#从-openai-仓库安装)。如果包里是 `.codex-plugin/plugin.json`，先查[支持的 Codex 插件格式](#本地-codex-插件兼容)。让 Agent 代建或修改插件时，看[草稿、审批与验证](#agent-创建和更新)。
+
 ## 目录示例
 
 ```text

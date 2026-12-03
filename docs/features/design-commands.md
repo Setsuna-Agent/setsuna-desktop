@@ -4,13 +4,20 @@
 
 ## 组织图层和批量写入
 
-生成整页时，先用 `design_resources({kind:"styles"})` 查主题变量。整稿任务可以用一次 `setStyle` 建立缺少的变量，例如 `fields:{styles:{accent:{kind:"color",name:"主色",color:"#4F7CFF"},surface:{kind:"color",name:"卡片底色",color:"#FFFFFF"}}}`。建层时填充或描边直接引用 `styleId`，例如 `fills:[{color:"#4F7CFF",styleId:"accent"}]`。选区任务可以绑定已有变量。变量面板会列出已建的变量，编辑变量值后引用它的图层会一起更新。
+需要共用颜色或随主题变化时，用 `design_resources({kind:"styles"})` 查已有变量。整稿任务可用 `setStyle` 添加变量，例如 `fields:{styles:{accent:{kind:"color",name:"主色",color:"#4F7CFF"}}}`。建层时用 `fills:[{color:"#4F7CFF",styleId:"accent"}]` 绑定，之后改变量值会同步到引用它的图层。选区任务可绑定已有变量，单版方向稿也可直接写局部色值。
 
 页面区块和卡片各自使用画框。行、列和徽章可使用自动布局，图层名可独立于显示文案，例如 `card.orders.link`。文本给定 `width` 时默认使用固定宽度，省略宽度时随文字伸缩。徽章文字垂直居中可在定高画框上使用 `layout:{direction:"horizontal",align:"center",justify:"center",padding:0,gap:0}`。
 
-`design_edit` 的 `insert` 可以在画框上写 `children`，也可以用 `fields.layers` 一次插入多棵树。传 `dryRun:true` 会校验同一批命令和版本，成功返回 `validated:true, applied:false` 和 `layout`。编辑器在临时稿上复用组件投影、Yoga 布局和文字测量，返回目标层与重排层的实际宽高、画布边界，以及试算后任务范围内的裁切、文本溢出和 `fillInHug` 警告。`layout.layerCount`、`issueCount` 给出完整数量，尺寸和问题明细有长度限制。新层 ID 标记为 `temporary:true`，提交后以正式回执为准。运行时仍在文件锁内校验版本和选区。预检和正式建层共用字段校验。无效批次以 `INVALID_LAYERS` 返回 `applied:false` 和 `issues`，每项含字段路径、错误原因，有图层名时含 `layer`。布局缺少必填字段时给出编辑器默认值 `suggestedValue`。诊断超过传输预算时，`omitted` 给出省略条数。正式提交一批只需一次撤销。结果返回当前 `revision`、根图层 `ids`（最多 64 个）、根数量 `count` 和编辑条数 `changes`。画布确认保存版本后，`inserted` 还会返回最多 256 个新图层的 ID、父 ID、名称和最终边界，`insertedCount` 给出新层总数。用 `design_inspect({mode:"index",name:"card.orders.link"})` 可在任务范围内精确找层，同名图层会分别列出。
+用 `design_edit` 的 `insert` 在画框上写 `children`，或用 `fields.layers` 一次插入多棵树。一次提交对应一次撤销。使用 `run_code` 时按顺序 `await` 每次写入，下一次传入上一次的 `result.data.revision`。
 
-在 `run_code` 中依次 `await` 写入，下一次使用上一次的 `result.data.revision`。已保存、画布未确认刷新时返回 `applied:true,refreshed:false`；这时应重新检查稿件。版本冲突的错误包含 `code:"REVISION_CONFLICT",applied:false`。
+| 要确认的事 | 读哪个回执 |
+| --- | --- |
+| 还没写入，布局排得下吗？ | 传 `dryRun:true`。成功会返回 `validated:true, applied:false`。在 `layout` 里看布局解算后的实际宽高、边界，以及裁切、文本溢出和 `fillInHug`；`layerCount` 与 `issueCount` 是完整数量，明细有长度限制。标有 `temporary:true` 的 ID 只在试算中有效。 |
+| 一批命令为何被拒绝？ | `INVALID_LAYERS` 的 `issues` 指向无效字段，给出原因和已知图层名。缺少必填布局字段时可取 `suggestedValue`；`omitted` 表示省略的诊断数。预检与正式提交共用字段校验。 |
+| 实际写入了哪些层？ | 成功回执带当前 `revision`、根数量 `count`、根 ID `ids`（最多 64 个）与编辑数 `changes`。画布确认保存后，`insertedCount` 是新层总数，`inserted` 列出前 256 个新层的 ID、父 ID、名称与实际边界。还可用 `design_inspect({mode:"index",name:"card.orders.link"})` 查全部同名目标，必要时翻页。 |
+| 该重新读稿还是重试？ | `REVISION_CONFLICT, applied:false` 表示版本冲突，先读取当前版本再决定如何合并。`applied:true, refreshed:false` 表示已经保存，重新检查稿件即可。 |
+
+预检在临时稿上使用与编辑器相同的组件投影、Yoga 布局与文字测量。正式写入时 runtime 在文件锁内复查版本与任务选区。
 
 `insertSvg` 使用 SVG 声明的尺寸，省略尺寸时按 viewBox 或路径范围导入。可在同次调用传入父层坐标 `x/y`、`width/height` 和 `strokes`，只传宽或高时等比缩放。图标查询按名称子串匹配，精确同名优先，`exact:true` 只返回同名图标。`fields.icons` 可一次插入最多 64 个带各自位置和样式的 Lucide 图标，共用一次撤销。Harness 插入画框、闭合形状和文本时默认无描边，线段和箭头有可见描边。
 

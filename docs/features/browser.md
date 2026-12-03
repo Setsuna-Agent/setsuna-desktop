@@ -4,6 +4,8 @@ Feature 源码目录：`packages/features/browser/src/`
 
 Browser 是纵向内置 Feature：共享 contract、runtime 工具语义、main guest/CDP 控制、preload bridge 与 renderer 视图都由 `packages/features/browser` 持有。宿主只负责四端 composition、注入窗口/i18n/通知等窄能力，以及把 Feature 工具服务适配到通用 `ToolHost`。网页内容属于外部不可信上下文。
 
+如果网页能手动打开，但 Agent 提示找不到页面，先沿[标签注册](#tab-注册)检查会话、窗口与 guest 的关联。若能取得截图却无法继续操作，检查[浏览器动作](#输入动作)使用的目标与[快照引用](#snapshot)是否仍有效。扩展无法安装、恢复或取得权限时，查[扩展支持](#chrome-扩展商店)。
+
 ## 模块组成
 
 | 目录/文件 | 职责 |
@@ -133,27 +135,53 @@ Tab 销毁、导航和重新注册都会清理 snapshot/ref 与 CDP 状态。
 
 ## Chrome 扩展商店
 
+### 安装、更新与持久化
+
 工具栏的扩展菜单和设置的扩展管理页均可进入 Chrome Web Store，商店详情页的添加按钮调用主进程安装。采用 MIT 的 `electron-chrome-web-store@0.13.0`，保持 Electron 原生扩展 API 的兼容范围；未引入 `electron-chrome-extensions`。商店安装与其他浏览器的批量导入支持 Manifest V3；本地目录安装支持 Manifest V2/V3。依赖未实现的 Chrome API 的扩展可能安装成功但无法完整工作。
 
 本地安装由 `main/extensions/installation/` 负责文件快照与原子提交，复用导入链路的文件数量/体积限制和符号链接拒绝策略。先复制并校验快照，再确认其中声明的权限；确认期间修改源目录不会改变将要加载的代码。文件保存到 browser partition 的 `Extensions/<id>/<version>_0`，源目录清理后仍可运行。保留 manifest key；没有 key 时根据规范化的原始目录生成稳定身份，并只写入应用自己的副本。已有 ID 不覆盖、不重新启用；原生加载失败或取消时卸载并删除此次提交，迟到加载不能复活取消的安装。取消后原生请求尚未完成时仍保留该 ID 的加载占用，阻止重试与旧请求的卸载竞态，其他扩展不受影响。启停、卸载和后台重启恢复沿用现有扩展服务。
 
 Agent 通过 `browser_install_extension` 安装、`browser_extensions` 查询已安装与停用扩展，无需访问 `chrome://extensions`。工具由 runtime 遵循既有审批策略，禁止只读 turn 安装；源目录按真实路径限制在当前工作区内，再通过已认证 Browser control bridge 将目录与匹配的规范化工作区根交给 main。Main 在生成快照时重新校验归属，复制逐项拒绝被替换为符号链接的路径，不能把 runtime 校验后的目录替换成工作区外目标。手动安装使用原生权限确认，Agent 安装沿用工具审批。查询与安装只在自身请求中等待扩展恢复，不进入主界面就绪链路。`packages/features/browser/test/integration/unpacked.electron.test.ts` 覆盖真实 runtime → HTTP bridge → Main Feature → native session 加载、MV2 后台请求拦截、MV2/MV3 内容脚本、源文件清理后的重启恢复、重复安装、拒绝确认、快照隔离与失败/取消回滚。
 
-Electron 原生 MV2 后台页面使用共享 preload world，直接调用 `contextBridge.executeInMainWorld` 会让整个扩展 preload 失败。`preload/extension-world.ts` 按现有 `process.contextIsolated` 选择执行方式；扩展 API 仍先通过 main 的真实 frame 身份认证，不修改网页或弹窗的安全配置。缺失的 MV2 `browserAction` 使用宿主 action 状态提供图标、标题、弹窗读写和点击事件，原生 MV3 action 保留原有行为；未提供徽标功能时返回明确错误。声明 `privacy` 的扩展可发现常用网络预测、WebRTC 与 hyperlink auditing 的 ChromeSettings 入口，但读写均返回未支持错误，不伪造设置成功或隐私保证。
+安装确认列出权限、host permissions 和静态 content script 的网站匹配范围。商店 preload 和 IPC 都严格限制到 `https://chromewebstore.google.com` 的顶层页面；安装还校验 guest 所属桌面窗口、session 和确认期间的导航状态。下载沿用 browser session 的代理，宿主 composition 在 Browser Feature 前初始化代理，以便恢复的后台 worker 也使用正确路由。
 
-设置 `SETSUNA_UBLOCK_EXTENSION_DIRECTORY` 指向原版 uBlock Origin Chromium 解压目录后，运行 `pnpm test:integration packages/features/browser/test/integration/unpacked.electron.test.ts` 可验证真实后台初始化、原版弹窗通信、当前网页关联、自定义过滤规则阻断请求，以及允许请求确实到达本地服务器。测试使用临时 profile，不改原始扩展和用户数据；原版扩展可能访问自身的订阅更新地址。Electron 会将部分 webview 请求的原生 `webRequest.tabId` 标为 `-1`，因此该验证不代表页面级请求统计、开关及全部旧版 API 已兼容。
+扩展保存在 browser partition 的 `Extensions/<id>/<version>_0/`，属于既有 browser-data 数据目录；`extensions-state.json` 原子保存停用 ID，启动只加载启用的扩展。安装目录扫描验证 manifest key 对应的 ID、版本及真实路径，停用条目仍显示在设置管理页。停用扩展的 manifest 名称由 `localization.ts` 解析，沿用 Chromium 当前语言、基础语言、扩展默认语言的回退顺序；语言资源同样限制在扩展目录内，重启后不会展示 `__MSG_...__` 占位符。启停与卸载在主进程串行执行，停用会卸载原生扩展、关闭弹窗/设置窗口并清理 action 状态，保留安装文件及扩展数据；清除网站数据也排除停用扩展的 origin。扩展页面使用独立沙箱窗口及同一 browser session，不加载桌面 preload；HTTP(S) 新窗口请求回到内置浏览器。弹窗通过 renderer 传入的图标位置贴近工具栏显示，采用无标题栏窗口，以 Electron 的 preferred size 随内容调整大小（上限 800 × 600，并限制在屏幕可用区域）；失焦、Escape 或宿主移动/缩放时关闭，同一宿主只保留一个扩展弹窗。设置页仍使用普通窗口。图标经过目录、符号链接和体积检查后才转换为图片数据发往 renderer。
+
+`patches/electron-chrome-web-store@0.13.0.patch` 修正上游的 origin 前缀校验、ID/版本路径校验、下载代理和超时；下载 manifest 必须与确认的版本一致且不能新增权限或网站匹配范围，失败清理临时解包目录。自动更新暂未启用，后续需要先实现新增权限的重新确认。当前不提供 Chrome 账号同步或完整的 tabs/action API 兼容层。
+
+### 后台恢复与兼容性验证
 
 遵守全局 [启动性能硬性约束](../architecture/runtime-flows.md#启动性能约束硬性)：`main/feature.ts` 完成浏览器控制 server、IPC 和安全边界后启动独立的扩展恢复任务，不等待安装扫描、原生扩展加载或后台 worker。元数据通过既有事件更新；扩展安装/启停/权限修改只在自身操作链中等待恢复完成，避免覆盖已保存的停用或授权状态。`service.ts` 加载原生扩展后交给 `worker-startup.ts` 的后台队列，最多同时启动 4 个 worker；队列不进入原生加载或主界面就绪等待，排队期间不创建注册监听和超时，卸载时移除对应任务。冷注册保留有界等待，匹配扩展 origin 的未捕获 JavaScript 启动异常会立即结束等待并释放名额。[Electron 43.7.7 的原生启动拒绝](https://github.com/electron/electron/blob/v43.7.7/shell/browser/api/electron_api_service_worker_context.cc#L244-L249) 不区分注册竞态与脚本失败，不能直接把普通拒绝判为确定失败。服务的 lifetime 同时绑定 Feature scope，draining 会取消排队操作和 worker 等待，释放时移除监听/定时器并卸载迟到完成的原生加载，不等待后台超时，也不会在关闭后重新注册 preload。
 
 `packages/features/browser/test/integration/extension-startup.electron.test.ts` 在隔离的 Electron profile 中挂起原生加载，验证浏览器控制接口仍可用，扩展关闭后的迟到加载会被卸载。它还验证真实 worker 的未捕获错误，以及一个 MV2 后台页等待脚本时另一个后台页可以收到启动事件。并发上限、排队取消和超时后的启动通知由 `worker-startup.test.ts` 使用受控时钟和注册事件验证。
 
+Electron 原生 MV2 后台页面使用共享 preload world，直接调用 `contextBridge.executeInMainWorld` 会让整个扩展 preload 失败。`preload/extension-world.ts` 按现有 `process.contextIsolated` 选择执行方式；扩展 API 仍先通过 main 的真实 frame 身份认证，不修改网页或弹窗的安全配置。缺失的 MV2 `browserAction` 使用宿主 action 状态提供图标、标题、弹窗读写和点击事件，原生 MV3 action 保留原有行为；未提供徽标功能时返回明确错误。声明 `privacy` 的扩展可发现常用网络预测、WebRTC 与 hyperlink auditing 的 ChromeSettings 入口，但读写均返回未支持错误，不伪造设置成功或隐私保证。
+
+设置 `SETSUNA_UBLOCK_EXTENSION_DIRECTORY` 指向原版 uBlock Origin Chromium 解压目录后，运行 `pnpm test:integration packages/features/browser/test/integration/unpacked.electron.test.ts` 可验证真实后台初始化、原版弹窗通信、当前网页关联、自定义过滤规则阻断请求，以及允许请求确实到达本地服务器。测试使用临时 profile，不改原始扩展和用户数据；原版扩展可能访问自身的订阅更新地址。Electron 会将部分 webview 请求的原生 `webRequest.tabId` 标为 `-1`，因此该验证不代表页面级请求统计、开关及全部旧版 API 已兼容。
+
+恢复启用扩展时，MV3 worker 或 MV2 后台页就绪后由宿主投递一次 `runtime.onStartup`，使用原有身份认证通道。MV3 worker 的主动启动等待超时会释放队列名额。如果它随后进入原生 `running` 状态，宿主仍会投递这次启动通知。首次安装、停用后重新启用、worker 再次唤醒都不会重复投递。Electron 当前把每次加载当作 fresh install（[原生实现](https://github.com/electron/electron/blob/v43.7.7/shell/browser/extensions/electron_extension_loader.cc)），原生验证中没有触发此启动事件；仅暴露事件对象不能替代实际生命周期通知。`page-startup.ts` 观察原生 MV2 文档完成加载；已完成的文档在其执行上下文中检查 readyState，确认扩展脚本已注册监听。后台页等待有独立超时，并在加载失败、卸载、销毁或 Feature 关闭时释放；不阻塞恢复下一个扩展或主界面就绪。Vue Telescope 依靠该事件清理跨重启的标签 ID 缓存，否则新进程的 iTab 标签可能复用旧网站 ID，导致它向不存在的网页脚本发消息。宿主不改写第三方脚本或清空其存储；Vue Telescope 原版在同一运行期间从已检测网站导航到扩展页面时仍可能产生未处理的消息拒绝，这属于其自身未校验接收端的行为，原生 `tabs.sendMessage` 的拒绝语义保持不变。
+
+`main/extensions/contents-lifecycle.ts` 让来宾跟踪、各 API 通道和扩展子 frame 共用每个 WebContents 的导航/销毁观察入口，保持模块各自的清理回调。取消最后一个订阅即移除原生监听；销毁时清理所有 frame、授权、消息和面板状态。重复跟踪同一页面不会叠加 action 或用户脚本监听，释放用户脚本服务也会停止仍存活页面的跟踪。真实 Electron 集成测试检查导航、停用/启用、弹窗和关闭期间不再产生 `MaxListenersExceededWarning`，不提高监听上限。
+
+`packages/features/browser/test/integration/extension-apis.electron.test.ts` 使用隔离 profile 和隐藏窗口验证原生 frame/worker 的权限确认、重启恢复、撤销、Cookie 分区隔离与精确删除，以及共享收藏夹修改、managed 默认值、图标读取与 CSP、一次性 profile 启动事件，同时检查真实加载日志的分类。设置 `SETSUNA_COOKIE_EDITOR_EXTENSION_DIRECTORY`、`SETSUNA_ITAB_EXTENSION_DIRECTORY`、`SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY` 可验证本机原版扩展的 worker 启动和对应调用；`SETSUNA_VUE_TELESCOPE_EXTENSION_DIRECTORY` 验证 Vue Telescope 原版网页脚本与 worker 交换检测数据，并确认发送到未注入脚本的空白页面仍按原生语义拒绝。原版组合还会执行 iTab 授权按钮的真实权限处理函数，在重启复用相同标签 ID 时验证 Vue Telescope 自行清理旧缓存，检查没有未处理的连接错误。只复制安装文件到临时 profile，网络使用本地响应，不修改原安装或用户数据。
+
+隐藏窗口集成测试走真实 Electron webview 和商店 bridge，覆盖取消安装、权限不一致拒绝、CRX 安装、content script/storage、MV3 worker 的动态 action 更新及导航清理、按标签页选择弹窗、扩展页面隔离、停用及跨进程恢复、并发启停、重新启用和停用后卸载；网络使用固定测试协议响应，不访问真实商店。`side-panels.electron.test.ts` 另行覆盖无弹窗 action 点击、配置切换、Promise/回调错误、窗口/标签页归属和停用清理。它使用独立扩展页面注册处理器，等待侧栏配置的 IPC 回包后再开始操作，不依赖原生 Worker 冷注册速度；Worker 启动由独立的启动测试覆盖，关闭时配置被初始化回写的场景由受控单元测试覆盖。可通过 `SETSUNA_SIDEPANEL_EXTENSION_DIRECTORY` 指向本地原版扩展安装目录，验证复制到独立临时 profile 后的点击和页面脚本加载，不读取用户的扩展存储。单元测试聚焦桌面及扩展 IPC 身份边界、manifest URL/图标路径、安装目录校验、状态持久化失败、权限展示的数据来源、标签页 action 覆盖优先级、设置管理入口和新标签页启停/卸载状态流转。
+
+### 工具栏、侧栏和新标签页
+
 菜单内图钉可固定或取消固定扩展，固定图标显示在工具栏拼图入口旁；菜单名称与固定图标共用 action 入口，先打开声明或动态设置的弹窗，没有弹窗则交给扩展的 `action.onClicked` 或侧边栏行为。设置入口独立保留。管理弹层与固定图标的右键菜单使用共享组件的 modal 行为，让网页视图上方的外部点击先关闭菜单，避免 guest 内的指针事件无法冒泡到宿主。右键菜单提供扩展设置（有设置页时）、取消固定和卸载。固定顺序以选择顺序保存到 renderer 的版本化 localStorage，跨标签页及窗口同步，重启后恢复；工具栏及快捷菜单只展示启用的扩展，停用不移除固定记录，重新启用后恢复原有位置。
+
+工具栏以 `action.default_icon`（兼容旧清单的 `browser_action` / `page_action`）为初始图标，缺失时回退到应用图标；列表和新标签页保留应用图标。独立扩展 preload 观察扩展页面及 MV3 worker 中成功的原生 `chrome.action.setIcon`、`setPopup`、`setTitle` 调用，保留 Chromium 的校验、Promise 与回调行为。框架检测由扩展自身完成，宿主按 guest WebContents ID 保存图标、提示及弹窗覆盖值，并在主文档导航提交、标签页销毁或扩展卸载时清理；全局覆盖值和标签页覆盖值按 Chrome 的优先级合并。图标支持路径、尺寸字典和 ImageData，读取仍受扩展目录边界、来源身份与体积限制；普通网站不暴露更新通道。此桥接不补齐其他 Chrome API。
 
 `main/extensions/ui.ts` 与 `side-panels.ts` 承载 `chrome.sidePanel` 的配置、启停、打开/关闭事件以及 `setPanelBehavior` 的图标切换行为。扩展侧栏在当前浏览器页面右侧使用同一 partition 的受限 webview，沿用扩展 preload，不能访问桌面 preload；只接受调用扩展自己的页面和已登记来宾/宿主窗口。renderer 的 `BrowserExtensionPanelHost` 由工作区窗口持有，标签页通过 slot 预留空间；固定窗口层跟随可见 slot，不移动或重建 guest DOM。全局侧栏跨标签复用同一个 guest，切换或隐藏浏览器时保留草稿、滚动和连接。全局配置与按 WebContents ID 指定的配置分开维护，窗口查询返回当前面板，带标签 ID 的查询仍过滤归属；停用、卸载、所属窗口关闭或指定标签页销毁时清理对应面板。Worker 启动后订阅打开事件时，通过 RPC 回复同步已打开面板，避免初始化期间丢失异步事件。普通网站不能获取此 API。补齐的 `windows.get/getCurrent/getLastFocused/getAll/onFocusChanged` 仅描述已登记桌面浏览器窗口；扩展页面的当前窗口由真实所属窗口决定，不随其他窗口中的点击变化。
 
 同一窗口的聊天网页和侧栏网页应用共用一个扩展侧栏宿主，切换时保留扩展文档和连接。扩展侧栏的 HTTP(S) 弹窗沿用来源网页的会话。主进程先保留早于 guest 登记的弹窗请求，等侧栏确定来源页后再打开。窗口级侧栏随当前网页更新来源，隐藏期间已失去来源的弹窗会被丢弃。扩展文档本身不进入会话的网页列表。
 
 全局侧栏的图标切换按窗口与扩展判断，不绑定最初打开的标签；只有标签专属面板比较标签 ID。已配置图标切换行为且面板已打开时，关闭直接使用当前宿主状态，不等待 Worker 唤醒，避免初始化期间的配置回写改变这次关闭操作。打开尚未配置的面板仍通过原有 Worker 唤醒和事件链路。`windows.getLastFocused` 使用窗口聚焦记录，不受上次工具栏点击归属影响。
+
+支持 `chrome_url_overrides.newtab`：新标签页和首页按钮加载扩展声明的本地页面；多个扩展声明时，以安装目录创建时间选择最近安装且启用的扩展，重启后保持一致。页面沿用受限 webview，仅放行已安装且已加载的启用扩展 origin，不开放任意 `chrome-extension:` 地址。新标签页仍以内部首页地址持久化；停用或卸载后切换到剩余的新标签页扩展或内置首页，异步扩展元数据不会覆盖用户已打开的网站。此接管不补齐扩展需要的其他 Chrome API。
+
+### 权限声明、授权和标签可见性
 
 `main/extensions/system-apis.ts` 与 `preload/extension-system.ts` 按清单权限承载缺失的扩展 API，复用来自真实 frame/worker 的身份校验。Debugger 只允许已登记 HTTP(S)/空白网页的单独 CDP 会话，拒绝桌面和扩展页面、Browser/Target 全局命令与本地文件导航；释放扩展时断开会话。Commands 读取平台快捷键并路由真实来宾输入；ContextMenus 支持平铺菜单及点击事件；Downloads 提供当前运行期间真实下载的查询、变更与显示位置；WebNavigation 提供 `getFrame/getAllFrames`、实际新标签创建和网页 frame 提交事件，使用统一的 extension frame ID。导航监听器分别保存注册时的 URL 过滤条件，条件内取交集、条件间取并集；支持 host/path/query/url 字符串、scheme/port 和可由 JavaScript 处理的 RE2 正则子集，未支持的 CIDR 或正则条件在注册时明确报错。Electron 的 [did-frame-navigate](https://www.electronjs.org/docs/latest/api/web-contents#event-did-frame-navigate) 未提供 Chrome 的 `transitionType` 和 `transitionQualifiers`；此兼容事件不填入猜测值，依赖这些字段的扩展仍不兼容。未实现的方法不返回伪造成功，其他 Chrome API 仍受 Electron 的兼容范围限制。
 
@@ -167,35 +195,19 @@ API 桥按必需与可选权限声明在文档和 worker 首次加载时安装�
 
 原生弹窗会成为 Chromium 的活动标签。`tabs.get`、无活动过滤的查询、`active:true/false` 与 `highlighted` 查询共用宿主窗口的真实选择状态，现有 `setActiveTab` IPC 与 guest 注册同步选择，因此标签栏切换不依赖网页焦点或再次打开弹窗；激活早于注册时，在真实 guest 注册后补齐。当前窗口按调用扩展文档的所属窗口定位；`lastFocusedWindow` 和后台上下文的 `currentWindow` 与 `windows.getLastFocused()` 复用同一焦点记录，扩展子窗口聚焦时记入所属桌面窗口，避免主窗口均失焦后退回第一个窗口。网页不会同时落入活动与非活动结果，导航事件中的活动字段也沿用该状态。仍由 Chromium 校验其他过滤条件，再按现有权限筛选敏感字段。宿主选择覆盖仅用于所属窗口的受管 webview；回到首页、隐藏面板或关闭当前 guest 后，不再提供活动网页，不回退到任意后台网页。扩展设置页、弹窗及 `tabs.create` 创建的文档保留原生窗口/活动过滤的匹配集合与字段；放宽 webview 候选时不会引入原生查询未命中的文档。`webNavigation` 的导航提交和新标签事件在等待后台启动后、实际投递前重新检查当前权限，撤销期间等待的事件不再投递。
 
-撤销 `nativeMessaging` 成功时同步关闭该扩展的已有 Port、终止本机宿主并释放 worker 任务；尚在查询本机宿主注册信息的连接也会关闭，查询的迟到结果不能再启动进程。这些资源清理不等待权限事件的 worker 唤醒与投递。
+`main/extensions/capabilities.ts` 集中声明已接入兼容层的权限，与 API bootstrap 和可选授权共用。`load-diagnostics.ts` 只整理受管安装的 Electron `ExtensionLoadWarning`：兼容层已提供的权限不重复报告 unknown，真正未支持的权限（含 MV3 的 `webRequestBlocking`）按扩展与安装版本汇总一次；未知格式或其他清单问题仍输出原始警告。保留普通进程警告、加载失败和 worker 异常，启用 `--trace-warnings` 时输出完整原生诊断。诊断路由随扩展服务启动/释放，多个服务共享路由，不修改扩展清单和权限授权。
+
+### 图标、Cookie 与本机消息接口
 
 `main/extensions/favicons.ts` 提供 MV3 的 `favicon` 权限及 `runtime.getURL('/_favicon/')` 图标资源（[Chrome 文档](https://developer.chrome.com/docs/extensions/how-to/ui/favicons)）。Electron 的原生入口缺少图标后端；兼容 preload 仅将调用者自己的这一资源映射到图片专用协议，其他 `getURL` 调用仍走原生实现。地址由真实 frame/worker 的 bootstrap 发放并绑定其生命周期，加载前后都检查实际权限、安装版本和上下文是否仍存活；普通网页不能获取该通道。图片请求沿用网站所属 session，从当前页面的图标候选或 `/favicon.ico` 按需读取；不允许本地文件、页面导航或脚本资源，撤销/卸载或关闭上下文后连进行中的读取也不能交付。网络超时、响应体积和并发数都有上限，图片解码留在 guest，启动时不预取网站图标。宿主在 `app.ready` 前经 main composition 调用 `registerExtensionFaviconScheme`，实际 session handler 则在加载扩展前安装；协议仅为已授权图片绕过扩展的 image CSP，不能返回其他内容。不注册 session 的 `webRequest` 钩子，原生验证发现这会干扰油猴的脚本安装拦截。当前不处理直接拼接的 `chrome-extension://.../_favicon/`、旧版 `chrome://favicon/` 或普通网站中的原生 content script 资源请求。iTab 授权使用的 `tabs`、`favicon` 和 `<all_urls>` 已接入，搜索面板使用标准 `getURL('/_favicon/')` 调用。
 
 图标最多并发读取 16 个，超出部分按请求顺序排队，出队时重新检查上下文、安装版本和权限；关闭上下文、取消请求或释放服务会立即移除相应等待请求。普通图片加载无需重试，批量请求也不会因暂时满额返回 429。
 
-恢复启用扩展时，MV3 worker 或 MV2 后台页就绪后由宿主投递一次 `runtime.onStartup`，使用原有身份认证通道。MV3 worker 的主动启动等待超时会释放队列名额。如果它随后进入原生 `running` 状态，宿主仍会投递这次启动通知。首次安装、停用后重新启用、worker 再次唤醒都不会重复投递。Electron 当前把每次加载当作 fresh install（[原生实现](https://github.com/electron/electron/blob/v43.7.7/shell/browser/extensions/electron_extension_loader.cc)），原生验证中没有触发此启动事件；仅暴露事件对象不能替代实际生命周期通知。`page-startup.ts` 观察原生 MV2 文档完成加载；已完成的文档在其执行上下文中检查 readyState，确认扩展脚本已注册监听。后台页等待有独立超时，并在加载失败、卸载、销毁或 Feature 关闭时释放；不阻塞恢复下一个扩展或主界面就绪。Vue Telescope 依靠该事件清理跨重启的标签 ID 缓存，否则新进程的 iTab 标签可能复用旧网站 ID，导致它向不存在的网页脚本发消息。宿主不改写第三方脚本或清空其存储；Vue Telescope 原版在同一运行期间从已检测网站导航到扩展页面时仍可能产生未处理的消息拒绝，这属于其自身未校验接收端的行为，原生 `tabs.sendMessage` 的拒绝语义保持不变。
-
 `main/extensions/cookies.ts` 提供 `cookies.get/getAll/getAllCookieStores/set/remove/onChanged`，只访问内置浏览器 partition，读写与事件同时检查 `cookies` 权限和网站范围，拒绝其他 cookie store。写入结果按域、名称和实际路径查询，允许创建 URL 与指定 Cookie 路径不同。Chrome 和 Electron 的事件原因统一映射；删除按目标 Cookie 的域和路径精确过期，避免 Electron 的原生 remove 同时删除多个同名条目。Electron 当前 Cookie API 不提供 partition key，明确拒绝指定 partition key 的操作。`main/extensions/bookmarks.ts` 提供收藏夹树查询、搜索、更新和删除，读写现有桌面收藏夹集合；固定脚本仅在已登记桌面窗口中访问该集合，不向扩展暴露桌面 API，比较并写入旧值以避免覆盖其他窗口的并发编辑，保留迁移备份并拒绝修改根目录或覆盖损坏数据。`storage.managed` 按未配置企业策略的只读空集合提供查询和默认值，不再调用 Electron 必然失败的 managed 后端；不提供企业策略配置或写入。
-
-`main/extensions/capabilities.ts` 集中声明已接入兼容层的权限，与 API bootstrap 和可选授权共用。`load-diagnostics.ts` 只整理受管安装的 Electron `ExtensionLoadWarning`：兼容层已提供的权限不重复报告 unknown，真正未支持的权限（含 MV3 的 `webRequestBlocking`）按扩展与安装版本汇总一次；未知格式或其他清单问题仍输出原始警告。保留普通进程警告、加载失败和 worker 异常，启用 `--trace-warnings` 时输出完整原生诊断。诊断路由随扩展服务启动/释放，多个服务共享路由，不修改扩展清单和权限授权。
-
-`main/extensions/contents-lifecycle.ts` 让来宾跟踪、各 API 通道和扩展子 frame 共用每个 WebContents 的导航/销毁观察入口，保持模块各自的清理回调。取消最后一个订阅即移除原生监听；销毁时清理所有 frame、授权、消息和面板状态。重复跟踪同一页面不会叠加 action 或用户脚本监听，释放用户脚本服务也会停止仍存活页面的跟踪。真实 Electron 集成测试检查导航、停用/启用、弹窗和关闭期间不再产生 `MaxListenersExceededWarning`，不提高监听上限。
-
-`packages/features/browser/test/integration/extension-apis.electron.test.ts` 使用隔离 profile 和隐藏窗口验证原生 frame/worker 的权限确认、重启恢复、撤销、Cookie 分区隔离与精确删除，以及共享收藏夹修改、managed 默认值、图标读取与 CSP、一次性 profile 启动事件，同时检查真实加载日志的分类。设置 `SETSUNA_COOKIE_EDITOR_EXTENSION_DIRECTORY`、`SETSUNA_ITAB_EXTENSION_DIRECTORY`、`SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY` 可验证本机原版扩展的 worker 启动和对应调用；`SETSUNA_VUE_TELESCOPE_EXTENSION_DIRECTORY` 验证 Vue Telescope 原版网页脚本与 worker 交换检测数据，并确认发送到未注入脚本的空白页面仍按原生语义拒绝。原版组合还会执行 iTab 授权按钮的真实权限处理函数，在重启复用相同标签 ID 时验证 Vue Telescope 自行清理旧缓存，检查没有未处理的连接错误。只复制安装文件到临时 profile，网络使用本地响应，不修改原安装或用户数据。
 
 `main/extensions/native-messaging/` 实现 `runtime.connectNative/sendNativeMessage`。宿主来自应用数据目录的 `NativeMessagingHosts` 注册清单，或当前用户/系统 Chrome、Edge、Chromium 的 macOS 注册文件和 Windows 注册表；扩展不能通过 IPC 指定可执行路径。连接前检查 `nativeMessaging` 权限、清单名称、stdio 类型及精确 `allowed_origins`，以无 shell 子进程交换带长度前缀的 UTF-8 JSON。消息大小遵循原生协议限制，不记录宿主输出；Port 保持所属 MV3 worker 存活，关闭文档、停用/卸载扩展或退出应用时释放进程和任务。ChatGPT 扩展保留原版后台与侧栏，通过已注册的本机宿主启动其聊天服务，不把等待页替换成独立聊天实现。
 
-工具栏以 `action.default_icon`（兼容旧清单的 `browser_action` / `page_action`）为初始图标，缺失时回退到应用图标；列表和新标签页保留应用图标。独立扩展 preload 观察扩展页面及 MV3 worker 中成功的原生 `chrome.action.setIcon`、`setPopup`、`setTitle` 调用，保留 Chromium 的校验、Promise 与回调行为。框架检测由扩展自身完成，宿主按 guest WebContents ID 保存图标、提示及弹窗覆盖值，并在主文档导航提交、标签页销毁或扩展卸载时清理；全局覆盖值和标签页覆盖值按 Chrome 的优先级合并。图标支持路径、尺寸字典和 ImageData，读取仍受扩展目录边界、来源身份与体积限制；普通网站不暴露更新通道。此桥接不补齐其他 Chrome API。
-
-安装确认列出权限、host permissions 和静态 content script 的网站匹配范围。商店 preload 和 IPC 都严格限制到 `https://chromewebstore.google.com` 的顶层页面；安装还校验 guest 所属桌面窗口、session 和确认期间的导航状态。下载沿用 browser session 的代理，宿主 composition 在 Browser Feature 前初始化代理，以便恢复的后台 worker 也使用正确路由。
-
-扩展保存在 browser partition 的 `Extensions/<id>/<version>_0/`，属于既有 browser-data 数据目录；`extensions-state.json` 原子保存停用 ID，启动只加载启用的扩展。安装目录扫描验证 manifest key 对应的 ID、版本及真实路径，停用条目仍显示在设置管理页。停用扩展的 manifest 名称由 `localization.ts` 解析，沿用 Chromium 当前语言、基础语言、扩展默认语言的回退顺序；语言资源同样限制在扩展目录内，重启后不会展示 `__MSG_...__` 占位符。启停与卸载在主进程串行执行，停用会卸载原生扩展、关闭弹窗/设置窗口并清理 action 状态，保留安装文件及扩展数据；清除网站数据也排除停用扩展的 origin。扩展页面使用独立沙箱窗口及同一 browser session，不加载桌面 preload；HTTP(S) 新窗口请求回到内置浏览器。弹窗通过 renderer 传入的图标位置贴近工具栏显示，采用无标题栏窗口，以 Electron 的 preferred size 随内容调整大小（上限 800 × 600，并限制在屏幕可用区域）；失焦、Escape 或宿主移动/缩放时关闭，同一宿主只保留一个扩展弹窗。设置页仍使用普通窗口。图标经过目录、符号链接和体积检查后才转换为图片数据发往 renderer。
-
-支持 `chrome_url_overrides.newtab`：新标签页和首页按钮加载扩展声明的本地页面；多个扩展声明时，以安装目录创建时间选择最近安装且启用的扩展，重启后保持一致。页面沿用受限 webview，仅放行已安装且已加载的启用扩展 origin，不开放任意 `chrome-extension:` 地址。新标签页仍以内部首页地址持久化；停用或卸载后切换到剩余的新标签页扩展或内置首页，异步扩展元数据不会覆盖用户已打开的网站。此接管不补齐扩展需要的其他 Chrome API。
-
-`patches/electron-chrome-web-store@0.13.0.patch` 修正上游的 origin 前缀校验、ID/版本路径校验、下载代理和超时；下载 manifest 必须与确认的版本一致且不能新增权限或网站匹配范围，失败清理临时解包目录。自动更新暂未启用，后续需要先实现新增权限的重新确认。当前不提供 Chrome 账号同步或完整的 tabs/action API 兼容层。
-
-隐藏窗口集成测试走真实 Electron webview 和商店 bridge，覆盖取消安装、权限不一致拒绝、CRX 安装、content script/storage、MV3 worker 的动态 action 更新及导航清理、按标签页选择弹窗、扩展页面隔离、停用及跨进程恢复、并发启停、重新启用和停用后卸载；网络使用固定测试协议响应，不访问真实商店。`side-panels.electron.test.ts` 另行覆盖无弹窗 action 点击、配置切换、Promise/回调错误、窗口/标签页归属和停用清理。它使用独立扩展页面注册处理器，等待侧栏配置的 IPC 回包后再开始操作，不依赖原生 Worker 冷注册速度；Worker 启动由独立的启动测试覆盖，关闭时配置被初始化回写的场景由受控单元测试覆盖。可通过 `SETSUNA_SIDEPANEL_EXTENSION_DIRECTORY` 指向本地原版扩展安装目录，验证复制到独立临时 profile 后的点击和页面脚本加载，不读取用户的扩展存储。单元测试聚焦桌面及扩展 IPC 身份边界、manifest URL/图标路径、安装目录校验、状态持久化失败、权限展示的数据来源、标签页 action 覆盖优先级、设置管理入口和新标签页启停/卸载状态流转。
+撤销 `nativeMessaging` 成功时同步关闭该扩展的已有 Port、终止本机宿主并释放 worker 任务；尚在查询本机宿主注册信息的连接也会关闭，查询的迟到结果不能再启动进程。这些资源清理不等待权限事件的 worker 唤醒与投递。
 
 ### 用户脚本和扩展详情
 

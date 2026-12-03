@@ -45,7 +45,7 @@ packages/features/<feature>/
 | `automation` | `automation` | O | — | — | O | 对话创建定时任务、本机调度、无人值守执行与删除任务后的运行记录保留 |
 | `browser` | `browser` | R | R | B | R | 内置浏览器、guest/CDP 控制、Agent Browser tools |
 | `collaboration` | `collaboration` | O | — | — | O | 子任务/协作线程状态、投影与 spawn result |
-| `computer-use` | `computer-use` | R | R | B | R | 独立会话授权、受监督主桌面截图/基础输入与急停 |
+| `computer-use` | `computer-use` | R | R | B | R | macOS 后台窗口、Windows 主屏的截图与输入，会话授权和急停 |
 | `conversation-debug` | `conversation-debug` | O | — | — | O | 调试设置、事件/trace 查询与时间线面板 |
 | [`design`](design.md) | `design` | O | O | B | O | 原生图层画布、随稿标注、编辑与撤销重做、源包导出、局域网只读预览、外部设计 MCP |
 | `diagnostics` | `diagnostics` | — | O | B | O | 本机诊断日志、限量轮转、固定目录访问与设置入口 |
@@ -69,7 +69,7 @@ packages/features/<feature>/
 | `usage` | `usage` | O | — | — | O | Usage 持久化、聚合、线程实时补齐与统计 UI |
 | `vision-recognition` | `vision-recognition` | O | — | — | O | 视觉模型选择、附件识别、测试与 Plugin 详情贡献 |
 | `windows-sandbox` | `windows-sandbox` | R | R | B | R | Windows sidecar、隔离执行、受控出口与管理 UI |
-| `workspace-apps` | `workspace-apps` | — | R | B | R | IDE/系统应用发现、结构化打开和 launcher |
+| `workspace-apps` | `workspace-apps` | — | R | B | R | IDE 与系统应用发现、工作区及文件的打开方式 |
 | `workspace-dependencies` | `workspace-dependencies` | O | — | — | O | 托管 Node/Python/uv、包源、诊断与修复 |
 
 各包的公开入口和进程登记可以在下方的装配入口核对。

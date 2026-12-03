@@ -26,7 +26,7 @@ The CSS includes `sa-app`, `sa-page-header`, `sa-toolbar`, `sa-stack`, and `sa-g
 
 ## Theme colors
 
-The sandbox inherits neither `--app-*` variables nor `.sd-*` styles. Use these host-supplied variables; the base CSS already does:
+The host forwards theme values to the sandbox. For an HTML document page, use the following `--setsuna-*` aliases from the bundled base CSS. React apps can also use the host tokens exposed by the SDK.
 
 | Variable | Purpose |
 | --- | --- |

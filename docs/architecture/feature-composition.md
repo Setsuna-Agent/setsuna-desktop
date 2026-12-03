@@ -13,7 +13,7 @@ Setsuna Desktop 用纵向 Feature 收拢跨 contracts、runtime、Electron main/
 ## 所有权边界
 
 ```text
-packages/features/<feature>
+packages/features/<feature>/src/
   ├─ contracts  跨进程 DTO、Capability、operation、event、settings
   ├─ runtime    use case、route、tool、projection、service
   ├─ renderer   typed controller、Slot contribution、messages、style
@@ -51,9 +51,9 @@ const { composition, messages } = await rendererFeatures.activate({
 });
 ```
 
-四个进程遵循同一模式：
+这四个执行环境各有一个装配入口。preload 在窗口的隔离环境中运行，与页面的 renderer 共享操作系统进程。
 
-| 进程 | API 自动负责 |
+| 执行环境 | 装配时负责的工作 |
 | --- | --- |
 | runtime | 启动策略、settings 静态登记、依赖排序、激活与清理 |
 | renderer | 启动策略、messages 合并、scope-bound `ctx.ui`、激活与清理 |
@@ -101,7 +101,7 @@ FeatureScope 本身不设置独立超时：它先 abort，再等待已进入的�
 - Runtime projection query 从缓存 `throughSeq + 1` 追到查询开始时固定的 durable high water；不维护 live buffer、tail 或 gap 状态机。
 - Renderer 的 Core projection 是唯一 SSE sequence owner。Feature event 只触发 typed snapshot 刷新，不在 renderer 维护第二套 reducer。
 - Renderer Feature 在 setup 中通过 scope-bound `context.ui` 注册 typed Slot contribution；Renderer host 必须显式提供 registrar factory，disposer 自动进入同一 `FeatureScope`。禁止在 React component/hook/effect 中注册。初始 graph 一次校验和 commit，keyed owner 的 `requiredKeys` 逐 key 验证；后续 mount/replace/preference 变更使用串行 transaction，失败保留上一 snapshot。
-- 外部 Plugin 的 renderer contribution 仍走受限 gateway：`tree` 投影为宿主组件，自由 HTML/CSS/JavaScript 只进入 独立 web origin 页面；配置 `webpage.url` 时直接复用 Browser Feature 原生网页。这些 UI 都不能注入主 Renderer React/DOM/全局 CSS，也不获得任意 IPC 或 Feature 内部 Capability。Plugin extension 只有通过信任校验后，才会在独立 Node worker 中经由显式 capability 和受控 host API 运行。
+- 外部 Plugin 的 renderer contribution 仍走受限 gateway：`tree` 投影为宿主组件，自由 HTML/CSS/JavaScript 只在独立 web origin 页面中运行；配置 `webpage.url` 时直接复用 Browser Feature 原生网页。这些 UI 都不能注入主 Renderer React/DOM/全局 CSS，也不获得任意 IPC 或 Feature 内部 Capability。Plugin extension 只有通过信任校验后，才会在独立 Node worker 中经由显式 capability 和受控 host API 运行。
 
 层级 Slot Tree、布局偏好、inspection、host tree/sandbox Plugin UI 与 React client bundle 的延期条件见 [Renderer Plugin Runtime 设计](../designs/current/renderer-plugin-runtime.md)。
 

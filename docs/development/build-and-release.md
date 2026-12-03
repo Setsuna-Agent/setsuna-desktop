@@ -75,6 +75,9 @@ corepack pnpm@7.33.7 <command>
 - `dist/runtime/cli.cjs`：runtime CLI，CJS。
 - `dist/runtime/extension-worker-entry.js`：可执行 Plugin worker。
 - `dist/runtime/plugin-app-build-worker.js`：按需执行的 Vite compiler worker。
+- `dist/runtime/tool-program-worker.cjs`：运行 `run_code` 的 QuickJS worker。
+- `dist/electron/design-mcp.cjs`：供外部 MCP 客户端启动的设计画布 stdio 入口。
+- `dist/resources/design-libraries/`：画布随包提供的组件库 JSON。
 - `dist/electron/preload/browser-extensions.cjs`：浏览器扩展的隔离 preload。
 
 同一脚本还准备当前平台的桌面控制 helper；打包时由 `before-pack.cjs` 按目标架构再次准备和校验。
@@ -85,7 +88,7 @@ external：
   依赖，不能内联到 ESM main bundle，否则 Node 内置模块调用会被转换为不可用的动态
   `require`。
 - preload external `electron`。
-- runtime external `node-pty`、`sharp`，保留平台原生模块及其依赖树。
+- runtime 从安装目录加载 `node-pty`、`sharp` 及其平台依赖。构建也将 Paper 的可选适配器 `jsdom` 标为 external，当前 Sketch 矢量转换不加载它。
 - app compiler external `vite`；其 production 依赖和 esbuild/Rollup 平台二进制随应用发布，二进制放在 asarUnpack，worker 在加载 Vite 前将 ESBUILD_BINARY_PATH 指向实际解包路径。
 
 约束：

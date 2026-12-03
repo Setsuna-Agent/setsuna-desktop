@@ -67,7 +67,7 @@ Contracts 是 main、preload、renderer 和 runtime 的共享协议层。它只�
 | `memory.ts` | 持久 transcript 需要的 Memory citation 元数据；Memory record、query、preview 由 Memory Feature contracts 拥有 |
 | `plugins.ts` / `plugin-reference.ts` | Bundle、marketplace、归因与配置 |
 | `skills.ts` | Skill summary/detail/input/dependency |
-| `usage.ts` | Usage record、summary、bucket |
+| `usage.ts` | 单次用量与持久化记录。查询结果、汇总和按模型或供应商分组的类型归 [Usage Feature](../../../packages/features/usage/src/contracts/types.ts) |
 | `workspace.ts` | Project、entry、read、search、status |
 
 单一业务 owner 的 DTO、operation、Capability 与 settings contract 位于对应 `packages/features/<feature>/src/contracts/`；例如 Artifact 的成品结果协议、Conversation Debug 的非持久化 trace、Updater 与 Workspace Dependencies 都不在 Core contracts 维护镜像类型或全局 client 方法。

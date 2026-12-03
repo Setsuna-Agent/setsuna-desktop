@@ -6,73 +6,33 @@ auto-activate:
   - Portable Document Format
 ---
 
-# PDF 文档处理
+# 处理 PDF
 
-## 工作流
+回答文字问题时，用 `pdfplumber` 或 `pypdf` 提取相关页面，记录文字所在页码。答案取决于图表、标签位置或表格跨页效果时，再渲染相关页面。
 
-1. 优先进行视觉检查：把 PDF 页面渲染为 PNG 并逐页查看。
-   - 当前工作区或系统已有 Poppler 时使用 `pdftoppm`。
-   - 不可用时安装 Poppler，或请用户在本地审阅输出。
-2. 新建 PDF 时使用 `reportlab`。
-3. 使用 `pdfplumber` 或 `pypdf` 提取文本并快速检查，但不要依赖文本提取判断版式是否正确。
-4. 每次实质修改后重新渲染页面，检查对齐、间距和可读性。
+## 创建或编辑 PDF
 
-## 临时文件与输出约定
+1. 新建 PDF 可用 `reportlab`。最终文件使用能说明内容的名称，放在用户指定的位置。在仓库中且未指定位置时，放到 `output/pdf/`。
+2. 在 `tmp/pdfs/` 下为本次任务新建目录。清理时仅删除本次产生的中间文件，保留源 PDF 和其他任务文件。
+3. 用 Poppler 检查页数并渲染当前文件。将示例中的路径替换为待检查的 PDF 和本次目录里的文件名前缀。
 
-- 中间文件放在 `tmp/pdfs/`，完成后删除。
-- 在仓库中工作时，最终产物放在 `output/pdf/`。
-- 文件名保持稳定且能说明用途。
-
-## 依赖
-
-优先使用当前工作区或 runtime 已有的依赖：
-
-- Python 包：`reportlab`、`pdfplumber`、`pypdf`
-- 渲染工具：Poppler 的 `pdftoppm` 和 `pdfinfo`
-
-缺少依赖时，只安装实际需要的部分。
-
-Python 包：
-
-```bash
-uv pip install reportlab pdfplumber pypdf
+```text
+pdfinfo "output/pdf/report.pdf"
+pdftoppm -png "output/pdf/report.pdf" "tmp/pdfs/report-review/page"
 ```
 
-没有 `uv` 时：
+4. 逐页查看文字是否清晰、有无裁切、重叠或缺字。检查表格边界、图表标签、引用、页码和页眉页脚。修正问题后重新渲染最终版本。
 
-```bash
-python3 -m pip install reportlab pdfplumber pypdf
+保持字体、间距、边距和标题层级一致。连字符使用 ASCII `-`。最终渲染前，将引用写成读者可辨认的形式，并替换草稿占位符。
+
+## 依赖与交付
+
+优先使用工作区现有工具。缺少 Python 包时，可用 runtime 管理的 uv 环境运行脚本。例如，只依赖 ReportLab 的生成脚本可这样运行：
+
+```text
+uv run --with reportlab python "create_report.py"
 ```
 
-系统渲染工具：
+提取脚本按其实际导入的包使用 `--with pdfplumber` 或 `--with pypdf`。缺少 Poppler 时，完成可做的结构检查，并说明哪些页面的版式仍待检查。页数正确或文字能提取，都不足以确认版式正确。
 
-```bash
-# macOS（Homebrew）
-brew install poppler
-```
-
-当前环境无法安装时，告知用户缺少哪项依赖以及如何在本地安装。
-
-## 环境变量
-
-没有必需的环境变量。
-
-## 渲染命令
-
-```bash
-pdftoppm -png "$INPUT_PDF" "$OUTPUT_PREFIX"
-```
-
-## 质量要求
-
-- 保持字体、间距、边距和章节层级一致，形成完整的视觉设计。
-- 避免文字裁切、元素重叠、表格损坏、黑色方块和无法识别的字形。
-- 图表、表格和图片必须清晰、对齐且标注明确。
-- 连字符仅用 ASCII `-`，避免 U+2011 和其他 Unicode 连接符。
-- 引用和参考文献应便于阅读，不保留工具 token 或占位字符串。
-
-## 最终检查
-
-- 最新 PNG 检查确认没有视觉或格式缺陷后再交付。
-- 确认页眉、页脚、页码和章节过渡完整、美观。
-- 中间文件应整理好，或在最终批准后清除。
+在使用 Homebrew 的 macOS 上，`brew install poppler` 可安装 `pdfinfo` 和 `pdftoppm`。

@@ -80,7 +80,7 @@ Runtime 不通过 renderer。浏览器操作走 browser control loopback server�
 ```text
 apps/desktop/main/test/
 ├── unit/          # 镜像 main/src
-└── integration/   # review 等 app main 真实边界；Terminal integration 跟随其 Feature owner
+└── integration/   # runtime 恢复、窗口、工作区与对话导出的真实进程边界
 
 apps/desktop/renderer/test/unit/
 ├── app/

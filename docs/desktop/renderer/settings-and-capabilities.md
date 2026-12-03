@@ -21,6 +21,8 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 `AppRouteSurface` 挂载窗口级 `PageSessionProvider`，保留扩展子页等轻量页面状态；分区、扩展子页和 `PageLayout` 按页面身份记录所属容器的滚动位置，首次进入从顶部开始，返回恢复。同一页面刷新不重置位置，不对内容节点调用 `scrollIntoView`。隐藏的设置与能力页面仍卸载，不因此增加启动加载。能力目录同样保留类别、详情选择、搜索和列表滚动；主动点击一级目录入口回到目录。
 
+沿用原有宽度规则：普通表单上限 720px，用量分析上限 1040px，模型服务保留原来的全宽工作区。滚动恢复直接使用 SettingsPage 的 viewport ref，不插入 DOM 包装层，避免破坏原有直接子节点选择器。
+
 `SettingsPage.tsx` 负责宿主 section 导航和数据/回调分发，并消费 `renderer.settings.page` keyed Slot 与当前 page 拥有的 `renderer.settings.page.extensions` Slot。页面 metadata 和 renderer 来自同一 contribution，导航不再维护第二份 Feature catalog。具体宿主内容位于：
 
 - `sections/`
@@ -46,6 +48,12 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 “存储空间”是设置侧栏“数据管理”组中的独立页面，点击后直接进入管理视图。`StorageUsageOverview` 将实际占用、分段占用条、分类图例和数据路径收在容量卡片内；历史对话、缓存与日志使用分组导航入口及独立选择弹窗。历史对话可按最后更新时间、归档状态和标题筛选，切换筛选清空旧选择，避免删除不可见的目标。
 
 `useStorageManagement` 独立加载磁盘占用和对话列表，任一完成即可使用对应入口。`storageUsageCache` 只持久化最近一次扫描的汇总大小和根目录身份；重新进入先读取匹配目录的统计，再后台更新，失败保留已有结果。扫描结束后即使页面已离开仍可保存统计，旧请求不能覆盖更新请求的缓存；切换根目录会重建页面，清空旧选择。首次扫描用共享 `Skeleton` 占位，不缓存对话内容或清理选择。扫描仅由进入页面、手动刷新或清理完成触发，不进入应用启动关键路径。清理前使用共享确认对话框，批量删除遇到跨窗口取消会停止后续操作，关联附件沿用原有 owner 清理。部分失败保留未完成选择；清理完成立即更新已删除的对话，重新统计占用在后台进行，不延长清理弹窗的忙碌状态。
+
+### 键盘快捷键
+
+头像菜单的「键盘快捷键」按需加载 `KeyboardShortcutsDialog`，以可搜索的分组列表展示当前平台的有效绑定；自定义或取消绑定后，总览直接使用 `KeyboardShortcutsProvider` 的结果。总览与设置编辑页共用快捷键目录和搜索逻辑，支持操作名称、描述、按键符号及 macOS 修饰键名称；总览不提供编辑控件。
+
+快捷键录制中的 Tab/Shift+Tab 退出录制并保留浏览器焦点导航；IME 组合输入和按键重复不会写入绑定。
 
 ### Sections
 
@@ -96,6 +104,8 @@ Feature 管理：
 - Base URL normalize 和 provider validation 最终仍由 runtime store 执行。
 - 模型列表没有厂商级“默认模型”概念；聊天和宿主任务各自保存 provider/model 引用。
 - 同步结果必须确认后应用，并在连接配置变化时丢弃旧请求结果。
+
+Git 的提交生成与冲突解决模型同时出现在“专用模型”设置和变更记录的“设置”弹窗中，均默认跟随当前对话模型。两处读取同一个 `desktop-review/git-settings` 文档；选定冲突解决模型不会自动打开解决冲突开关，开关和两种提示词在 Git 弹窗中配置。
 
 ### 访问模式与审批审查
 
@@ -218,9 +228,8 @@ MCP 的 renderer 状态与命令由 `packages/features/mcp/src/renderer` 持有�
 ### Skills
 
 - `SkillsCapabilitiesPage.tsx`：目录、详情、启用、默认选择和 MCP dependency 状态。
-- 同一 Feature 页面持有用户 Skill 创建/编辑状态；内置和 Plugin Skill 只读。
 
-内置和 Plugin Skill 只读；用户 Skill 才能修改正文。MCP dependency 的安装与认证通过 runtime coordinator。
+用户 Skill 和插件提供的 Skill 均可在详情页编辑。插件 Skill 的修改保存在本次安装的本地覆盖层，卸载并重新安装会读取插件原始内容。内置 Skill 只读。MCP 依赖的安装与认证交给 runtime coordinator。
 
 Skills 的 renderer snapshot 与命令由 `packages/features/skills/src/renderer/` 持有。Feature service 通过 `/v1/features/skills/*` typed operations 管理 catalog、extra roots、CRUD 和 MCP dependency，并串行化 mutation、阻止迟到 refresh 回退最新结果。额外 Skill 根目录也由 Skills Feature 通过 Settings extension Slot 挂到“运行时”，宿主 Settings 不再接收 Skills 专用 props。该设置扫描用户级的 `.agents`、Codex、Claude、Grok 和 Pi Skill 目录，由宿主把相对主目录约定解析为跨平台绝对路径；未继承且没有可发现 Skill 的目录不展示，其他目录显示 Skill 数量并支持一键继承，用户仍可通过系统目录选择器添加自定义根目录。
 
@@ -274,12 +283,3 @@ Capabilities：
 - Plugin Management Hook runtime/service。
 
 跨层修改还需要 runtime config/MCP/Skill/Plugin store 与 server integration tests。
-
-Git 的提交生成与冲突解决模型同时出现在“专用模型”设置和变更记录的“设置”弹窗中，均默认跟随当前对话模型。两处读取同一个 `desktop-review/git-settings` 文档；选定冲突解决模型不会自动打开解决冲突开关，开关和两种提示词在 Git 弹窗中配置。
-
-
-头像菜单的「键盘快捷键」按需加载 `KeyboardShortcutsDialog`，以可搜索的分组列表展示当前平台的有效绑定；自定义或取消绑定后，总览直接使用 `KeyboardShortcutsProvider` 的结果。总览与设置编辑页共用快捷键目录和搜索逻辑，支持操作名称、描述、按键符号及 macOS 修饰键名称；总览不提供编辑控件。
-
-快捷键录制中的 Tab/Shift+Tab 退出录制并保留浏览器焦点导航；IME 组合输入和按键重复不会写入绑定。设置开关标题关联真实 switch，点击标题可以切换；通用设置组按容器宽度折行，不依赖整个窗口尺寸。`Disclosure` 统一局部展开语义并保留折叠表单状态。设置分区由 App 导航层持有，滚动位置继续由 `PageSessionProvider` 维护，不保活隐藏设置页面。
-
-沿用原有宽度规则：普通表单上限 720px，用量分析上限 1040px，模型服务保留原来的全宽工作区。滚动恢复直接使用 SettingsPage 的 viewport ref，不插入 DOM 包装层，避免破坏原有直接子节点选择器。

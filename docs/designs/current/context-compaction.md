@@ -1,6 +1,6 @@
 # 上下文压缩执行方案
 
-状态：三个阶段均已实施并完成真实供应商续跑评测。本文约束上下文压缩的协议、窗口状态和恢复语义；具体样本、失败和启用决策见[验收记录](../history/context-compaction-evaluation-2026-10-30.md)。
+对话接近模型窗口上限时，runtime 生成压缩候选，再检查它是否仍对应当前历史。前台压缩可按需执行，后台预计算默认关闭。[供应商评测记录](../history/context-compaction-evaluation-2026-10-30.md)保存了连续压缩后继续任务的结果，以及保持默认关闭的原因。
 
 ## 目标与边界
 
@@ -93,26 +93,16 @@ usage 与候选是否安装是两件事：供应商已完成但候选被丢弃�
 
 轮次结束预计算与运行中预计算均已接入。用户通过“设置 → 实验性功能 → 后台上下文压缩”开关保存 `features.backgroundContextCompaction`；保存后生效，关闭时取消已有后台候选。“查看详情”弹窗分段说明触发时机、结果使用、用量与关闭行为。真实评测仍存在超时和质量波动，默认保持关闭。
 
-## 执行顺序与状态
+## 实现入口
 
-- [x] 第一阶段：共享请求转换、V2 原生压缩及明确的协议降级，验证原生项完整收集和准确回放。
-- [x] 第一阶段：完整输入的可移植交接、用户原文保留、目标预算与跨 turn usage 基线。
-- [x] 第一阶段：窗口覆盖边界、条件提交、实时后缀保留及恢复兼容。
-- [x] 第二阶段：共用候选流程的后台调度、取消、单任务约束与失败隔离。
-- [x] 第三阶段：真实供应商连续压缩与任务续跑评测；保留失败和复测记录，决定后台继续默认关闭。
-
-三个阶段均同步 owner 文档及验收记录。不可将模拟协议测试写成真实模型效果结论，阶段完成也不代表所有供应商都达到默认启用门槛。
-
-### 第一阶段落地位置
-
-| 链路 | 已落地内容 |
+| 要排查的环节 | 实现与职责 |
 | --- | --- |
 | 模型请求 | `pi-request-preparation.ts` / `pi-provider-stream.ts` 共用正常请求转换；`responses-native-compactor.ts` 收集 V2 原始事件、限定降级并缓存连接能力 |
 | 可移植交接 | `context-compaction-summary.ts` / `context-compaction-batches.ts` 完整分批文本、工具参数与图片；从 transcript 恢复工作集引用的正文；摘要容量与推理生成容量分别约束 |
 | 窗口安装 | `context-compaction-commit.ts` / `context-window-snapshot.ts` 捕获来源与指纹；`SqliteThreadStore.commitContextCompaction` 在写入队列内校验和提交，过期结果不破坏 writer |
 | 计量与恢复 | `context-token-calibration.ts` + `thread.context_usage_calibrated` 跨 turn 持久化实际 input 校准；原生 `mode` 保持旧 metadata 兼容；源消息恢复继续使用已有检查点依赖 |
 
-第二阶段已将候选生成与安装拆开，`RuntimeBackgroundCompaction` 同时支持采样前稳定窗口和轮次结束预计算。
+候选生成与安装分开执行。`RuntimeBackgroundCompaction` 同时支持采样前稳定窗口和轮次结束预计算。
 软阈值为硬阈值的 80%，每线程单任务、全局最多两个生成、最多保留 32 个候选；没有启动扫描或网络探测。
 请求上下文指纹与私密供应商配置哈希共同限制复用；配置订阅及时取消旧任务，安装时再次检查完整配置身份。
 后台失败不发布前台失败或压缩中状态，同一失败窗口不循环重试。取消、删除、迁移、关闭和 Goal usage 结算均纳入生命周期。

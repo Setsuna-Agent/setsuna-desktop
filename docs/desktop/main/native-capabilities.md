@@ -78,7 +78,7 @@ Renderer 的 review 编排见 [Workspace](../renderer/workspace-and-debug.md)。
 - 根据平台选择 shell。
 - 补齐可用 PATH、颜色变量并禁用 pager。
 - 输出事件有有界缓存，renderer 重挂载可以从 sequence 恢复。
-- Feature scope/window/app shutdown 必须撤销 IPC handler 并 `closeAll()`。
+- 关闭窗口时只释放该窗口的 PTY。应用退出或 Feature 释放时撤销 IPC handler 并关闭其余会话。
 - Session ID 由 main 生成，renderer 不能选择任意进程。
 
 Integration 测试：`packages/features/terminal/test/integration/main/terminal-sessions.test.ts`。
@@ -90,19 +90,11 @@ Workspace Apps 源码：
 - `packages/features/workspace-apps/src/{contracts,main,preload,renderer}/`
 - `apps/desktop/renderer/src/composition/workspace-apps-feature-adapter.ts`
 
-Workspace Apps 是纵向 Feature，拥有应用 DTO 与固定 IPC channel、平台应用检测和启动参数、preload 子桥，以及打开方式子菜单、图标、偏好和作用域样式。它检测 VS Code、Cursor、Finder/Explorer、Terminal、JetBrains 等应用；renderer 只传结构化 app ID、workspace root、relative path 和可选行号，main 不通过 shell 字符串拼接命令。Feature scope 会排空在途操作并撤销 handler。
+Workspace Apps 是纵向 Feature，拥有应用 DTO 与固定 IPC channel、平台应用检测和启动参数、preload 子桥，以及打开方式子菜单、图标、偏好和作用域样式。它检测 VS Code、Cursor、Finder/Explorer、Terminal、JetBrains 等应用；renderer 只传结构化 app ID、workspace root、relative path 和可选行号。通过终端打开文件时，由 main 构造固定的 Vim 命令并按目标 shell 转义路径。Feature scope 会排空在途操作并撤销 handler。
 
 宿主 Workspace hook 负责当前 project、panel 和文件动作的编排，并通过 `workspace-apps-feature-adapter.ts` 使用应用图标、打开方式子菜单和偏好存取。对话标题旁的三个点菜单通过「打开方式」直接打开当前对话工作区，并保存选中的应用偏好；文件右键菜单复用同一个子菜单。Feature 不再注册顶部 launcher。Feature 测试位于 `packages/features/workspace-apps/test/`。
 
-## Plugin Management
-
-源码：`packages/features/plugin-management/src/{contracts,runtime,main,preload,renderer}/`
-
-Plugin Management 是 Plugin catalog 和管理事务的纵向 Feature。runtime 入口登记聚合 snapshot、详情、市场安装/更新、卸载和 extension trust typed operations；main/preload 入口单独拥有本地目录选择桥。Feature 自己持有原生选择器标题文案，宿主只提供当前界面语言、可信 sender 判定、目录选择实现和 RuntimeHost 安装能力。
-
-本地安装 operation 虽位于统一 `/v1/features/plugin-management/*` namespace，Electron main 的通用 runtime proxy 会拒绝该精确路径；只有 Feature IPC 在原生选择器返回绝对目录后才通过 main 内部 RuntimeHost 调用。renderer service 不持有也不传递路径。
-
-其余宿主文件动作源码：`apps/desktop/main/src/workspace/`
+宿主的文件操作位于：`apps/desktop/main/src/workspace/`
 
 ### `file-opening.ts`
 
@@ -113,6 +105,14 @@ Plugin Management 是 Plugin catalog 和管理事务的纵向 Feature。runtime 
 处理聊天图片的复制、显示目录和另存为。生成图片使用 runtime 管理的 asset contract；用户图片附件只传 thread ID 和 attachment ID，由 main 通过 runtime 再次验证线程归属并读取。Main 校验图片魔数、MIME、大小和管理目录边界；另存为使用原生保存对话框和原始图片字节，取消不产生错误提示。
 
 宿主文件动作测试位于 `apps/desktop/main/test/unit/workspace/`。
+
+## Plugin Management
+
+源码：`packages/features/plugin-management/src/{contracts,runtime,main,preload,renderer}/`
+
+Plugin Management 是 Plugin catalog 和管理事务的纵向 Feature。runtime 入口登记聚合 snapshot、详情、市场安装/更新、卸载和 extension trust typed operations；main/preload 入口单独拥有本地目录选择桥。Feature 自己持有原生选择器标题文案，宿主只提供当前界面语言、可信 sender 判定、目录选择实现和 RuntimeHost 安装能力。
+
+本地安装 operation 虽位于统一 `/v1/features/plugin-management/*` namespace，Electron main 的通用 runtime proxy 会拒绝该精确路径；只有 Feature IPC 在原生选择器返回绝对目录后才通过 main 内部 RuntimeHost 调用。renderer service 不持有也不传递路径。
 
 ## 系统通知
 

@@ -63,6 +63,8 @@ Use it in the actual service request's authentication header. Requests still nee
 
 Ordinary `field` / `select` nodes may share the same tree with secret fields. Read ordinary values from `input.values` and persist them through `context.state.set`. Declare `state` and `data: { "stateKey": "settings", "scope": "global" }`. Bind a city field with `defaultValue: { "path": "city" }` and write `{ city: input.values.city }` in the save handler. Never bind credentials to state.
 
+Schema v2 supports `number` and `boolean` fields. For example, use `{"type":"number","name":"strength","label":"Strength","defaultValue":0.5,"min":0,"max":1,"step":0.1}` or `{"type":"boolean","name":"enabled","label":"Enabled","defaultValue":false}`. Defaults are JSON numbers or booleans. Actions receive strings in `input.values`. Clearing an optional number sends an empty string. Handle blank or missing values according to the plugin’s clear or reset behavior, and call `Number(value)` only for a supplied number. Convert boolean values with `value === "true"`. The host checks required fields, numeric bounds and step, and discards invalid restored values.
+
 ## Verification
 
 After installation, run a `verify_plugin` `ui-action` check for `settings.save`, with `contributionId: "settings"` and ordinary field `values`. Users enter secrets through Plugin details, never through the verification tool. Run external-service checks once configured; if a key is missing, report that service calls remain unverified.

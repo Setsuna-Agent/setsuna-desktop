@@ -3,7 +3,7 @@
 The Electron host launches this helper over private stdio. It accepts only
 `probe`, `authorize`, `start`, `action`, `end-session`, and `shutdown`;
 screenshots remain in Electron.
-The wire shape is mirrored by `contracts/windows-input.ts` in the computer-use
+The wire shape is mirrored by [the Windows input contract](../../packages/features/computer-use/src/contracts/windows-input.ts) in the computer-use
 feature. No command accepts an executable path, script, clipboard or shell command.
 
 The Windows system-permission row exposes administrator status and an authorization
@@ -52,7 +52,7 @@ high integrity and helper reuse, checks that idle sessions reject input, and
 confirms that both broker and elevated helper exit without dispatching input:
 
 ```powershell
-pnpm test:computer-use:windows -- -- --ignored uac_authorizes_only_the_helper_and_it_stops_afterwards
+pnpm test:computer-use:windows -- --ignored uac_authorizes_only_the_helper_and_it_stops_afterwards
 ```
 
 The build requires the MSVC Rust target. `build:electron` and `beforePack` prepare

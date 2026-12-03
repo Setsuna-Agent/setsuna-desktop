@@ -32,7 +32,7 @@ Runtime 的核心业务依赖 port；文件、网络和平台实现放 adapter�
 - `ApprovalGate`
 - MCP Feature 的 `McpControl` / `McpRuntimeToolService` capability bridge
 - `BackgroundShellProcessManager`
-- `WorkspaceDependencyManager`
+- Workspace Dependencies Feature 的 `WorkspaceDependenciesControl`
 
 ### Workspace/context
 
@@ -80,7 +80,7 @@ Runtime 的核心业务依赖 port；文件、网络和平台实现放 adapter�
 8. Browser/native bridge。
 9. Tool hosts 与 `CompositeToolHost`。
 10. Configured model client + image asset resolver。
-11. AgentLoop 与 Runtime Feature composition；Feature control 激活后绑定到 Core facade/tool adapter。
+11. 工厂把这些实例交给 AgentLoop 和 server。server 在完成核心恢复后激活 Feature，再把对应能力绑定到宿主。
 
 Factory 接受 data root、builtin Skill/Plugin 和 bundled ripgrep 等 options。测试可以替换端口，生产路径不使用全局 singleton。
 
@@ -100,18 +100,17 @@ Factory 接受 data root、builtin Skill/Plugin 和 bundled ripgrep 等 options�
 | 目录 | 实现 |
 | --- | --- |
 | `adapters/store/` | SQLite、JSON、attachments、images、config、MCP、memory、policy |
-| `adapters/feature/` | Feature host adapter 与激活后绑定 proxy，包括 `BindableUsageRecorder` |
-| `adapters/model/` | 模型图片资产解析 wrapper 与 Feature sampling 绑定；协议、stream/replay/discovery 位于 `packages/features/model-provider/` |
+| `adapters/feature/` | 为宿主绑定 Feature 能力，例如记录用量的 `BindableUsageRecorder` 和采样用的 `BindableModelClient` |
+| `adapters/model/` | 为模型请求解析图片资产。供应商协议、流式响应和模型发现由 Model Provider Feature 实现 |
 | `adapters/tool/` | ToolHost implementations |
 | `adapters/mcp/` | Feature control/ToolHost bridge 与 approval/event elicitation；SDK/OAuth/result 位于 `packages/features/mcp/` |
 | `adapters/skill/` | File Skill registry 与 MCP dependency |
 | `adapters/plugin/` | Bundle store、manifest model、marketplace |
-| `adapters/workspace/` | Project store、environment、instructions、workflow、dependencies |
+| `adapters/workspace/` | 项目存储、工作区环境、项目指令和工作流 |
 | `adapters/search/` | Ripgrep/JS search、policy、supersession |
 | `adapters/native/` | Main native bridge HTTP client |
 | `adapters/approval/` | In-memory approval gate |
 | `adapters/event/` | In-memory buses |
-| `adapters/debug/` | In-memory trace store |
 | `adapters/id/` | Random ID |
 
 ## In-memory 不等于不重要
@@ -121,7 +120,7 @@ Factory 接受 data root、builtin Skill/Plugin 和 bundled ripgrep 等 options�
 - Pending approval waiters。
 - Live event subscribers。
 - App-server notification subscribers。
-- Debug traces。
+- 调试跟踪。内存实现位于 [Conversation Debug 的 trace store](../../../packages/features/conversation-debug/src/runtime/in-memory-conversation-debug-trace-store.ts)。
 - Active MCP connections。
 
 但对应的用户可见长期状态必须通过 thread/config/store 持久化。比如 approval request event 可以恢复 UI，而等待中的 Promise 不能跨进程恢复。

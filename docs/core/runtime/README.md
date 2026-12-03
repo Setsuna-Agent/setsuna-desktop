@@ -20,9 +20,9 @@ runtime 是应用在本机启动的服务。发送消息、调模型和工具、
 | `src/runtime/` | 依赖组装、event-coordinated store | [Ports 与 adapters](ports-and-adapters.md) |
 | `src/loop/core/` | AgentLoop facade、turn runner、sampling | [Agent loop](agent-loop.md) |
 | `src/loop/context/` | Prompt、环境、附件、compaction | [上下文与环境](context-and-environment.md) |
-| `src/loop/lifecycle/` | Queue、hook、title、finalize、terminate | [Agent loop](agent-loop.md) |
+| `src/loop/lifecycle/` | 排队输入、hook、轮次完成与取消 | [Agent loop](agent-loop.md) |
 | `src/loop/tools/` | Tool router/orchestrator/executor/user shell | [工具与能力](tools-and-capabilities.md) |
-| `packages/features/*/runtime` | Feature-owned use case、typed operation、settings/event owner 与协议实现 | [Feature inventory](../../features/README.md) |
+| `packages/features/*/src/runtime/` | Feature-owned use case、typed operation、settings/event owner 与协议实现 | [Feature inventory](../../features/README.md) |
 | `src/ports/` | Runtime 内部抽象 | [Ports 与 adapters](ports-and-adapters.md) |
 | `src/adapters/store/` | SQLite、JSON、附件、memory | [存储](storage.md) |
 | `src/adapters/model/` | 模型可见图片资产解析 wrapper | [Model Provider Feature](../../features/model-provider.md) |
@@ -36,17 +36,13 @@ runtime 是应用在本机启动的服务。发送消息、调模型和工具、
 ```text
 cli
   → createRuntimeServer
-  → createRuntimeFactory
-      ├── stores / event buses / approval gate
-      ├── bindable model port + Model Provider Feature
-      ├── MCP Feature + Skill / Plugin / workspace adapters
-      ├── Runtime Feature composition + narrow host capabilities
-      ├── CompositeToolHost
-      └── AgentLoop
-  → REST / SSE / app-server
+      1. createRuntimeFactory 建立存储、事件总线、审批、工具宿主和 AgentLoop
+      2. 恢复线程与资源，结算异常中断的轮次
+      3. activateBuiltinRuntimeFeatures 绑定各 Feature 的能力，核对恢复的 Goal
+  → CLI 监听本机端口，提供 REST、SSE 和 SWE app-server
 ```
 
-`src/runtime/runtime-factory.ts` 是唯一主要 composition root。Agent loop、route 和 adapter 不应自行 new 出另一套全局 store 或 event bus。
+要追踪 store、事件总线和 Agent loop 用的是哪个实例，查看 [runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts)。要追踪某个 Feature 在哪儿获得这些能力，查看 [Feature 装配入口](../../../packages/desktop-runtime/src/composition/runtime-feature-composition.ts)。
 
 ## Runtime container
 
@@ -59,7 +55,7 @@ Factory 返回的 container 包含：
 - Composite tool host
 - Workspace project/search services，以及通过 Capability 绑定的 Workspace Dependencies Feature
 - Browser/native bridge clients
-- Debug trace store
+- Conversation Debug 的跟踪写入接口，实际存储由该 Feature 管理
 
 这些基础设施并不代表业务所有权回到 Runtime Core。Factory 创建 store、bindable port 和宿主 adapter，`runtime-feature-composition.ts` 再把它们作为窄 Capability 注入对应 Feature；Feature 激活后把 service/control 绑定回 AgentLoop、ToolHost 或 server 接缝。
 

@@ -12,6 +12,9 @@ Preload 是 renderer 唯一能接触 Electron IPC 的地方。它使用 `context
 | `dataRoot` | 状态、扫描、迁移、恢复、旧根清理 | `ipc/data-root-ipc.ts` |
 | `desktop` | 平台、目录选择、profile、图片、workspace 文件、本地路径 | `ipc/desktop-ipc.ts` |
 | `diagnostics` | 获取和打开固定诊断日志目录 | `packages/features/diagnostics/src/{preload,main}/` |
+| `designMcp` / `designPublication` | 外部设计 MCP 的本机接入和画布读取桥、局域网只读预览的发布与停止 | `packages/features/design/src/{preload,main}/` |
+| `notifications` | 点击系统通知后导航到来源对话 | `packages/features/notifications/src/{preload,main}/` |
+| `runtimeActivity` | 读取进程资源数据、终止经再次校验的受管网页进程 | `packages/features/runtime-activity/src/{preload,main}/` |
 | `links` | 打开受控外链 | `ipc/desktop-ipc.ts` |
 | `browser` | tab 注册、截图、favicon、设备模拟、新标签事件 | `packages/features/browser/src/{preload,main}/` |
 | `computerUse` | 授权设置、状态、预览与停止 | `packages/features/computer-use/src/{preload,main}/` |
@@ -28,7 +31,7 @@ Preload 是 renderer 唯一能接触 Electron IPC 的地方。它使用 `context
 
 `windowControls.executeTextEdit` 只接受 `cut`、`copy`、`paste`，Main 校验调用来自登记的宿主窗口主 frame，并在该窗口执行原生编辑命令。Renderer 在菜单关闭后恢复原选区；剪贴板数据继续经过现有编辑器的 clipboard 事件，不通过此 API 直接读写。
 
-`windowControls.getState` 与 `onStateChange` 传递 `DesktopWindowControlsState`，分别提供 `maximized`、`fullScreen`。初始读取校验宿主主 frame，原生变化只发送给对应窗口；renderer 先订阅再异步读取，避免迟到的初始状态覆盖刚发生的全屏切换，不进入启动等待链路。
+`windowControls.getState` 与 `onStateChange` 传递 `DesktopWindowControlsState`，包含 `maximized`、`fullScreen` 和 `focused`。初始读取校验宿主主 frame，原生变化只发送给对应窗口；renderer 先订阅再异步读取，避免迟到的初始状态覆盖刚发生的全屏切换，不进入启动等待链路。
 
 `desktop.revealPath` 用于在系统文件管理器中定位 Skill 等工作区外的应用文档。Main 限制调用来自登记的宿主窗口主 frame，校验绝对路径和目标存在后调用 `shell.showItemInFolder`；它不读取文件内容，也不执行文件。工作区引用仍通过 `revealWorkspaceFile` 的 root + 相对路径边界校验。
 

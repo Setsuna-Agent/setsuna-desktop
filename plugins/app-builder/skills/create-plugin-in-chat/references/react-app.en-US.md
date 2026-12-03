@@ -81,7 +81,6 @@ export function Filters({ projects, description }: {
 ```tsx
 import { useState } from 'react';
 import { AppLayout, Button, TextField, Link, useAppData, invokeAction } from '@setsuna/app';
-import '../styles.css';
 
 export default function Home() {
   const saved = useAppData<{title?:string}>();
