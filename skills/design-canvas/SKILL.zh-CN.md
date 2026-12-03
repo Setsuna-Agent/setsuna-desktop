@@ -7,33 +7,83 @@ description: "在 Setsuna 画布里搭建和修改可编辑设计稿，维护共
 
 ## 先判断用户在做什么
 
-- **协同设计。** 用 `spawn_agent` 分派可独立完成的区块时，以简短的 `name` 标记光标，在 `prompt` 中给出目标画板或图层 ID。先约定共用组件和变量，再分工。各 Agent 自行选择目标；收到 `REVISION_CONFLICT` 后重读稿件，根据最新状态调整尚未提交的修改。子任务结束后统一预览。
-- **选区词槽。** 消息里的 `design-selection://canvas` 引用记录了用户点选或框选的图层。取解码后的各个 `layer` 值作为目标 ID，`board` 值用于确认所在画板。处理排队反馈也按该条消息的引用定位。当前选区不同时先用 `design_view({action:"select",ids})` 切换。
-- **改选区。** 「把间距调到 16」通常只需修改选中的自动布局画框。取得当前版本后，提交 `{action:"layout",revision,fields:{gap:16}}`。用户明确指向其他位置时，按名称查找，或用 `design_inspect({mode:"index",scope:"document"})` 浏览本稿。用 `design_view({action:"select",ids:[targetId]})` 自行切换到目标，再继续编辑。同名图层可结合父层、边界或局部预览核对。只修改用户指向的部分，保留周边图层、实例关系和主题绑定。
+设计聊天里已有 `design_inspect` 时，直接使用当前画布。项目聊天里若只有 `chat_design`，用 `{action:"open",reference}` 打开用户给的完整稿件或选区引用。查找旧稿用 `{action:"list"}`，从零建稿用 `{action:"create",name}`。拿到画布后，从规格建整页可直接读「从规格生成长稿」。
+
+外部客户端连接 `setsuna-design` 后，用 `get_active_design` 取得当前稿，用 `inspect_design` 查层或审查画板，用 `preview_design` 传画板 ID 和板内矩形做局部预览，用 `measure_design_text` 量文字。要核对后续修改，保留初次读取的版本，在同一连接用 `diff_design` 传入 `baseRevision`。下文的编辑命令在 Setsuna 设计聊天里运行。
+
+- **用户引用的选区。** 消息里的 `design-selection://canvas` 引用记录了用户点选或框选的图层。取解码后的各个 `layer` 值作为目标 ID，`board` 值用于确认所在画板。处理排队反馈时，沿用该条消息的引用。
+- **改选区。** 「把间距调到 16」通常只需修改选中的自动布局画框。取得当前版本后，提交 `{action:"layout",revision,fields:{gap:16}}`。用户明确指向其他位置时，按名称查找，或用 `design_inspect({mode:"index",scope:"document"})` 浏览本稿。整稿任务或已绑定分支内可直接传目标 ID 写入。只更新或删除一次时，显式传目标 ID 和 `retarget:true` 即可跨选区。后续也要在该分支编辑时，用 `design_view({action:"select",ids:[targetId]})` 切换后再写。同名图层可结合父层、边界或局部预览核对。只修改用户指向的部分，保留周边图层、实例关系和主题绑定。
+- **添加画布批注。** 在目标层旁留便签，用 `design_edit({action:"addNote",revision,ids:[layerId],fields:{text}})`。在 `fields` 中用 `target:{x,y}` 指向具体位置，`anchor:{x,y}` 指定便签位置。坐标默认相对画布，点上带 `frameId` 时相对该画框。保存回执给出 `annotationId`。
 - **同稿新增画板。** 给桌面稿加移动版时，先看已有画板的位置，选一块空白区域，用 `design_edit({action:"insert",revision,ids:[],fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})` 新建同级画板。任何选区下都可用同一参数加 `dryRun:true` 试排。如果移动版已经嵌在桌面稿内，用 `design_view` 选中已有移动画框，再执行 `design_edit({action:"reparent",revision,ids:[mobileId],fields:{parentId:null}})`，保留画布位置和子层。
 - **从头设计。** 先在思路里明确谁用这页、进来要做什么、第一眼需要看到什么。用这些答案决定内容的顺序和面积。从需求、当前画板或相关项目 README 确认业务语境和用词，再选指标。例如游戏中心的总览可以看玩家、会话和游戏启动次数。已有信息足够就直接搭稿，只有受众选择会实质改变内容时才询问。
 - **参考图或局部反馈。** 判断用户要沿用的是构图、视觉风格，还是箭头指向的具体关系。例如「头和下面对齐」先比较两者左右边界，再决定改宽度还是外边距。参考截图里的文案、激活态和窗口边框只有属于目标界面时才绘制。复刻时把文字、容器和控件建成可编辑图层，照片和纹理可以作为图片使用。
 - **按截图的指定范围绘制。** 遇到「只设计右半边」这类请求，先定位目标区域的边界。`design_crop_image` 可用时，用附件 ID 和区域边界得到裁图，再以裁图为参考。新建时按该区域的内容和比例绘制。修改现有稿件时，编辑对应图层并保留范围外的图层。
 - **评审或问用法。** 按问题给出位置、影响和改法。只问用法时可直接回答。请求评审时按需要读稿或看预览，等用户要求修改再写入。
-
-## 工具清单
-
-| 工具 | 什么时候用 |
-| --- | --- |
-| `design_inspect` | 按名称找层、取版本、读属性或检查排版。只查目标范围。 |
-| `design_edit` | 对画布用编辑器命令建层、调整布局、绑定变量、修改组件和原型交互。每条写命令传当前 `revision`，可撤销。 |
-| `design_resources` | 按 `kind` 查样式、集合、组件、库、图片、字体、画板、稿件、图标、笔刷、脚本和着色器预设、设备。 |
-| `design_asset` | 把图片、画布脚本或着色器存进项目，返回可引用的路径。整稿任务还可管理导入字体。 |
-| `design_preview` | 获取指定图层的渲染 PNG 和边界，需要能看图的模型。 |
-| `design_crop_image` | 根据附件 ID 和相对矩形边界，裁切本会话的截图。 |
-| `design_prototype` | 从画板开始、点击热点、返回或重新开始，验证画板跳转和浮层。 |
-| `design_view` | 选择图层、适应选区、平移、缩放或调整吸附。 |
-| `design_export` | PNG 或 HTML（含 Tailwind）可复制或保存，SVG 可保存，`layers` 可复制后继续编辑。 |
-| `design_document` | 整稿任务中新建、查询移动目标、移动或删除设计稿。 |
-| `run_code` | 从 `ALL_TOOLS` 取准确工具名。用 `await tools.工具名(参数)` 串联本轮可用工具，`text(...)` 输出结果。通过 `result.data` 读取结构化回执或素材路径。 |
-| 工作区本地工具 | `list_directory`、`read_file` 读项目，`apply_patch`、`write_file` 写实现，`exec_command` 运行命令，`read_shell_process`、`list_shell_processes`、`terminate_shell_process` 管理开发服务。沿用本轮权限。 |
+- **协同设计。** 用 `spawn_agent` 分派可独立完成的区块时，以简短的 `name` 标记光标，在 `prompt` 中给出目标画板或图层 ID。先约定共用组件和变量，再分工。各 Agent 自行选择目标；收到 `REVISION_CONFLICT` 后重读稿件，根据最新状态调整尚未提交的修改。子任务结束后统一预览。
 
 用户只要求设计稿时直接使用画布命令。用户需要能输入、计算、筛选或提交的页面时，按下文「内置浏览器与交互服务」交付。
+
+## 少往返地修改和交接
+
+- **读目标。** 只缺版本时，`design_inspect({ids:[],mode:"index"})` 即可取得 `revision`。查层用 `{mode:"index",name:"orders.amount",ids:[cardId]}`，同名时结合 `parentId` 区分。需要看绑定或原始属性时再读目标层详情。检查回报的是画布边界，写入的 `x/y` 使用父框坐标。
+- **写入。** 一起撤销的区块用一次 `insert`，嵌套层放在 `children`，同级树放在 `fields.layers`。已知 ID 时在一次 `update` 中列出目标，按条件批量修改用 `where`。在 `run_code` 中逐次 `await` 写入，下一条命令使用上一条回执的 `revision`。`ids` 最多返回 64 个结果根层，`inserted` 最多给出 256 个新层的 ID 和解算边界，总数见 `insertedCount`。
+- **试排。** 尺寸受父框约束时，选一个代表性区块，在实际父框内对命令传 `dryRun:true`。`layout.layers` 给出目标和重排图层的尺寸，`layout.issues` 包含试排后范围内的问题，也可能包含原稿已有的问题。`fillInHug` 标出发生回退的轴和尺寸。`validated:true` 表示该版本通过命令校验。新层的正式 ID 取自保存回执。
+- **核对结果。** 改名、调间距可凭成功回执收尾。按条件批改还要看 `matchedCount`。需要判断层级、与参考图的相似度或局部对齐时，用 `design_preview` 查看对应范围。
+- **整板验稿。** `design_inspect({ids:[boardId],mode:"audit"})` 给出整板统计和带路径的问题。同一边界造成的裁切合为一项，`id` 用于定位，`affectedCount` 和 `examples` 给出受影响层数和样例。需要逐层细节时对该分支用 `mode:"layout"`。文字自身溢出和独立内层裁切分别计数。`outsideParent` 表示图层越过父框仍可见，结合设计意图判断。
+- **核对文字对比度。** 普通文字的阈值为 4.5∶1。字号至少 24 px，或字重至少 700 且字号至少 18⅔ px 时，阈值为 3∶1。`unverifiedContrast` 表示工具无法判定。整板审查的 `issueCount` 包含这些待复核项，查看对应区域再下结论。
+- **原型。** 用户要验证跳转时，给入口绑定目标画板，用 `design_prototype` 的 `start` 取得热点，再用 `click` 查看实际到达的画板或浮层。只调整静态外观时，属性回执或画面就能回答问题。
+- **续做已有稿件。** 空选区收到「继续」时用 `design_inspect({ids:[],mode:"index"})` 取 `rootCount`、`boards` 和 `lastSaved`。回到与任务相符的画板和区块，按 ID 读取后接着改。旧稿可能没有保存位置；用画板名称或已有层名找回目标。画板超过 64 个时用 `design_resources({kind:"boards",offset:64})` 继续查。
+- **处理失败与交接。** 大批次可先 `store("draft",fields)`。遇到 `INVALID_LAYERS`，取回字段并按 `issues[].path` 集中修改，缺失项可用 `suggestedValue`。`REVISION_CONFLICT` 时重读目标，保留并发编辑后再重算。`applied:true,refreshed:false` 表示已经保存，继续前重读目标。`run_code` 中工具调用失败会抛错，此前成功的写入已保存。交接时列出改动及待判断的问题，视觉或原型结论以实际观察为准。
+
+## 从规格生成长稿
+
+下面的 `run_code` 在空稿中建立请求和响应两节。纵向画框随内容增高，中间插一节时后文会回流。按区块与用途命名，例如 `response.body`。移动或重建时沿用名称，坐标从 `bounds` 读取。代码行在同一个文本层用 `runs` 着色，区间采用 JavaScript 字符串下标，按顺序排列，结束下标不含在内。
+
+```js
+const token = "你";
+const line = "data: " + JSON.stringify({content:token});
+const value = line.indexOf(token);
+const sections = [
+  {key:"request", title:"请求", body:{text:"model: string"}},
+  {key:"response", title:"响应", body:{text:line, runs:[
+    {start:0, end:5, color:"#1D4ED8"}, {start:value, end:value+token.length, color:"#166534"}
+  ]}}
+];
+const stack = {direction:"vertical", align:"start", gap:12, padding:0};
+const children = sections.map(({key,title,body}) => ({
+  kind:"frame", name:key, widthMode:"fill", heightMode:"hug", layout:stack, children:[
+    {kind:"text", name:key+".title", text:title, fontSize:20, fontWeight:600},
+    {kind:"text", name:key+".body", widthMode:"fill", fontSize:14, ...body}
+  ]
+}));
+const {revision} = (await tools.design_inspect({mode:"index",ids:[]})).data;
+const saved = (await tools.design_edit({action:"insert", revision, ids:[], fields:{
+  kind:"frame", name:"api.reference", x:0, y:0, width:640, heightMode:"hug",
+  layout:{...stack, gap:24, padding:24}, fills:[{color:"#FFFFFF"}], children
+}})).data;
+const boardId = saved.ids[0];
+store("api.reference", {boardId, revision:saved.revision});
+text({boardId, revision:saved.revision});
+```
+
+这份示例用纵向自动布局承接后续增删章节。一次性方向稿里的固定构图或叠放元素可直接定位；以后会一起改结构的模块适合建组件，需随主题变化的属性适合绑变量。更长的规格按章节用 `store/load` 暂存。每次 `run_code` 都有独立的变量作用域，源码上限为 32 KiB，语法错误的行列对应本次提交的源码。
+
+**继续修改刚生成的响应正文。** 在同一聊天的下一次 `run_code` 里取回画板 ID 和保存版本。下面的写入命中一个 `response.body`，回执的 `diff.entries` 可核对字号从 14 变为 16。
+
+```js
+const {boardId, revision} = load("api.reference");
+const saved = (await tools.design_edit({
+  action:"update", revision, ids:[boardId], where:{name:"response.body"},
+  fields:{fontSize:16}, includeDiff:true
+})).data;
+store("api.reference", {boardId, revision:saved.revision});
+text({matched:saved.matchedCount, changes:saved.diff.entries});
+```
+
+- **批量改表格。** 比如删除某张长画板中上沿位于画布 `y ≥ 1200` 的必填列图层，用 `action:"delete",ids:[boardId],where:{namePrefix:"response.required.",minY:1200}` 并传当前 `revision`。带过滤条件的 `design_inspect` 默认查整稿。`where` 默认查绑定范围，整稿任务查整稿。查和改都传同一组分支 ID，可保证范围一致。`dryRun:true` 返回 `matchedCount` 和首批 `matchedIds`。命中为零时检查分支、名称和坐标。跨选区的单次更新或删除加 `retarget:true`。
+- **找层或看片段。** 列全部顶层用 `design_inspect({mode:"index",scope:"document",maxDepth:0})`。只取稿件统计用 `{mode:"index",ids:[]}`。查询的 `rect` 用画布坐标，`minY` 含下界，`maxY` 不含上界。看长画板的局部时，传一个可见顶层画框的 ID 和板内矩形，例如 `design_preview({ids:[boardId],rect:{x:0,y:0,width:640,height:160}})`。整板统计用 `mode:"audit"`，只有过长的问题明细需要续读。逐层诊断用 `mode:"layout"`，每页 32 层。
+- **写入前测字。** 例如 `design_measure_text({items:[{text:"¥2,190.00",fontSize:14,fontWeight:600,maxWidth:96}]})` 返回本机画布字体下的自然尺寸 `items[0].natural` 和限宽换行后的 `constrained`。内联多色用一个文本层的 `runs`。
+- **续读检查或差异。** 检查结果有 `nextOffset` 时，保留原查询条件和返回的 `revision`，下次传 `offset:page.nextOffset`。差异可以从带 `includeDiff:true` 的保存回执读取，也可以用 `design_diff({baseRevision})` 单独取。差异续页传 `{baseRevision:page.baseRevision,revision:page.revision,offset:page.nextOffset}`。每份缓存稿件最多保留前 32 个保存版本。遇到 `BASE_REVISION_UNAVAILABLE` 时，重新检查当前稿件。
 
 ## 把内容组织成画面
 
@@ -171,12 +221,21 @@ text((await tools.design_edit({action:"insert", revision, fields:{
 - 选定一个可编辑画框后，用 `design_edit({action:"insert",ids:[frameId],revision,fields:{kind:"web",name:"quote.live",url:liveUrl,width:960,height:640,zoom:1}})` 挂载。空稿先建画板。已有网页层时对原 ID 执行 `update`，保留其位置和尺寸。需要模拟设备时从 `design_resources({kind:"devices"})` 选 `deviceId`。用户点图层上沿的播放键就能操作，按 Esc 回到画布。
 - 交付时说明页面挂在哪个画框、可以操作什么。服务要留给用户继续用。续改时复用同一进程和图层，用户要求停止时用 `terminate_shell_process`。运行中心也可停止服务。重新打开稿件会加载保存的网址，服务已停止时需重新启动并在地址变化时更新图层。HTTP 检查证明路由可用，报告交互效果时说明实际验证过哪一步。
 
-## 少往返地修改和交接
+## 工具清单
 
-- **读目标。** 只缺版本时，`design_inspect({ids:[],mode:"index"})` 即可取得 `revision`。查层用 `{mode:"index",name:"orders.amount",ids:[cardId]}`，同名时结合 `parentId` 区分。需要看绑定或原始属性时再读目标层详情。检查回报的是画布边界，写入的 `x/y` 使用父框坐标。
-- **批量写。** 一个可一起撤销的区块用一次 `insert` 提交嵌套 `children`，多棵同级树用 `fields.layers`。对多层做同一修改，用一次 `update` 显式列出目标 ID。建层回执的 `inserted` 提供子层 ID 和解算边界。在 `run_code` 中依次 `await` 写入，下一次使用上次 `result.data.revision`。普通批次可直接提交。尺寸取决于新布局时，选一个有代表性的区块，放进实际父框，按真实约束试运行。收到 `INVALID_LAYERS` 后，按 `issues[].path` 一次修完各层，缺失的布局字段可采用 `suggestedValue`。大批次可在 `run_code` 中先 `store("draft",fields)`，下一次 `load("draft")` 后只改报错字段，再交给 `design_edit`，省去重新生成整棵树。重复卡片需要先定视觉时，先看第一张主组件的层级，再批量放置实例。
-- **读试运行结果。** 给准备提交的 `design_edit` 加 `dryRun:true`。在 `run_code` 中可用 `const {layout} = (await tools.design_edit({...command, dryRun:true})).data`。用 `layout.layers` 看目标层及受重排影响图层的实际尺寸，用 `layout.issues` 看试算后任务范围内的几何问题，其中可能有原稿已有的问题。`fillInHug` 给出发生回退的轴和尺寸。`validated:true` 表示命令可以提交，布局仍可能有警告。新层的正式 ID 从提交回执获取。大批次明细有上限，总数覆盖整个检查范围。
-- **按疑问检查。** 改名、改间距等属性任务以成功回执收尾。需要判断整页层级、参考图相似度，或用户要求预览时，等区块成形后用 `design_preview` 看相应范围。若发现一排金额错位，改行模板或金额列的宽度和对齐，再看受影响的订单卡。整板验稿用 `design_inspect({ids:[boardId],mode:"audit"})`，一次读取整板统计和带路径的问题。同一边界造成的裁切合成一项，`id` 可定位，`affectedCount` 是受影响层数，`examples` 给出样例层 ID。先改对应容器，需要逐层细节时在该分支用 `mode:"layout"`。文字自身溢出和独立的内层裁切分别保留。`outsideParent` 表示仍可见，可保留有意越界的图形。复杂背景上的 `unverifiedContrast` 需要看预览才能下结论。
-- **原型。** 用户要验证跳转时，给入口绑定目标画板，用 `design_prototype` 的 `start` 取得热点，再用 `click` 查看实际到达的画板或浮层。只调整静态外观时，属性回执或画面就能回答问题。
-- **续做已有稿件。** 空选区收到「继续」时用 `design_inspect({ids:[],mode:"index"})` 取 `rootCount`、`boards` 和 `lastSaved`。回到与任务相符的画板和区块，按 ID 读取后接着改。旧稿可能没有保存位置；用画板名称或已有层名找回目标。画板超过 64 个时用 `design_resources({kind:"boards",offset:64})` 继续查。
-- **恢复与接手。** `REVISION_CONFLICT` 且 `applied:false` 时读目标层，结合用户刚做的修改重新计算。`applied:true,refreshed:false` 表示已保存，需要继续时重读目标层即可。脚本中途失败，先区分哪些写入已落盘，再续做剩余部分。用户接手时停在最近一次保存，简要说清改了哪个区块，以及仍需判断的具体问题。只有实际看过渲染或操作过原型，才报告相应结果。
+| 工具 | 什么时候用 |
+| --- | --- |
+| `design_inspect` | 组合名称前缀、父层和画布矩形查层。整板验稿用 `mode:"audit"`，一次返回整板统计。 |
+| `design_measure_text` | 写入前批量测量文本，传 `items:[{text,fontSize,fontFamily,runs,maxWidth}]`。必传字段为 text 和 fontSize。 |
+| `design_diff` | 对比已保存版本，核对字段前后值、增删、移动和排序。 |
+| `design_edit` | 对画布用编辑器命令建层、调整布局、绑定变量、修改组件和原型交互。每条写命令传当前 `revision`，可撤销。 |
+| `design_resources` | 按 `kind` 查样式、集合、组件、库、图片、字体、画板、稿件、图标、笔刷、脚本和着色器预设、设备。 |
+| `design_asset` | 把图片、画布脚本或着色器存进项目，返回可引用的路径。整稿任务还可管理导入字体。 |
+| `design_preview` | 获取指定图层的 PNG。检查长稿局部时传画板 ID 和板内矩形 `rect`。 |
+| `design_crop_image` | 根据附件 ID 和相对矩形边界，裁切本会话的截图。 |
+| `design_prototype` | 从画板开始、点击热点、返回或重新开始，验证画板跳转和浮层。 |
+| `design_view` | 选择图层、适应选区、平移、缩放或调整吸附。 |
+| `design_export` | PNG 或 HTML（含 Tailwind）可复制或保存，SVG 可保存，`layers` 可复制后继续编辑。 |
+| `design_document` | 整稿任务中新建、查询移动目标、移动或删除设计稿。 |
+| `run_code` | 从 `ALL_TOOLS` 取准确工具名。用 `await tools.工具名(参数)` 串联本轮可用工具，`text(...)` 输出结果。通过 `result.data` 读取结构化回执或素材路径。 |
+| 工作区本地工具 | `list_directory`、`read_file` 读项目，`apply_patch`、`write_file` 写实现，`exec_command` 运行命令，`read_shell_process`、`list_shell_processes`、`terminate_shell_process` 管理开发服务。沿用本轮权限。 |

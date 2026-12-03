@@ -23,6 +23,17 @@ port.on('message', (message: { type: string; code: string; toolNames: string[]; 
   }
 });
 
+function sourcePosition(code: string, wrapperLine: number, column: number) {
+  // QuickJS counts LF lines and Unicode code points. A position in the closing wrapper points to EOF.
+  const physicalLines = code.split('\n');
+  const index = Math.max(0, wrapperLine - 2);
+  const prefix = index >= physicalLines.length ? code : [
+    ...physicalLines.slice(0, index), [...physicalLines[index]].slice(0, column - 1).join(''),
+  ].join('\n');
+  const lines = prefix.split(/\r\n|[\r\n\u2028\u2029]/u);
+  return { line: lines.length, column: [...lines.at(-1)!].length + 1 };
+}
+
 async function execute(code: string, toolNames: string[], snapshot: [string, string][] = [], catalog: Array<{ name: string; description: string }> = [],
   returnValue = false): Promise<string> {
   // NodeNext sees the CommonJS namespace; bundled and tsx imports may unwrap it.
@@ -108,7 +119,18 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       const ALL_TOOLS = Object.freeze(${JSON.stringify(catalog)}.map(tool => Object.freeze(tool)));
     `;
     vm.unwrapResult(vm.evalCode(bootstrap)).dispose();
-    const result = vm.unwrapResult(vm.evalCode(`(async () => {\n${code}\n})()`, 'tool-program.js'));
+    const evaluated = vm.evalCode(`(async () => {\n${code}\n})()`, 'tool-program.js');
+    if (evaluated.error) {
+      const error = vm.dump(evaluated.error);
+      evaluated.error.dispose();
+      const position = error?.name === 'SyntaxError' && /at tool-program\.js:(\d+):(\d+)/.exec(error.stack);
+      if (position) {
+        const { line, column } = sourcePosition(code, Number(position[1]), Number(position[2]));
+        throw new Error(`${error.message} (line ${line}, column ${column})`);
+      }
+      throw new Error(error?.message ?? String(error));
+    }
+    const result = evaluated.value;
     try {
       return await new Promise<string>((resolve, reject) => {
         let scheduled = false;

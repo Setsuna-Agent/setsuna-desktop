@@ -1,15 +1,15 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DesignMcpAgent, DesignMcpClient, DesignMcpRead, DesignMcpReadResult, DesignMcpReply } from '../../contracts/design-mcp.js';
-import { designMcpReadRequest } from './read-request.js';
+import { designMcpReadRequest, maxDesignMeasurementBytes } from '../../contracts/inspection/mcp-read.js';
 
 export type DesignMcpSource = DesignMcpClient | 'manual';
-type Credential = { token: string; active: AbortController };
+type Credential = { id: string; token: string; active: AbortController };
 export type DesignMcpEndpoint = { port: number; token: string };
 type ReadCanvas = (read: DesignMcpRead, agent: DesignMcpAgent, signal: AbortSignal) => Promise<DesignMcpReadResult>;
 
-// A batch can contain projected layer IDs up to 1024 characters each.
-const maxRequestBytes = 64 * 1024;
+// Allow the measurement payload plus the bounded document, revision and client metadata.
+const maxRequestBytes = maxDesignMeasurementBytes + 4 * 1024;
 const requestTimeoutMs = 20_000;
 const clientNames = { codex: 'Codex', 'claude-code': 'Claude Code' };
 
@@ -42,7 +42,7 @@ export class DesignMcpLoopback {
     if (!this.port) throw new Error('Setsuna Design MCP is unavailable.');
     let credential = this.credentials.get(source);
     if (!credential) {
-      credential = { token: randomBytes(32).toString('hex'), active: new AbortController() };
+      credential = { id: randomUUID(), token: randomBytes(32).toString('hex'), active: new AbortController() };
       this.credentials.set(source, credential);
     }
     return { port: this.port, token: credential.token };
@@ -70,7 +70,7 @@ export class DesignMcpLoopback {
     if (!authorized) return send(response, 401, { ok: false, error: 'This client is not enabled in Setsuna Design.' });
     if (this.count >= 4) return send(response, 429, { ok: false, error: 'Setsuna Design is busy. Use layerIds to combine inspections or retry the read.' });
 
-    const [source, { active }] = authorized;
+    const [source, { id: grantId, active }] = authorized;
     const disconnected = new AbortController();
     response.once('close', () => disconnected.abort());
     const signal = AbortSignal.any([active.signal, disconnected.signal, AbortSignal.timeout(requestTimeoutMs)]);
@@ -80,7 +80,8 @@ export class DesignMcpLoopback {
       if (!input.success) return send(response, 400, { ok: false, error: 'Invalid design read request.' });
       const { agent, read } = input.data;
       const name = source === 'manual' ? agent.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 48) || 'MCP Agent' : clientNames[source];
-      const value = await this.readCanvas(read, { id: `${source}:${agent.id}`, name }, signal);
+      // Reauthorizing a client starts a new revision history even if its stdio process survives.
+      const value = await this.readCanvas(read, { id: `${grantId}:${agent.id}`, name }, signal);
       signal.throwIfAborted();
       send(response, 200, { ok: true, value });
     } catch (error) {

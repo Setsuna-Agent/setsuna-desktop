@@ -115,9 +115,17 @@ export function useDesignFonts(client: DesignFontClient, document: DesignDocumen
     return rules.join('\n');
   }, [read, fonts]);
 
+  const prepareFonts = useCallback(async (requests: readonly DesignFontRequest[], signal: AbortSignal) => {
+    const available = catalog ? fonts : mergeDesignFontCatalog(await client.list(signal));
+    signal.throwIfAborted();
+    const results = await Promise.all(matchDesignFontFaces(available, requests).map((font) => loader.load(font, true)));
+    signal.throwIfAborted();
+    if (results.includes(false)) throw new Error('A requested design font could not be loaded.');
+  }, [catalog, client, fonts, loader]);
+
   const loading = Boolean(used.size && (!catalog || needed.some((font) => !loader.isSettled(font))));
   return useMemo(() => ({
-    fonts, imported, revision, loading, css, loadPreview, updateScriptFonts,
+    fonts, imported, revision, loading, css, loadPreview, prepareFonts, updateScriptFonts,
     choose: async (family: string) => {
       const key = designFontNameKey(family);
       const results = await Promise.all(fonts.filter((font) => designFontNameKey(font.family) === key).map((font) => loader.load(font, true)));
@@ -126,5 +134,5 @@ export function useDesignFonts(client: DesignFontClient, document: DesignDocumen
     import: async (file: File) => client.import(await encodeDesignFont(file)),
     remove: (id: string) => client.remove(id),
     updateCatalog,
-  }), [client, css, fonts, imported, loader, loading, loadPreview, revision, updateCatalog, updateScriptFonts]);
+  }), [client, css, fonts, imported, loader, loading, loadPreview, prepareFonts, revision, updateCatalog, updateScriptFonts]);
 }

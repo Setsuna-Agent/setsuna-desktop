@@ -14,7 +14,7 @@ import { useDesignMcpCanvas } from '../../../src/renderer/mcp/use-design-mcp-can
 
 afterEach(cleanup);
 
-it('rejects an earlier inspection or preview revision after reopening the same design', async () => {
+it('scopes revision baselines to the reading connection and the open draft', async () => {
   let canvasId: string;
   let receive: (event: DesignMcpCanvasEvent) => void;
   let requestCount = 0;
@@ -30,20 +30,23 @@ it('rejects an earlier inspection or preview revision after reopening the same d
   const layoutEngine = await loadYoga();
   const preview = vi.fn<DesignMcpCanvasView['preview']>();
 
-  function open(name: string) {
+  function snapshot(name: string): DesignMcpCanvasView {
     const document: DesignDocument = { documentId: 'same-draft', schemaVersion: designDocumentVersion, rootIds: ['board'], nodes: {
       board: { kind: 'frame', name, x: 0, y: 0, width: 100, height: 80, childIds: [] },
     } };
-    const view: DesignMcpCanvasView = { name: 'Draft', document, projected: document, layoutEngine, revision: 'edit:1', preview,
+    return { name: 'Draft', document, projected: document, layoutEngine, revision: 'edit:1', preview,
       scene: resolveDesignScene(layoutEngine, document, () => ({ width: 0, height: 0 })), resources: emptyDesignLibraryResources, selection: [] };
-    return renderHook(() => useDesignMcpCanvas(true, { ...view }), { wrapper });
   }
 
-  async function read(read: DesignMcpRead) {
+  function open(name: string) {
+    return renderHook((view: DesignMcpCanvasView) => useDesignMcpCanvas(true, view), { wrapper, initialProps: snapshot(name) });
+  }
+
+  async function read(read: DesignMcpRead, agentId = 'agent-1') {
     const result = Promise.withResolvers<DesignMcpReply>();
     reply.mockImplementationOnce((_id, response) => result.resolve(response));
     await act(async () => {
-      receive({ kind: 'read', canvasId, requestId: String(++requestCount), read, agent: { id: 'agent-1', name: 'Agent' } });
+      receive({ kind: 'read', canvasId, requestId: String(++requestCount), read, agent: { id: agentId, name: 'Agent' } });
       await result.promise;
     });
     return result.promise;
@@ -54,9 +57,18 @@ it('rejects an earlier inspection or preview revision after reopening the same d
   if (!active.ok) throw new Error(active.error);
   const { documentId, revision } = JSON.parse(active.value.content) as { documentId: string; revision: string };
   expect(await read({ kind: 'inspect', documentId, revision, offset: 0 })).toMatchObject({ ok: true });
+  first.rerender(snapshot('Renamed'));
+  const diff = { kind: 'diff', documentId, baseRevision: revision } as const;
+  expect(await read(diff, 'other-agent')).toMatchObject({ ok: false, error: expect.stringContaining('BASE_REVISION_UNAVAILABLE') });
+  const changed = await read(diff);
+  if (!changed.ok) throw new Error(changed.error);
+  expect(JSON.parse(changed.value.content)).toMatchObject({ documentId, baseRevision: revision, count: 1,
+    entries: [{ kind: 'updated', id: 'board', field: 'name', before: 'First edit', after: 'Renamed' }] });
+
   first.unmount();
 
   open('Second edit');
+  expect(await read(diff)).toMatchObject({ ok: false, error: expect.stringContaining('BASE_REVISION_UNAVAILABLE') });
   for (const request of [{ kind: 'inspect', offset: 1 }, { kind: 'preview' }] as const) {
     expect(await read({ ...request, documentId, revision })).toEqual({ ok: false, error: expect.stringContaining('revision changed') });
   }

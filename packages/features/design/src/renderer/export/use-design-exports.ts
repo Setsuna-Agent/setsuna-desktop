@@ -8,6 +8,7 @@ import type { DesignNode } from '../../contracts/document.js';
 import type { DesignAnnotationScheme } from '../annotations/design-annotation-output-shapes.js';
 import type { CaptureDesignWebImages } from '../canvas/use-design-web-previews.js';
 import type { DesignAssets } from '../client.js';
+import type { Bounds } from '../design-geometry.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignShaderAssetsContext } from '../shaders/use-design-shader-assets.js';
 import { DesignFontsContext } from '../text/use-design-fonts.js';
@@ -49,12 +50,13 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
     return { captured, images, sources, fontCss };
   }
 
-  async function preview(selection: DesignExportSelection, signal: AbortSignal) {
-    const bounds = designExportBounds(selection);
+  async function preview(selection: DesignExportSelection, signal: AbortSignal, rect?: Bounds) {
+    const bounds = rect ?? designExportBounds(selection);
     if (!bounds || fonts?.loading) throw new Error('The selection is not ready to render.');
     const { captured, images, sources } = await prepare(selection, signal, false);
-    const { renderDesignPng } = await import('./export-design-png.js');
+    const { renderDesignPng, renderBoardRegionPng } = await import('./export-design-png.js');
     signal.throwIfAborted();
+    if (rect) return { image: renderBoardRegionPng(captured, rect, images, sources), bounds };
     const ratio = Math.min(1, 1024 / Math.max(1, bounds.width, bounds.height));
     return { image: renderDesignPng(captured, bounds, images, ratio, sources), bounds };
   }

@@ -5,6 +5,11 @@ import type { DesignDocumentRef } from '../../contracts/operations.js';
 import { selectedBranches } from '../design-canvas-edits.js';
 import { designAgentFocus, type DesignAgentFocus } from './design-agent-focus.js';
 import type { DesignCommandContext } from './design-command.js';
+import type { Bounds } from '../design-geometry.js';
+import { designPreviewRect } from '../export/design-export-scene.js';
+import { designEditTargetRoots } from '../../contracts/design-task.js';
+import { hasDesignLayerFilter, matchingDesignLayers, readDesignEditFilter } from './design-layer-query.js';
+import { measureDesignTextBatch, type PrepareDesignFonts } from './design-text-measurement.js';
 import { designLayerEntry, inspectDesignLayers } from './design-layer-inspection.js';
 import { planEditorCommand } from './design-advanced-commands.js';
 import { readDesignResources, exportDesignTask, importDesignResource, manageDesignFile, type DesignEditorTools } from './design-editor-tools.js';
@@ -12,9 +17,10 @@ import { advanceDesignPrototype, designPrototypeBoardFor, designPrototypeBoards,
 
 export type DesignTaskView = DesignCommandContext & {
   editor?: DesignEditorTools;
+  prepareFonts?: PrepareDesignFonts;
   setNetworkAccess?(allowed: boolean): void;
   showFocus?(focus: DesignAgentFocus | undefined, deleted?: boolean, agent?: DesignAgent): void;
-  preview(ids: readonly string[], signal: AbortSignal, networkAccess: boolean): Promise<{ image: string; bounds: unknown }>;
+  preview(ids: readonly string[], signal: AbortSignal, networkAccess: boolean, rect?: Bounds): Promise<{ image: string; bounds: unknown }>;
 };
 
 function permits(view: DesignTaskView, roots: ReadonlySet<string> | undefined, id: string) {
@@ -28,7 +34,7 @@ function permits(view: DesignTaskView, roots: ReadonlySet<string> | undefined, i
 
 function targets(view: DesignTaskView, roots: ReadonlySet<string> | undefined, requested: unknown, exact = false) {
   if (!Array.isArray(requested) || requested.some((id) => typeof id !== 'string' || !Object.hasOwn(view.scene, id))) throw new Error('Unknown layer in the current draft.');
-  if (roots && requested.some((id) => !permits(view, roots, id))) throw new Error('Select the target layers with design_view({action:"select",ids:[...]}) before editing them.');
+  if (roots && requested.some((id) => !permits(view, roots, id))) throw new Error('Select the target layers with design_view for subsequent commands, or pass explicit ids and retarget:true for one update or delete.');
   const ids = [...new Set<string>(requested)];
   return exact ? ids : selectedBranches(ids, view.scene);
 }
@@ -42,7 +48,7 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
   const { signal } = input;
   let roots = input.selection.length ? new Set(input.selection) : undefined;
   let focus: readonly string[] | undefined = input.selection.length ? input.selection : undefined;
-  let pendingEdit: { selection: readonly string[]; deletion?: DesignAgentFocus; insertedIds: string[] } | undefined;
+  let pendingEdit: { selection: readonly string[]; deletion?: DesignAgentFocus; retargeted: boolean; insertedIds: string[] } | undefined;
   let prototype: PrototypeState | undefined;
   function showTargets(view: DesignTaskView, ids: readonly string[]) {
     const focus = designAgentFocus(view.projected, view.scene, ids);
@@ -59,31 +65,48 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     view.setNetworkAccess?.(step.networkAccess === true);
     const selection = focus?.filter((id) => Object.hasOwn(view.scene, id));
     if (name === 'design_inspect') {
-      const searchDraft = args.scope === 'document' || (args.scope === undefined && args.name !== undefined);
+      const searchDraft = args.scope === 'document' || (args.scope === undefined && hasDesignLayerFilter(args));
       const fallback = searchDraft ? view.document.rootIds : selection ?? (args.scope === 'selection' ? [] : view.document.rootIds);
-      const ids = targets(view, undefined, args.ids ?? fallback);
+      const ids = targets(view, undefined, args.ids ?? fallback, args.maxDepth !== undefined);
       const { inspection, focusIds } = await inspectDesignLayers(view, ids, snapshot.revision, args,
         searchDraft || (!roots && args.scope !== 'selection'), selection ?? []);
       signal.throwIfAborted();
       showTargets(view, focusIds);
       return { content: JSON.stringify(inspection) };
     }
+    if (name === 'design_measure_text') {
+      const items = await measureDesignTextBatch(args.items, signal, view.prepareFonts);
+      return { content: JSON.stringify({ revision: snapshot.revision, items }) };
+    }
+    if (name === 'design_diff') throw new Error('Revision history belongs to the document service.');
+    const explicitRoots = name === 'design_edit' ? designEditTargetRoots(args) : undefined;
+    const commandRoots = explicitRoots ?? roots;
     const browse = name === 'design_preview' || name === 'design_view';
     const individual = (name === 'design_view' && args.action === 'select') || (name === 'design_edit' && (args.action === 'update' || args.action === 'bindTokens'));
-    const ids = targets(view, browse ? undefined : roots, args.ids ?? selection ?? view.document.rootIds, individual);
+    const branches = args.where !== undefined && name === 'design_edit' ? [...(commandRoots ?? view.document.rootIds)].filter((id) => Object.hasOwn(view.scene, id)) : selection;
+    const requestedIds = args.ids === undefined ? branches ?? view.document.rootIds : args.ids;
+    let ids = targets(view, browse ? undefined : commandRoots, requestedIds, individual);
     if (name === 'design_preview') {
+      const rect = designPreviewRect(view.projected, view.scene, ids, args.rect);
       showTargets(view, ids);
-      const { image, bounds } = await view.preview(ids, signal, step.networkAccess === true);
-      return { content: JSON.stringify({ revision: snapshot.revision, ids, bounds }), image };
+      const { image, bounds } = await view.preview(ids, signal, step.networkAccess === true, rect);
+      return { content: JSON.stringify({ revision: snapshot.revision, ids, bounds, coordinateSpace: rect && 'board' }), image };
     }
     if (name === 'design_edit') {
       if (args.revision !== snapshot.revision) throw new Error(JSON.stringify({ applied: false, code: 'REVISION_CONFLICT', revision: snapshot.revision, error: 'Design revision changed. Inspect before editing again.' }));
-      const plan = await planEditorCommand(view, view.editor, ids, args, !roots, (id) => permits(view, roots, id), signal, step.libraryId);
+      let matched: string[] | undefined;
+      if (args.where !== undefined) {
+        if (args.action !== 'update' && args.action !== 'delete') throw new Error('where is available for update and delete.');
+        matched = [...matchingDesignLayers(view, ids, readDesignEditFilter(args.where))];
+        ids = targets(view, commandRoots, matched, args.action === 'update');
+      }
+      const plan = matched?.length === 0 ? { ids: [], edits: [] }
+        : await planEditorCommand(view, view.editor, ids, args, !commandRoots, (id) => permits(view, commandRoots, id), signal, step.libraryId);
       if (!step.networkAccess && args.dryRun !== true) {
         (await import('./design-edit-preflight.js')).checkInstanceWebLayers(view, plan.edits);
       }
       const layout = args.dryRun === true
-        ? (await import('./design-edit-preflight.js')).inspectPlannedLayout(view, roots, snapshot.revision, plan) : undefined;
+        ? (await import('./design-edit-preflight.js')).inspectPlannedLayout(view, commandRoots, snapshot.revision, plan) : undefined;
       if (args.dryRun !== true && plan.edits.length) {
         signal.throwIfAborted();
         const deleting = args.action === 'delete';
@@ -91,9 +114,9 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
         const focus = deleting || plan.ids.length ? showTargets(view, existing.length ? existing : ids) : undefined;
         const insertedIds = args.action === 'insert' || args.action === 'insertSvg' || args.action === 'detach'
           ? plan.edits.flatMap((e) => e.kind === 'insert' ? [e.nodeId] : []) : [];
-        pendingEdit = { selection: plan.ids, deletion: deleting ? focus : undefined, insertedIds };
+        pendingEdit = { retargeted: !!explicitRoots, selection: plan.ids, deletion: deleting ? focus : undefined, insertedIds };
       }
-      return { content: JSON.stringify({ ids: plan.ids.slice(0, 64), count: plan.ids.length, changes: plan.edits.length, layout }), plan: { revision: snapshot.revision, edits: [...plan.edits] } };
+      return { content: JSON.stringify({ ids: plan.ids.slice(0, 64), count: plan.ids.length, changes: plan.edits.length, matchedCount: matched?.length, matchedIds: matched?.slice(0, 64), layout }), plan: { revision: snapshot.revision, edits: [...plan.edits] } };
     }
     if (name === 'design_prototype') {
       const boards = designPrototypeBoards(view.projected, view.scene);
@@ -169,10 +192,12 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     const current = input.view();
     if (applied) {
       const existing = applied.selection.filter((id) => Object.hasOwn(next.document.nodes, id));
-      existing.forEach((id) => roots?.add(id));
+      if (!applied.retargeted) existing.forEach((id) => roots?.add(id));
       if (matches) {
-        focus = existing;
-        if (!agent) current.editor?.select(existing);
+        if (!applied.retargeted) {
+          focus = existing;
+          if (!agent) current.editor?.select(existing);
+        }
         if (applied.deletion) current.showFocus?.(applied.deletion, true, agent);
         else showTargets(current, existing);
       }

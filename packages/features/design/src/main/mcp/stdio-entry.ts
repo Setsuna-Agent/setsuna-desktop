@@ -4,11 +4,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { designMcpName, designMcpToolNames, type DesignMcpRead, type DesignMcpReply } from '../../contracts/design-mcp.js';
-import { inspectDesignInput, previewDesignInput } from './read-request.js';
+import { diffDesignInput, inspectDesignInput, measureDesignInput, previewDesignInput } from '../../contracts/inspection/mcp-read.js';
 
 const connectionFile = process.argv[2];
 const server = new McpServer({ name: designMcpName, version: '1.0.0' }, {
-  instructions: 'Read the visible design draft in Setsuna Desktop. Start with get_active_design, then inspect layers or render a preview.',
+  instructions: 'Read the visible design draft in Setsuna Desktop. Start with get_active_design, then inspect or audit layers, crop a board preview, measure text or compare revisions.',
 });
 const id = randomUUID();
 const annotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
@@ -18,15 +18,24 @@ server.registerTool(designMcpToolNames.active, {
   annotations,
 }, ({ signal }) => read({ kind: 'active' }, signal));
 server.registerTool(designMcpToolNames.inspect, {
-  description: 'Inspect the active draft or specific layers. Use mode:"annotations" to read note text, anchors and arrow targets. Filter by related branches with layerId or layerIds. Long-note fragments share an id and report textOffset and textLength. For a layer overview use mode:"index" and maxDepth:1. Use name for an exact layer lookup. Continue with nextOffset and the same documentId, revision, and filters.',
+  description: 'Inspect the active draft or specific layers. Use mode:"annotations" to read note text, anchors and arrow targets. Filter by related branches with layerId or layerIds. Long-note fragments share an id and report textOffset and textLength. For a layer overview use mode:"index" and maxDepth:1. Combine name or namePrefix, parentId and canvas-space bounds. Use mode:"audit" for whole-board totals and mode:"layout" for per-layer checks. Continue with nextOffset and the same documentId, revision, and filters.',
   inputSchema: inspectDesignInput,
   annotations,
 }, (args, { signal }) => read({ kind: 'inspect', ...args }, signal));
 server.registerTool(designMcpToolNames.preview, {
-  description: 'Render a PNG of a layer or artboard from the active draft. With no layer ID, render the selection or first visible artboard.',
+  description: 'Render a PNG of a layer or artboard from the active draft. With no layer ID, render the selection or first visible artboard. For a board detail, pass layerId and a board-local rect.',
   inputSchema: previewDesignInput,
   annotations,
 }, (args, { signal }) => read({ kind: 'preview', ...args }, signal));
+
+server.registerTool(designMcpToolNames.measure, {
+  description: 'Measure 1 to 256 plain or rich strings with the active canvas fonts. Returns natural width and height in input order, and wrapped sizes when maxWidth is given. Runs use UTF-16 start/end offsets.',
+  inputSchema: measureDesignInput, annotations,
+}, (args, { signal }) => read({ kind: 'measure', ...args }, signal));
+server.registerTool(designMcpToolNames.diff, {
+  description: 'Compare authored layers, order, notes and local resources with a previous get_active_design revision from this connection. The result includes field changes and a cursor for further details.',
+  inputSchema: diffDesignInput, annotations,
+}, (args, { signal }) => read({ kind: 'diff', ...args }, signal));
 
 async function read(request: DesignMcpRead, signal: AbortSignal): Promise<CallToolResult> {
   const timeout = AbortSignal.timeout(22_000);

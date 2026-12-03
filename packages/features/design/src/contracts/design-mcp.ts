@@ -1,8 +1,13 @@
+import type { DesignMcpRead } from './inspection/mcp-read.js';
+export type { DesignMcpRead } from './inspection/mcp-read.js';
+
 export const designMcpName = 'setsuna-design';
 export const designMcpToolNames = {
   active: 'get_active_design',
   inspect: 'inspect_design',
   preview: 'preview_design',
+  measure: 'measure_design_text',
+  diff: 'diff_design',
 } as const;
 
 export const designMcpClients = ['codex', 'claude-code'] as const;
@@ -20,11 +25,6 @@ export const designMcpChannels = {
   reply: 'design:mcp-reply',
 } as const;
 
-type DesignMcpTarget = { documentId?: string; revision?: string; layerId?: string };
-export type DesignMcpRead = { kind: 'active' }
-  | ({ kind: 'inspect'; mode?: 'index' | 'layers' | 'annotations'; layerIds?: readonly string[]; name?: string; maxDepth?: number;
-    offset?: number; limit?: number } & DesignMcpTarget)
-  | ({ kind: 'preview' } & DesignMcpTarget);
 export type DesignMcpReadResult = { content: string; image?: string };
 export type DesignMcpReply = { ok: true; value: DesignMcpReadResult } | { ok: false; error: string };
 export type DesignMcpAgent = { id: string; name: string };

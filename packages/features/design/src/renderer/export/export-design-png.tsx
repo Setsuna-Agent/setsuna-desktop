@@ -19,6 +19,23 @@ export function renderDesignPng(
   selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages, pixelRatio: number, sources?: DesignShaderSources,
 ): string {
   const output = renderDesignBitmap(selection, bounds, images, { pixelRatio, shaders: sources && { sources } });
+  return designPngDataUrl(output);
+}
+
+// Children render relative to their parent. Normalizing only the root preserves their transforms.
+function boardLocalSelection(selection: DesignExportSelection, id: string): DesignExportSelection {
+  const box = selection.scene[id];
+  return { ...selection, ids: [id], scene: { ...selection.scene, [id]: { ...box, absoluteX: 0, absoluteY: 0, angle: 0, scaleX: 1, scaleY: 1 } } };
+}
+
+export function renderBoardRegionPng(selection: DesignExportSelection, rect: Bounds, images: DesignPaintImages, sources?: DesignShaderSources) {
+  // A wide strip can stay at 1x while respecting the pixel budget of a full-board preview.
+  const scale = Math.min(1, 2048 / Math.max(rect.width, rect.height));
+  const raster = fitPngRaster(rect.width, rect.height, scale, 1024 ** 2);
+  return designPngDataUrl(renderDesignBitmap(boardLocalSelection(selection, selection.ids[0]), rect, images, { raster, shaders: sources && { sources } }));
+}
+
+function designPngDataUrl(output: HTMLCanvasElement) {
   const result = output.toDataURL('image/png');
   if (!result.startsWith('data:image/png;base64,')) throw new Error('The layer could not be encoded as PNG.');
   return result;
@@ -79,11 +96,8 @@ export async function renderDesignPreviewPng(selection: DesignExportSelection, i
   images: DesignPaintImages, sources: DesignShaderSources,
 ): Promise<Blob> {
   const box = selection.scene[id];
-  const scene = { ...selection.scene, [id]: { ...box, absoluteX: 0, absoluteY: 0, angle: 0, scaleX: 1, scaleY: 1 } };
   const clip = { x: 0, y: 0, width: box.width, height: box.height };
-  const bitmap = size.hidden ? window.document.createElement('canvas') : renderDesignBitmap({
-    document: selection.document, scene, ids: [id], paintedLayerIds: selection.paintedLayerIds,
-  },
+  const bitmap = size.hidden ? window.document.createElement('canvas') : renderDesignBitmap(boardLocalSelection({ ...selection, webImages: undefined }, id),
     { x: 0, y: 0, ...size }, images, { shaders: { sources }, boardClip: clip });
   if (size.hidden) {
     bitmap.width = size.width;

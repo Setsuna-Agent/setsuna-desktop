@@ -7,34 +7,83 @@ description: Build and revise editable designs in the Setsuna canvas, including 
 
 ## Identify the job
 
-- **Shared canvas.** When delegating independent work with `spawn_agent`, set a short `name` for the cursor and include the target board or layer IDs in `prompt`. Agree on shared components and tokens before splitting work. Each agent selects its own targets. On `REVISION_CONFLICT`, inspect the latest state and replan the outstanding edit. Preview the combined result after the agents finish.
-- **Canvas references.** A `design-selection://canvas` mention records the user’s picked layers. Use its decoded `layer` values as target IDs, including in queued feedback. A `board` value gives context. If the current scope differs, switch with `design_view({action:"select",ids})` before editing.
-- **Edit the selection.** “Set the gap to 16” usually needs one edit to the selected auto-layout frame. With the current revision, submit `{action:"layout",revision,fields:{gap:16}}`. When a request points elsewhere, find the named layer or browse the draft with `design_inspect({mode:"index",scope:"document"})`. Select the intended target yourself with `design_view({action:"select",ids:[targetId]})` and continue editing. Disambiguate similar layers by parent, bounds or a local preview. Preserve the surrounding layers, component relationships and theme bindings.
-- **Add a canvas note.** Use `design_edit({action:"addNote",revision,ids:[layerId],fields:{text}})` to place a native note beside the target. Add `target:{x,y}` to point to a specific location. Use `anchor:{x,y}` to set the note's position explicitly. Both points take canvas coordinates, with optional `frameId` for frame-local coordinates. Check the saved `annotationId` in the receipt.
+If the design chat already offers `design_inspect`, use the bound canvas. If a project chat offers only `chat_design` for canvas work, use `{action:"open",reference}` with the complete draft or selection reference. Use `{action:"list"}` to find a linked draft, or `{action:"create",name}` to start a new one. For a page built from a specification, go to “Generate a long page from a specification.”
+
+External clients connected to `setsuna-design` start with `get_active_design`. Use `inspect_design` to find layers or audit a board, `preview_design` with a board ID and local rectangle to crop it, and `measure_design_text` for text metrics. To compare later edits, keep the initial revision and pass it as `baseRevision` to `diff_design` on the same connection. Editing commands below run in Setsuna design chat.
+
+- **Canvas references.** A `design-selection://canvas` mention records the user’s picked layers. Use its decoded `layer` values as target IDs, including in queued feedback. A `board` value gives context.
+- **Edit the selection.** “Set the gap to 16” usually needs one edit to the selected auto-layout frame. With the current revision, submit `{action:"layout",revision,fields:{gap:16}}`. When a request points elsewhere, find the named layer or browse the draft with `design_inspect({mode:"index",scope:"document"})`. Pass IDs directly for a document task or for layers within the bound branches. For one update or delete in another branch, pass explicit IDs and `retarget:true`. For subsequent edits there, switch with `design_view({action:"select",ids:[targetId]})`. Disambiguate similar layers by parent, bounds or a local preview. Preserve the surrounding layers, component relationships and theme bindings.
+- **Add a canvas note.** Use `design_edit({action:"addNote",revision,ids:[layerId],fields:{text}})` to place a native note beside the target. In `fields`, use `target:{x,y}` to point to a location and `anchor:{x,y}` to place the note. Both points take canvas coordinates, with optional `frameId` for frame-local coordinates. Check the saved `annotationId` in the receipt.
 - **Add a board to an existing draft.** For a mobile version of a desktop board, inspect the existing board bounds, choose open canvas space, and create a peer with `design_edit({action:"insert",revision,ids:[],fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})`. This also works with `dryRun:true` from any selection. If the mobile frame already exists inside the desktop board, select it with `design_view` and call `design_edit({action:"reparent",revision,ids:[mobileId],fields:{parentId:null}})` to keep its canvas position and children.
 - **Create a page.** Decide who uses the page, what they came to do and what they need to see first. Allocate space and reading order accordingly. Use the brief, current boards or relevant project README to identify the business and its vocabulary before inventing metrics. A game-center overview might track players, sessions and game launches. Ask for the audience only when the available context leaves a choice that would materially change the page.
 - **Work from a reference or annotation.** Identify whether the user wants the composition, visual style or a particular relationship. For “align the header with the panel below,” compare their left and right edges before deciding whether to change width or margin. Include screenshot copy, active states and window chrome only when they belong to the requested interface. Recreate editable text, containers and controls as layers. Use images for photography and textures.
 - **Use the requested part of a screenshot.** For a request such as “design only the right half,” locate the target region’s edges before drawing. When `design_crop_image` is available, call it with the attachment ID and those edges, then use the returned crop as the visual reference. Base new designs on that region’s content and proportions. In an existing draft, edit the matching layers and preserve layers outside the target region.
 - **Review or explain.** Describe the location, impact and concrete fix for a finding. Answer usage questions directly when the answer is known. For a review, inspect or preview the relevant area and wait for an edit request before writing.
-
-## Tool directory
-
-| Tool | When to use it |
-| --- | --- |
-| `design_inspect` | Find a named layer, get the revision, read properties or check layout in the relevant scope. |
-| `design_edit` | Use editor commands for layers, layout, variables, components and prototype interactions. Each write takes the current `revision` and participates in undo. |
-| `design_resources` | Look up styles, collections, components, libraries, images, fonts, boards, documents, icons, brushes, script and shader presets, or devices by `kind`. |
-| `design_asset` | Import an image, canvas script or shader into the project and get its path. Whole-document tasks can also manage imported fonts. |
-| `design_preview` | Get the rendered PNG and bounds for specific layers when an image-capable model needs to see them. |
-| `design_crop_image` | Crop a screenshot attachment from this conversation by its ID and normalized rectangle edges. |
-| `design_prototype` | Start on a board, click a hotspot, go back or restart to exercise navigation and overlays. |
-| `design_view` | Select layers, fit, pan, zoom or adjust snapping. |
-| `design_export` | Copy or save PNG or HTML (including Tailwind), save SVG, or copy editable `layers`. |
-| `design_document` | Create a draft, list move destinations, move or delete a draft in whole-document scope. |
-| `run_code` | Choose the exact name from `ALL_TOOLS`, compose calls with `await tools.NAME(args)` and print with `text(...)`. Read structured receipts and imported asset paths from `result.data`. |
-| Local workspace tools | Use `list_directory` and `read_file` to inspect the project, `apply_patch` or `write_file` to implement it, `exec_command` to run commands, and `read_shell_process`, `list_shell_processes` and `terminate_shell_process` to manage a development service under the current permissions. |
+- **Shared canvas.** When delegating independent work with `spawn_agent`, set a short `name` for the cursor and include the target board or layer IDs in `prompt`. Agree on shared components and tokens before splitting work. Each agent selects its own targets. On `REVISION_CONFLICT`, inspect the latest state and replan the outstanding edit. Preview the combined result after the agents finish.
 
 Use canvas commands for a design draft. For a request that needs live input, calculations, filtering or submission, follow “Embedded browser and interactive services” below.
+
+## Edit, verify and hand back control
+
+- **Read the target.** When only the revision is missing, `design_inspect({ids:[],mode:"index"})` returns it. Find a layer with `{mode:"index",name:"orders.amount",ids:[cardId]}` and use `parentId` to disambiguate names. Read a full layer when you need its bindings or authored properties. Inspection bounds are in canvas coordinates. Write `x/y` relative to the parent.
+- **Write the change.** Insert a section the user would undo together. Put nested layers in `children` and sibling trees in `fields.layers`. For known targets, list their IDs in one `update`. For a rule-based batch, use `where`. In `run_code`, await each write and pass its returned `revision` to the next. The receipt's `ids` lists up to 64 result roots. The `inserted` list gives IDs and solved bounds for up to 256 new layers, with the total in `insertedCount`.
+- **Trial a layout.** When sizing depends on the parent, try a representative section in its intended frame with `dryRun:true`. Read `layout.layers` for the dimensions of target and reflowed layers. The resulting scope's `layout.issues` can include existing issues. A `fillInHug` warning identifies the axis and fallback size. `validated:true` confirms command validation at that revision. Use the saved receipt for permanent IDs.
+- **Verify the result.** A successful receipt is sufficient for an explicit rename or gap change. For a filtered edit, also check `matchedCount`. Use `design_preview` on the affected area to judge hierarchy, alignment or fidelity to a reference.
+- **Audit a board.** `design_inspect({ids:[boardId],mode:"audit"})` returns whole-board totals and issue paths. Clips from the same boundary share one entry with a focus `id`, an `affectedCount` and layer IDs in `examples`. Use `mode:"layout"` on that branch for individual findings. Intrinsic text overflow and independent nested clips have separate entries. An `outsideParent` layer remains visible and may be intentional.
+- **Review text contrast.** The threshold is 4.5:1 for ordinary text. It is 3:1 at 24 px or larger, or at 18⅔ px or larger with weight 700 or above. An `unverifiedContrast` entry means the paint or background prevents a measurement. The board audit includes these entries in `issueCount`. Preview the area to judge its appearance.
+- **Prototype.** When asked to verify navigation, link the entry control to its destination board. Use `design_prototype` with `start` to obtain the hotspot, then `click` to observe the destination board or overlay. For a static appearance change, a write receipt or preview can answer the question.
+- **Resume a draft.** With no selection, use `design_inspect({ids:[],mode:"index"})` to read `rootCount`, `boards` and `lastSaved`. Inspect the board or section that matches the conversation before continuing. For older drafts without a saved location, look up an existing board or layer by name. For more than 64 boards, continue with `design_resources({kind:"boards",offset:64})`.
+- **Recover and hand off.** For a large batch, use `store("draft",fields)` before submitting. On `INVALID_LAYERS`, load the fields and address the reported `issues[].path` entries together, using `suggestedValue` for missing fields. On `REVISION_CONFLICT`, reread the target and account for concurrent edits. With `applied:true,refreshed:false`, the write is already saved. Read the target before continuing. A failed tool call throws in `run_code` and earlier writes remain saved. At handoff, identify the changed section and open questions. Report visual and prototype results from what you actually observed.
+
+## Generate a long page from a specification
+
+This `run_code` example creates request and response sections in an empty draft. The vertical frames grow with their content, so inserting another section moves the following sections. Name layers by section and purpose, such as `response.body`. Keep those names when moving or rebuilding a section and read coordinates from `bounds`. Color a line of code with `runs` on a single text layer. Runs use sorted, non-overlapping JavaScript string offsets with exclusive ends.
+
+```js
+const token = "Hi";
+const line = "data: " + JSON.stringify({content:token});
+const value = line.indexOf(token);
+const sections = [
+  {key:"request", title:"Request", body:{text:"model: string"}},
+  {key:"response", title:"Response", body:{text:line, runs:[
+    {start:0, end:5, color:"#1D4ED8"}, {start:value, end:value+token.length, color:"#166534"}
+  ]}}
+];
+const stack = {direction:"vertical", align:"start", gap:12, padding:0};
+const children = sections.map(({key,title,body}) => ({
+  kind:"frame", name:key, widthMode:"fill", heightMode:"hug", layout:stack, children:[
+    {kind:"text", name:key+".title", text:title, fontSize:20, fontWeight:600},
+    {kind:"text", name:key+".body", widthMode:"fill", fontSize:14, ...body}
+  ]
+}));
+const {revision} = (await tools.design_inspect({mode:"index",ids:[]})).data;
+const saved = (await tools.design_edit({action:"insert", revision, ids:[], fields:{
+  kind:"frame", name:"api.reference", x:0, y:0, width:640, heightMode:"hug",
+  layout:{...stack, gap:24, padding:24}, fills:[{color:"#FFFFFF"}], children
+}})).data;
+const boardId = saved.ids[0];
+store("api.reference", {boardId, revision:saved.revision});
+text({boardId, revision:saved.revision});
+```
+
+The vertical layout lets later sections move when one is inserted or removed. A one-off visual direction can use local colors and absolute positions for fixed compositions or overlays. Create a component when several instances will change together, and bind properties that follow a theme. Stage longer specifications by section with `store/load`. Each `run_code` has its own variable scope and accepts up to 32 KiB of source. Syntax errors identify the line and column in the submitted program.
+
+**Revise the response text you just created.** In the next `run_code` call in this chat, load the board ID and its saved revision. This edit matches one `response.body` layer. Its `diff.entries` shows the font size changing from 14 to 16.
+
+```js
+const {boardId, revision} = load("api.reference");
+const saved = (await tools.design_edit({
+  action:"update", revision, ids:[boardId], where:{name:"response.body"},
+  fields:{fontSize:16}, includeDiff:true
+})).data;
+store("api.reference", {boardId, revision:saved.revision});
+text({matched:saved.matchedCount, changes:saved.diff.entries});
+```
+
+- **Edit a set of table cells.** For example, to remove required-column layers whose top edges lie at canvas `y ≥ 1200` on a long board, pass `action:"delete",ids:[boardId],where:{namePrefix:"response.required.",minY:1200}` and the current `revision`. Filtered inspection searches the draft by default. A write with `where` searches the bound branches, or the draft in a document task. Supply the same branch IDs when finding and editing layers. Use `dryRun:true` to read `matchedCount` and the first `matchedIds`. If the count is zero, check the branch, names and coordinates. Add `retarget:true` for a one-off update or delete outside the bound selection.
+- **Find layers or preview a detail.** List top-level layers with `design_inspect({mode:"index",scope:"document",maxDepth:0})`. Use `{mode:"index",ids:[]}` for document counts alone. An inspection `rect` uses canvas coordinates. For a y interval, the top edge must satisfy `minY <= bounds.y < maxY`. For a close-up, supply one visible top-level frame ID and a board-local rectangle, e.g. `design_preview({ids:[boardId],rect:{x:0,y:0,width:640,height:160}})`. Use `mode:"audit"` for whole-board totals. Only lengthy issue details paginate. Use `mode:"layout"` for per-layer diagnostics in pages of 32.
+- **Measure before placing text.** For example, `design_measure_text({items:[{text:"$2,190.00",fontSize:14,fontWeight:600,maxWidth:96}]})` returns natural dimensions in `items[0].natural` and wrapped dimensions in `constrained` using this canvas's fonts. For inline colors, use `runs` on one text layer.
+- **Continue an inspection or diff.** When an inspection page returns `nextOffset`, keep the query and returned `revision` and pass `offset:page.nextOffset`. Read changes from a save receipt with `includeDiff:true`, or call `design_diff({baseRevision})`. For the next diff page pass `{baseRevision:page.baseRevision,revision:page.revision,offset:page.nextOffset}`. The runtime retains up to 32 prior saves per cached draft. On `BASE_REVISION_UNAVAILABLE`, inspect the current draft.
 
 ## Compose the page around its content
 
@@ -172,12 +221,21 @@ The renderer supports GLSL ES 1.00 and 3.00. This example uses 1.00. Resolution 
 - With an editable frame, mount `design_edit({action:"insert",ids:[frameId],revision,fields:{kind:"web",name:"quote.live",url:liveUrl,width:960,height:640,zoom:1}})`. Create a board first in an empty draft. For an existing web layer, use `update` on its ID and preserve its size and position. Choose an optional `deviceId` from `design_resources({kind:"devices"})`. The user can press Play above the layer to interact and Esc to return to editing.
 - Hand off the frame location and the working interaction. Leave its service running for the user. Reuse the same process and layer for follow-up edits. On a stop request use `terminate_shell_process`. The user can also stop it in the Run Center. Reopening the draft loads the saved URL. Restart a stopped service and update the layer if its address changed. An HTTP response verifies the route. Report which interactions were actually exercised.
 
-## Edit, verify and hand back control
+## Tool directory
 
-- **Read the target.** When only the revision is missing, `design_inspect({ids:[],mode:"index"})` returns it. Find a layer with `{mode:"index",name:"orders.amount",ids:[cardId]}` and use `parentId` to disambiguate names. Read a full layer when you need its bindings or authored properties. Inspection bounds are in canvas coordinates. Write `x/y` relative to the parent.
-- **Batch the change.** Insert a section the user would undo together with nested `children`, or use `fields.layers` for sibling trees. For the same property change on several layers, list all target IDs in one `update`. The `inserted` receipt provides child IDs and solved bounds. In `run_code`, await each write and use its `result.data.revision` for the next. Submit familiar batches directly. When sizing depends on a new layout, trial one representative section in its intended parent with the real constraints. On `INVALID_LAYERS`, fix the listed `issues[].path` entries together. Missing layout fields include a `suggestedValue`. In `run_code`, save a large payload with `store("draft",fields)` before the call. Use `load("draft")` on the next call to correct the affected fields and resubmit the tree. When repeated cards need a visual decision, review the first main component before placing its instances.
-- **Read a trial.** Send the intended `design_edit` with `dryRun:true`. For example, in `run_code` use `const {layout} = (await tools.design_edit({...command, dryRun:true})).data`. Read `layout.layers` for solved target and reflowed sizes, and `layout.issues` for geometry warnings across the resulting task scope, including earlier issues. `fillInHug` identifies the axis and actual fallback size. `validated:true` means the command can be applied even when it has warnings. Use the commit receipt to obtain permanent IDs for new layers. Large trials return bounded details and full counts.
-- **Choose evidence for the question.** A successful write is sufficient for an explicit property change such as renaming or setting a gap. To judge hierarchy, fidelity to a reference, or a requested preview, use `design_preview` once the relevant composition is in place. If amounts are misaligned, fix the row structure or column width and alignment, then review the orders card. For a board review, call `design_inspect({ids:[boardId],mode:"audit"})`. The reply includes whole-board counts and issue paths. Clips from the same boundary form one issue with a focus `id`, `affectedCount` and sample layer IDs in `examples`. Inspect the named container first. Use `mode:"layout"` on that branch for individual findings. Intrinsic text overflow and independent nested clips remain separate. Intentional `outsideParent` layers can remain visible. Use a preview to judge `unverifiedContrast` on complex backgrounds.
-- **Prototype.** When asked to verify navigation, link the entry control to its destination board. Use `design_prototype` with `start` to obtain the hotspot, then `click` to observe the destination board or overlay. For a static appearance change, a write receipt or preview can answer the question.
-- **Resume a draft.** With no selection, use `design_inspect({ids:[],mode:"index"})` to read `rootCount`, `boards` and `lastSaved`. Inspect the board or section that matches the conversation before continuing. For older drafts without a saved location, look up an existing board or layer by name. For more than 64 boards, continue with `design_resources({kind:"boards",offset:64})`.
-- **Recover and hand off.** On `REVISION_CONFLICT` with `applied:false`, reread the target and account for any human edits before retrying. With `applied:true,refreshed:false`, the write is already saved. Read the affected layer if more work depends on it. If a script stops between writes, identify which edits landed before continuing. When the user takes over, stop at the last saved edit and identify the changed section and any specific open question. Report a rendered or prototype result only after observing it.
+| Tool | When to use it |
+| --- | --- |
+| `design_inspect` | Find layers by name prefix, parent and canvas rectangle. Use `mode:"audit"` for whole-board totals in one call. |
+| `design_measure_text` | Measure plain or rich text on this canvas before insertion. Supply `items:[{text,fontSize,fontFamily,runs,maxWidth}]` with the desired typography. Only text and fontSize are required. |
+| `design_diff` | Read changes since a saved revision, including field values, additions, deletions and order. |
+| `design_edit` | Use editor commands for layers, layout, variables, components and prototype interactions. Each write takes the current `revision` and participates in undo. |
+| `design_resources` | Look up styles, collections, components, libraries, images, fonts, boards, documents, icons, brushes, script and shader presets, or devices by `kind`. |
+| `design_asset` | Import an image, canvas script or shader into the project and get its path. Whole-document tasks can also manage imported fonts. |
+| `design_preview` | Get a PNG of specific layers. For a detail on a long board, pass its ID and a board-local `rect`. |
+| `design_crop_image` | Crop a screenshot attachment from this conversation by its ID and normalized rectangle edges. |
+| `design_prototype` | Start on a board, click a hotspot, go back or restart to exercise navigation and overlays. |
+| `design_view` | Select layers, fit, pan, zoom or adjust snapping. |
+| `design_export` | Copy or save PNG or HTML (including Tailwind), save SVG, or copy editable `layers`. |
+| `design_document` | Create a draft, list move destinations, move or delete a draft in whole-document scope. |
+| `run_code` | Choose the exact name from `ALL_TOOLS`, compose calls with `await tools.NAME(args)` and print with `text(...)`. Read structured receipts and imported asset paths from `result.data`. |
+| Local workspace tools | Use `list_directory` and `read_file` to inspect the project, `apply_patch` or `write_file` to implement it, `exec_command` to run commands, and `read_shell_process`, `list_shell_processes` and `terminate_shell_process` to manage a development service under the current permissions. |

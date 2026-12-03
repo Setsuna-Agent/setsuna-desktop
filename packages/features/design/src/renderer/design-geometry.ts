@@ -3,6 +3,16 @@ export type Bounds = Point & Readonly<{ width: number; height: number }>;
 type DesignOrientation = Readonly<{ rotation?: number; flipX?: boolean; flipY?: boolean }>;
 export type DesignTransform = Readonly<{ absoluteX: number; absoluteY: number; angle: number; scaleX: number; scaleY: number }>;
 
+export function readDesignRect(value: unknown): Bounds {
+  if (!value || typeof value !== 'object') throw new Error('Expected rect with x, y, width and height.');
+  const { x, y, width, height } = value as Partial<Bounds>;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof width !== 'number' || typeof height !== 'number'
+    || ![x, y, x + width, y + height].every(Number.isFinite) || width <= 0 || height <= 0) {
+    throw new Error('Expected finite rectangle coordinates and positive width and height.');
+  }
+  return { x, y, width, height };
+}
+
 export function rotatePoint(point: Point, degrees: number): Point {
   if (!degrees) return point;
   const radians = degrees * Math.PI / 180;

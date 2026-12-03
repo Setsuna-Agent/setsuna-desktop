@@ -8,9 +8,9 @@ import type { DesignConversationOwner, DesignConversation } from './design-conve
 import { parseDesignEdit, type DesignEdit } from './document.js';
 import { readDesignDocument, type DesignDocumentRef } from './operations.js';
 
+export { designLayoutChecks } from './inspection/layout-checks.js';
 export const maxDesignTaskEdits = 20_000;
-export const designLayoutChecks = ['outOfBounds', 'textOverflow', 'lowContrast', 'occludedText', 'possibleOverlap', 'fillInHug'] as const;
-export const designToolNames = ['design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset', 'design_document'] as const;
+export const designToolNames = ['design_measure_text', 'design_diff', 'design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset', 'design_document'] as const;
 export type DesignToolName = typeof designToolNames[number];
 export const designActions = ['update', 'bindTokens', 'insert', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
   'delete', 'paste', 'replace', 'front', 'back', 'component', 'detach', 'mask', 'removeMask', 'union', 'subtract', 'variant', 'override', 'createVariant', 'insertInstance', 'insertSvg', 'freehand', 'convertScript', 'reparent', 'reorder',
@@ -38,6 +38,14 @@ export type DesignTaskClient = {
 export function designTaskRecord(value: unknown): Record<string, unknown> {
   if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Expected design task arguments.');
   return value as Record<string, unknown>;
+}
+
+export function designEditTargetRoots(args: Record<string, unknown>) {
+  if (args.retarget === undefined || args.retarget === false) return;
+  if (args.retarget !== true || (args.action !== 'update' && args.action !== 'delete')) throw new Error('retarget is available for update and delete.');
+  const ids = readDesignSelection(args.ids);
+  if (!ids.length) throw new Error('retarget requires explicit layer IDs.');
+  return new Set(ids);
 }
 
 /** An explicit root destination applies to this edit; it does not clear the task's selection scope. */
