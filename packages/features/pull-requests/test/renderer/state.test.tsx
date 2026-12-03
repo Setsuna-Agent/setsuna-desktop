@@ -85,8 +85,10 @@ describe('PR navigation and drafts', () => {
     const client = clientWith({ installation, install });
     const hook = renderHook(() => useCliInstallation(client, refresh), { wrapper });
     await waitFor(() => expect(hook.result.current.pending).toBe(true));
-    await waitFor(() => expect(refresh).toHaveBeenCalledOnce(), { timeout: 2000 });
-    expect(hook.result.current.pending).toBe(false);
+    await waitFor(() => expect(hook.result.current).toMatchObject({
+      state: { phase: 'complete' }, pending: false,
+    }), { timeout: 2000 });
+    expect(refresh).toHaveBeenCalledOnce();
     expect(install).not.toHaveBeenCalled();
   });
 

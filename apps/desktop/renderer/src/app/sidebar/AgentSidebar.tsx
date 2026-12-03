@@ -250,9 +250,13 @@ function ProjectSection({ projects, listProps, projectsCollapsed, showEmpty, onC
         </div>
       </div>
       <SidebarCollapsibleContent open={!projectsCollapsed}>
-        {projectsCollapsed ? null : projects.length
-          ? <SidebarProjectList {...listProps} projects={projects} />
-          : showEmpty ? <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div> : null}
+        {projectsCollapsed ? null : projects.length ? (
+          <SidebarProjectList {...listProps} projects={projects} />
+        ) : showEmpty ? (
+          <div className="desktop-agent-sidebar__project-list">
+            <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div>
+          </div>
+        ) : null}
       </SidebarCollapsibleContent>
     </section>
   );
