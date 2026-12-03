@@ -280,94 +280,7 @@ export function createWordCountClient(
 }
 ```
 
-`src/renderer/messages.ts`：
-
-```ts
-import { defineRendererMessageBundle } from '@setsuna-desktop/feature-core/renderer';
-
-export const wordCountMessages = defineRendererMessageBundle({
-  namespace: 'feature.wordCount',
-  fallbackLocale: 'zh-CN',
-  messages: {
-    'zh-CN': {
-      'feature.wordCount.title': '字数统计',
-      'feature.wordCount.description': '在本机统计文本长度和按空白分隔的词数。',
-      'feature.wordCount.input': '文本',
-      'feature.wordCount.action': '开始统计',
-      'feature.wordCount.result': '{characters} 个字符，{words} 个词',
-    },
-    'en-US': {
-      'feature.wordCount.title': 'Word count',
-      'feature.wordCount.description': 'Count text locally by characters and whitespace-separated words.',
-      'feature.wordCount.input': 'Text',
-      'feature.wordCount.action': 'Count',
-      'feature.wordCount.result': '{characters} characters, {words} words',
-    },
-  },
-});
-```
-
-`src/renderer/WordCountView.tsx` 使用宿主注入的标准控件；只有业务特有 presentation 才新增 scoped CSS：
-
-```tsx
-import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
-import { useState } from 'react';
-import type { WordCountResult } from '../contracts/index.js';
-import type { WordCountClient } from './client.js';
-
-export function WordCountView({
-  client,
-  translate,
-  ui,
-}: Readonly<{
-  client: WordCountClient;
-  translate: RendererTranslate;
-  ui: SettingsViewUi;
-}>) {
-  const { Button, Section, TextArea } = ui;
-  const [text, setText] = useState('');
-  const [result, setResult] = useState<WordCountResult | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function analyze() {
-    setPending(true);
-    setError(null);
-    try {
-      setResult(await client.analyze({ text }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Section featureId="word-count">
-      <label>
-        <span>{translate('feature.wordCount.input')}</span>
-        <TextArea
-          maxLength={100_000}
-          rows={8}
-          value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
-        />
-      </label>
-      <Button disabled={pending} variant="primary" onClick={() => void analyze()}>
-        {translate('feature.wordCount.action')}
-      </Button>
-      {error ? <ui.Toast message={error} tone="error" /> : null}
-      <div aria-live="polite">
-        {result ? translate('feature.wordCount.result', {
-          characters: result.characters,
-          words: result.words,
-        }) : null}
-      </div>
-    </Section>
-  );
-}
-```
+设置页面与双语文案见[示例页面与双语文案](#示例页面与双语文案)。下面的 Feature 声明文案、注册设置页面，并将 client 与宿主的翻译函数传给页面。
 
 `src/renderer/feature.tsx` 把 client 和 scope-bound Slot contribution 组合起来：
 
@@ -531,3 +444,96 @@ git diff --check
 完成时应能从源码回答：Feature identity 在哪里、哪些进程加载它、失败是否阻塞 ready、资源由谁清理、持久 identity 如何兼容，以及删除 package 后哪些数据仍需保留。
 
 删除流程和完整失败语义见 [Feature Composition 落地基线](../architecture/feature-composition.md)。
+
+## 示例页面与双语文案
+
+这两个文件实现第四步的设置页面，包括提交中的状态、计数结果和错误提示。
+
+`src/renderer/messages.ts`：
+
+```ts
+import { defineRendererMessageBundle } from '@setsuna-desktop/feature-core/renderer';
+
+export const wordCountMessages = defineRendererMessageBundle({
+  namespace: 'feature.wordCount',
+  fallbackLocale: 'zh-CN',
+  messages: {
+    'zh-CN': {
+      'feature.wordCount.title': '字数统计',
+      'feature.wordCount.description': '在本机统计文本长度和按空白分隔的词数。',
+      'feature.wordCount.input': '文本',
+      'feature.wordCount.action': '开始统计',
+      'feature.wordCount.result': '{characters} 个字符，{words} 个词',
+    },
+    'en-US': {
+      'feature.wordCount.title': 'Word count',
+      'feature.wordCount.description': 'Count text locally by characters and whitespace-separated words.',
+      'feature.wordCount.input': 'Text',
+      'feature.wordCount.action': 'Count',
+      'feature.wordCount.result': '{characters} characters, {words} words',
+    },
+  },
+});
+```
+
+`src/renderer/WordCountView.tsx` 使用宿主注入的标准控件；只有业务特有 presentation 才新增 scoped CSS：
+
+```tsx
+import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
+import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
+import { useState } from 'react';
+import type { WordCountResult } from '../contracts/index.js';
+import type { WordCountClient } from './client.js';
+
+export function WordCountView({
+  client,
+  translate,
+  ui,
+}: Readonly<{
+  client: WordCountClient;
+  translate: RendererTranslate;
+  ui: SettingsViewUi;
+}>) {
+  const { Button, Section, TextArea } = ui;
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<WordCountResult | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function analyze() {
+    setPending(true);
+    setError(null);
+    try {
+      setResult(await client.analyze({ text }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <Section featureId="word-count">
+      <label>
+        <span>{translate('feature.wordCount.input')}</span>
+        <TextArea
+          maxLength={100_000}
+          rows={8}
+          value={text}
+          onChange={(event) => setText(event.currentTarget.value)}
+        />
+      </label>
+      <Button disabled={pending} variant="primary" onClick={() => void analyze()}>
+        {translate('feature.wordCount.action')}
+      </Button>
+      {error ? <ui.Toast message={error} tone="error" /> : null}
+      <div aria-live="polite">
+        {result ? translate('feature.wordCount.result', {
+          characters: result.characters,
+          words: result.words,
+        }) : null}
+      </div>
+    </Section>
+  );
+}
+```

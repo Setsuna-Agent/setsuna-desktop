@@ -168,16 +168,7 @@ Main handler 要确认请求来自 `DesktopWindowRegistry` 登记的可信桌面
 
 ## 新增一条桌面 API
 
-完整路径：
-
-1. `packages/contracts/src/desktop.ts`、Feature contracts 或相应领域 contract。
-2. Main 的 domain service/helper，独立业务能力优先进入 Feature main owner。
-3. App main IPC 或 Feature-owned 固定 handler。
-4. Host preload namespace 或 Feature preload contribution。
-5. Renderer hook/feature。
-6. Main 单元测试、renderer helper 测试。
-
-如果能力本质属于 runtime 数据或 Agent 行为，应走 Runtime REST/port，而不是新增 main IPC。
+新增原生窗口、文件或系统能力时，按 [preload API 的接线步骤](../preload/README.md#新增-api) 确定 contract、固定 channel 和清理责任。只访问 runtime 数据的功能沿用现有请求代理，接口定义放在 Core 或所属 Feature 的 contracts 中。
 
 ## 任务防休眠、全局唤起与托盘
 

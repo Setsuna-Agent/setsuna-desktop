@@ -8,53 +8,16 @@
 
 Runtime 的核心业务依赖 port；文件、网络和平台实现放 adapter。MCP 协议与工具业务由 `packages/features/mcp` 持有，`runtime-factory.ts` 只组装宿主 adapter 与 Feature capability。
 
-## Port 分类
+## 哪些依赖需要 port
 
-### 状态与持久化
+| 核心逻辑需要什么 | 代表性接口 | 实现负责什么 |
+| --- | --- | --- |
+| 保存线程、配置或用量 | `ThreadStore`、`ConfigStore`、`UsageRecorder` | 数据格式、并发写入和恢复。Core 只追加用量，查询与存储由 Usage Feature 实现。 |
+| 采样、执行工具或等待批准 | `ModelClient`、`ToolHost`、`ApprovalGate` | 与供应商、工具宿主或用户的交互，以及取消。 |
+| 解析工作目录和项目上下文 | `RuntimeEnvironmentResolver`、`WorkspaceSearchEngine` | 规范化路径、限制访问范围、查询文件或索引。 |
+| 向其他组件报告事件 | `EventBus`、`RuntimeDebugTraceSink` | `subscribe(threadId, listener)` 服务线程 SSE；`subscribeAll(listener)` 观察各线程的新事件，不回放历史。调试跟踪由 Conversation Debug 提供存储。 |
 
-- `ThreadStore`
-- `ConfigStore`
-- `AttachmentStore`
-- `GeneratedImageStore`
-- `UsageRecorder`（Core 只需要 append 能力，查询/存储归 Usage Feature）
-- Memory Feature contracts 中的 `MemoryStore`（由 desktop runtime 提供文件 adapter）
-- `McpStore`
-- `SkillRegistry`
-- `PluginBundleStore`
-- `PluginMarketplace`
-- `PersistentToolApprovalStore`
-- `PolicyAmendmentStore`
-
-### 执行能力
-
-- `ModelClient`
-- `ToolHost`
-- `ApprovalGate`
-- MCP Feature 的 `McpControl` / `McpRuntimeToolService` capability bridge
-- `BackgroundShellProcessManager`
-- Workspace Dependencies Feature 的 `WorkspaceDependenciesControl`
-
-### Workspace/context
-
-- `WorkspaceProjectStore`
-- `WorkspaceSearchEngine`
-- `RuntimeEnvironmentResolver`
-- `ProjectInstructionLoader`
-- `ProjectWorkflowResolver`
-
-### 基础设施
-
-- `EventBus`
-- `AppServerNotificationBus`
-- `RuntimeDebugTraceSink`（由 Conversation Debug Feature control 绑定）
-- `Clock`
-- `IdGenerator`
-- `SecretStore` / `DesktopNativeBridge`
-- `SandboxExecutionPlan`
-
-`EventBus.subscribe(threadId, listener)` 服务线程级 SSE；`subscribeAll(listener)` 观察
-各线程已持久化的实时事件，不回放历史。全局观察者的同步异常与线程投递隔离，异步
-副作用由所属 Feature scope 负责错误处理和取消，不得阻塞事件发布。
+全局监听者抛出的同步异常与线程投递隔离。若监听者发起异步工作，由所属 Feature 负责错误处理和取消。查找具体接口从 [runtime ports](../../../packages/desktop-runtime/src/ports/) 和所属 Feature 的 `src/contracts/` 进入。
 
 ## Port 设计规则
 
@@ -68,21 +31,7 @@ Runtime 的核心业务依赖 port；文件、网络和平台实现放 adapter�
 
 ## Runtime factory
 
-`src/runtime/runtime-factory.ts` 组装顺序大致为：
-
-1. Clock、IDs、event/debug/notification buses、approval gate。
-2. Thread/attachment/image/config/MCP/policy stores，Usage recorder proxy，以及提供给 Memory Feature 的 store adapter。
-3. Event writer 与 `EventCoordinatedThreadStore`。
-4. MCP bindable control、ToolHost bridge 与 elicitation host adapter。
-5. Skill registry 和 MCP dependency wrapper。
-6. Plugin store 与 marketplace。
-7. Workspace search/project/dependency/environment/instruction/workflow。
-8. Browser/native bridge。
-9. Tool hosts 与 `CompositeToolHost`。
-10. Configured model client + image asset resolver。
-11. 工厂把这些实例交给 AgentLoop 和 server。server 在完成核心恢复后激活 Feature，再把对应能力绑定到宿主。
-
-Factory 接受 data root、builtin Skill/Plugin 和 bundled ripgrep 等 options。测试可以替换端口，生产路径不使用全局 singleton。
+[Runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts)根据数据根、内置资源和宿主选项创建 adapter，并把同一批实例注入 Agent loop 与 server。进程内的读写方必须共享线程存储和事件总线。需要替换实现时沿构造参数注入，避免另起一份状态。核心服务恢复后，[Feature 装配入口](../../../packages/desktop-runtime/src/composition/runtime-feature-composition.ts)把 MCP、用量和模型等服务绑定到宿主已经持有的窄接口。
 
 ## Event-coordinated thread store
 
@@ -94,24 +43,6 @@ Factory 接受 data root、builtin Skill/Plugin 和 bundled ripgrep 等 options�
 - 删除/截断时协调相关 managed asset。
 
 它不是第二个持久化 store。
-
-## Adapter 目录
-
-| 目录 | 实现 |
-| --- | --- |
-| `adapters/store/` | SQLite、JSON、attachments、images、config、MCP、memory、policy |
-| `adapters/feature/` | 为宿主绑定 Feature 能力，例如记录用量的 `BindableUsageRecorder` 和采样用的 `BindableModelClient` |
-| `adapters/model/` | 为模型请求解析图片资产。供应商协议、流式响应和模型发现由 Model Provider Feature 实现 |
-| `adapters/tool/` | ToolHost implementations |
-| `adapters/mcp/` | Feature control/ToolHost bridge 与 approval/event elicitation；SDK/OAuth/result 位于 `packages/features/mcp/` |
-| `adapters/skill/` | File Skill registry 与 MCP dependency |
-| `adapters/plugin/` | Bundle store、manifest model、marketplace |
-| `adapters/workspace/` | 项目存储、工作区环境、项目指令和工作流 |
-| `adapters/search/` | Ripgrep/JS search、policy、supersession |
-| `adapters/native/` | Main native bridge HTTP client |
-| `adapters/approval/` | In-memory approval gate |
-| `adapters/event/` | In-memory buses |
-| `adapters/id/` | Random ID |
 
 ## In-memory 不等于不重要
 

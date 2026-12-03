@@ -11,26 +11,6 @@ runtime 是应用在本机启动的服务。发送消息、调模型和工具、
 | 应用重开后，消息和附件从哪里恢复？ | [本地存储](storage.md) |
 | 要替换模型或存储实现，该接哪一层？ | [运行时接口与适配器](ports-and-adapters.md) · [模型供应商](../../features/model-provider.md) |
 
-## 目录导航
-
-| 源码目录 | 职责 | 文档 |
-| --- | --- | --- |
-| `src/cli.ts` | 子进程入口、环境读取和 ready 输出 | [Server](server.md) |
-| `src/server/` | HTTP、REST、SSE、app-server、shutdown | [Server](server.md) |
-| `src/runtime/` | 依赖组装、event-coordinated store | [Ports 与 adapters](ports-and-adapters.md) |
-| `src/loop/core/` | AgentLoop facade、turn runner、sampling | [Agent loop](agent-loop.md) |
-| `src/loop/context/` | Prompt、环境、附件、compaction | [上下文与环境](context-and-environment.md) |
-| `src/loop/lifecycle/` | 排队输入、hook、轮次完成与取消 | [Agent loop](agent-loop.md) |
-| `src/loop/tools/` | Tool router/orchestrator/executor/user shell | [工具与能力](tools-and-capabilities.md) |
-| `packages/features/*/src/runtime/` | Feature-owned use case、typed operation、settings/event owner 与协议实现 | [Feature inventory](../../features/README.md) |
-| `src/ports/` | Runtime 内部抽象 | [Ports 与 adapters](ports-and-adapters.md) |
-| `src/adapters/store/` | SQLite、JSON、附件、memory | [存储](storage.md) |
-| `src/adapters/model/` | 模型可见图片资产解析 wrapper | [Model Provider Feature](../../features/model-provider.md) |
-| `src/adapters/tool/` | 本地、Browser、Skill、Plugin 与 Feature ToolHost bridge | [工具与能力](tools-and-capabilities.md) |
-| `src/adapters/{mcp,skill,plugin,workspace,search}/` | 宿主适配、依赖协调与外部能力实现 | [工具与能力](tools-and-capabilities.md) |
-| `src/security/` | 文件、shell、网络和 ID 规则 | [工具与能力](tools-and-capabilities.md) |
-| `src/hooks/` | Hook discovery、执行和输出解析 | [工具与能力](tools-and-capabilities.md) |
-
 ## 组装关系
 
 ```text
@@ -46,20 +26,7 @@ cli
 
 ## Runtime container
 
-Factory 返回的 container 包含：
-
-- `agentLoop`
-- Thread/event/config/MCP/plugin/skill stores、Usage recorder proxy、Feature settings registry，以及注入 Memory Feature 的文件存储 adapter
-- Approval 与 event buses
-- Model client
-- Composite tool host
-- Workspace project/search services，以及通过 Capability 绑定的 Workspace Dependencies Feature
-- Browser/native bridge clients
-- Conversation Debug 的跟踪写入接口，实际存储由该 Feature 管理
-
-这些基础设施并不代表业务所有权回到 Runtime Core。Factory 创建 store、bindable port 和宿主 adapter，`runtime-feature-composition.ts` 再把它们作为窄 Capability 注入对应 Feature；Feature 激活后把 service/control 绑定回 AgentLoop、ToolHost 或 server 接缝。
-
-Server route 通过 container 调用明确能力，不通过全局 singleton。
+Factory 为本次 runtime 创建存储、事件总线、工具宿主和 Agent loop，server 通过这一组对象处理请求。例如，线程路由与 Agent loop 必须使用同一个存储实例，才能按同一序号恢复历史。Feature 的业务服务由装配入口通过窄接口接入；替换实现的位置见 [Ports 与 Adapters](ports-and-adapters.md)。
 
 ## 两个服务入口
 
@@ -69,7 +36,7 @@ Server route 通过 container 调用明确能力，不通过全局 singleton。
 
 - Snapshot/CRUD REST。
 - 跨线程运行活动 snapshot。
-- Thread `RuntimeEvent` SSE。
+- Thread SSE 以线程序号续接持久事件 `StoredThreadEvent`，其中包括 Core 事件、Feature 事件封套及可读的历史事件。main/preload 通过 `RuntimeEventBatch` 向界面转发。[传输契约](../contracts/transport-and-data.md#thread-sse)
 - Debug trace 增量 REST。
 
 ### SWE app-server
@@ -95,21 +62,4 @@ Server route 通过 container 调用明确能力，不通过全局 singleton。
 - Shutdown 停止准入后排空已进入请求和后台任务。
 - Runtime 不 import Electron 或 renderer。
 
-## 测试结构
-
-```text
-packages/desktop-runtime/test/
-├── adapters/          # adapter 单元测试
-├── loop/              # loop 协作者单元测试
-├── runtime/           # factory/event store
-├── server/            # route/SSE/app-server 单元测试
-├── security/          # policy
-├── integration/
-│   ├── agent-loop/
-│   ├── runtime-server/
-│   └── adapters/
-├── support/           # 共享 harness
-└── fixtures/
-```
-
-生产 `src/` 不放 `*.test.*`。Integration suite 的大型 setup 放 `packages/desktop-runtime/test/support/`，不要复制到每个场景。
+验证时先按问题选入口：[运行时集成场景](../../../packages/desktop-runtime/test/integration/)、[仓库测试命令](../../development/testing.md)。

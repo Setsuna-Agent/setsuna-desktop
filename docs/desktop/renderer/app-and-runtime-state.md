@@ -271,14 +271,4 @@ snapshot 把完成 turn 恢复成 active。Snapshot、Feature projection、capab
 
 ## 测试
 
-- `apps/desktop/renderer/test/unit/services/runtime-client/client.test.ts`
-- `runtimeThreadState.test.ts`
-- `useRuntimeClientState.test.ts`
-- `useRuntimeConfigState.test.ts`
-- `packages/features/plugin-management/test/renderer/`
-- `packages/features/usage/test/renderer/`
-- `apps/desktop/renderer/test/unit/app/controller/`
-- `apps/desktop/renderer/test/unit/app/layout/`
-- `apps/desktop/renderer/test/unit/app/sidebar/`
-
-重点覆盖 bootstrap 部分失败、SSE 去重、线程切换迟到响应、终态与 polling 竞争、listener cleanup 和 feature callback wiring。
+线程切换后显示了旧结果，先查 [runtime client 测试](../../../apps/desktop/renderer/test/unit/services/runtime-client)中的迟到请求、SSE 去重和 polling 竞争。应用启动、导航或窗口关闭的问题查 [app 测试](../../../apps/desktop/renderer/test/unit/app)，重点确认局部失败能继续启动、页面离开后能解除订阅。[定向测试命令](../../development/testing.md#定向测试)

@@ -43,8 +43,7 @@ Review 是跨四个运行面参与的完整业务闭环：
 
 安全与一致性边界：
 
-- Renderer 传入路径必须是 git-root-relative；Main 拒绝绝对路径和 `..` 逃逸。
-- Git command 使用参数数组，不拼接 shell；untracked discard 不递归猜测用户意图。
+- Main 按 Git 根校验相对路径并以参数数组调用 Git。丢弃未跟踪内容时要明确具体文件，避免递归删除。宿主的请求校验见[原生 Git 操作](../desktop/main/native-capabilities.md#review)。
 - 变更菜单的“拉取”通过 preload/Main 执行 `git pull --no-edit`，遵循仓库的 upstream、`pull.rebase` 和 `pull.ff` 配置。“拉取（变基）”与“提交和同步”的拉取步骤共用 `main/git-pull.ts`：显式保存已跟踪的本地改动，执行 `--rebase --no-autostash`，再以 `stash apply --index` 恢复暂存选择和未暂存内容；恢复成功才删除本次备份，同步随后推送。未跟踪文件留在工作区，原有 stash 不受影响。拉取失败且未进入变基时恢复本地状态；变基暂停或恢复失败时保留备份并报告恢复命令，不将未提交内容混入进行中的变基。两种拉取均保留提交消息草稿，成功或失败后刷新 Review 状态及历史。
 - Branch diff 以 `merge-base(baseRef, HEAD)` 为基线，并单独合并 untracked summary。
 - Diff 文件数、行数、二进制/图片预览和 untracked 大小有明确上限。
@@ -100,16 +99,9 @@ Terminal 没有 runtime entry：用户可见终端属于 Electron main 管理的
 
 Network Proxy 拥有代理配置、credential reference、受保护 loopback relay、Browser session 路由、Node fetch dispatcher、IPC/preload bridge 和设置 UI。它只有 main/preload/renderer entry；runtime 通过 native bridge 请求 Main Feature 解析路由。
 
-关键规则：
+普通配置只保存凭据引用，Main 持有上游代理密码。Browser、runtime 及使用代理的 Feature 通过受保护的 loopback relay 或窄路由接口访问网络。删除代理前，runtime 先检查模型服务是否还引用它，再由 Main 删除。初始化或读取凭据失败时停止路由，用户仍可打开设置修复。Renderer 在状态更改后丢弃迟到的旧查询。
 
-- 普通配置文件不保存密码，只保存 credential reference；明文凭据留在 Main 的 credential vault。
-- Browser/runtime 看到的是 Feature 管理的 loopback relay，不直接获得上游代理凭据。
-- Provider、Updater、Terminal 和 Windows Sandbox 只依赖激活后暴露的窄 routing/service Capability。
-- 删除 proxy server 前，runtime config route 必须校验 Model Provider 引用；Main 再完成真实删除。
-- 初始化或 credential 读取失败时保持 fail-closed，同时保留设置页用于修复。
-- Renderer service 订阅 state change，并防止迟到 `getState` 覆盖 mutation 结果。
-
-代理协议、TLS、认证或路由规则变更会扩散到 main service、native bridge、provider fetch、terminal environment、updater 和 sandbox egress，必须按 [变更扩散图](../architecture/change-map.md) 检查。
+变更 TLS、认证或路由时，对照[变更扩散图](../architecture/change-map.md)检查模型请求、终端、更新和沙箱出口。
 
 ## Updater
 
@@ -124,14 +116,9 @@ idle → checking → available → downloading → downloaded → installing（
              └──────────────→ error/cancelled
 ```
 
-关键规则：
+发布元数据来自 GitHub Release API。下载包与 `SHA256SUMS` 可以使用用户配置的镜像；下载中切换源会取消当前请求。Main 在安装前校验 SHA-256，失败的文件不会进入就绪状态。打包时的文件命名与校验值见[构建与发布](../development/build-and-release.md)。
 
-- Release metadata 从 GitHub release API 读取，asset 命名必须与 release workflow 一致。
-- 下载包和 `SHA256SUMS` 可走默认或用户自定义下载源；metadata 本身不被镜像改写。
-- 安装前必须校验 SHA-256，失败文件不能进入 ready 状态。
-- 下载中切换源要取消当前请求，再按新源重试。
-- Packaged app 默认启用自动检查与下载；开发环境支持手动检查版本，只有显式设置 `SETSUNA_DESKTOP_ENABLE_UPDATES=1` 才启用自动检查、下载和安装。`canCheckForUpdates` 与 `canUpdate` 分别表示这两种能力。
-- 下载/安装动作与状态事件都由 Main Feature owner 管理，renderer 不能自行下载或打开任意 URL。
+打包版默认自动检查与下载。开发环境可手动检查版本；启用 `SETSUNA_DESKTOP_ENABLE_UPDATES=1` 才会开放自动检查、下载和安装。Renderer 分别通过 `canCheckForUpdates` 和 `canUpdate` 判断可用操作，实际下载和安装由 Main 执行。
 
 macOS 优先下载同架构 ZIP，要求 `SHA256SUMS` 中存在其校验值；旧 Release 只有 DMG 时仍显示手动安装。
 用户点击「重启安装」后再次校验本地 ZIP，经仅绑定 loopback、随机路径的临时 feed 交给 Electron
@@ -147,19 +134,9 @@ macOS 优先下载同架构 ZIP，要求 `SHA256SUMS` 中存在其校验值；�
 
 ## Windows Sandbox
 
-源码：`packages/features/windows-sandbox/` 与 `native/windows-sandbox/`。
+[Windows Sandbox Feature](../../packages/features/windows-sandbox/) 只在 Windows 显示设置页。Main 校验[原生 sidecar](../../native/windows-sandbox/)，负责需要提权的安装、修复和卸载。Renderer 只能读取状态和请求固定操作。Runtime 通过 `ShellSandboxProvider` 使用隔离能力，平台无关的契约可在其他系统编译。
 
-Windows Sandbox 横跨 runtime/main/preload/renderer，并拥有 Rust sidecar、安装状态、隔离进程、文件权限、网络出口和设置 UI。非 Windows 平台仍可构建 contracts/runtime service，但 renderer 不贡献设置视图。
-
-关键边界：
-
-- Main 定位并校验受信 sidecar，管理需要提权的安装/修复/卸载状态机。
-- Sandbox egress 使用固定认证 gateway 和受控直连出口；无法绑定已校验 DNS 结果的上游代理配置会被拒绝，不静默绕过出口限制。
-- Runtime 通过 `ShellSandboxProvider`/Feature service 使用隔离能力，不 import Windows 原生实现。
-- 无法验证 sidecar、ACL、curl trust snapshot 或 gateway 时 fail-closed，不能静默退回不受限执行。
-- Renderer 只能读取状态和触发固定 action，不能指定可执行文件、任意账户或网络策略。
-
-完整安全模型见 [Windows 原生沙箱 V1](../designs/current/windows-native-sandbox.md)。
+执行前必须确认 sidecar、文件 ACL、curl 信任快照和认证网关。无法校验这些条件，或代理无法绑定已校验的 DNS 结果时，执行会被拒绝。具体的文件权限和受控网络出口见 [Windows 原生沙箱](../designs/current/windows-native-sandbox.md)。
 
 ## Workspace Apps
 

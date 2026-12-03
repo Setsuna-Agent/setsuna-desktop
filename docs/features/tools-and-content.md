@@ -67,46 +67,13 @@ Vision Recognition 拥有视觉模型选择、附件识别服务、测试操作�
 
 ## Skills
 
-源码：`packages/features/skills/`
-
-Skills Feature 拥有 Skill catalog、详情、用户 Skill CRUD、extra roots、启用状态和 MCP dependency 安装的管理面。文件扫描和 MCP/Plugin 安装事务由宿主 adapter 提供，Feature 统一 operation 与 renderer 收敛逻辑。
-
-主要 operation：
-
-- `readSkills` / `readSkill`
-- `createSkill` / `updateSkill` / `deleteSkill`
-- 启用状态与 extra roots 更新
-- `installSkillMcpDependencies`
-
-内置 Skill 只读。用户 Skill 的修改写入用户目录；插件 Skill 的修改保存为独立覆盖副本，原安装包可继续校验完整性。Renderer service 串行 mutation，并防止已开始的旧 refresh 覆盖新结果；宿主 Capabilities 页面只消费 service，不拥有 Skill snapshot。
-
-Skill 格式、来源和按需加载见 [Builtin Skills](../extensions/skills/README.md)。
+[Skills Feature](../../packages/features/skills/) 管理目录、用户编辑、启停、附加目录和 MCP 依赖安装。Runtime 的文件适配器处理扫描和磁盘写入。编辑插件附带的 Skill 会保存独立覆盖副本，使原包仍可校验。Renderer 串行提交修改，让过期的目录刷新无法覆盖新结果。Skill 文件怎么写、正文何时进入模型上下文，见[创建和使用 Skill](../extensions/skills/README.md)。
 
 ## Plugin Management
 
-源码：`packages/features/plugin-management/`
+[Plugin Management](../../packages/features/plugin-management/) 管理市场和已安装目录、安装事务、Hook 启停、可执行扩展信任，以及校验过哈希的 UI 文档。目录变更会更新 revision，使其他对话在下一次读取时能刷新扩展快照。
 
-Plugin Management 是 Plugin catalog 和管理事务的业务 owner，横跨 runtime、main、preload 和 renderer：
-
-| 进程 | 所有权 |
-| --- | --- |
-| Runtime | 聚合 snapshot、市场/已安装详情、install/update/remove、Hook 状态、extension trust、可信 sandbox page 源码读取 |
-| Main | 本地目录选择、可信 sender 校验、通过 RuntimeHost 安装绝对目录 |
-| Preload | `plugins` 子桥，只暴露固定本地安装入口 |
-| Renderer | Plugin/Hook/extension state service、详情和 mutation 收敛 |
-
-本地安装是特殊安全链路：通用 runtime proxy 明确拒绝对应绝对路径 operation；只有 Main Feature 在用户选择目录后，才能通过内部 RuntimeHost 调用安装。Renderer 永远不持有或传递绝对本地目录。
-
-Plugin Management 还拥有：
-
-- 内置市场与已安装 Bundle 的聚合投影。
-- Plugin item 详情读取。
-- 已信任 Renderer UI document 的完整 hash 快照读取。
-- 更新、卸载和 extension trust。
-- Plugin Hook 的启停，以及 legacy standalone Hook 的最窄清理接口。
-- catalog revision，供 Agent turn 在跨线程 mutation 后决定是否刷新扩展快照。
-
-Bundle 格式和安装事务见 [Plugin Bundles](../extensions/plugins/bundles.md)，可执行 worker 边界见 [Extensions API](../extensions/plugins/extensions.md)。
+导入本地包时，用户通过固定的 `plugins` 桥打开 Main 的目录选择器。Main 校验窗口身份后通过内部 RuntimeHost 安装。绝对路径只由 Main 传递，通用 runtime proxy 拒绝这个操作。安装、更新、卸载及回滚规则见[Plugin Bundles](../extensions/plugins/bundles.md)，worker 的权限和生命周期见[可执行扩展 API](../extensions/plugins/extensions.md)。
 
 ## Core 与 Feature 的分工
 

@@ -12,6 +12,6 @@
 
 ## 安装以后在哪里运行
 
-Skill 正文由 Agent 读取。MCP 服务在本机进程或远程服务器运行。本地导入的 Plugin 可以同时包含这两类内容。如果它还包含可执行扩展，用户确认信任后，扩展代码才会在独立的 Node worker 中运行。这个 worker 没有操作系统级沙箱。[插件的类型与信任模型](plugins/README.md)
+Skill 正文由 Agent 读取。MCP 服务在本机进程或远程服务器运行。本地导入的 Plugin 可以同时包含这两类内容。如果它还包含可执行扩展，用户确认信任后，扩展代码才会在独立的 Node worker 中运行。这个 worker 没有操作系统级沙箱。[插件的信任与安全约束](plugins/bundles.md#安全约束)
 
 简单的插件表单由宿主控件绘制。自定义 React 应用在独立页面中运行，可以使用普通浏览器能力。访问 Setsuna 的数据或执行宿主操作时，要走获准的应用桥。[应用运行边界](plugins/react-apps.md#边界) · [工具权限与审批](../architecture/data-and-security.md#工具权限与审批)

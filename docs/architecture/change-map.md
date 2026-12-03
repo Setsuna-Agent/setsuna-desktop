@@ -87,7 +87,7 @@ threads.ts / events.ts
 4. 在 Feature `model-discovery.ts` 支持模型列表与能力发现。
 5. 检查 context compaction 和跨 provider semantic fallback。
 6. 在 renderer provider 设置模型中增加配置，不把厂商私有 payload 泄漏到 UI。
-7. 添加 adapter、replay、stream ordering、settings 和 integration 测试。
+7. 选一个能区分新旧行为的场景验证。例如，改了协议映射，就核对流式结果与历史回放中的工具调用是否仍然配对。
 
 详细边界见 [Model Provider Feature](../features/model-provider.md)。
 
@@ -99,7 +99,7 @@ threads.ts / events.ts
 4. 在 `CompositeToolHost` 的合适位置组装，检查名称冲突。
 5. 确认工具结果是否包含外部不可信上下文。
 6. 如果产生用户可见状态，通过 event/toolRun 投影表达。
-7. 添加 host 单元测试和 AgentLoop 工具链 integration 测试。
+7. 在能观察到风险的位置验证：权限拒绝可在 host 检查；取消是否留下错误的终态，要经过 Agent loop。
 
 不要把新工具直接塞进 `AgentLoop`，也不要绕过 tool orchestrator 执行 mutation。
 
@@ -111,7 +111,7 @@ threads.ts / events.ts
 4. 定义旧版本读取与迁移策略；不要靠调用方猜测缺省值。
 5. 更新数据根 manifest/迁移分类，如果新文件必须随数据根搬迁。
 6. 更新脱敏、备份、删除和 recovery 行为。
-7. 添加 round-trip、损坏输入、并发/崩溃边界测试。
+7. 根据格式改动核对旧数据读取或失败恢复。例如写入涉及多个文件时，确认中断后仍能找到最近一次完整记录。
 
 线程数据通常不应新增独立可变 store，而应继续通过 event log 和 snapshot checkpoint。
 
@@ -173,21 +173,4 @@ Active turn 队列的完整设计见 [queued turn inputs](../designs/current/que
 - `release-manifest.json`、`SHA256SUMS` 与 dry-run。
 - [构建与发布文档](../development/build-and-release.md)。
 
-## 最低验证
-
-文档或目录变更：
-
-```bash
-git diff --check
-```
-
-代码变更先跑最相关的定向测试，再按影响面运行：
-
-```bash
-pnpm typecheck
-pnpm test
-pnpm lint
-pnpm build
-```
-
-详细策略见 [测试与验证](../development/testing.md)。
+具体运行哪条命令见[测试与验证](../development/testing.md)。

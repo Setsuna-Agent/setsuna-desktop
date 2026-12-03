@@ -91,10 +91,7 @@ Bridge 类型约束 preload 和 renderer；main handler 的输入输出也应复
 
 新增 `/v1/features/*` 操作时，在所属 Feature 的 contracts 定义方法、路径、输入和结果，再从同包的 runtime 入口注册。其他 Core 请求从 [REST 分发入口](../../../packages/desktop-runtime/src/server/runtime-rest-routes.ts) 查找。
 
-`POST /v1/features/usage/query` 是 Usage Feature 的 typed operation，body 支持 `threadId`、`limit`、
-`offset` 以及 ISO-8601 `from`/`to`；返回值包含脱敏的 provider/model branding 投影与 usage 记录/汇总。
-`limit`/`offset` 只分页明细，汇总仍覆盖完整筛选结果。时间范围采用 inclusive start、exclusive end，
-确保汇总与最近记录使用相同边界。
+按会话或时间查询用量属于 [Usage Feature](../../features/operations-and-environment.md)。分页与汇总的输入、返回值由[所属契约](../../../packages/features/usage/src/contracts/)定义。
 
 ## Input、State 与 Secret
 
@@ -113,29 +110,9 @@ Bridge 类型约束 preload 和 renderer；main handler 的输入输出也应复
 
 Runtime store 和 main 必须再次执行脱敏，不能依赖 renderer “不显示”。
 
-## 本地数据布局与 Contract
+## 哪些磁盘字段可以对外暴露
 
-Contracts 不直接读写文件，但定义持久化内容的 JSON shape：
-
-```text
-<dataRoot>/
-├── window-preferences.json           # main-owned window behavior
-├── window-state.json                 # main internal
-├── secure-credentials.json           # main vault internal
-├── update-download-sources.json      # Updater Feature-owned download source config
-└── runtime/
-    ├── config.json                   # config contracts
-    ├── secrets.json                  # secret store internal
-    ├── projects.json                 # workspace contracts
-    ├── mcp.json                      # MCP contracts
-    ├── skills.json                   # Skill state
-    ├── plugins.json                  # Plugin ownership/index
-    ├── memories/                     # Memory Feature store text assets
-    ├── usage.jsonl                   # usage record
-    └── threads.sqlite                # event/message JSON payload
-```
-
-不是所有磁盘字段都应公开给 renderer。Store internal metadata、owner marker、lease、checksum 和 private path 应留在 adapter。
+持久化格式和跨进程返回值分别维护。线程恢复需要保存消息和事件；renderer 读取的是按权限投影后的线程快照。位置指针、所有权标记、文件锁和私有路径留在 main 或存储 adapter。查文件位置、恢复来源与迁移步骤，分别见 [Runtime 存储](../runtime/storage.md)和[桌面数据根](../../desktop/main/data-root.md)。
 
 ## 兼容策略
 

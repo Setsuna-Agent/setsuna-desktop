@@ -67,9 +67,9 @@ Tab 销毁、导航和重新注册都会清理 snapshot/ref 与 CDP 状态。
 
 `main/page-lifecycle-session.ts` 负责 Electron/CDP 适配：冻结前临时启用后台调度，唤醒、失败或注销时恢复原设置；否则禁用后台节流的 guest 可能接受冻结命令却继续执行定时器。注销时 CDP 分离解除冻结，并为原本休眠的页面发布唤醒事件；切换语言等触发重新注册时，保留的 guest 不继承旧会话的调度设置或休眠遮罩。renderer 用事件投影状态，休眠时隐藏 guest 的原生表面并显示唤醒按钮；切回页签会自动唤醒。被动标注位置/标记刷新不会唤醒休眠页。IPC 校验顶层 sender 和 tab 所属窗口，不能休眠其他窗口的页面。
 
-`test/integration/page-sleep.electron.test.ts` 用真实 Electron guest 验证定时器停止/恢复、现场保留、跨窗口拒绝、工具自动唤醒、后台标记刷新、shadow root/子 frame 输入、静音视频保护与刷新，以及注销重新注册后的唤醒事件，并记录同一多页面负载休眠前后的 CPU/内存；媒体用例先启用设备模拟，再使用模拟麦克风和摄像头，覆盖无播放元素的录音、禁用的 live 视频轨道、跨进程子 frame 中的克隆音轨，以及停止/导航后的恢复。进程数与内存保留属于首版预期。定向命令：`pnpm test:integration packages/features/browser/test/integration/page-sleep.electron.test.ts`。
+休眠暂停页面执行，但保留页面进程和内存，以便唤醒后继续。
 
-页面进程被运行中心终止或异常退出时，controller 清除冻结和 snapshot 状态、恢复调度设置；迟到的冻结完成不能重新覆盖退出状态。renderer 接收 `render-process-gone` 后复用错误页呈现进程结束反馈和重新加载入口，不自动重启被用户终止的页面。原生测试覆盖休眠页终止后仍可刷新恢复。
+页面进程被终止或异常退出时，controller 清除冻结和 snapshot 状态、恢复调度设置；迟到的冻结回调不能覆盖退出状态。界面显示错误页，用户可选择重新加载。
 
 ## Guest 安全配置
 
@@ -153,19 +153,13 @@ Agent 通过 `browser_install_extension` 安装、`browser_extensions` 查询已
 
 遵守全局 [启动性能硬性约束](../architecture/runtime-flows.md#启动性能约束硬性)：`main/feature.ts` 完成浏览器控制 server、IPC 和安全边界后启动独立的扩展恢复任务，不等待安装扫描、原生扩展加载或后台 worker。元数据通过既有事件更新；扩展安装/启停/权限修改只在自身操作链中等待恢复完成，避免覆盖已保存的停用或授权状态。`service.ts` 加载原生扩展后交给 `worker-startup.ts` 的后台队列，最多同时启动 4 个 worker；队列不进入原生加载或主界面就绪等待，排队期间不创建注册监听和超时，卸载时移除对应任务。冷注册保留有界等待，匹配扩展 origin 的未捕获 JavaScript 启动异常会立即结束等待并释放名额。[Electron 43.7.7 的原生启动拒绝](https://github.com/electron/electron/blob/v43.7.7/shell/browser/api/electron_api_service_worker_context.cc#L244-L249) 不区分注册竞态与脚本失败，不能直接把普通拒绝判为确定失败。服务的 lifetime 同时绑定 Feature scope，draining 会取消排队操作和 worker 等待，释放时移除监听/定时器并卸载迟到完成的原生加载，不等待后台超时，也不会在关闭后重新注册 preload。
 
-`packages/features/browser/test/integration/extension-startup.electron.test.ts` 在隔离的 Electron profile 中挂起原生加载，验证浏览器控制接口仍可用，扩展关闭后的迟到加载会被卸载。它还验证真实 worker 的未捕获错误，以及一个 MV2 后台页等待脚本时另一个后台页可以收到启动事件。并发上限、排队取消和超时后的启动通知由 `worker-startup.test.ts` 使用受控时钟和注册事件验证。
-
 Electron 原生 MV2 后台页面使用共享 preload world，直接调用 `contextBridge.executeInMainWorld` 会让整个扩展 preload 失败。`preload/extension-world.ts` 按现有 `process.contextIsolated` 选择执行方式；扩展 API 仍先通过 main 的真实 frame 身份认证，不修改网页或弹窗的安全配置。缺失的 MV2 `browserAction` 使用宿主 action 状态提供图标、标题、弹窗读写和点击事件，原生 MV3 action 保留原有行为；未提供徽标功能时返回明确错误。声明 `privacy` 的扩展可发现常用网络预测、WebRTC 与 hyperlink auditing 的 ChromeSettings 入口，但读写均返回未支持错误，不伪造设置成功或隐私保证。
 
-设置 `SETSUNA_UBLOCK_EXTENSION_DIRECTORY` 指向原版 uBlock Origin Chromium 解压目录后，运行 `pnpm test:integration packages/features/browser/test/integration/unpacked.electron.test.ts` 可验证真实后台初始化、原版弹窗通信、当前网页关联、自定义过滤规则阻断请求，以及允许请求确实到达本地服务器。测试使用临时 profile，不改原始扩展和用户数据；原版扩展可能访问自身的订阅更新地址。Electron 会将部分 webview 请求的原生 `webRequest.tabId` 标为 `-1`，因此该验证不代表页面级请求统计、开关及全部旧版 API 已兼容。
+Electron 会将部分 webview 请求的原生 `webRequest.tabId` 标为 `-1`。uBlock 可以拦截请求，但当前标签的请求计数、开关和其他旧版 API 仍须分别验证。
 
-恢复启用扩展时，MV3 worker 或 MV2 后台页就绪后由宿主投递一次 `runtime.onStartup`，使用原有身份认证通道。MV3 worker 的主动启动等待超时会释放队列名额。如果它随后进入原生 `running` 状态，宿主仍会投递这次启动通知。首次安装、停用后重新启用、worker 再次唤醒都不会重复投递。Electron 当前把每次加载当作 fresh install（[原生实现](https://github.com/electron/electron/blob/v43.7.7/shell/browser/extensions/electron_extension_loader.cc)），原生验证中没有触发此启动事件；仅暴露事件对象不能替代实际生命周期通知。`page-startup.ts` 观察原生 MV2 文档完成加载；已完成的文档在其执行上下文中检查 readyState，确认扩展脚本已注册监听。后台页等待有独立超时，并在加载失败、卸载、销毁或 Feature 关闭时释放；不阻塞恢复下一个扩展或主界面就绪。Vue Telescope 依靠该事件清理跨重启的标签 ID 缓存，否则新进程的 iTab 标签可能复用旧网站 ID，导致它向不存在的网页脚本发消息。宿主不改写第三方脚本或清空其存储；Vue Telescope 原版在同一运行期间从已检测网站导航到扩展页面时仍可能产生未处理的消息拒绝，这属于其自身未校验接收端的行为，原生 `tabs.sendMessage` 的拒绝语义保持不变。
+恢复启用的扩展时，宿主等待 MV3 worker 或 MV2 后台页就绪，再投递一次 `runtime.onStartup`。如果 worker 在启动超时后才进入 `running`，仍可收到该次通知。首次安装、重新启用和 worker 再次唤醒都不重复投递。MV2 后台页有独立超时，关闭和卸载会释放等待。依赖启动事件清理标签 ID 缓存的扩展（如 Vue Telescope）可据此区分两次浏览器运行；向未注入目标脚本的页面发送消息仍会被拒绝。[Electron 的扩展加载实现](https://github.com/electron/electron/blob/v43.7.7/shell/browser/extensions/electron_extension_loader.cc)
 
-`main/extensions/contents-lifecycle.ts` 让来宾跟踪、各 API 通道和扩展子 frame 共用每个 WebContents 的导航/销毁观察入口，保持模块各自的清理回调。取消最后一个订阅即移除原生监听；销毁时清理所有 frame、授权、消息和面板状态。重复跟踪同一页面不会叠加 action 或用户脚本监听，释放用户脚本服务也会停止仍存活页面的跟踪。真实 Electron 集成测试检查导航、停用/启用、弹窗和关闭期间不再产生 `MaxListenersExceededWarning`，不提高监听上限。
-
-`packages/features/browser/test/integration/extension-apis.electron.test.ts` 使用隔离 profile 和隐藏窗口验证原生 frame/worker 的权限确认、重启恢复、撤销、Cookie 分区隔离与精确删除，以及共享收藏夹修改、managed 默认值、图标读取与 CSP、一次性 profile 启动事件，同时检查真实加载日志的分类。设置 `SETSUNA_COOKIE_EDITOR_EXTENSION_DIRECTORY`、`SETSUNA_ITAB_EXTENSION_DIRECTORY`、`SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY` 可验证本机原版扩展的 worker 启动和对应调用；`SETSUNA_VUE_TELESCOPE_EXTENSION_DIRECTORY` 验证 Vue Telescope 原版网页脚本与 worker 交换检测数据，并确认发送到未注入脚本的空白页面仍按原生语义拒绝。原版组合还会执行 iTab 授权按钮的真实权限处理函数，在重启复用相同标签 ID 时验证 Vue Telescope 自行清理旧缓存，检查没有未处理的连接错误。只复制安装文件到临时 profile，网络使用本地响应，不修改原安装或用户数据。
-
-隐藏窗口集成测试走真实 Electron webview 和商店 bridge，覆盖取消安装、权限不一致拒绝、CRX 安装、content script/storage、MV3 worker 的动态 action 更新及导航清理、按标签页选择弹窗、扩展页面隔离、停用及跨进程恢复、并发启停、重新启用和停用后卸载；网络使用固定测试协议响应，不访问真实商店。`side-panels.electron.test.ts` 另行覆盖无弹窗 action 点击、配置切换、Promise/回调错误、窗口/标签页归属和停用清理。它使用独立扩展页面注册处理器，等待侧栏配置的 IPC 回包后再开始操作，不依赖原生 Worker 冷注册速度；Worker 启动由独立的启动测试覆盖，关闭时配置被初始化回写的场景由受控单元测试覆盖。可通过 `SETSUNA_SIDEPANEL_EXTENSION_DIRECTORY` 指向本地原版扩展安装目录，验证复制到独立临时 profile 后的点击和页面脚本加载，不读取用户的扩展存储。单元测试聚焦桌面及扩展 IPC 身份边界、manifest URL/图标路径、安装目录校验、状态持久化失败、权限展示的数据来源、标签页 action 覆盖优先级、设置管理入口和新标签页启停/卸载状态流转。
+每个 WebContents 共用一个导航/销毁观察入口。扩展关闭后会释放授权、frame、端口和面板状态；移除最后一个订阅也会释放原生监听。
 
 ### 工具栏、侧栏和新标签页
 
@@ -228,8 +222,6 @@ API 桥按必需与可选权限声明在文档和 worker 首次加载时安装�
 `messaging:false` 的世界不暴露发送或接收消息 API，runner 在分发时也排除这些世界。每个文档与其 preload 通过私有 MessagePort 绑定生命周期；iframe 移除或文档销毁时自动释放记录、连接和待答复请求。枚举与授权复查同时排除已销毁 frame，旧文档的延迟关闭不会清理新文档。
 
 跨 frame 的 `tabs.sendMessage` 在首个 `responded` 回应到达时完成，并释放其他 frame 的主进程等待任务；只有所有 frame 均结束且无人回复时才返回失败。不会按文档顺序选择回应，也不等没有回复的 iframe 超时。
-
-`user-scripts.electron.test.ts` 的默认离线原生 fixture 覆盖权限门控、iframe 移除后的消息与端口清理、匹配排除、隔离、双向消息、端口、真实执行值、hash/History API URL 事件、许可重载、后台接收来宾导航、网站访问权限过滤，以及扩展文档创建/关闭的身份边界。安全 fixture 用两个真实扩展验证跨 world 伪造回应、消息权限关闭的世界、多接收上下文的首条 Port 消息，以及解析被阻塞的页面在撤销授权、停用或卸载后的注入取消和重新授权执行。可通过 `SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY` 指向已下载且未修改的商店安装目录（如 `<id>/5.5.1_0`），再运行 `pnpm test:integration packages/features/browser/test/integration/user-scripts.electron.test.ts`，验证原版篡改猴在未授权、授权及撤销授权时打开设置页、实际修改并保存设置，以及点击网页脚本链接、真实 DNR 中转、原版确认页取消/安装、脚本执行和 GM 数据跨刷新持久化。该测试不下载、不提交第三方扩展源码，使用独立临时 profile 和本地 HTTP 测试脚本；原生 DNR 中转会访问篡改猴网站。macOS 本地验证通过，Windows 需在对应环境运行。
 
 ## Browser control server
 
@@ -340,25 +332,22 @@ Main 在转发应用快捷键前拦截网页查找，不依赖聊天是否有消
 6. 更新 `BrowserRuntimeTools` schema。
 7. 补 Feature main controller/server/CDP 与 runtime 工具测试；只有通用 ToolHost 接缝变化时才改宿主 adapter。
 
-## 测试
+## 在真实 Electron 中验证
 
-Main（`packages/features/browser/test/main/`）：
+从仓库根运行对应的集成用例。例如，验证休眠与唤醒：
 
-- `control.test.ts`
-- `control-server.test.ts`
-- `cdp/automation.test.ts`
-- `cdp/device-emulation.test.ts`
-- `favicon.test.ts`
-- `context-menu.test.ts`
+```bash
+pnpm test:integration packages/features/browser/test/integration/page-sleep.electron.test.ts
+```
 
-Runtime（`packages/features/browser/test/runtime/`）：
+验证其他路径时，将命令中的文件替换为[同目录](../../packages/features/browser/test/integration/)下的对应文件。测试使用独立 profile。需要验证某个商店版本时，将下表中的可选环境变量指向本机已解压的原版扩展目录，测试只复制安装文件。macOS 和 Windows 的原生行为须在各自系统运行。
 
-- `http-browser-control-client.test.ts`
-- `browser-runtime-tools.test.ts`
+| 要验证的行为 | 用例 | 原版扩展目录变量 |
+| --- | --- | --- |
+| 扩展后台恢复、MV2 页面与 MV3 worker 启动 | `extension-startup.electron.test.ts` | 无需提供 |
+| 安装与过滤请求 | `unpacked.electron.test.ts` | `SETSUNA_UBLOCK_EXTENSION_DIRECTORY` |
+| 权限、Cookie、启动事件与真实扩展消息 | `extension-apis.electron.test.ts` | `SETSUNA_COOKIE_EDITOR_EXTENSION_DIRECTORY`、`SETSUNA_ITAB_EXTENSION_DIRECTORY`、`SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY`、`SETSUNA_VUE_TELESCOPE_EXTENSION_DIRECTORY` |
+| 工具栏按钮打开侧栏 | `side-panels.electron.test.ts` | `SETSUNA_SIDEPANEL_EXTENSION_DIRECTORY` |
+| 用户脚本授权、安装与执行 | `user-scripts.electron.test.ts` | `SETSUNA_TAMPERMONKEY_EXTENSION_DIRECTORY` |
 
-Renderer（`packages/features/browser/test/renderer/`）：
-
-- `BrowserPanel.test.ts`
-- `BrowserPanel.interaction.test.tsx`
-- `browserDeviceEmulation.test.ts`
-- `runtimeBrowserActions.test.ts`
+内置 fixture 可离线运行。使用原版扩展时，uBlock 可能访问订阅更新地址，篡改猴的安装中转会访问其网站。

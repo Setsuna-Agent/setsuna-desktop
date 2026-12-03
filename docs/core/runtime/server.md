@@ -142,24 +142,6 @@ SWE 客户端通过 JSON-RPC 请求和通知 SSE 访问 runtime。显式 connect
 6. 更新实际调用方使用的宿主 client 或 Feature typed client。
 7. 根据风险验证协议行为，例如确认取消后哪些写入仍需等待。[测试编写规范](../../development/writing-tests.md)
 
-## 测试
+## 怎样验证
 
-单元：
-
-- `packages/desktop-runtime/test/server/runtime-workspace-routes.test.ts`
-- `packages/desktop-runtime/test/runtime/use-cases/workspace-operations.test.ts`
-- `sse.test.ts`
-- `http-utils.test.ts`
-- `in-flight-requests.test.ts`
-- `runtime-thread-events.test.ts`
-- `packages/desktop-runtime/test/server/app-server/`
-
-Integration：
-
-- `packages/desktop-runtime/test/integration/runtime-server/rest-*.test.ts`
-- `app-server-*.test.ts`
-- `mcp.test.ts`
-- `memory.test.ts`
-- `reviews-messages.test.ts`
-
-Harness 位于 `packages/desktop-runtime/test/support/runtime-server/`。
+修改线程 SSE 时，对照[事件订阅用例](../../../packages/desktop-runtime/test/server/runtime-thread-events.test.ts)验证按序续接和断开清理。涉及关停或迁移时，要经过 [HTTP 集成场景](../../../packages/desktop-runtime/test/integration/runtime-server/)核对已进入的写入能否收尾、之后的新请求是否仍会修改数据。

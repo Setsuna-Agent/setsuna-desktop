@@ -52,10 +52,12 @@ Vite 提供界面资源，Electron 启动桌面窗口和 runtime。看到工作�
 
 编译失败时查看启动终端，修正 TypeScript 后保存即可重试。macOS 的开发通知需要签名的开发应用，首次准备在后台进行；终端提示完成后重启 Electron，再按系统提示授权通知。[开发启动细节](build-and-release.md#scriptsstart-electron-devts)
 
+新增或改名 Feature 包后，要重新启动开发器，让 Vite、Vitest 和后台开发构建发现新的包目录。应用是否加载它取决于对应进程的注册。[源码别名](../../scripts/feature-package-aliases.ts) · [Feature 组装](../architecture/feature-composition.md)
+
 ## 按改动选择验证
 
 - **文档**：核对本地链接、示例和锚点，运行 `git diff --check`。
 - **业务行为**：先运行直接覆盖该行为的现有测试；更改契约或跨包调用时加 `pnpm typecheck`。修改测试前先读[测试编写规范](writing-tests.md)，定向命令见[测试与验证](testing.md)。
-- **包边界或构建图**：运行 `pnpm check:architecture`。检查打包、原生依赖或发布时，再查[构建与发布](build-and-release.md)和[脚本索引](repository-scripts.md)。
+- **包边界或构建图**：运行 `pnpm check:architecture`。打包、原生依赖与发布检查见[构建与发布](build-and-release.md)。
 
 提交格式和 PR 约定见[贡献指南](../../CONTRIBUTING.md)。

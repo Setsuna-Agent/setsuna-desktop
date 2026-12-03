@@ -11,21 +11,6 @@
 
 聊天页面和各子区域的编排位于 [renderer 的 chat 目录](../../../apps/desktop/renderer/src/features/chat)。消息列表、输入框、详情和工作区都有自己的界面插槽，功能可以在规定位置展示结果。
 
-## 子目录
-
-| 目录 | 职责 |
-| --- | --- |
-| feature 根 | `ChatWorkspace`、`ChatComposer` 页面编排；`SideChatPanel` 是 Side Conversation 的宿主 surface adapter |
-| `hooks/` | Composer session、发送/取消/编辑/队列动作、侧栏 thread surface 状态 |
-| `composer/` | Draft、附件、模型、命令菜单、发送选项、队列 UI |
-| `conversation/` | Message display、assistant timeline、overview、scroll、usage |
-| `tool-runs/` | 工具状态、审批、结构化输入、文件变更 |
-| `markdown/` | 流式 Markdown、代码块、虚拟块、workspace link |
-| `generative-ui/` | OpenUI 展示协议、按需加载的组件目录、流式渲染与本地交互 |
-| `mentions/` | Workspace mention 解析与打开 |
-| `plugin-usage/` | Plugin 使用记录与打开导航 |
-| `styles/` | Chat 分域样式入口与实现 |
-
 ## 根组件
 
 ### `ChatWorkspace.tsx`
@@ -88,9 +73,7 @@ Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 
 
 ### `useQueuedTurnInputActions.ts`
 
-负责持久化队列的 retrieve、reorder、delete、send-now，并与 composer identity guard 协作。取回会原子移除队列项，返回的内容归普通草稿所有。
-
-Active turn 时普通提交默认排队；显式立即发送才尝试 steer。Goal 保持独立调度。完整状态机见 [Active turn 发送队列](../../designs/current/queued-turn-inputs.md)。
+输入框对运行中的对话默认排队。取回条目会原子移除原项，再把内容交给当前草稿；取回、排序、删除与立即发送都绑定当前输入框身份。队列与立即发送的状态转换见 [Active turn 发送队列](../../designs/current/queued-turn-inputs.md)。
 
 ## Composer state
 
@@ -371,16 +354,4 @@ HTML 对话导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 
 
 ## 测试
 
-镜像位于 `apps/desktop/renderer/test/unit/features/chat/`：
-
-- `composer/`：draft、attachment、model、queue、menu、options。
-- `conversation/`：display、timeline、guidance、thinking、usage、scroll。
-- `tool-runs/`：审批、结构化输入、文件变更。
-- `markdown/`：streaming、link、render。
-- `mentions/`：parse/open。
-- `plugin-usage/`：Plugin use 与打开导航。
-
-Artifact Feature 的协议、runtime 和 renderer 测试位于 `packages/features/artifact/test/`。
-- `hooks/`：turn actions 与 composer session。
-
-修改 message/turn 语义时，还要运行 contracts projection 和 runtime AgentLoop integration 测试。
+草稿、附件、队列与消息滚动的问题，从 [chat 界面测试](../../../apps/desktop/renderer/test/unit/features/chat) 找到对应交互。改动消息分段、顺序、取消或恢复时，同时核对[线程事件投影](../../core/contracts/threads-and-events.md)与 [Agent loop](../../core/runtime/agent-loop.md)，验证重启后的快照和流式界面得到相同结果。Feature 专用结果视图在所属包验证。

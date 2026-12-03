@@ -241,54 +241,13 @@ Facade 负责依赖组装、准入和窄事件桥接。新增横切能力时先�
 
 已选择的语言是默认回复语言；用户在当前请求或 steer 中明确要求另一语言时覆盖。没有保存语言设置的旧配置仍按用户请求和对话历史推断。每次采样末尾保留高权限的回复语言约束，覆盖工具前后说明、进度、工具参数中的用户可见文案和最终答复。设置变化在下一次采样生效，旧对话无需重建；专用 review 优先根据用户请求确定回复语言，调用方提供的语言只作兜底。
 
-## Core 协作者
+## 从故障找实现
 
-| 文件 | 职责 |
+| 现象 | 先查的边界 |
 | --- | --- |
-| `runtime-turn-run-factory.ts` | 创建 normal/review/mailbox/regenerate turn run |
-| `runtime-agent-turn-runner.ts` | 单 turn 的 sampling/tool 循环 |
-| `runtime-sampling-context-builder.ts` | 每步 config/environment/history/tool snapshot |
-| `runtime-model-sampler.ts` | 调用 `ModelClient` 与消费 stream |
-| `runtime-model-stream-event-publisher.ts` | Assistant/item/delta/tool event |
-| `runtime-model-input-guard.ts` | 附件/模型能力校验 |
-| `runtime-model-message-order.ts` | Tool call/result transaction 正规化 |
-| `runtime-provider-metadata.ts` | 最终 provider metadata 绑定 |
-| `runtime-task-model.ts` | 根据 task kind 选择模型 |
-| `runtime-usage.ts` | Sampling usage 累计 |
-| `runtime-thread-title-generation-host.ts` | 向自动标题 Feature 提供窄模型/事件/usage adapter |
-| `model-stream-output.ts` | Stream 输出收集 |
-| `runtime-turn-errors.ts` | Cancel/termination error |
+| 轮次已接受，模型没有继续生成 | [执行循环](../../../packages/desktop-runtime/src/loop/core/runtime-agent-turn-runner.ts)；采样前的配置、历史与工具见[上下文组装](context-and-environment.md)。 |
+| 工具已经返回，后续请求出现调用顺序错误 | [模型消息排序](../../../packages/desktop-runtime/src/loop/core/runtime-model-message-order.ts)，核对工具调用与结果是否属于同一次模型事务。 |
+| 普通发送入队后停住，或取回时发生竞态 | [队列协调器](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-queued-turn-coordinator.ts)；输入状态转移见[发送队列设计](../../designs/current/queued-turn-inputs.md)。 |
+| 停止后仍有一条迟到的完成通知 | 分别检查[取消与失败](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-termination-coordinator.ts)、[正常收尾](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-turn-finalizer.ts)及[事件写入](../../../packages/desktop-runtime/src/loop/lifecycle/runtime-event-writer.ts)。 |
 
-## Lifecycle 协作者
-
-| 文件 | 职责 |
-| --- | --- |
-| `turn-task-registry.ts` | 每线程 active task、取消和完成 |
-| `runtime-event-writer.ts` | 事件落盘后发布 |
-| `runtime-turn-input-coordinator.ts` | 用户输入、steer、mailbox |
-| `runtime-queued-turn-coordinator.ts` | 持久化 FIFO、原子取回、调度 |
-| `runtime-compaction-turn-coordinator.ts` | 显式 compaction task |
-| `runtime-hook-coordinator.ts` | Session/UserPrompt/Stop/Compact hooks |
-| `runtime-turn-finalizer.ts` | Message、Feature title commit、memory、completed；保留 turn usage 投影，不重复写统计明细 |
-| `runtime-turn-termination-coordinator.ts` | Cancel/error terminal event 串行化 |
-| `runtime-background-task-queue.ts` | 可取消后台任务 |
-| `turn-input-queue.ts` | Active turn 内部 steer 队列 |
-
-Goal 与 Collaboration 的 coordinator 分别位于 `packages/features/goal/src/runtime/runtime-goal-coordinator.ts` 和 `packages/features/collaboration/src/runtime/runtime-collaboration-coordinator.ts`，通过窄宿主 capability 接入调度；业务状态和恢复语义见 [Agent 状态 Feature](../../features/agent-state.md)。
-
-## 测试
-
-Integration：`packages/desktop-runtime/test/integration/agent-loop/`
-
-- Turn execution、tool、approval、cancel。
-- Queue/steer/collaboration/goal。
-- Compaction、history、attachments。
-- Memory context/extraction/policy。
-- Hooks。
-- Permissions/sandbox/network。
-
-单元：`packages/desktop-runtime/test/loop/{core,lifecycle,tools}/` 与 `packages/features/memory/test/runtime/`
-
-共享 harness：`packages/desktop-runtime/test/support/agent-loop/`。
-
-修改 turn 生命周期时，优先增加一个精确 integration 场景，再给可独立协作者补单元测试。
+Goal 和协作的调度通过窄接口接入此循环，持久状态及恢复规则由[对应 Feature](../../features/agent-state.md)维护。[Agent loop 集成场景](../../../packages/desktop-runtime/test/integration/agent-loop/)覆盖真实的采样、工具、取消与恢复顺序。

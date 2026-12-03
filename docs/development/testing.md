@@ -33,8 +33,6 @@ pnpm test:unit
 - Renderer helper、hook 和组件中的业务行为、数据处理、状态流转和实际功能交互。
 - Scripts。
 
-CI 使用 Vitest 原生 `--shard=1/2`、`--shard=2/2` 将完整单测套件分到两个独立 runner，保留文件隔离；本地 `pnpm test:unit` 仍运行完整套件。
-
 ### Integration
 
 ```bash
@@ -50,8 +48,6 @@ pnpm test:integration
 - Git/review。
 - Shell/PTY。
 
-CI 使用 Vitest 原生 `--shard=1/2`、`--shard=2/2` 将完整集成测试套件分到两个独立 runner；本地 `pnpm test:integration` 仍运行完整套件。
-
 每个集成测试进程使用最多两个独立 `forks` worker 并行执行文件，同一文件内的测试仍串行。Fixture 必须使用独立临时数据目录、随机 loopback port 和 Electron userData，并负责清理子进程。并发保持较低，避免 Electron、编译器和 PTY 子进程争抢资源。
 
 排查时可用 `pnpm test:integration --no-file-parallelism` 恢复串行执行；不要关闭文件隔离来提速。
@@ -66,7 +62,7 @@ pnpm test:release
 
 ### All
 
-`pnpm test` 依次运行 unit 和 integration。`pnpm test:all` 使用默认全量串行 Vitest 配置。CI 的类型检查、lint 和两个测试套件的分片安排见[构建与发布](build-and-release.md#ci)。
+`pnpm test` 依次运行 unit 和 integration。`pnpm test:all` 使用默认全量串行 Vitest 配置。CI 使用的 runner 与分片见 [CI 工作流](../../.github/workflows/ci.yml)。
 
 ## 定向测试
 
@@ -78,7 +74,7 @@ pnpm test:unit apps/desktop/renderer/test/unit/services/runtime-client/client.te
 pnpm test:integration packages/desktop-runtime/test/integration/agent-loop/queued-turn-inputs.test.ts
 ```
 
-定向检查用于开发阶段定位问题。修改共享 Renderer 组件或跨进程 Contract 后，提交 PR 前需再运行完整 `pnpm test`、`pnpm typecheck` 与 `pnpm lint`，覆盖间接受影响的使用方；只通过新增或修改文件的测试不能代表 CI 通过。需要复现 CI 时，按 workflow 分别运行 unit/integration 的两个分片，并准备 workflow 声明的依赖构建。
+定向检查用于开发阶段定位问题。修改共享 Renderer 组件或跨进程 Contract 后，提交 PR 前需再运行完整 `pnpm test`、`pnpm typecheck` 与 `pnpm lint`，覆盖间接受影响的使用方；只通过新增或修改文件的测试不能代表 CI 通过。复现某个 CI 失败时，构建该 job 需要的共享包，使用该 job 的测试筛选或分片参数。
 
 原生 Electron 集成测试偶发失败时保留注册、启动和错误事件等阶段信息。单次重跑成功只能说明未复现，不能作为根因已修复的依据；不要通过跳过用例、放宽断言或增加重试掩盖失败。
 
@@ -113,7 +109,7 @@ pnpm typecheck
 - Build artifact 测试隔离。
 - 单文件/目录密度。
 
-然后运行 TypeScript project references。
+架构检查从静态 import 和可分析的调用判断 Feature 边界。公共持久标识改名时，另行检查所属 Feature 的 decoder、migration 和旧数据恢复测试。架构检查通过后再运行 TypeScript project references。
 
 ## Lint 与 build
 
@@ -152,9 +148,15 @@ pnpm benchmark:feature-projection --events=10000,50000,100000 --runs=3
 
 基准比较单个与两个并行 projection 的全量重放，以及已有 durable checkpoint 时的新 projection 恢复，输出耗时、读取页数和记录数。它在同一进程中创建新的 projection store，不清除 OS page cache，也不等价于完整应用冷启动。
 
-Goal 与 Collaboration 已使用版本化、可校验的持久 checkpoint；基准用于评估现有缓存效果与历史规模变化，不再作为“是否首次引入 checkpoint”的待办。检查点可重建，不能代替事件真源；修改其 key、codec 或恢复逻辑时验证旧缓存、损坏缓存和事件尾回放。
+Goal 与 Collaboration 使用可重建的持久 checkpoint。从相同事件历史分别做全量重放和 checkpoint 恢复，比较结果与读取记录数。修改 key、codec 或恢复逻辑时，再覆盖旧缓存、损坏缓存和检查点之后的事件。
 
 基准不进入普通 CI；在目标平台和代表性硬件上保存对比结果，不把跨机器数字当作统一阈值。启动链路变更还需遵循 [启动性能约束](../architecture/runtime-flows.md#启动性能约束硬性)，验证慢任务、失败和取消不阻塞核心就绪。
+
+## Harness 任务对照评测
+
+要判断程序化工具或 Goal 验收是否改善交付，选一组有明确完成条件的任务。用相同模型、预算、权限和初始工作区，分别运行基线版本和待评版本。逐项核对交付物，记录用户补充提醒的次数、模型与工具调用次数、缓存 Token、实际费用和总耗时。调完配置后，再用事先留出的任务复验。
+
+评测前约定成功条件。[早期方案](https://github.com/Setsuna-Agent/setsuna-desktop/blob/80a85708deb454203ee9c7979eaeb516f7a95d66/docs/designs/current/harness-execution.md#验证)曾建议将完成率提高约 10 个百分点作为目标。如果完成率持平，也可以检验费用或耗时能否下降约 25%。只有同条件对照得到的差值才可作为收益报告。
 
 ## 上下文压缩真实供应商评测
 
@@ -164,11 +166,17 @@ pnpm benchmark:context-compaction --data-dir /path/to/runtime --provider provide
 
 该命令从现有配置读取指定模型与凭据，使用临时 SQLite、合成中文证据和合成图片；不读取用户对话或修改供应商设置。它会调用真实供应商并产生模型用量，因此只手动执行，不进入普通测试或 CI。
 
-默认比较新实现的前台与后台路径，每条路径连续压缩五次并实际续跑，包括多次用户修正、工具回查落盘、第三轮后重启与取消验证。每轮强制检查恰好安装一个检查点，输出任务字段校验、回查次数、token 用量、窗口余量与前台阻塞时间。`--portable` 固定使用所选模型做可移植交接；`--switch-provider <id> --switch-model <code>` 在第四轮更换续跑模型并收紧本地窗口。后台比较人为重叠一秒工作，不能据此推断生产延迟分位数或自然压缩频率。
+默认比较前台和后台两种压缩策略。每种策略连续执行五轮，合成任务包含工具结果、用户中途修正和图片。每轮要求只安装一个检查点，再让模型续跑；第三轮后重开 SQLite 核对恢复，两种策略还检查取消请求是否改变历史。
 
-`--baseline-root /path/to/detached-worktree` 可以加载旧版 runtime compactor，策略变为 `baseline,foreground,background`；旧 worktree 需能解析依赖。基线仍共用当前供应商传输层，衡量 runtime 窗口与交接行为，不等价于运行旧版完整应用。`--strategies foreground,background` 可缩小范围。
+| 要复跑的场景 | 参数 |
+| --- | --- |
+| 固定所选模型生成可移植交接 | `--portable` |
+| 第四轮更换续跑模型，并收紧本地窗口 | `--switch-provider <id> --switch-model <code>` |
+| 与另一个版本的 compactor 比较 | `--baseline-root <worktree>`；该检出必须能解析依赖。两侧共用当前供应商传输层。 |
+| 只跑所需策略 | `--strategies foreground` 或 `--strategies foreground,background` |
+| 显式使用代理 | `--proxy <url>`，按需添加 `--proxy-bypass host-a,host-b`；默认直连。 |
 
-默认使用直连；需要代理时显式传入 `--proxy <url>`，可通过 `--proxy-bypass host-a,host-b` 指定直连主机。评测不更改应用的代理设置。详细方法、真实失败和一次性数字见[压缩验收记录](../designs/history/context-compaction-evaluation-2026-10-30.md)。
+在 `--output` 指定的 JSON 中逐轮查看交付字段是否正确、工具回查次数、检查点、窗口余量、用量与前台阻塞时间，同时保留失败轮次。后台场景人为重叠一秒工作，固定五轮的结果仅用于比较同一合成任务；生产延迟分布和自然压缩频率需要单独采样。[评测实现](../../packages/desktop-runtime/test/evaluation/context-compaction-evaluation.ts)
 
 ## 测试编写规则
 

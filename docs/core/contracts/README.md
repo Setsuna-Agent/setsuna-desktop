@@ -15,66 +15,16 @@ Contracts 是 main、preload、renderer 和 runtime 的共享协议层。它只�
 
 因此新跨边界能力先定义 contract，再实现上下游。Core 通用协议进入本包；单一业务 Feature 的协议进入其 `/contracts`，renderer UI 插槽契约进入 `packages/renderer-contracts`。
 
-## 模块分组
+## 按调用方选择契约
 
-### 线程与事件
-
-| 文件 | 内容 |
+| 读者要确认什么 | 入口 |
 | --- | --- |
-| `threads.ts` | Thread、message、tool run、turn input、review、compaction 与历史兼容元数据；当前 Goal 状态归 Goal Feature |
-| `events.ts` | `CoreRuntimeEvent`、`StoredThreadEvent` 与 SSE envelope；`RuntimeEvent` 保留为 Core 兼容别名 |
-| `thread-events.ts` | Event → `RuntimeThread` reducer facade |
-| `thread-event-projection.ts` | 细分 projection helper |
-| `thread-title.ts` | 自动/手动标题相关类型与纯规则 |
-| `message-metadata.ts` | JSON-safe provider metadata 与 native replay envelope |
+| 界面应怎样还原线程；新增事件会影响哪些消费者？ | [线程与事件](threads-and-events.md)解释序号和重放，从[事件定义](../../../packages/contracts/src/events.ts)追到对应的 reducer。 |
+| 本机请求允许哪些参数；响应和事件怎样回到窗口？ | [Core 请求契约](../../../packages/contracts/src/http.ts)与[传输边界](transport-and-data.md)。Electron 的固定桥方法在[桌面契约](../../../packages/contracts/src/desktop.ts)。 |
+| 模型调用的通用输入和流式输出如何表示？ | [通用模型请求与流事件](../../../packages/contracts/src/provider.ts)。供应商设置、具体协议适配和目录由[模型服务](../../features/model-provider.md)维护。 |
+| SWE 客户端看到的通知与桌面事件有什么关系？ | [SWE 协议映射](swe-app-server.md)说明连接生命周期和映射状态。 |
 
-详见 [线程与事件](threads-and-events.md)。
-
-### 模型与运行配置
-
-| 文件 | 内容 |
-| --- | --- |
-| `config.ts` | Runtime config state/input、provider/task model、feature flags、Hooks |
-| `model-provider.ts` | Provider kind/config 的叶子类型 |
-| `model-request.ts` | Thinking、输出限制、模型能力与请求选项 |
-| `provider.ts` | `ModelClient` 方向的 request、tool、stream event contract |
-| `permissions.ts` | Approval/permission/sandbox profile |
-| `environment.ts` | Cwd、workspace roots、repository relationship |
-| `runtime-process.ts` | Runtime 子进程和维护准入状态 |
-
-叶子文件可能由兼容门面重导出。调用方优先从 `@setsuna-desktop/contracts` 公共入口 import。
-
-### Runtime HTTP 与桌面桥
-
-| 文件 | 内容 |
-| --- | --- |
-| `http.ts` | `RuntimeRequestInput`、`DesktopRuntimeClient` |
-| `desktop.ts` | `SetsunaDesktopBridge` 与 main/preload 能力 |
-| `data-root.ts` | 数据根扫描、迁移、恢复与 cleanup |
-| `ui-actions.ts` | Runtime 可投影给桌面的受限 UI action |
-
-详见 [传输与数据边界](transport-and-data.md)。
-
-### 能力与数据域
-
-| 文件 | 内容 |
-| --- | --- |
-| `approvals.ts` | Approval、MCP elicitation、结构化用户输入 |
-| `attachments.ts` | 上传、持久化附件与引用 |
-| `background-shell-processes.ts` | pc-local 后台 shell process 生命周期 DTO |
-| `hooks.ts` | Hook event、matcher、input 和 result |
-| `mcp.ts` | MCP 配置与兼容 DTO；control、typed operation 与执行语义归 MCP Feature |
-| `memory.ts` | 持久 transcript 需要的 Memory citation 元数据；Memory record、query、preview 由 Memory Feature contracts 拥有 |
-| `plugins.ts` / `plugin-reference.ts` | Bundle、marketplace、归因与配置 |
-| `skills.ts` | Skill summary/detail/input/dependency |
-| `usage.ts` | 单次用量与持久化记录。查询结果、汇总和按模型或供应商分组的类型归 [Usage Feature](../../../packages/features/usage/src/contracts/types.ts) |
-| `workspace.ts` | Project、entry、read、search、status |
-
-单一业务 owner 的 DTO、operation、Capability 与 settings contract 位于对应 `packages/features/<feature>/src/contracts/`；例如 Artifact 的成品结果协议、Conversation Debug 的非持久化 trace、Updater 与 Workspace Dependencies 都不在 Core contracts 维护镜像类型或全局 client 方法。
-
-### SWE / app-server
-
-`swe-events.ts` 是公共门面，`swe/` 内按 mapper、turn、stream、items、capabilities 拆分实现。详见 [SWE / app-server](swe-app-server.md)。
+只有单一业务使用的 DTO、operation、Capability 和 settings 归该 Feature 的 `src/contracts/`。即使 Core 仍保留某个公开或历史兼容类型，也应从业务所属 Feature 找到当前操作。
 
 ## 公共入口
 
@@ -128,15 +78,4 @@ Event 表达状态变化，snapshot 表达 reducer 结果。不要把整个可�
 
 常见完整路径见 [变更扩散图](../../architecture/change-map.md)。
 
-## 测试
-
-`packages/contracts/test/`：
-
-- `thread-events.*.test.ts`：按事件域拆分的线程投影测试。
-- `message-metadata.test.ts`：metadata normalize/replay shape。
-- `config.test.ts`：配置 contract。
-- `thread-title.test.ts`：标题规则。
-- `swe-events/`：按 thread、turn、stream、approval、shell/collaboration 拆分的 mapper 测试。
-- `support/`：SWE fixture 与共享断言。
-
-跨边界数据结构变化时，不应只依靠 TypeScript；还要有旧数据、非法 payload 和 reducer round-trip 测试。
+当类型变化影响旧数据或跨进程输入时，用已有的[契约测试](../../../packages/contracts/test/)核对恢复、非法输入或实时事件与历史投影的一致性。

@@ -6,25 +6,12 @@ Electron main 是桌面可信边界。它负责应用生命周期、窗口、IPC
 
 ## 目录职责
 
-| 源码 | 职责 | 详细文档 |
-| --- | --- | --- |
-| `src/index.ts` | 启动模式判定、窗口和服务组装、生命周期 | 本文 |
-| `src/composition/` | Main FeatureHost、宿主 Capability adapter、静态 settings catalog | [Feature Composition](../../architecture/feature-composition.md) |
-| `src/data-root/` | 数据根定位、迁移、恢复、旧根清理 | [数据根](data-root.md) |
-| `src/runtime/` | RuntimeHost、bundled tools、native bridge、进程环境 | [Runtime 与 IPC](runtime-and-ipc.md) |
-| `src/ipc/` | 按能力注册 main IPC 与 sender 校验 | [Runtime 与 IPC](runtime-and-ipc.md) |
-| `packages/features/browser/src/main/` | `<webview>` 注册、CDP 自动化、控制 server 与浏览器扩展 | [浏览器](../../features/browser.md) |
-| `src/security/` | `safeStorage` 加解密和 credential vault | [Runtime 与 IPC](runtime-and-ipc.md) |
-| `src/window/` | frame、窗口状态、surface、splash | [本机能力](native-capabilities.md) |
-| `src/diagnostics/` | 诊断上报隔离、受限异常快照 | [Diagnostics](../../features/diagnostics.md) |
-| `packages/features/diagnostics/src/main` | 诊断文件写入、轮转、日志目录 IPC | [Diagnostics](../../features/diagnostics.md) |
-| `src/app-identity.ts` | Windows 应用、任务栏和开始菜单身份、按需注册开发通知品牌 | [系统通知](../../features/notifications.md) |
-| `packages/features/review/src/main` | Git review 状态、watcher、IPC 与 stage/unstage/discard | [本机能力](native-capabilities.md) |
-| `packages/features/workspace-apps/src/main` | 外部应用检测、平台启动参数与 IPC | [本机能力](native-capabilities.md) |
-| `packages/features/updater/src/main` | release metadata、下载源、checksum、安装包与 IPC | [本机能力](native-capabilities.md) |
-| `packages/features/windows-sandbox/src/main` | sidecar、信任快照、受限出口与 IPC | [Windows 原生沙箱](../../designs/current/windows-native-sandbox.md) |
-| `src/workspace/` | 宿主文件打开、生成图片动作 | [本机能力](native-capabilities.md) |
-| `src/i18n/` | main 原生菜单与提示文案 | [本机能力](native-capabilities.md) |
+| 要排查的问题 | 实现与边界 |
+| --- | --- |
+| 启动后没有窗口，或恢复了错误的位置 | 从 [main 入口](../../../apps/desktop/main/src/index.ts) 跟到[窗口状态与 splash](native-capabilities.md#window)。 |
+| 数据目录不对，迁移或恢复中断 | [数据根](data-root.md)说明启动时怎样找到有效数据，以及何时可以清理旧根。 |
+| Renderer 调用超时或被拒，子进程重启 | [RuntimeHost 与 IPC](runtime-and-ipc.md)串起请求代理、sender 校验、凭据和关闭过程。 |
+| 某项本机功能失效 | [本机能力](native-capabilities.md)说明宿主提供的窗口、权限和文件服务。[Feature 组合](../../architecture/feature-composition.md)说明业务包怎么接入 main。 |
 
 ## `src/index.ts` 的职责
 
@@ -118,15 +105,4 @@ Windows 用户可选择关闭窗口时直接退出或隐藏到系统托盘。托
 
 ## 测试入口
 
-- `apps/desktop/main/test/unit/data-root/`
-- `packages/features/browser/test/main/`
-- `apps/desktop/main/test/unit/runtime/`
-- `apps/desktop/main/test/unit/security/`
-- `apps/desktop/main/test/unit/window/`
-- `apps/desktop/main/test/unit/workspace/`
-- `packages/features/review/test/{main,integration/main}/`
-- `packages/features/workspace-apps/test/{main,renderer}/`
-- `packages/features/terminal/test/integration/main/`
-- `packages/features/updater/test/{main,renderer}/`
-
-修改 `index.ts` 组装顺序时，除定向测试外至少运行 `pnpm typecheck`，因为跨模块 constructor 和 bridge contract 很容易在这里暴露漂移。
+改启动与关闭顺序时，用 [main 测试](../../../apps/desktop/main/test/unit)验证窗口恢复、子进程失败和资源清理，再从仓库根运行 `pnpm typecheck` 核对跨包的桥类型。涉及 PTY、Git 等真实进程时，在所属 Feature 的 integration 测试中验证。[验证命令](../../development/testing.md)

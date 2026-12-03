@@ -13,38 +13,13 @@
 
 ## 源码入口
 
-| 职责 | 入口 |
+| 要改变什么 | 从哪里开始 |
 | --- | --- |
-| 通用 Slot、Plugin 与 scope registrar | `packages/feature-core/src/renderer/` |
-| Shell、Chat、Settings、Workspace 与刷新契约 | `packages/renderer-contracts/src/` |
-| 注册、事务、选择、outlet、偏好与 inspection | `apps/desktop/renderer/src/kernel/renderer-plugins/` |
-| Feature 与内置 host Plugin 组装 | `apps/desktop/renderer/src/composition/renderer-feature-composition.ts`、`builtin-renderer-plugins.tsx` |
-| 第三方声明式 UI gateway | `apps/desktop/renderer/src/kernel/declarative-plugin-ui/` |
-| 独立页面与卡片共用的 iframe 宿主 | `apps/desktop/renderer/src/kernel/sandboxed-plugin-ui/` |
-| 卡片 schema、来源与 Chat 结果展示 | `packages/features/ui-card/` |
-| Plugin state/data/document/action operations | `packages/features/plugin-management/src/contracts/operations.ts` |
-| Worker 执行与结果归一化 | `packages/desktop-runtime/src/extensions/` |
+| 通用注册、选择与退出 | [Feature 的注册类型](../../../packages/feature-core/src/renderer/slots.ts)定义入口，[Renderer Kernel](../../../apps/desktop/renderer/src/kernel/renderer-plugins/)执行事务、选择和清理。 |
+| 为内置页面定义插槽或注册内容 | [页面契约](../../../packages/renderer-contracts/src/)定义 Slot 和参数，[renderer 组装入口](../../../apps/desktop/renderer/src/composition/renderer-feature-composition.ts)激活 Feature，[宿主插件](../../../apps/desktop/renderer/src/composition/builtin-renderer-plugins.tsx)提供默认页面。 |
+| 为已安装的插件渲染界面 | [声明式 UI 网关](../../../apps/desktop/renderer/src/kernel/declarative-plugin-ui/)注册受限内容，[隔离页面宿主](../../../apps/desktop/renderer/src/kernel/sandboxed-plugin-ui/)管理独立页面，[Plugin Management 契约](../../../packages/features/plugin-management/src/contracts/operations.ts)定义可用的状态与操作。 |
 
-## 目标
-
-- App Shell、Sidebar、Chat、Settings、Capabilities、Workspace surface 都能以同一种 Plugin/Slot 模型组合。
-- 可以替换完整页面或布局子树，也可以只追加 toolbar item、composer status 或 settings extension。
-- 父 contribution 声明并拥有子 Slot；父 contribution 被替换或卸载时，整棵子树自动失活并释放。
-- UI 依赖通过 Feature Capability 或宿主显式依赖注入，不通过实现包互相 import。
-- Slot 的候选项、winner、fallback、inactive 原因、owner 和子树可以检查。
-- 支持启用、禁用、排序、用户选择和布局偏好，但不为这些能力牺牲静态启动的简单性。
-- 普通第三方插件可以贡献宿主声明式 UI，或在隔离 iframe 内获得自己的 DOM；两者都不获得主 Renderer React runtime、宿主 DOM 或 preload bridge。
-- 最终收窄各 Feature 的 `/renderer` 公共面：默认只导出 Renderer Feature 模块和明确的稳定 contract，不再把内部组件树当公共 API。
-
-## 非目标
-
-- 不在主 Renderer 下载、构建或执行第三方 React bundle；自定义应用的受管构建与执行由隔离页面链路拥有。
-- 不用 Slot Runtime 代替 React Router、业务 controller、Feature event projection、tool-result codec 或持久状态 reducer。
-- 不让每个 DOM 容器都成为 Slot，也不为没有真实替换场景的位置预留扩展点。
-- 不建立全局可任意查询 Capability 的 React service locator。
-- 不允许普通插件覆盖权限确认、凭据输入、更新签名、Kernel error boundary 或 preload 授权。
-- 不承诺 Plugin UI 热更新时保留 React 本地状态；开发态变更可整页 reload。
-- 业务 controller、Chat 状态、Workspace session 与 Settings 持久协议仍由各自 owner 维护。
+可替换的范围由宿主声明，可以是完整页面，也可以是工具栏中的一项。业务状态仍由页面 controller、Feature 与运行时持有。权限确认、凭据输入、更新签名验证、顶层错误恢复和 preload 授权都在可替换页面之外。
 
 ## 概念与所有权
 
@@ -149,34 +124,6 @@ Replaceable product tree
 
 ### Generic contract 与 Runtime implementation 分离
 
-已落地以下边界：
-
-```text
-packages/feature-core/src/renderer/
-├─ slots.ts                 # 通用 Slot token、kind 与 registrar 类型
-└─ index.ts                 # FeatureHost、defineRendererPlugin 与通用 composition API
-
-packages/renderer-contracts/
-├─ package.json
-├─ src/shell.ts             # App Shell/route Slot contract
-├─ src/chat.ts              # Chat/Composer Slot contract
-├─ src/settings.ts          # Settings Slot contract
-└─ src/workspace.ts         # Workspace surface contract
-
-apps/desktop/renderer/src/kernel/renderer-plugins/
-├─ runtime.ts               # registry、transaction、snapshot 与 lifecycle
-├─ selection.ts             # selection 与 JSON-safe inspection
-├─ layout-preferences.ts
-├─ layout-preference-controller.ts
-├─ RendererKernelProvider.tsx
-└─ RendererSlotErrorBoundary.tsx
-
-apps/desktop/renderer/src/composition/
-├─ renderer-feature-composition.ts
-├─ builtin-renderer-plugins.tsx
-└─ BuiltinRendererFeatureServicesBoundary.tsx
-```
-
 `@setsuna-desktop/renderer-contracts` 只导出明确子路径，不提供 catch-all 根 export。它可以依赖 `feature-core` 的通用 Slot 类型和 React type，但不得：
 
 - 导入 `apps/desktop` 实现；
@@ -184,26 +131,15 @@ apps/desktop/renderer/src/composition/
 - 导出 CSS、状态 store、runtime client 或业务 service 实现；
 - 变成所有 Renderer helper 的杂物包。
 
-之所以增加这个包，是因为多个 Feature renderer 需要稳定地面向 Chat、Settings 和 Shell contract 注册，而这些具体页面 contract 不应继续污染通用 `feature-core`，也不能反向依赖 Desktop app 源码。
+多个 Feature 可依赖同一份页面契约注册内容，依赖方向始终从 Feature 指向 contract。通用 `feature-core` 只关心 Slot 类型与生命周期。
 
 ### `/renderer` 是唯一 Feature client 入口
 
-Feature package 保持：
-
-```text
-packages/features/<feature>/src/renderer/
-├─ index.ts            # 只导出 <feature>RendererFeature 与批准的稳定符号
-├─ feature.ts[x]       # defineRendererFeature
-├─ components/         # 默认不跨包导出
-├─ controller/         # 默认不跨包导出
-└─ styles/             # 静态内置样式
-```
-
-不新增 `./client`，也不同时保留 `./renderer` 与 `./renderer/feature` 两条等价公共入口。宿主对具体 Feature implementation 的 import 仍只允许出现在 Renderer composition 目录。
+Feature 从自己的 `/renderer` 入口导出 Renderer Feature 模块与经批准的稳定符号。组件、controller 和样式留在包内。只有 renderer composition 可以导入具体 Feature 的实现。
 
 ## 激活与退出模型
 
-### 不新增第二套 Feature 生命周期
+### Feature 注册与清理
 
 `defineRendererFeature({ setup(ctx) })` 的 `setup` 就是 Feature 的 client activation。Renderer 专用 context 增加一个 scope-bound `ui` registrar：
 
@@ -369,7 +305,7 @@ Plugin activation 可以把已解析 service 闭包传给 component，或建立 
 
 ### React 服务投影
 
-`main.tsx` 已不再逐个嵌套 `*FeatureServiceBoundary`，而是只接收 composition 返回的 `BuiltinRendererFeatureServicesBoundary`。该 boundary 把已经由 Feature dependency graph 解析的少量 service 投影给现有 React consumer，不重新创建 service，也不允许任意 token 查询。
+`main.tsx` 使用 composition 返回的 `BuiltinRendererFeatureServicesBoundary`，将依赖图已经解析的少量服务提供给 React 组件。该边界不创建新服务，组件也无法借它任意查询 Capability。
 
 新 Feature UI 优先在 setup 中把已解析 service 闭包进自己注册的 renderer；同一 Feature 有多个真实 consumer 时才使用 Feature-local Provider。宿主全局 Provider 只保留 i18n、keyboard shortcuts、code appearance 等真正跨 Feature 基础能力。
 
@@ -398,9 +334,7 @@ type RendererLayoutPreferencesV1 = Readonly<{
 - preference 不声明 Plugin、Slot 或 entry，只引用 Runtime 当前已知 identity。
 - 缺失 entry 不阻止启动；Runtime 忽略该选择并使用默认 winner，同时在 inspector 标记 stale reference。
 - 未安装 entry 的 preference 可以保留，以便重新启用后恢复；它不会让 entry 变成可执行代码。
-- `chain` 默认不可配置，除非 owner 以后单独证明用户选择不会破坏数据语义。
-- V1 是设备本地偏好，由 Renderer-owned、带 codec/migration 的 preference store 统一读写；不再新增散落的 `localStorage` key。
-- 是否跨设备同步是后续产品决策。若要同步，只切换 store adapter 并增加显式 migration，不能同时维护 browser storage 和 runtime settings 两份真源。
+- `chain` 使用 owner 定义的解析顺序。布局偏好的 V1 数据由 renderer 的本机 preference store 统一编解码与迁移。
 - preference 更新使用 Runtime transaction；新 snapshot 校验失败时保留旧 snapshot 与旧 UI。
 
 ## 错误、fallback 与恢复
@@ -461,7 +395,6 @@ type RendererSlotInspection = Readonly<{
 | --- | --- | --- | --- | --- |
 | Kernel | Desktop 固定代码 | 安全根、恢复、bridge gate | 宿主内部 | 不可被 Slot 替换 |
 | 内置 Renderer Plugin | 随 Desktop 编译 | 完整 typed Slot | 显式 Feature/host Capability | 不能直接访问完整 preload bridge |
-| 应用签名 Renderer Plugin（未来） | Setsuna 签名并随受控渠道发布 | 只进入 manifest allowlist Slot | 版本化、显式 Capability | 不能仅凭用户点“信任”获得主 Renderer 执行权 |
 | 普通第三方 Plugin | Node worker + 独立 origin 页面或原生网页 | 白名单 Slot 中的 host tree、document、reactApp、webpage；对话 `ui-card` | worker host API、声明 action 与审批策略 | 主 Renderer React/DOM、preload、任意 IPC |
 
 以下 surface 永不向普通第三方 schema 开放：
@@ -490,11 +423,10 @@ tree UI action 只能引用 manifest 中声明的 action ID，由 host 携带当
 - 全局 token 仍只在 `shared/styles/tokens.css`；Plugin 可以消费 token，不能在自己的样式中重定义全局安全/布局 token。
 - Slot outlet 默认不为了注册系统增加可见布局 wrapper；调试属性仅附着到已有 owner root，必要的 ErrorBoundary wrapper 不改变语义标签。
 - 普通第三方 tree 只能使用 host UI kit 和受控布局 primitive，不接受任意 className/style；需要自由样式时必须选择 sandbox document/card。
-- 主题包若以后出现，应作为 token/theme contract 单独设计，不借 Renderer Plugin 绕过 CSS 边界。
 
 ## 验证与维护
 
-相关测试位于 `apps/desktop/renderer/test/unit/kernel/`、`apps/desktop/renderer/test/unit/composition/`、`packages/feature-core/test/renderer/` 及对应 Feature 的测试目录。验证聚焦：
+注册与选择问题查 [Kernel 测试](../../../apps/desktop/renderer/test/unit/kernel/renderer-plugins/)，页面身份和桥接问题查[独立页面宿主测试](../../../apps/desktop/renderer/test/unit/kernel/sandboxed-plugin-ui/)。涉及的行为包括：
 
 - 初始注册冲突、required key 缺失和 setup/host-binding 失败时的原子回滚。
 - 替换父节点后的子树失活、重挂载 identity，以及旧 disposer 不删除新 registration。
@@ -505,37 +437,4 @@ tree UI action 只能引用 manifest 中声明的 action ID，由 host 携带当
 
 不新增 CSS、图标、DOM 排列或动画快照测试，也不为每个 Slot 常量复制类型断言。架构门禁检查唯一 composition root、跨 Feature import 和 renderer contract 的进程边界；验证命令按 [测试与验证](../../development/testing.md) 选择。
 
-## 明确延期的决策
-
-- 受信 client bundle 的构建与加载协议。
-- 跨 Desktop 版本的 Slot API negotiation。
-- layout preference 是否跨设备同步。
-- Plugin 提供完整主题或全局 CSS。
-- 将 iframe 升级为独立 renderer process/WebContents 的更强 CPU/崩溃隔离形态。
-- 开发态保留 React state 的细粒度 HMR。
-
-这些能力尚未实现；出现真实消费者后单独设计，不作为当前接入要求。
-
-## 相关源码与文档
-
-- `packages/feature-core/src/renderer/`
-- `packages/feature-core/src/scope.ts`
-- `packages/renderer-contracts/src/`
-- `packages/contracts/src/plugin-ui.ts`
-- `apps/desktop/renderer/src/composition/renderer-feature-composition.ts`
-- `apps/desktop/renderer/src/composition/builtin-renderer-plugins.tsx`
-- `apps/desktop/renderer/src/composition/BuiltinRendererFeatureServicesBoundary.tsx`
-- `apps/desktop/renderer/src/kernel/renderer-plugins/`
-- `apps/desktop/renderer/src/kernel/declarative-plugin-ui/`
-- `apps/desktop/renderer/src/main.tsx`
-- `apps/desktop/renderer/src/app/layout/AppReadyLayout.tsx`
-- `apps/desktop/renderer/src/features/chat/`
-- `apps/desktop/renderer/src/features/settings/`
-- `apps/desktop/renderer/src/features/workspace/`
-- `packages/desktop-runtime/src/extensions/extension-manager.ts`
-- `packages/desktop-runtime/src/extensions/extension-renderer-ui.ts`
-- `packages/features/plugin-management/src/contracts/operations.ts`
-- [Feature Composition 当前基线](../../architecture/feature-composition.md)
-- [Feature Core](../../core/feature-core/README.md)
-- [React Renderer](../../desktop/renderer/README.md)
-- [可执行扩展 API v1](../../extensions/plugins/extensions.md)
+更多入口见 [Feature Core](../../core/feature-core/README.md)、[桌面 renderer](../../desktop/renderer/README.md) 和[可执行扩展接口](../../extensions/plugins/extensions.md)。

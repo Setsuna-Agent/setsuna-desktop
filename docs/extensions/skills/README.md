@@ -12,15 +12,7 @@
 
 ## 当前内置 Skill
 
-| 目录 | 用途 |
-| --- | --- |
-| `create-mcp-in-chat/` | 在对话中收集结构化 MCP 配置并调用管理工具 |
-| `create-skill-in-chat/` | 在对话中生成完整 Skill 内容并保存为用户 Skill |
-| `goal-writer/` | 把用户显式 Goal 请求改写成持久、可验证且无 Token 预算的目标 |
-| `display-in-chat/` | 生成对话内的 OpenUI 图表、卡片、表格和本地交互展示 |
-| `design-canvas/` | 在设计画布中批量建层、绑定主题变量，按当前改动选择检查或预览 |
-
-具体行为以各目录的 `SKILL.md` 为准。
+[仓库的内置 Skill 目录](../../../skills/)按工作流组织。要判断一个 Skill 是否适合当前任务，打开其 `SKILL.md`，先读开头的 `description`。
 
 `display-in-chat` 的组件签名来自 renderer 实际注册的 OpenUI library；升级依赖或调整组件范围后运行 `pnpm generate:openui-catalog`。示例和签名生成到两种语言的 Skill 正文中，Agent 可通过现有 `read_skill` 分块加载，不需要扩大工作区外的文件读取权限。普通回合只注入 Skill 目录元信息。
 
@@ -152,21 +144,6 @@ Skill 本身不能把 secret 写入 manifest；认证仍走 MCP/native secret �
 
 新增适合市场按需安装的能力时，优先创建 Plugin Skill，而不是扩大默认内置 Skill 面。
 
-## 相关源码
+## 维护入口
 
-- `packages/desktop-runtime/src/adapters/skill/file-skill-registry.ts`
-- `skill-mcp-dependency-coordinator.ts`
-- `packages/desktop-runtime/src/adapters/tool/skill-management-tool-host.ts`
-- `packages/features/skills/src/contracts/`
-- `packages/features/skills/src/runtime/`
-- `packages/features/skills/src/renderer/`
-- `packages/contracts/src/skills.ts`
-- Renderer 页面 `packages/features/skills/src/renderer/SkillsCapabilitiesPage.tsx`
-
-## 测试
-
-- `packages/desktop-runtime/test/integration/adapters/skill/file-skill-registry.test.ts`
-- `packages/desktop-runtime/test/adapters/skill/skill-mcp-dependency-coordinator.test.ts`
-- `packages/desktop-runtime/test/adapters/tool/skill-management-tool-host.test.ts`
-- Runtime server capabilities tests。
-- `packages/features/skills/test/renderer/`。
+扫描、来源优先级和语言选择由[文件注册表](../../../packages/desktop-runtime/src/adapters/skill/file-skill-registry.ts)处理。用户编辑、启停和依赖安装从 [Skills Feature](../../../packages/features/skills/) 进入。改动来源或覆盖规则后，使用[注册表集成测试](../../../packages/desktop-runtime/test/integration/adapters/skill/file-skill-registry.test.ts)验证磁盘读取结果。

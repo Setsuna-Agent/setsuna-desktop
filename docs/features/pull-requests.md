@@ -79,10 +79,6 @@ REST 文件数超过 3,000、列表不完整、patch 缺失或增删行数不完
 
 ## 共享展示资源
 
-- `packages/renderer-ui/src/detail-section.tsx`：插件详情和 PR 共用可折叠详情分区。
-- `packages/renderer-ui/src/diff-view-controls.tsx`：变更面板与 PR Diff 共用左右对比、自动换行图标控件；文件标题旁展示文件图标与增删统计，文件树不重复显示文件数量。
-- `packages/renderer-ui/src/styles/detail.css`：统一详情容器、元数据、Markdown 阅读面板及分区样式。
-- `packages/renderer-ui/src/document-markdown.tsx`：统一 GFM、emoji shortcode、HTML 清洗、相对链接、标题锚点和图片处理；插件/Skill 文档、PR 描述/评论和自定义 React 应用复用。PR 描述和评论的 reaction 操作由所属 Feature 的 `PullRequestReactions` 持有，复用共享 Popover 和图标按钮。
-- 宿主 `PullRequestsFeatureBoundary.tsx` 注入现有 PageHeader、CodePatchView、对话输入框、外链和剪贴板接口。`PullRequestCommentInput.tsx` 将持久化评论草稿适配到 ChatPromptInput，程序回填不触发用户编辑或改变发布确认状态。PR 样式仅在 feature 自身维护布局与状态差异。
+PR 描述与评论使用共享 Markdown 渲染器处理 GFM、相对链接、图片和 HTML 清洗。变更对比也复用工作区控件。修改公用渲染行为时见[共享 UI 与样式](../desktop/renderer/shared-ui-and-styles.md)。
 
-测试位于 `packages/features/pull-requests/test/runtime/`、`packages/features/pull-requests/test/renderer/`，覆盖分页、过期请求、评论幂等和导航、合并版本校验、Git 文件补全与工作区不变性；CLI adapter 测试覆盖账号状态、stdin 正文、HTTP/GraphQL 错误与进程失败边界。
+PR Feature 管理评论、reaction 和发布确认。宿主注入输入框、外链和剪贴板。恢复已保存的评论草稿时，程序回填不会被记为新的用户编辑，也不会改变发布确认状态。

@@ -168,71 +168,13 @@ Main 按 `subscriptionId` 独立管理文件树和编辑器的监听。替换或
 
 ## Review
 
-Review presentation 与 Workspace 级 Git 状态由 `packages/features/review/src/renderer/` 拥有，主要文件：
-
-- `ReviewPanel.tsx`：review 来源、比较基准和 diff 展示交互；提交与推送操作由变更记录页提供。
-- `ReviewDiffView.tsx`：文件卡、展开、聚焦和 context menu 编排。
-- `ReviewFileBrowser.tsx` / `ReviewFileNavigator.tsx`：大型变更的单文件浏览和导航。
-- `hooks/useReviewFileSelection.ts`：大型变更的当前文件与定位请求选择，工具栏和单文件内容共用同一选择。
-- `hooks/useDesktopReviewState.ts`：比较基准、变更订阅与 latest-wins 请求保护；不依赖 review panel 是否打开。
-- `git/WorkspaceGitCommitDialog.tsx` / `ConversationGitControls.tsx`：共享 Git 操作 surface。
-- `ReviewChangeCounts.tsx`：统计。
-- `reviewChanges.ts` / `review-types.ts` / `review-paths.ts`：纯转换。
-- `messages.ts` / `styles/review.css`：Feature 自有文案和样式入口。
-
-宿主 `composition/review-feature-adapter.tsx` 只注入 preload bridge、i18n、通知和通用 diff/Markdown/文件菜单 UI；`review-feature-panel-adapter.ts` 单独承接 Workspace 懒加载的 Review panel 入口。Workspace panel 与 Chat overview 均通过 composition adapter 使用 Review 的公开 surface。`runtimeReviewSummary.ts` 留在宿主侧，负责把 chat tool-run 投影转换为 Review contract。
-
-Review preference 按 workspace 持久化在 localStorage。Main 才执行 Git 操作；renderer 不拼 Git 命令。
-
-审查面板 header 将来源与增删统计、分支比较和操作图标组放在同一行，使用统一的胶囊轮廓与宿主字体；分支名按可用宽度省略，窄面板允许工具栏换行，保留原有来源选择、比较基准和显示操作。
-
-变更的整页工具栏、提交消息编辑头，文件的路径与操作头，以及浏览器的导航、地址栏和操作组，均复用同一套 `sd-panel-toolbar` 样式。主头部留出与审查相同的高度和上下间距；文件与变更面包屑按实际宽度整级收起前面的目录，以可打开目录导航的省略号代替，不裁切半个目录名。审查文件标题优先省略目录；这些路径均完整保留末级文件名，文件名自身过长时换行。浏览器地址保持弹性宽度。
-
-审查的文件侧栏复用文件、变更面板的侧栏动画时长与曲线，通过外层宽度过渡裁切固定宽度的导航内容。收起时保留筛选、目录状态与滚动位置，立即退出焦点和辅助技术导航；拖动调宽及减少动态效果模式下不执行过渡。树行布局动画只跟随内容变化，不重复响应整个侧栏的显隐。
-
-审查使用单文件浏览时，顶部的预览切换只对当前文件提供；不支持预览的文件隐藏切换。多文件列表仍按当前列表中的可预览文件提供面板级切换。
-
-审查和变更在面板顶部提供统一的“预览 / 源码”切换，作用于面板中的所有 Markdown、CSV 和 HTML，默认使用源码，切换文件和分组后保持选择。源码模式保留原有增删对照和行级批注；行号或审查发现定位会将整个面板切回源码。`ReviewFileDocument` 经 preload 的 `readTextFile` 读取完整 Markdown 预览内容，不从 diff 片段拼接文档；Main 的 `file-version.ts` 与图片预览共用工作区、暂存区和固定提交版本的选择。删除文件读取删除前版本，最近改动中没有删除前快照的文件仍展示源码对照。读取限制在 workspace 内，拒绝越界链接、二进制及超过 2 MiB 的文本。宿主通过 `composition/review/ReviewFileDocument.tsx` 注入已有 Markdown 预览；相对图片读取相同版本，并在切换或关闭预览时释放临时资源。HTML 通过 `createHtmlPreview` 按相同规则注册完整文档及资源读取器，历史 CSS/JS/图片也读取所选 Git 版本；工作区 HTML 复用宿主的路径受限预览。图片与 HTML 共用 `releaseFilePreview` 释放接口。
-
-Office/PDF 变更，以及切到预览模式的 CSV，由 `ReviewDocumentDiff` 在文件展开后加载，复用宿主文档预览并排展示修改前后内容，不做单元格或文字差异标注。`readDocumentFile` 与现有 `file-version.ts` 共用 Git 版本选择，重命名的旧侧使用旧路径，新增/删除只读取存在的一侧；没有旧快照的最近改动只展示当前版本。两侧分别限制在 32 MiB，折叠文件或切回源码会释放解析 Worker 或 PDF Blob URL。
-
-新对话的项目与分支选择共用 renderer-ui 的 `picker.css`，选项保持单行。分支菜单的“创建并检出新分支”通过 `stageUnstaged: true` 请求 Main 创建分支并暂存当前修改；Main 先校验名称、重名与未解决冲突，成功创建并检出后再暂存，不自动提交。创建失败时保留原有暂存与未暂存状态。
-活动 workspace 会通过 preload 订阅 Main 的 Git worktree 变更；`useDesktopReviewState` 合并连续失效通知，并始终使用当前保存的比较基准重新获取状态。因此概览、Git 控件和 review panel 即使在 panel 关闭时也共享最新快照。普通刷新只重新读取状态，只有显式选择比较基准才会更新对应 preference。
+Workspace 与聊天概览共用 Review 状态。宿主通过 `composition/review-feature-adapter.tsx` 注入 preload bridge、通知、文件菜单和预览组件，`runtimeReviewSummary.ts` 将聊天工具结果转换成 Review 契约。活动工作区只用一份 Git 变更订阅；即使关闭审查面板，概览和提交控件也能收到更新。刷新沿用该工作区保存的比较基准。
 
 ### 变更
 
-`changes` 是与审查并列的 Workspace 单例面板，由 Review Feature 的 `renderer/history/GitChangesPanel.tsx` 提供。导航上方展示工作区的暂存/未暂存文件，选择提交后展示该次提交的文件；下方为可折叠的冲突历史与提交图。外侧分隔线调整整个历史区域的高度，两栏之间的分隔线调整各自高度；折叠时只保留圆角标题行，另一栏填满剩余空间，两栏都折叠则标题行在底部按分区间距排列。点击分支或标签只浏览其历史，不执行 checkout。窄面板通过返回按钮回到原来的导航位置，宽面板左侧显示 diff、冲突处理或提交消息编辑器，右侧保留导航；拖动导航左边缘或使用左右方向键调整宽度。
+变更页与审查面板使用同一套[文件版本读取规则](../../../packages/features/review/src/main/file-version.ts)。预览读取所选工作区、暂存区或固定提交的完整文件。删除或重命名读取旧版本、旧路径，相对图片和 HTML 资源也跟随该版本。切换或关闭预览要释放临时资源。Main 校验读取范围，renderer 只持有返回的预览句柄或内容。
 
-Diff 文件侧栏支持手动收起，筛选、分组折叠、提交草稿和导航宽度保持挂载。`GitChangesFileNavigation` 在变更面板底部常驻，采用紧凑的 beUI Dock，以绝对定位悬浮在内容上，不占用底部布局行；宽面板对齐 diff 中心，窄面板切回侧栏后仍可操作。Dock 外的透明区域允许鼠标事件穿透，滚动内容末尾保留避让空间。Dock 使用上一文件、下一文件、所有文件和最右侧的侧栏开关图标；悬停所有文件图标即在上方打开可滚动的文件选择小窗，也支持点击和键盘打开。没有文件时禁用文件操作，侧栏开关仍可使用。导航沿用侧栏的分组与文件顺序，以来源和路径共同标识文件，区分同一路径的暂存、未暂存版本；历史提交仍只按需读取选中文件的 diff。提交消息编辑与冲突处理保留原有导航流程。
-
-变更页工具栏横跨 diff 与侧栏，保留当前文件路径、增删行数、预览切换、刷新和 Git 菜单；侧栏从提交消息框开始。单文件 diff 直接滚动正文，不重复显示文件头；整组 diff 继续保留各文件头及共享滚动区域，打开操作与 diff 显示设置由 Dock 提供。
-
-`GitChangesBreadcrumb` 将当前文件路径按目录分段，点击目录或文件名打开文件树弹层。树只包含当前暂存、未暂存或提交版本中的变更文件，选择后沿用同一个选择入口；展开目录不加载文件内容或提交 diff。树构建与审查侧栏共用 `model/reviewFileTree.ts`，弹层打开后才构建并展开当前路径；旧侧栏继续压缩单分支目录。预览模式由变更页持有，切换文件和提交后保持。
-
-Dock 的文件选择小窗完整显示文件名，右侧复用 `ReviewChangeCounts` 显示新增和删除行数，目录作为次行信息；顶部搜索支持按文件名或路径筛选，保留暂存、未暂存分组，只滚动结果列表。筛选不改变上一文件、下一文件的导航顺序，也不影响侧栏筛选；关闭小窗后清空搜索。
-
-Dock 的文件快捷操作跟随当前选择：点击打开图标弹出“在新标签页中打开”、首选应用与打开方式菜单，复制路径和添加到对话直接操作。Dock 复用 `DiffViewControls` 提供分屏对比和自动换行；设置由变更面板持有，切换文件和提交时保持。窄 diff 区域保留文件导航、打开菜单和显示设置；最右侧的侧栏开关单独分组，复用文件和审查面板的 `FileTreeToggle`，展开时显示选中态。Dock 的 tooltip 统一在图标上方居中。整组预览、空选择、已删除或当前工作区之外的文件禁用文件快捷操作；路径沿用 Review 的 Git 根到工作区路径转换。
-
-侧栏宽度过渡复用文件浏览器与工作区的 `--app-sidebar-motion-duration` / `--app-sidebar-motion-easing`，在独立网格轨道内裁切固定宽度的导航内容；收起时先淡出，过渡完成后再隐藏，Dock 同步移动到 diff 中心。隐藏区域立即退出焦点与辅助技术导航；拖动调宽和减少动态效果模式关闭过渡。
-
-- 导航采用连续画布：顶部保留刷新与「…」菜单，提交消息框内整合 AI 生成和提交分体按钮，筛选框常驻文件列表上方。提交操作统一放在提交按钮及其菜单中，「…」保留分支浏览、拉取、推送、提交对话框和设置。只有提交输入区保留独立圆角表面与轻阴影，文件分组、冲突历史和提交图通过留白及细分隔线组织。文件行采用 40px 双行布局，文件名使用主文字色，目录在次行使用弱文字色；分组和历史折叠入口保持紧凑。文件行只在 hover/focus 时显示打开、丢弃、暂存或取消暂存，选中态与左右内缩沿用工作区样式；提交行作者保留在悬浮详情中。
-- 新增的 Git 菜单通过 renderer host 的 `ContextMenu` 使用宿主菜单封装；根菜单和挂载到 body 的多级子菜单都与文件右键菜单共用 `packages/renderer-ui/src/styles/menu.css`，外观和明暗主题只在这一处维护。
-- 「… → 设置」使用齿轮图标，弹窗复用宿主 `SettingsDialog`、模型选择器和 Toggle，分为提交消息与冲突处理两组；模型与“专用模型”配置共用存储。自动解决冲突默认关闭，打开后展开冲突模型与自定义提示词。提示词可单独恢复默认；取消保留原设置，保存以一次 revision 更新整个表单，失败时保留编辑。拉取/同步出现实际冲突后，runtime 启动独立的隐藏处理任务，过程在变更左侧详情区展示；冲突历史和转录由 runtime 持久保存，重新打开时按工作区加载，界面缓存合并新任务以避免旧加载响应覆盖刚启动的记录。重启会将未完成的任务结算为已停止，保留已有内容供查看。Git 错误默认显示可关闭的简短提示，完整错误及 stash 恢复命令保留在折叠详情中；自动处理启动后仍保留提示，直到用户关闭或开始下一次操作。
-- `GitChangesGroupHeader` 在 hover/focus 时提供整组操作：打开整组 diff、暂存或取消全部暂存，未暂存组还可批量丢弃。筛选自动展开匹配分组，清空后恢复原折叠状态；筛选只影响可见行，组计数和操作范围仍是完整分组。批量 Git 操作合并路径后调用一次 bridge，丢弃统一确认。
-- `GitChangesCommitComposer` 与原提交对话框共享 `WorkspaceGitCommitProvider` 的草稿和操作状态。输入框复用 `Input.TextArea` 的自动高度：按内容及宽度在 1–3 行间伸缩，超出后内部滚动；下边框支持拖拽或方向键调整高度，手动高度在编辑时保留，双击下边框或按 Home 恢复自动高度。Enter 换行，Cmd/Ctrl+Enter 提交。侧栏的提交及 AI 消息生成严格使用暂存区；无暂存更改时禁用普通提交。仅在对话框显式勾选「包含未暂存的更改」才会暂存全部再提交，该选项不影响侧栏且关闭对话框后重置。Main / IPC / preload 的默认范围同样为暂存区。AI 生成按钮将模型的实时输出逐步填入草稿，完成后可编辑；提交失败保留消息，切换项目会忽略旧请求结果。
-- 提交按钮菜单只有提交、提交（修改）、提交和推送、提交和同步。修改提交读取完整 HEAD 消息（不使用新提交输入框的草稿覆盖正文），通过 `useCommitMessageEditor` / `useCommitMessagePanel` 打开真实的 `commit-message` 工作区页签。页签沿用变更布局，左侧显示消息编辑器，右侧保留文件分组和提交图；草稿由 Review 持有，点击保存图标、按 Cmd/Ctrl+S 或显式关闭页签时读取最新内容并 amend，重复关闭不会重复提交。取消、清空消息后关闭、切换项目或关闭整个槽位都不会提交。Main 在修改前核对原 HEAD 和分支；同步先提交，再拉取并 rebase、推送，远端失败保留本地提交并返回部分失败。
-- `COMMIT_EDITMSG` 使用 Git 格式的英文注释说明、原提交日期和 Git 原生 amend 预览（分支、将提交的文件、未暂存和未跟踪文件）；作者与当前身份不同时额外显示作者。Main 只通过 dry-run 读取预览；renderer 的 `commit-message-document` helper 生成注释并在保存或关闭时过滤，只有注释视为空消息。默认使用 `#`，遇到原正文已有 Markdown 标题时选择不冲突的注释前缀，避免丢失原文；普通提交不执行注释过滤。编辑器右上角的对号保存并提交，叉号取消。宿主 `ReviewCommitMessageInput` 复用工作区代码编辑器，提供行号、Git 语法高亮和统一主题；主进程缺少上下文数据时提示重启，不打开残缺模板。
-- `useGitFileActions` 调用已有 preload 文件操作，重命名携带新旧路径，丢弃前确认，完成后刷新共享 Review 状态。Main 使用 literal pathspec，取消首个提交前的暂存只清理索引、不删除工作区文件。
-- `renderer-contracts/workspace.ts` 的 `RENDERER_WORKSPACE_PANEL_TYPES` 同时生成面板类型和宿主注册清单；`builtin-renderer-plugins.tsx` 据此声明并注册 `workspacePanelSlot`，让面板正文及其宽度拖拽把手一起挂载。
-- `contracts/history.ts` 定义提交、引用、历史分页和提交文件 DTO；三个固定 preload 方法连接 `main/history.ts`。
-- 历史默认从当前 HEAD 开始，选择器包含本地分支、远端分支和标签。后续页使用第一页返回的提交 OID 固定起点，提交图按可见行渲染。同一提交的引用在行内保留一个可直接点击的标签，其余分支和标签进入旁边的下拉菜单，避免窄侧栏把标签裁切成图标。
-- 提交行右键菜单提供打开更改、复制完整提交 ID、复制完整提交消息。复制始终针对右键点中的提交，消息正文通过详情接口按需读取，剪贴板由 renderer host 接入宿主工具。
-- 提交行停留 400ms 后显示悬浮卡片，提供作者、相对/绝对时间、完整消息、文件数和行增删统计；底部可复制提交 ID，origin 是 GitHub 仓库时可打开对应提交。详情只在停留后加载，并在当前虚拟行存活期间复用；右键菜单打开时收起悬浮卡片。
-- 文件清单和文件 diff 分开查询。普通及合并提交都与第一父提交比较，首个提交与空目录比较；历史图片的前后版本固定为 Git 对象，不读取当前工作区版本。
-- `main/diff-parser.ts` 与 `main/git-command.ts` 供现有审查和历史查询共用；展示沿用 `ReviewSummarySection`，保留单列/双列、换行和图片预览。
-- 历史通过现有 Review 状态失效刷新，不额外占用 worktree 订阅。相同历史起点保留已加载页，项目、分支和文件切换均丢弃过期响应。
-
-测试位于 `packages/features/review/test/integration/main/git-history.test.ts` 和 `packages/features/review/test/renderer/history/`，覆盖真实 Git 的根提交、合并、重命名、删除、worktree、固定起点分页，以及导航和异步响应隔离。
+Workspace 提供单例面板、文件打开动作与提交消息编辑器。Review 负责 Git 查询、文件选择、提交草稿与恢复。切换项目后丢弃旧的异步结果，关闭整个工作区不会触发 amend。提交、变基和异常恢复见 [Review 功能](../../features/desktop-workbench.md#review)，实现位于 [Review renderer](../../../packages/features/review/src/renderer)。
 
 ## Terminal
 
@@ -249,23 +191,7 @@ UI resize 要与 pty cols/rows 同步，但不能在每个像素变化中无节�
 
 ## 内置浏览器
 
-Browser presentation 位于 `packages/features/browser/src/renderer/`，主要文件：
-
-- `BrowserPanel.tsx`：首页/网页状态与 webview 生命周期编排。
-- `BrowserHomePage.tsx`：收藏和最近访问的内部首页；默认首页不创建 guest webview。
-- `BrowserAddressBar.tsx`：受控导航输入。
-- `BrowserDeviceToolbar.tsx` / `BrowserDeviceViewport.tsx`：设备模拟。
-- `BrowserWindowMenu.tsx`：标签/窗口动作。
-- `BrowserFavicon.tsx` / `browserFaviconCoordinator.ts`：favicon 状态。
-- `browser/runtimeBrowserActions.ts`：runtime 请求引起的 tab 动作。
-- `useBrowserScreenshot.ts`：截图。
-- `browserBookmarks.ts` / `browserHistory.ts`：版本化、限量的 renderer 本地投影；只接收 HTTP(S) 页面。
-
-新建浏览器 panel 以内部 `about:blank` 标识首页，但实际内容由 React 渲染，不会默认请求外部搜索站点。成功的主页面导航会更新最近访问；首页允许逐条删除。地址栏旁的星标负责收藏/取消收藏；首页重新激活时会从本地投影恢复收藏与历史。
-
-Browser panel 为保留 guest/webview 状态，会把非当前会话的实例继续挂载但隐藏。每个实例的 Workspace Slot context 必须从它自己的 `targetIdentity` 解析，React/Slot identity 使用 `targetIdentity + panelId`；切换当前 thread 只改变可见性，不能把 active project/thread 写入全部后台 panel，也不能因此批量 remount。
-
-Browser Renderer Feature 通过 `BrowserWorkspacePanel.tsx` 注册 `renderer.workspace.panel/browser`；`apps/desktop/renderer/src/composition/BrowserWorkspaceFeatureBoundary.tsx` 只注入 panel binding、preload bridge、通知、外链和截图附件动作。Feature renderer 负责可见 tab UI；可信 guest registry 和 CDP 由同一 Feature 的 main 入口持有。详情见 [main 浏览器文档](../../features/browser.md)。
+`BrowserWorkspaceFeatureBoundary` 向浏览器面板提供 panel binding、preload bridge、通知、外链和截图附件动作。隐藏的会话保留已挂载的 guest，每个实例从自己的 `targetIdentity` 解析工作区，React 与插槽以 `targetIdentity + panelId` 区分实例。切换当前会话只改变可见性，后台页继续使用原来的项目与会话。[浏览器的 guest 生命周期与 CDP](../../features/browser.md)
 
 ## 外部 Workspace apps
 
@@ -324,22 +250,8 @@ Debug 回放还要用当前 `RuntimeThread.messages/turns` 限制：
 
 ## 样式
 
-Workspace 使用：
-
-- `styles/workspace.css` 稳定入口。
-- `workspace-shell.css`
-- `workspace-editor.css`
-- `bottom-panel.css`
-- `panel-chrome.css`
-
-Review 样式和 renderer 测试分别位于 `packages/features/review/src/renderer/styles/` 与 `packages/features/review/test/renderer/`，不再由 Workspace/Chat 样式入口持有。
-
-Conversation debug 的独立 `conversation-debug.css` 仅导入 `styles/` 下的 panel、flow、activity、inspector 和 diagnostics 样式。控件与卡片的圆角、留白和状态样式由 Feature 持有；图节点尺寸和活动行高从窗口化布局常量传入 CSS，保持绘制与滚动坐标一致。不要把图和虚拟列表样式放入 workspace 全局入口。
+工作区提供面板外壳，文件、变更、审查与浏览器共用[面板工具栏](../../../packages/renderer-ui/src/styles/panel-toolbar.css)。Conversation Debug 在自己的 CSS 入口接收窗口化布局给出的行高和节点尺寸，使图位置与滚动坐标一致。[样式分层](shared-ui-and-styles.md#样式分层)
 
 ## 测试
 
-Workspace 测试位于 `apps/desktop/renderer/test/unit/features/workspace/`，覆盖 panel、文件、hooks、model 与 resize。Review、Workspace Apps 和 Terminal 自有 renderer 测试分别位于 `packages/features/review/test/renderer/`、`packages/features/workspace-apps/test/renderer/`、`packages/features/terminal/test/renderer/`。
-
-Conversation debug 测试位于 `packages/features/conversation-debug/test/`，重点覆盖分页切换 SSE、语义化活动展示、record folding、graph identity、serialization 脱敏、trace watermark、turn filtering、canvas navigation、virtual window 和内存 store 边界。
-
-Main 对应 review、browser、workspace tests，以及 Workspace Apps/Terminal Feature tests，也必须随跨层改动更新。
+[Workspace 测试](../../../apps/desktop/renderer/test/unit/features/workspace)验证面板恢复、项目切换和文件操作。涉及 Git、PTY 或浏览器时，还要在对应 Feature 验证真实读取的文件版本、会话或 guest。调试面板的[投影与导出测试](../../../packages/features/conversation-debug/test)覆盖翻页与 SSE 交接、事件身份和导出脱敏。
