@@ -36,10 +36,6 @@
   content: '';
 }
 
-.app-shell--inset-headers:has(> .app-workbench > .app-sidebar-slot)::after {
-  grid-row: 2 / -1;
-}
-
 .desktop-agent-page--sidebar-collapsed:has(> .app-workbench > .app-sidebar-slot)::after {
   opacity: 0;
 }
@@ -59,6 +55,7 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   --app-topbar-leading-track: minmax(var(--app-topbar-leading-width), max-content);
   --app-topbar-trailing-width: var(--app-titlebar-control-width);
   --app-topbar-content-padding: 12px;
+  --app-topbar-workspace-min-width: 0px;
 
   display: grid;
   grid-column: 1 / -1;
@@ -69,7 +66,10 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   grid-template-columns:
     var(--app-topbar-leading-track)
     minmax(var(--app-topbar-content-min-width, 0px), 1fr)
-    minmax(0px, max(0px, calc(var(--desktop-agent-workspace-width) - var(--app-titlebar-control-width))))
+    minmax(
+      var(--app-topbar-workspace-min-width),
+      max(0px, calc(var(--desktop-agent-workspace-width) - var(--app-titlebar-control-width)))
+    )
     var(--app-topbar-trailing-width);
   min-width: 0;
   height: var(--app-topbar-height);
@@ -163,7 +163,8 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   box-shadow: var(--app-focus-ring);
 }
 
-.app-topbar__route-slot:empty {
+.app-topbar__route-slot:empty,
+.app-topbar__actions:empty {
   display: none;
 }
 
@@ -201,6 +202,7 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   position: relative;
   justify-content: flex-end;
   padding: 0 var(--app-topbar-content-padding);
+  padding-inline-end: var(--app-topbar-item-gap);
   border-radius: 0;
   background: transparent;
   overflow: hidden;
@@ -209,7 +211,15 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
 }
 
 /* Keep tooltip wrappers as wide as their fixed-size controls when the title shrinks. */
-.app-topbar__right > .sd-shortcut-tooltip-target {
+.app-topbar__actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--app-topbar-item-gap);
+}
+
+.app-topbar__right > .sd-shortcut-tooltip-target,
+.app-topbar__actions > .sd-shortcut-tooltip-target {
   flex: 0 0 auto;
 }
 
@@ -305,11 +315,28 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
 :root[data-desktop-platform='win32'] {
   --app-topbar-native-controls-inset: 12px;
   /* 三个按钮、两个按钮间距与右侧留白共同决定标题栏预留宽度。 */
-  --app-titlebar-control-width: calc(3 * var(--app-topbar-navigation-control-size) + 2 * var(--app-toolbar-action-gap) + var(--app-topbar-item-gap));
-}
+  --app-titlebar-control-width: calc(
+    3 * var(--app-topbar-navigation-control-size) + 2 * var(--app-toolbar-action-gap) + var(--app-topbar-item-gap)
+  );
 
-:root[data-desktop-platform='win32'] .app-topbar__right {
-  padding-right: var(--app-topbar-item-gap);
+  .app-topbar:has(> .app-topbar__workspace:not(:empty)) {
+    /* 窗口控件占用工作区顶栏的一部分；窄窗口下至少保住面板操作按钮的命中宽度。 */
+    --app-topbar-workspace-min-width: calc(
+      3 * var(--app-topbar-navigation-control-size) + 2 * var(--app-toolbar-action-gap) + 12px
+    );
+  }
+
+  .app-topbar__right {
+    padding-inline-end: var(--app-toolbar-action-gap);
+  }
+
+  .app-topbar__actions {
+    gap: var(--app-toolbar-action-gap);
+  }
+
+  .app-topbar__workspace {
+    --desktop-workspace-toolbar-end-padding: var(--app-toolbar-action-gap);
+  }
 }
 
 .app-window-controls {
@@ -318,13 +345,12 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   justify-content: flex-end;
   gap: var(--app-toolbar-action-gap);
   height: 100%;
-  padding-right: var(--app-topbar-item-gap);
+  padding-inline: 0 var(--app-topbar-item-gap);
   background: transparent;
 }
 
-.app-window-controls .app-window-controls__close:hover:not(:disabled) {
-  color: #ffffff;
-  background: #e81123;
+.app-window-controls__maximize {
+  --app-topbar-navigation-icon-size: 12px;
 }
 
 .app-workbench {
@@ -393,10 +419,10 @@ body.desktop-agent-workspace-resizing .app-topbar {
 
 /* Let full-width settings surfaces meet the window edge when the titlebar has no page controls. */
 @media (width > 760px) {
-  .desktop-agent-page--settings-open:not(.app-shell--inset-headers):has(
+  .desktop-agent-page--settings-open:has(
     > .app-workbench > .desktop-settings-panel > .chat-user-settings__content--wide
   ):not(:has(
-    > .app-topbar > .app-topbar__right > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
+    > .app-topbar > .app-topbar__right > :not(:is(.app-topbar__route-slot, .chat-toolbar-title, .app-topbar__actions):empty),
     > .app-topbar > .app-topbar__workspace:not(:empty)
   )) {
     > .app-topbar {
@@ -436,7 +462,7 @@ body.desktop-agent-workspace-resizing .app-topbar {
 }
 
 .app-design-route:has(> [data-design-workspace-surface='canvas']) {
-  --design-titlebar-inset: calc(var(--app-topbar-height) + var(--app-design-inset-header-height, 0px));
+  --design-titlebar-inset: var(--app-topbar-height);
   grid-row: 1 / -1;
   margin-block-start: calc(-1 * var(--app-topbar-height));
 }
@@ -467,8 +493,7 @@ body.desktop-agent-workspace-resizing .app-topbar {
 /* Keep a drag area between the editing tools and the right-hand actions. */
 @media (min-width: 1200px) {
   .app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']):not(:has(
-    > .app-topbar > .app-topbar__right > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
-    > .app-workbench > .app-content-header > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
+    > .app-topbar > .app-topbar__right > :not(:is(.app-topbar__route-slot, .chat-toolbar-title, .app-topbar__actions):empty),
     > .app-workbench > .app-design-route-layer .design-workspace__editing:not([inert]) .design-editor__layers[data-fullscreen]
   )) {
     --design-titlebar-controls: merged;
@@ -477,25 +502,17 @@ body.desktop-agent-workspace-resizing .app-topbar {
     --design-titlebar-drag-width: 64px;
     --design-titlebar-trailing-inset: calc(var(--app-titlebar-control-width) + var(--app-topbar-item-gap));
 
-    &.app-shell--inset-headers {
-      --design-titlebar-tools-start: max(36%, 360px);
-    }
-
     > .app-topbar {
       pointer-events: none;
       -webkit-app-region: no-drag;
     }
 
-    > .app-topbar > :is(.app-topbar__brand, .app-menu-bar, .app-window-controls) {
+    > .app-topbar > :is(.app-topbar__brand, .app-window-controls) {
       pointer-events: auto;
     }
 
-    > .app-topbar > :is(.app-topbar__brand, .app-menu-bar) {
+    > .app-topbar > .app-topbar__brand {
       -webkit-app-region: drag;
-    }
-
-    > .app-topbar > .app-menu-bar {
-      justify-self: start;
     }
 
     > .app-topbar > .app-topbar__drag-region {
@@ -645,8 +662,11 @@ body.desktop-terminal-resizing {
 
 .desktop-agent-page--workspace-opening .app-topbar__workspace > *,
 .desktop-agent-page--workspace-closing .app-topbar__workspace > * {
-  flex: 0 0 max(0px, calc(var(--desktop-agent-workspace-visual-width) - var(--app-titlebar-control-width)));
-  width: max(0px, calc(var(--desktop-agent-workspace-visual-width) - var(--app-titlebar-control-width)));
+  flex: 0 0 auto;
+  width: max(
+    var(--app-topbar-workspace-min-width),
+    calc(var(--desktop-agent-workspace-visual-width) - var(--app-titlebar-control-width))
+  );
   margin-left: auto;
   will-change: transform;
 }
@@ -658,13 +678,12 @@ body.desktop-terminal-resizing {
 
 .desktop-agent-page--workspace-focused .desktop-chat-panel:not(.desktop-chat-panel--side),
 .desktop-agent-page--workspace-focused .app-topbar__right,
-.desktop-agent-page--workspace-focused .app-content-header,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel__resize-handle {
   visibility: hidden;
   pointer-events: none;
 }
 
-.desktop-agent-page--workspace-focused .app-workspace-header,
+.desktop-agent-page--workspace-focused .app-topbar__workspace,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel-slot,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel:not(.desktop-workspace-panel--bottom-floating) {
   grid-column: 3;
@@ -672,6 +691,6 @@ body.desktop-terminal-resizing {
   border-inline-start: 0;
 }
 
-.desktop-agent-page--workspace-focused:not(.app-shell--inset-headers) .app-topbar {
+.desktop-agent-page--workspace-focused .app-topbar {
   grid-template-columns: var(--app-topbar-leading-track) 0 minmax(0, 1fr) var(--app-topbar-trailing-width);
 }
