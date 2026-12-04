@@ -28,7 +28,7 @@ export function AppTopbarActions({
   const { t } = useI18n();
 
   return (
-    <>
+    <div className="app-topbar__actions">
       <RendererOwnedListSlot
         slot={shellTopbarActionSlot}
         props={{ activeRouteId: activeView, translate: t, ui: { IconButton } }}
@@ -78,6 +78,6 @@ export function AppTopbarActions({
           </IconButton>
         </ShortcutTooltip>
       ) : null}
-    </>
+    </div>
   );
 }

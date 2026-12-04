@@ -72,9 +72,9 @@ export function AppNavigation({
   const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
   const floating = useFloatingSidebarNavigation();
   const toolbarTarget = floating.enabled && typeof document !== 'undefined' ? document.body : footer;
-  const inTitlebar = !toolbarTarget;
+  // 快捷入口只跟随侧栏底栏或浮动面板，侧栏收起后不再占用窗口标题栏。
+  const showNavigation = Boolean(toolbarTarget);
   const designActive = activeView === 'design';
-  const showShortcuts = !designActive || !inTitlebar;
   const [defaultPins] = useState(() => {
     const hiddenEntries = readStoredSidebarIds('setsuna-hidden-navigation-entries');
     return DEFAULT_PINNED_ENTRIES.filter((id) => !hiddenEntries.has(id));
@@ -82,7 +82,7 @@ export function AppNavigation({
   const { ids: pinnedEntries, toggle: togglePin } = useStoredSidebarIds('setsuna-pinned-navigation-entries', 'sidebar.navigationSaveFailed', defaultPins);
   const { plugins } = usePluginManagementFeatureSnapshot();
   const slots = useRendererOwnedSlots();
-  const pinnedAppIds = showShortcuts ? slots.listEntryIds(shellSidebarPluginEntrySlot).filter((id) => pinnedEntries.has(id)) : [];
+  const pinnedAppIds = showNavigation ? slots.listEntryIds(shellSidebarPluginEntrySlot).filter((id) => pinnedEntries.has(id)) : [];
   const pluginApps = usePluginAppCatalog(pinnedAppIds.length ? plugins : NO_PLUGINS, pinnedEntries);
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<SidebarUserDialogName | null>(null);
@@ -95,8 +95,7 @@ export function AppNavigation({
     focusMovedToolbar.current = false;
     runtimeActivityTriggerRef.current?.focus();
   }, [floating.enabled, runtimeActivityTriggerRef]);
-  const label = t(inTitlebar ? 'sidebar.switchApps' : 'sidebar.moreActions');
-  const tooltipPlacement = inTitlebar ? 'bottom' : 'top';
+  const label = t('sidebar.moreActions');
   const launch = (action: () => void) => {
     setOpen(false);
     action();
@@ -195,9 +194,9 @@ export function AppNavigation({
     </div>
   );
   const trigger = (
-    <AppTooltip title={label} placement={tooltipPlacement} disabled={open}>
+    <AppTooltip title={label} placement="top" disabled={open}>
       <Popover content={menu} contentLabel={label} className="app-navigation-popover"
-        placement={inTitlebar ? 'bottomRight' : 'topRight'} open={open} onOpenChange={setOpen}
+        placement="topRight" open={open} onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           if (!handingOffFocus.current) return;
           handingOffFocus.current = false;
@@ -212,19 +211,23 @@ export function AppNavigation({
   );
   const toolbarProps = { menu: trigger, items: pinnedShortcuts.map((entry) => ({
     id: entry.id,
-    button: <NavigationButton entry={entry} iconOnly tooltipPlacement={tooltipPlacement} onClick={(event) => select(entry, event)} />,
+    button: <NavigationButton entry={entry} iconOnly tooltipPlacement="top" onClick={(event) => select(entry, event)} />,
   })) };
-  const toolbar = showShortcuts ? (
+  const toolbar = showNavigation ? (
     <SidebarOrderProvider>
       {floating.enabled && toolbarTarget ? <FloatingSidebarNavigation {...toolbarProps} position={floating.position}
-        onMove={(position) => { floating.update({ position }); }} /> : <SidebarNavigationFooter {...toolbarProps} inTitlebar={inTitlebar} />}
+        onMove={(position) => { floating.update({ position }); }} /> : <SidebarNavigationFooter {...toolbarProps} />}
     </SidebarOrderProvider>
   ) : null;
 
+  // 设计、设置和侧栏应用页需要明确的返回入口；快捷栏收起时也不能把 home 去掉。
+  const showTitlebarHome = activeView === 'settings' || designActive
+    || (activeView === 'plugin' && !showNavigation);
+
   return <>
-    {activeView === 'settings' ? renderTitlebarButton(titlebarHome) : null}
-    {inTitlebar && !designActive && pinnedEntries.has(design.id) ? null : renderTitlebarButton(designActive ? titlebarHome : design)}
-    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
+    {showTitlebarHome ? renderTitlebarButton(titlebarHome) : null}
+    {!designActive && showNavigation ? renderTitlebarButton(design) : null}
+    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : null}
     <CreatePluginAppDialog creation={creation} />
     <SidebarUserDialog name={dialog} onClose={() => setDialog(null)} />
   </>;

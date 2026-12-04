@@ -491,9 +491,7 @@ export function readWorkbenchWidth(shell: HTMLElement | null): number {
 
 function readWorkbenchHeight(shell: HTMLElement | null): number {
   const workbench = shell?.querySelector<HTMLElement>('.app-workbench');
-  const headerHeight = workbench?.querySelector<HTMLElement>('.app-content-header')?.offsetHeight ?? 0;
-  // Windows content headers share the workbench but cannot be resized by the terminal.
-  return Math.max(0, (workbench?.clientHeight ?? viewportHeight()) - headerHeight);
+  return Math.max(0, workbench?.clientHeight ?? viewportHeight());
 }
 
 function viewportHeight(): number {

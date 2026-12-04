@@ -21,7 +21,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('opens app information from the global navigation menu, handles external link failure and retry, and restores menu focus on close', async () => {
+it('opens app information from the sidebar navigation menu, handles external link failure and retry, and restores menu focus on close', async ({ onTestFinished }) => {
   const openExternal = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
   vi.stubGlobal('setsunaDesktop', {
     desktop: { platform: 'win32', setInterfaceLanguage: vi.fn(async () => true) },
@@ -31,11 +31,13 @@ it('opens app information from the global navigation menu, handles external link
   const snapshot: PluginManagementSnapshot = { catalogRevision: '', extensions: [], marketplace: [], marketplaceErrors: [], plugins: [] };
   const service = { getSnapshot: () => snapshot, subscribe: () => noop } as unknown as PluginManagementRendererService;
   const coordinator = { refresh: async () => undefined, refreshAll: async () => undefined, register: () => noop };
+  const footer = document.body.appendChild(document.createElement('div'));
+  onTestFinished(() => footer.remove());
   render(
     <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}>
       <CapabilitiesRefreshBoundary coordinator={coordinator}>
         <PluginManagementFeatureServiceBoundary service={service}>
-          <AppNavigation footer={null} activeView="chat" activeProjectId={null} selectedPluginViewKey={null}
+          <AppNavigation footer={footer} activeView="chat" activeProjectId={null} selectedPluginViewKey={null}
             runtimeActivityTriggerRef={createRef<HTMLButtonElement>()} onToggleTheme={noop}
             onOpenChat={noop} onOpenDesign={noop} onOpenCapabilities={noop} onOpenPullRequests={noop}
             onOpenAutomation={noop} onOpenPluginView={noop} onRefreshPluginView={noop} onViewPlugin={noop}
@@ -45,7 +47,7 @@ it('opens app information from the global navigation menu, handles external link
     </I18nProvider>,
     { wrapper: RendererPluginTestHost },
   );
-  const more = screen.getByRole('button', { name: '切换应用' });
+  const more = within(footer).getByRole('button', { name: '更多操作' });
   fireEvent.click(more);
   fireEvent.click(screen.getByRole('button', { name: '关于 Setsuna Desktop' }));
   const dialog = screen.getByRole('dialog', { name: '关于 Setsuna Desktop' });
