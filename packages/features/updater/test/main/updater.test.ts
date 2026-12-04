@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 const CURRENT_VERSION = '0.3.2';
 const AVAILABLE_VERSION = '0.4.0';
 const RELEASE_TAG = `v${AVAILABLE_VERSION}`;
-const LATEST_RELEASE_URL = 'https://api.github.com/repos/Setsuna-Agent/setsuna-desktop/releases/latest';
+const MANIFEST_URL = 'https://github.com/Setsuna-Agent/setsuna-desktop/releases/latest/download/update.json';
 
 const roots: string[] = [];
 const updaters: DesktopUpdater[] = [];
@@ -42,7 +42,7 @@ afterEach(async () => {
 
 async function fixture(options: {
   extension?: string;
-  checksum?: 'missing' | 'wrong';
+  checksum?: 'valid' | 'missing' | 'wrong';
   enabled?: boolean;
   allowManualChecks?: boolean;
   currentVersion?: string;
@@ -57,15 +57,13 @@ async function fixture(options: {
   const base = `https://github.com/Setsuna-Agent/setsuna-desktop/releases/download/${RELEASE_TAG}`;
   const fetch = vi.fn(async (input: Parameters<typeof globalThis.fetch>[0]) => {
     const url = String(input);
-    if (url === LATEST_RELEASE_URL) return Response.json({
-      tag_name: RELEASE_TAG,
-      html_url: `https://github.com/Setsuna-Agent/setsuna-desktop/releases/tag/${RELEASE_TAG}`,
-      assets: [
-        { name, browser_download_url: `${base}/${name}` },
-        ...(options.checksum === 'missing' ? [] : [{ name: 'SHA256SUMS', browser_download_url: `${base}/SHA256SUMS` }]),
-      ],
+    if (url === MANIFEST_URL) return Response.json({
+      version: RELEASE_TAG,
+      assets: [{
+        platform: process.platform, arch: process.platform === 'win32' ? 'x64' : process.arch,
+        name, url: `${base}/${name}`, sha256: options.checksum === 'missing' ? undefined : hash,
+      }],
     });
-    if (url.endsWith('SHA256SUMS')) return new Response(`${hash}  ${name}\n`);
     if (url.endsWith(name)) return new Response(data);
     throw new Error(`Unexpected request: ${url}`);
   });
@@ -85,7 +83,7 @@ async function fixture(options: {
 describe('development update checks', () => {
   it.each(['darwin', 'win32'])('checks releases manually on %s without starting a download or installer', async (targetPlatform) => {
     Object.defineProperty(process, 'platform', { value: targetPlatform });
-    const { updater, fetch, installUpdate } = await fixture({ enabled: false, allowManualChecks: true, checksum: 'missing' });
+    const { updater, fetch, installUpdate } = await fixture({ enabled: false, allowManualChecks: true });
     vi.useFakeTimers();
     updater.start();
     await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000);
@@ -102,20 +100,23 @@ describe('development update checks', () => {
       releaseUrl: `https://github.com/Setsuna-Agent/setsuna-desktop/releases/tag/${RELEASE_TAG}`,
     });
     expect(state.downloadedFilePath).toBeUndefined();
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([LATEST_RELEASE_URL]);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([MANIFEST_URL]);
     expect(await updater.installReady()).toMatchObject({ ok: false, action: 'none' });
     expect(installUpdate).not.toHaveBeenCalled();
     expect(native.prepare).not.toHaveBeenCalled();
   });
 
-  it('reports the current version as latest during a manual check', async () => {
+  it('rechecks the release directly after a failed manual check', async () => {
     const { updater, fetch } = await fixture({
       enabled: false,
       allowManualChecks: true,
       currentVersion: AVAILABLE_VERSION,
     });
+    fetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect(await updater.checkAndDownload()).toMatchObject({ status: 'error', error: expect.stringContaining('HTTP 403') });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([MANIFEST_URL]);
     expect(await updater.checkAndDownload()).toMatchObject({ status: 'not-available', availableVersion: undefined });
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([LATEST_RELEASE_URL]);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([MANIFEST_URL, MANIFEST_URL]);
   });
 
   it('makes no network requests when both updates and manual checks are disabled', async () => {
@@ -126,6 +127,23 @@ describe('development update checks', () => {
 });
 
 describe('desktop update installation', () => {
+  it.each(['valid', 'wrong'] as const)('verifies a mirrored Windows installer against the release manifest (checksum: %s)', async (checksum) => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const { updater, fetch, name, base } = await fixture({ extension: 'exe', checksum });
+    await updater.addDownloadSource({ name: 'mirror', urlTemplate: 'https://mirror.example/{url}' });
+    const state = await updater.checkAndDownload();
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      MANIFEST_URL, `https://mirror.example/${base}/${name}`,
+    ]);
+    if (checksum === 'wrong') {
+      expect(state).toMatchObject({ status: 'error', error: expect.stringContaining('checksum mismatch') });
+      expect(await updater.installReady()).toMatchObject({ ok: false });
+    } else {
+      expect(state).toMatchObject({ status: 'downloaded', downloadedVersion: RELEASE_TAG, assetName: name });
+      expect(await readFile(state.downloadedFilePath!, 'utf8')).toBe('signed update fixture');
+    }
+  });
+
   it('downloads through the selected source, then stages once and delegates shutdown before restarting', async () => {
     const { updater, fetch, name, base, installUpdate } = await fixture();
     await updater.addDownloadSource({ name: 'mirror', urlTemplate: 'https://mirror.example/{url}' });
@@ -133,8 +151,8 @@ describe('desktop update installation', () => {
     expect(state).toMatchObject({ status: 'downloaded', installMode: 'native-mac', manualInstall: false });
     expect(await readFile(state.downloadedFilePath!, 'utf8')).toBe('signed update fixture');
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
-      LATEST_RELEASE_URL,
-      `https://mirror.example/${base}/SHA256SUMS`, `https://mirror.example/${base}/${name}`,
+      MANIFEST_URL,
+      `https://mirror.example/${base}/${name}`,
     ]);
     expect(native.prepare).not.toHaveBeenCalled();
     const installing = updater.installReady();

@@ -256,7 +256,7 @@ package job matrix：
 publish job：
 
 1. 下载所有 release artifact。
-2. `prepare-github-release-assets.mjs` 校验三个安装包及两个 macOS 更新 ZIP 齐全且无重名，整理上传目录并生成 SHA256SUMS。
+2. `prepare-github-release-assets.mjs` 校验三个安装包及两个 macOS 更新 ZIP 齐全且无重名，整理上传目录并生成 `SHA256SUMS` 和 `update.json`。
 3. 写 release notes。
 4. 用 `gh release create/edit/upload` 发布或更新 GitHub Release。
 
@@ -274,17 +274,18 @@ Windows runner 可能同时暴露同一目录的 8.3 短路径和长路径，并
 
 ## Release 下载清单
 
-公开下载包括 macOS arm64/x64 的 DMG 和 ZIP、Windows x64 NSIS EXE，以及覆盖全部五个文件的 `SHA256SUMS`。
-ZIP 与 DMG 来自同一签名、公证 app，ZIP 用于 Electron 原生自动更新。更新器仍从 GitHub Release API
-发现版本，macOS 优先选取同架构 ZIP，并强制校验 SHA-256；不上传 Linux 包、blockmap、electron-builder
-更新元数据、内部 manifest 或构建日志。临时 Squirrel feed 由 main 根据已下载 ZIP 在本机生成，无需托管额外服务。
+公开下载包括 macOS arm64/x64 的 DMG 和 ZIP、Windows x64 NSIS EXE、供手动校验的 `SHA256SUMS` 和供客户端读取的 `update.json`。两份清单使用同一组 SHA-256 摘要。
+
+每次检查更新时，客户端直接读取 GitHub Release 的 `releases/latest/download/update.json`。清单随正式版一同发布，`version` 是实际发布 tag，每个安装包注明平台、架构、文件名、该 tag 下的下载 URL 和摘要。
+
+macOS 的 ZIP 与 DMG 来自同一签名、公证 app。更新器优先选取同架构 ZIP，校验完成后由 main 在本机生成临时 Squirrel feed。
 
 首次从未签名或尚无原生更新逻辑的旧版本迁移时，用户需要手动安装新版 DMG；后续版本可在应用内重启安装。
 
 `scripts/release-assets.mjs` 定义三个平台的安装包与更新 ZIP 清单，供以下脚本共用：
 
 - `collect-release-job-assets.mjs`：每个平台收集其安装包与更新 ZIP；任一必需文件缺失直接失败。
-- `prepare-github-release-assets.mjs`：只接收清单中的安装包与更新 ZIP，拒绝重名或缺少平台的发布，并生成校验文件。
+- `prepare-github-release-assets.mjs`：只接收清单中的安装包与更新 ZIP，拒绝重名或缺少平台的发布，并生成公开清单。
 - `release-dry-run.mjs`：生成本地 `release-artifacts/dry-run/release-manifest.json` 预览；该文件不上传，也不为预览生成安装包校验和。
 
 发布任务用 [run-with-log.mjs](../../scripts/run-with-log.mjs) 保存构建与测试输出，同时传递子进程退出码。失败时在该运行的 `diagnostic-*` artifact 下载日志，保留期为 14 天。

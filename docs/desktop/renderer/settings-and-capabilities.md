@@ -71,7 +71,7 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 Memory 是独立 renderer Feature，但不单独占用设置导航。它在 setup 中通过 `registerSettingsPageExtension(context.ui, ...)` 注册两个 keyed extension，把启用/生成/外部上下文策略和记忆管理入口追加到“个性化”，把抽取/整理模型追加到“专用模型”；preview、delete、clear 和保存状态仍由 Feature 自己持有，`SettingsPage` 不接收任何 Memory 专用 prop。标准 Section/Group/Row、Switch、Select 和 Button 由宿主通过 Slot props 中的 `ui` 注入，因此业务所有权独立不等于信息架构或视觉系统独立。
 
-Updater 也是独立 renderer Feature。它通过 Settings extension Slot 填充宿主保留的“关于”分区，并由 `UpdaterRendererStateService` 单点订阅 preload 状态；设置页和 App controller 不传递 updater 专用 props。顶栏铃铛由 Feature 自己注册到 `renderer.shell.topbar.action`，状态、动作、文案和样式均由 `packages/features/updater/src/renderer` 持有。
+Updater 通过 Settings extension Slot 填充宿主保留的“关于”分区，由 `UpdaterRendererStateService` 单点订阅 preload 状态。更新下载完成后，Feature 通过 `renderer.shell.topbar.action` 在工作台顶栏显示对应的安装按钮。点击按钮会先确认，选择“稍后”后仍可从顶栏继续安装。
 
 完整设置页 contribution 可用 `navigationGroupId` 声明宿主导航分组；没有已知宿主归属的 contribution 才进入独立“功能”分组。宿主设置页只消费 Slot descriptor，业务状态和 bridge 调用由对应 Feature 持有。
 

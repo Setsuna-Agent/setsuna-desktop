@@ -19,7 +19,6 @@ export type UpdaterViewModel = Readonly<{
   statusTitle: string;
   statusText: string;
   installButtonText: string;
-  alertLabel: string;
   checkForUpdates(): Promise<DesktopUpdateState | null>;
   addDownloadSource(input: DesktopUpdateDownloadSourceInput): Promise<DesktopUpdateState | null>;
   selectDownloadSource(sourceId: string): Promise<DesktopUpdateState | null>;
@@ -42,6 +41,9 @@ export function useUpdaterServiceView(
     const status = state?.status ?? 'idle';
     const ready = status === 'downloaded';
     const updateVersion = state?.downloadedVersion ?? state?.availableVersion ?? null;
+    const installLabel = state?.installMode === 'native-mac'
+      ? 'feature.updater.install.restart'
+      : state?.installMode === 'open-finder' ? 'feature.updater.install.finder' : 'feature.updater.install.update';
     return {
       available: service.available,
       state,
@@ -52,12 +54,7 @@ export function useUpdaterServiceView(
       updateVersion,
       statusTitle: updateStatusTitle(state, checking, translate),
       statusText: updateStatusText(state, service.available, checking, translate),
-      installButtonText: state?.manualInstall
-        ? translate('feature.updater.install.finder')
-        : translate('feature.updater.install.restart'),
-      alertLabel: state?.manualInstall
-        ? translate('feature.updater.topbar.openInstaller')
-        : translate('feature.updater.topbar.restartUpdate'),
+      installButtonText: translate(installLabel),
       checkForUpdates: service.checkForUpdates,
       addDownloadSource: service.addDownloadSource,
       selectDownloadSource: service.selectDownloadSource,

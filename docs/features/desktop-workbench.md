@@ -116,11 +116,11 @@ idle → checking → available → downloading → downloaded → installing（
              └──────────────→ error/cancelled
 ```
 
-发布元数据来自 GitHub Release API。下载包与 `SHA256SUMS` 可以使用用户配置的镜像；下载中切换源会取消当前请求。Main 在安装前校验 SHA-256，失败的文件不会进入就绪状态。打包时的文件命名与校验值见[构建与发布](../development/build-and-release.md)。
+更新器直接读取最新正式 Release 的 `update.json`，按清单中的版本、平台和架构选择安装包。安装包从用户所选下载源获取，通过清单中的 SHA-256 校验后才进入就绪状态。切换源会取消当前请求。发布步骤见[构建与发布](../development/build-and-release.md#release-下载清单)。
 
 打包版默认自动检查与下载。开发环境可手动检查版本；启用 `SETSUNA_DESKTOP_ENABLE_UPDATES=1` 才会开放自动检查、下载和安装。Renderer 分别通过 `canCheckForUpdates` 和 `canUpdate` 判断可用操作，实际下载和安装由 Main 执行。
 
-macOS 优先下载同架构 ZIP，要求 `SHA256SUMS` 中存在其校验值；旧 Release 只有 DMG 时仍显示手动安装。
+macOS 优先下载同架构 ZIP，清单中该架构只有 DMG 时提供手动安装。
 用户点击「重启安装」后再次校验本地 ZIP，经仅绑定 loopback、随机路径的临时 feed 交给 Electron
 `autoUpdater` / Squirrel.Mac。原生签名验证和 staging 完成后，宿主先关闭窗口：未保存文件可选择返回保存或明确放弃；
 取消关闭会恢复为更新就绪，runtime 和 renderer 服务保持可用。只有全部窗口确认关闭后才停止 runtime 并调用原生安装，
@@ -129,8 +129,7 @@ macOS 优先下载同架构 ZIP，要求 `SHA256SUMS` 中存在其校验值；�
 窗口关闭阶段暂缓通常的 main Feature shutdown，避免销毁仍在执行的 updater；renderer 服务只在实际 unload 时释放。
 
 应用必须先通过 DMG 安装到可写位置，并使用同一 Developer ID 签名。未签名旧版本或尚未包含原生更新逻辑的版本
-需要手动安装一次新版 DMG，此后才可使用原生自动更新。发布仍以 GitHub Release API 和 `SHA256SUMS` 为元数据，
-不使用 electron-builder 的 `latest-mac.yml`。
+需要手动安装一次新版 DMG，此后才可使用原生自动更新。
 
 ## Windows Sandbox
 

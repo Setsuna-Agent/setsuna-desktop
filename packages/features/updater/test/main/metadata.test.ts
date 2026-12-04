@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  checksumForAsset,
-  compareVersions,
-  isNewerVersion,
-  parseSha256Sums,
-  selectUpdateAsset,
-  type ReleaseAsset,
-} from '../../src/main/metadata.js';
-
-const assets: ReleaseAsset[] = [
-  { name: 'Setsuna-Desktop-0.2.0-mac-arm64.zip', browser_download_url: 'https://example.com/mac-arm64.zip' },
-  { name: 'Setsuna-Desktop-0.2.0-mac-arm64.dmg', browser_download_url: 'https://example.com/mac-arm64.dmg' },
-  { name: 'Setsuna-Desktop-0.2.0-mac-x64.dmg', browser_download_url: 'https://example.com/mac-x64.dmg' },
-  { name: 'Setsuna-Desktop-0.2.0-windows-x64.exe', browser_download_url: 'https://example.com/windows.exe' },
-];
+import { compareVersions, isNewerVersion, parseReleaseManifest } from '../../src/main/metadata.js';
 
 describe('desktop update metadata', () => {
   it('compares release tag versions against the packaged app version', () => {
@@ -24,23 +10,19 @@ describe('desktop update metadata', () => {
     expect(isNewerVersion('v0.1.4-fix.1', '0.1.4')).toBe(true);
   });
 
-  it('selects the preferred installer for the current platform and architecture', () => {
-    expect(selectUpdateAsset(assets, 'darwin', 'arm64')?.name).toBe('Setsuna-Desktop-0.2.0-mac-arm64.zip');
-    expect(selectUpdateAsset(assets, 'darwin', 'x64')?.name).toBe('Setsuna-Desktop-0.2.0-mac-x64.dmg');
-    expect(selectUpdateAsset(assets, 'win32', 'x64')?.name).toBe('Setsuna-Desktop-0.2.0-windows-x64.exe');
-  });
-
-  it('does not select checksum files, the wrong architecture, or unsafe asset paths', () => {
-    const invalid = ['Setsuna-Desktop-0.2.0-mac-arm64.zip.blockmap', 'Setsuna-Desktop-0.2.0-mac-x64.zip',
-      '../Setsuna-Desktop-0.2.0-mac-arm64.zip', '..\\Setsuna-Desktop-0.2.0-mac-arm64.zip'];
-    expect(selectUpdateAsset(invalid.map((name) => ({ name, browser_download_url: 'https://example.com/file' })), 'darwin', 'arm64')).toBeNull();
-    expect(selectUpdateAsset(assets, 'darwin', 'unknown')).toBeNull();
-  });
-
-  it('parses SHA256SUMS entries for release asset verification', () => {
-    const checksums = parseSha256Sums(''.padStart(64, 'a') + '  Setsuna-Desktop-0.2.0-mac-arm64.dmg\n');
-
-    expect(checksumForAsset(checksums, 'Setsuna-Desktop-0.2.0-mac-arm64.dmg')).toBe(''.padStart(64, 'a'));
-    expect(checksumForAsset(checksums, 'missing.dmg')).toBeNull();
+  it('rejects unsafe local filenames and download URLs outside the declared release', () => {
+    const repository = 'org/app';
+    const version = 'v0.2.0';
+    const name = 'Setsuna-Desktop-update.exe';
+    const url = `https://github.com/${repository}/releases/download/${version}/${name}`;
+    const asset = { name, platform: 'win32', arch: 'x64', url, sha256: 'a'.repeat(64) };
+    for (const invalid of [
+      { name: '../outside.exe' },
+      { name: '..\\outside.exe' },
+      { url: url.replace('/org/app/', '/other/app/') },
+      { url: url.replace(version, 'latest') },
+    ]) {
+      expect(() => parseReleaseManifest({ version, assets: [{ ...asset, ...invalid }] }, repository)).toThrow();
+    }
   });
 });

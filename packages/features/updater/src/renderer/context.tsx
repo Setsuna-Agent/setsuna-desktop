@@ -1,6 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { UpdaterRendererStateService } from './service.js';
-import './topbar.css';
 
 const UpdaterRendererContext = createContext<UpdaterRendererStateService | null>(null);
 

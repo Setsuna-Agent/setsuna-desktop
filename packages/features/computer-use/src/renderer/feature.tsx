@@ -21,7 +21,9 @@ export const computerRendererFeature = defineRendererFeature({
     });
     context.ui.list(shellTopbarActionSlot, {
       id: 'computer-use.stop', order: -1000,
-      render: (props) => <ComputerControlPreview bridge={context.dependencies.bridge} ui={props.ui} translate={props.translate} />,
+      render: (props) => props.activeRouteId === 'chat'
+        ? <ComputerControlPreview bridge={context.dependencies.bridge} ui={props.ui} translate={props.translate} />
+        : null,
     });
   },
 });

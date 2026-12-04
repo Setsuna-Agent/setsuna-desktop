@@ -20,9 +20,8 @@ import {
   UpdateDownloadSourceStore,
 } from './download-sources.js';
 import {
-  checksumForAsset,
   isNewerVersion,
-  parseSha256Sums,
+  parseReleaseManifest,
   selectUpdateAsset,
   type ReleaseAsset,
   type ReleaseInfo,
@@ -41,7 +40,7 @@ type DesktopUpdaterOptions = {
 };
 
 const DEFAULT_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
-const METADATA_REQUEST_TIMEOUT_MS = 20 * 1000;
+const MANIFEST_TIMEOUT_MS = 10 * 1000;
 const DOWNLOAD_STALL_TIMEOUT_MS = 45 * 1000;
 const PROGRESS_EMIT_INTERVAL_MS = 250;
 
@@ -51,7 +50,8 @@ export class DesktopUpdater {
   private readonly downloadsDir: string;
   private readonly enabled: boolean;
   private readonly fetchImpl: typeof globalThis.fetch;
-  private readonly latestReleaseUrl: string;
+  private readonly repository: string;
+  private readonly manifestUrl: string;
   private readonly sourceStore: UpdateDownloadSourceStore;
   private activeTransferController: AbortController | null = null;
   private checkTimer: NodeJS.Timeout | null = null;
@@ -68,7 +68,9 @@ export class DesktopUpdater {
     this.enabled = options.enabled;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.checkIntervalMs = options.checkIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS;
-    this.latestReleaseUrl = `https://api.github.com/repos/${options.repository}/releases/latest`;
+    this.repository = options.repository;
+    const feedUrl = `https://github.com/${this.repository}/releases/latest`;
+    this.manifestUrl = `${feedUrl}/download/update.json`;
     this.sourceStore = new UpdateDownloadSourceStore(options.sourceConfigPath);
     this.installUpdate = options.installUpdate;
     this.macInstaller = process.platform === 'darwin'
@@ -82,7 +84,7 @@ export class DesktopUpdater {
       installMode: updateInstallMode(process.platform),
       canCheckForUpdates: options.enabled || options.allowManualChecks === true,
       canUpdate: options.enabled,
-      feedUrl: `https://github.com/${options.repository}/releases/latest`,
+      feedUrl,
       activeDownloadSourceId: GITHUB_DIRECT_DOWNLOAD_SOURCE.id,
       downloadSources: [{ ...GITHUB_DIRECT_DOWNLOAD_SOURCE }],
       manualInstall: process.platform === 'darwin',
@@ -174,19 +176,21 @@ export class DesktopUpdater {
     }
 
     const sourceRevision = this.sourceRevision;
+    const transferController = new AbortController();
+    this.activeTransferController = transferController;
     try {
       this.setState({ status: 'checking', error: undefined, progress: null });
       this.downloadedSha256 = null;
-      const release = await fetchJson<ReleaseInfo>(this.latestReleaseUrl, this.fetchImpl);
+      const release = await this.fetchLatestRelease(transferController.signal);
       this.ensureSourceUnchanged(sourceRevision);
-      const availableVersion = release.tag_name;
+      const availableVersion = release.version;
 
       if (!isNewerVersion(availableVersion, this.state.currentVersion)) {
         this.setState({
           status: 'not-available',
           availableVersion: undefined,
           downloadedVersion: undefined,
-          releaseUrl: release.html_url ?? undefined,
+          releaseUrl: release.releaseUrl,
           updateInfo: null,
           progress: null,
         });
@@ -199,7 +203,7 @@ export class DesktopUpdater {
           status: 'available',
           availableVersion,
           downloadedVersion: undefined,
-          releaseUrl: release.html_url ?? undefined,
+          releaseUrl: release.releaseUrl,
           updateInfo: updateInfoFromRelease(release),
           progress: null,
         });
@@ -211,7 +215,7 @@ export class DesktopUpdater {
         this.setState({
           status: 'error',
           availableVersion,
-          releaseUrl: release.html_url ?? undefined,
+          releaseUrl: release.releaseUrl,
           updateInfo: updateInfoFromRelease(release),
           progress: null,
           error: `No update asset matched ${process.platform}/${process.arch}.`,
@@ -219,15 +223,16 @@ export class DesktopUpdater {
         return this.getState();
       }
 
+      const nativeMacUpdate = process.platform === 'darwin' && asset.name.toLowerCase().endsWith('.zip');
       this.setState({
         status: 'available',
         availableVersion,
         downloadedVersion: undefined,
-        releaseUrl: release.html_url ?? undefined,
+        releaseUrl: release.releaseUrl,
         updateInfo: updateInfoFromRelease(release),
         assetName: asset.name,
-        installMode: process.platform === 'darwin' && asset.name.endsWith('.zip') ? 'native-mac' : updateInstallMode(process.platform),
-        manualInstall: process.platform === 'darwin' && !asset.name.endsWith('.zip'),
+        installMode: nativeMacUpdate ? 'native-mac' : updateInstallMode(process.platform),
+        manualInstall: process.platform === 'darwin' && !nativeMacUpdate,
         downloadedFilePath: undefined,
         downloadedAt: undefined,
         progress: null,
@@ -242,25 +247,9 @@ export class DesktopUpdater {
       });
 
       const downloadSource = this.sourceStore.getActiveSource();
-      const transferController = new AbortController();
-      this.activeTransferController = transferController;
-      const expectedSha256 = await this.fetchExpectedChecksum(release.assets, asset, downloadSource, transferController.signal);
-      if (this.state.installMode === 'native-mac' && !expectedSha256) {
-        throw new Error(`The macOS update is missing a SHA256SUMS entry for ${asset.name}.`);
-      }
-      this.ensureSourceUnchanged(sourceRevision);
       const downloadedFilePath = await this.downloadAsset(asset, availableVersion, downloadSource, transferController.signal);
       this.ensureSourceUnchanged(sourceRevision);
-
-      if (expectedSha256) {
-        const actualSha256 = await sha256File(downloadedFilePath);
-        if (actualSha256 !== expectedSha256) {
-          await rm(downloadedFilePath, { force: true });
-          throw new Error(`Downloaded update checksum mismatch for ${asset.name}.`);
-        }
-      }
-
-      this.downloadedSha256 = expectedSha256;
+      this.downloadedSha256 = asset.sha256;
       this.setState({
         status: 'downloaded',
         downloadedVersion: availableVersion,
@@ -283,27 +272,20 @@ export class DesktopUpdater {
     return this.getState();
   }
 
-  private async fetchExpectedChecksum(
-    assets: ReleaseAsset[],
-    selectedAsset: ReleaseAsset,
-    source: DesktopUpdateDownloadSource,
-    signal: AbortSignal,
-  ): Promise<string | null> {
-    const checksumAsset = assets.find((asset) => asset.name === 'SHA256SUMS');
-    if (!checksumAsset) return null;
-
-    const checksumText = await fetchWithTimeout(
-      resolveUpdateDownloadUrl(source, checksumAsset.browser_download_url),
-      METADATA_REQUEST_TIMEOUT_MS,
-      `Timed out while fetching checksums for ${selectedAsset.name}.`,
-      async (response) => (response.ok ? response.text() : null),
-      this.fetchImpl,
-      signal,
-    );
-    if (!checksumText) return null;
-
-    const checksums = parseSha256Sums(checksumText);
-    return checksumForAsset(checksums, selectedAsset.name);
+  private async fetchLatestRelease(signal: AbortSignal): Promise<ReleaseInfo> {
+    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(MANIFEST_TIMEOUT_MS)]);
+    // Always obtain hashes from the release, even when the package comes from a custom mirror.
+    const response = await this.fetchImpl(this.manifestUrl, {
+      ...requestInit(requestSignal, 'application/json'),
+      cache: 'no-cache',
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Failed to fetch update.json: HTTP ${response.status}.`);
+    }
+    const release = parseReleaseManifest(await response.json(), this.repository);
+    requestSignal.throwIfAborted();
+    return release;
   }
 
   private async downloadAsset(asset: ReleaseAsset, version: string, source: DesktopUpdateDownloadSource, signal: AbortSignal): Promise<string> {
@@ -315,7 +297,7 @@ export class DesktopUpdater {
     await rm(tempDestination, { force: true });
 
     try {
-      await downloadFile(resolveUpdateDownloadUrl(source, asset.browser_download_url), tempDestination, {
+      await downloadFile(resolveUpdateDownloadUrl(source, asset.url), tempDestination, {
         assetName: asset.name,
         fetch: this.fetchImpl,
         signal,
@@ -323,6 +305,10 @@ export class DesktopUpdater {
           this.setState({ status: 'downloading', progress });
         },
       });
+      if (await sha256File(tempDestination) !== asset.sha256) {
+        throw new Error(`Downloaded update checksum mismatch for ${asset.name}.`);
+      }
+      signal.throwIfAborted();
       await rename(tempDestination, destination);
     } catch (error) {
       await rm(tempDestination, { force: true });
@@ -408,22 +394,15 @@ function updateInstallMode(platform: NodeJS.Platform): DesktopUpdateInstallMode 
 
 function updateInfoFromRelease(release: ReleaseInfo): DesktopUpdateInfo {
   return {
-    version: release.tag_name,
-    releaseName: release.name ?? release.tag_name,
+    version: release.version,
+    releaseName: release.name,
   };
 }
 
-async function fetchJson<T>(url: string, fetchImpl: typeof globalThis.fetch): Promise<T> {
-  return fetchWithTimeout(url, METADATA_REQUEST_TIMEOUT_MS, 'Timed out while checking for updates.', async (response) => {
-    if (!response.ok) throw new Error(`Failed to check updates: HTTP ${response.status}`);
-    return (await response.json()) as T;
-  }, fetchImpl);
-}
-
-function requestInit(signal?: AbortSignal): RequestInit {
+function requestInit(signal: AbortSignal, accept = '*/*'): RequestInit {
   return {
     headers: {
-      Accept: 'application/vnd.github+json',
+      Accept: accept,
       'User-Agent': 'Setsuna-Desktop-Updater',
     },
     signal,
@@ -434,35 +413,6 @@ async function sha256File(filePath: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(filePath)) hash.update(chunk);
   return hash.digest('hex');
-}
-
-async function fetchWithTimeout<T>(
-  url: string,
-  timeoutMs: number,
-  timeoutMessage: string,
-  readResponse: (response: Response) => Promise<T>,
-  fetchImpl: typeof globalThis.fetch,
-  externalSignal?: AbortSignal,
-): Promise<T> {
-  const controller = new AbortController();
-  let timedOut = false;
-  const unlinkExternalSignal = forwardAbortSignal(externalSignal, controller);
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort(new Error(timeoutMessage));
-  }, timeoutMs);
-
-  try {
-    const response = await fetchImpl(url, requestInit(controller.signal));
-    return await readResponse(response);
-  } catch (error) {
-    if (externalSignal?.aborted) throw abortReason(externalSignal, error);
-    if (timedOut) throw new Error(timeoutMessage, { cause: error });
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-    unlinkExternalSignal();
-  }
 }
 
 type DownloadFileOptions = {

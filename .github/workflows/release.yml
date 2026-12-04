@@ -311,6 +311,7 @@ jobs:
       - name: Prepare release assets
         env:
           RELEASE_TAG: ${{ inputs.tag_name }}
+          RELEASE_NAME_INPUT: ${{ inputs.release_name }}
         run: node scripts/prepare-github-release-assets.mjs release-artifacts/downloaded release-artifacts/upload
 
       - name: Write release notes
@@ -344,7 +345,9 @@ jobs:
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --title "$release_name" --notes-file release-notes.md
-            gh release upload "$RELEASE_TAG" release-artifacts/upload/* --clobber
+            # Publish the manifest after its referenced packages on an existing release.
+            gh release upload "$RELEASE_TAG" release-artifacts/upload/{Setsuna-Desktop-*,SHA256SUMS} --clobber
+            gh release upload "$RELEASE_TAG" release-artifacts/upload/update.json --clobber
             # Re-running an existing tag also removes obsolete generated assets.
             # Only prune known build outputs after the new installers are uploaded.
             gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > release-existing-assets.txt

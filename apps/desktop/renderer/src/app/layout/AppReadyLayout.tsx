@@ -624,7 +624,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         <RendererOwnedSingleSlot
           slot={shellTopbarActionsSlot}
           props={{
-            renderDefault: () => activeView === 'chat' ? (
+            renderDefault: () => (
               <AppTopbarActions
                 activeView={activeView}
                 bottomPanelVisible={workspacePanels.bottomPanelVisible}
@@ -634,7 +634,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
                 onToggleSidePanel={workspacePanels.toggleSidePanel}
                 onToggleBottomTerminal={workspacePanels.toggleBottomPanel}
               />
-            ) : undefined,
+            ),
           }}
         />
       )}
