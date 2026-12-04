@@ -2,10 +2,6 @@
   position: relative;
 }
 
-.desktop-agent-project__select[draggable='true'] {
-  cursor: grab;
-}
-
 .sd-drag-preview .desktop-agent-project__select {
   gap: 8px;
 }

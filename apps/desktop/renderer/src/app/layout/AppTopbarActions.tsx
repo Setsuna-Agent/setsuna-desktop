@@ -5,6 +5,7 @@ import { RendererOwnedListSlot } from '../../kernel/renderer-plugins/RendererKer
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconButton } from '../../shared/ui/primitives.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { isConversationView } from '../mainViews.js';
 import type { MainView } from '../types.js';
 
 export function AppTopbarActions({
@@ -48,7 +49,7 @@ export function AppTopbarActions({
           </IconButton>
         </ShortcutTooltip>
       ) : null}
-      {activeView === 'chat' && !sidePanelVisible ? (
+      {isConversationView(activeView) && !sidePanelVisible ? (
         <ShortcutTooltip
           commandId="layout.toggleTerminal"
           label={t(bottomPanelVisible ? 'workspace.panel.hideBottom' : 'workspace.panel.showBottom')}
@@ -64,7 +65,7 @@ export function AppTopbarActions({
           </IconButton>
         </ShortcutTooltip>
       ) : null}
-      {activeView === 'chat' && !sidePanelVisible ? (
+      {isConversationView(activeView) && !sidePanelVisible ? (
         <ShortcutTooltip commandId="layout.toggleWorkspace" label={t('topbar.openRightSidebar')}>
           <IconButton
             title=""

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { ChatTurnNavigationRequest } from '@setsuna-desktop/renderer-contracts/chat';
-import { pageScaleInverse } from '../../../../shared/lib/zoomedPortalPosition.js';
 import { chatDisplayItemRenderKey, type ChatDisplayItem } from '../chatMessageDisplay.js';
+import { chatMessageAnchorTop, chatViewportTopInset } from '../chatHistoryScrollAnchor.js';
 
 export function chatTurnNavigationTarget(items: ChatDisplayItem[], turnId: string, hasMore: boolean): string | null {
   const prompt = items.find((item) => item.type === 'user' && item.message.turnId === turnId);
@@ -36,7 +36,7 @@ export function useChatTurnNavigation({ request, threadId, items, history, conte
     const target = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])
       .find((node) => node.dataset.messageId === targetId);
     if (!viewport || !target) return;
-    const top = viewport.scrollTop + (target.getBoundingClientRect().top - viewport.getBoundingClientRect().top) * pageScaleInverse();
+    const top = chatMessageAnchorTop(viewport, target, chatViewportTopInset(viewport));
     // Use the shared scroll owner to cancel pending bottom-follow before jumping.
     onScrollToOffset(Math.max(0, top), 'auto');
     completedRef.current = requestKey;

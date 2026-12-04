@@ -12,6 +12,7 @@
 .design-workspace__editing {
   --design-edge: 16px;
   --design-panel-edge: 12px;
+  --design-control-top: calc(var(--design-panel-edge) + var(--design-titlebar-inset, 0px));
   --design-control-font-size: 12px;
   --design-top-control-size: 28px;
   --design-top-bar-padding: 3px;
@@ -73,10 +74,10 @@
   --design-left-inset: calc(var(--design-tools-left) + var(--design-tool-rail-width) + var(--design-tool-gap));
   --design-right-inset: calc(var(--design-inspector-width) + var(--design-panel-edge) + var(--design-edge));
   --design-top-controls-left: var(--design-file-bar-max-end, var(--design-left-inset));
-  --design-panel-top: calc(var(--design-panel-edge) + var(--design-file-bar-space, 0px));
+  --design-panel-top: calc(var(--design-control-top) + var(--design-file-bar-space, 0px));
   --design-tools-top: var(--design-panel-top);
   --design-footer: 64px;
-  --design-work-top: calc(var(--design-panel-edge) + var(--design-toolbar-space));
+  --design-work-top: calc(var(--design-control-top) + var(--design-toolbar-space));
   --design-work-bottom: var(--design-footer);
   position: relative;
   min-width: 0;
@@ -119,6 +120,7 @@
 .design-editor__layers[data-fullscreen] {
   inset: 0;
   width: auto;
+  padding-block-start: var(--design-titlebar-inset, 0px);
   border: 0;
   border-radius: 0;
   background: var(--app-bg);
@@ -132,7 +134,7 @@
 
 .design-editor__inspector {
   --design-panel-offset: 16px;
-  inset-block: var(--design-work-top) var(--design-panel-edge);
+  inset-block: var(--design-inspector-top, var(--design-work-top)) var(--design-panel-edge);
   inset-inline-end: var(--design-panel-edge);
   width: var(--design-inspector-width);
 }
@@ -698,7 +700,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
   column-gap: var(--design-tool-gap);
-  padding-block: var(--design-panel-edge);
+  padding-block: var(--design-control-top) var(--design-panel-edge);
 }
 
 [data-toolbar-position='top'] .design-canvas__toolbars {
@@ -770,7 +772,7 @@
 
 .design-canvas__actions {
   position: absolute;
-  inset-block-start: var(--design-panel-edge);
+  inset-block-start: var(--design-control-top);
   inset-inline-end: var(--design-panel-edge);
   inline-size: max-content;
   max-inline-size: calc(100% - var(--design-top-controls-left) - var(--design-panel-edge));

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CreatePluginAppEntry } from '../../../../src/app/app-creation/CreatePluginAppEntry.js';
+import { CreatePluginAppDialog } from '../../../../src/app/app-creation/CreatePluginAppDialog.js';
 import { CapabilitiesRefreshBoundary } from '../../../../src/composition/CapabilitiesRefreshBoundary.js';
 import { PluginManagementFeatureServiceBoundary } from '../../../../src/composition/PluginManagementFeatureBoundary.js';
 import { usePluginAppCreation, type CreatePluginAppChat } from '../../../../src/app/app-creation/usePluginAppCreation.js';
@@ -29,7 +29,8 @@ const contribution: RuntimePluginUiContribution = {
 };
 function Entries({ onCreateApp, onFocusComposer }: { onCreateApp: CreatePluginAppChat; onFocusComposer(): void }) {
   const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
-  return <><CreatePluginAppEntry creation={creation} />
+  return <><button type="button" onClick={creation.show}>创建应用</button>
+    <CreatePluginAppDialog creation={creation} />
     <DeclarativePluginSidebarEntry active={false} contribution={contribution} entryId="table" missingContext={null}
       plugin={{ ...plugin, id: 'editable-table' }} service={{} as PluginManagementRendererService}
       onOpen={() => undefined} onRefresh={() => undefined} onRemove={async () => undefined} onViewPlugin={() => undefined}

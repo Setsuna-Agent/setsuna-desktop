@@ -1,5 +1,5 @@
 import type { WorkspaceEntry } from '@setsuna-desktop/contracts';
-import { FilePathBreadcrumb, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
+import { FilePathBreadcrumb, FileTreeChildren, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
 import { useState, type Ref } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { useWorkspaceBreadcrumbDirectory, type SearchWorkspaceEntries } from './hooks/useWorkspaceBreadcrumbDirectory.js';
@@ -49,6 +49,8 @@ function DirectoryEntry({ entry, ...props }: DirectoryProps & { entry: Workspace
       ref={selected ? props.selectedRef : undefined} selected={selected} expanded={folder ? expanded : undefined}
       icon={folder ? undefined : <WorkspaceFileIcon path={entry.path} type="file" />}
       onClick={() => folder ? setExpanded((current) => !current) : props.onSelect(entry)} />
-    {folder && expanded ? <DirectoryEntries {...props} directory={entry.path} depth={props.depth + 1} /> : null}
+    {folder && expanded ? <FileTreeChildren parentDepth={props.depth}>
+      <DirectoryEntries {...props} directory={entry.path} depth={props.depth + 1} />
+    </FileTreeChildren> : null}
   </div>;
 }

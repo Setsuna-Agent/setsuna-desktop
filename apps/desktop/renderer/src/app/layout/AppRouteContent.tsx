@@ -10,6 +10,7 @@ import type { ReviewTarget } from '@setsuna-desktop/feature-review/contracts';
 import type {
   Dispatch,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
   SetStateAction,
 } from 'react';
 import type { ChatAttachmentStore } from '../../features/chat/composer/chatAttachmentStore.js';
@@ -33,6 +34,7 @@ import type { ChatStarterProjectSelection } from '../../features/chat/conversati
 
 export type AppRouteContentProps = Readonly<{
   onSelectConversation?(threadId: string, view: MainView): Promise<boolean>;
+  renderAutomationSidebar?(sidebar: ReactNode): ReactNode;
   starterProjectSelection: ChatStarterProjectSelection;
   activeProject?: WorkspaceProject;
   activeWorkspace?: WorkspaceProject;

@@ -4,18 +4,25 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useDesktopWorkbenchLayout } from '../../../../src/app/controller/useDesktopWorkbenchLayout.js';
+import type { MainView } from '../../../../src/app/types.js';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-it('keeps a manually opened sidebar accessible beside a wide workspace and preserves the split preference', () => {
+it('keeps the chat sidebar accessible while resizing the workspace and restores the wider split after collapse', () => {
   const flushFrames = mockAnimationFrames();
   const viewportWidth = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920);
   const { result } = renderHook(() => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
     activeView: 'chat', workspaceVisible: true, bottomPanelVisible: false,
   }));
+  flushFrames();
+  act(() => result.current.handleWorkspaceResizeStep(Number.POSITIVE_INFINITY));
+  flushFrames();
+  expect(result.current.sidebarCollapsed).toBe(false);
+
+  act(() => result.current.setSidebarCollapsed(true));
   flushFrames();
   act(() => result.current.handleWorkspaceResizeStep(Number.POSITIVE_INFINITY));
   flushFrames();
@@ -43,12 +50,12 @@ it('keeps a manually opened sidebar accessible beside a wide workspace and prese
   expect(result.current.workspaceWidth).toBe(preferredWidth);
 });
 
-it('adapts an untouched sidebar to window constraints without undoing a later explicit collapse', () => {
+it('keeps a manual sidebar choice across window resizes and workbench routes', () => {
   const flushFrames = mockAnimationFrames();
   const viewportWidth = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1400);
-  const { result } = renderHook(() => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
-    activeView: 'chat', workspaceVisible: true, bottomPanelVisible: false,
-  }));
+  const { result, rerender } = renderHook((activeView: MainView) => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
+    activeView, workspaceVisible: activeView === 'chat', bottomPanelVisible: false,
+  }), { initialProps: 'chat' });
   flushFrames();
   expect(result.current.sidebarCollapsed).toBe(false);
   viewportWidth.mockReturnValue(700);
@@ -65,6 +72,15 @@ it('adapts an untouched sidebar to window constraints without undoing a later ex
   act(() => window.dispatchEvent(new Event('resize')));
   flushFrames();
   expect(result.current.sidebarCollapsed).toBe(true);
+
+  for (const view of ['pull-requests', 'automation', 'capabilities'] as const) {
+    rerender(view);
+    expect(result.current.sidebarCollapsed).toBe(true);
+  }
+
+  act(() => result.current.setSidebarCollapsed((collapsed) => !collapsed));
+  rerender('chat');
+  expect(result.current.sidebarCollapsed).toBe(false);
 });
 
 function mockAnimationFrames() {

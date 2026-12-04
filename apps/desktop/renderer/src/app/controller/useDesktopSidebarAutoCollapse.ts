@@ -1,11 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
 import {
   readWorkbenchWidth,
+  canFitWorkbenchSidebar,
   WORKBENCH_SPLIT_MAIN_MIN_WIDTH,
   WORKBENCH_MAIN_MIN_WIDTH,
 } from '../../features/workspace/hooks/useDesktopPanelResize.js';
-
-const SIDEBAR_AUTO_COLLAPSE_MOBILE_WIDTH = 760;
 
 export function useDesktopSidebarAutoCollapse({
   shellRef,
@@ -61,10 +60,12 @@ export function canFitDesktopSidebar({
   workspaceVisible: boolean;
   workspaceWidth: number;
 }): boolean {
-  if (availableViewportWidth <= SIDEBAR_AUTO_COLLAPSE_MOBILE_WIDTH) return false;
-  const reservedWorkspaceWidth = workspaceVisible ? workspaceWidth : 0;
-  const expandedMainMinWidth = workspaceVisible ? WORKBENCH_SPLIT_MAIN_MIN_WIDTH : WORKBENCH_MAIN_MIN_WIDTH;
-  return availableViewportWidth >= sidebarWidth + reservedWorkspaceWidth + expandedMainMinWidth;
+  return canFitWorkbenchSidebar({
+    sidebarWidth,
+    viewportWidth: availableViewportWidth,
+    workspaceWidth: workspaceVisible ? workspaceWidth : 0,
+    mainMinWidth: workspaceVisible ? WORKBENCH_SPLIT_MAIN_MIN_WIDTH : WORKBENCH_MAIN_MIN_WIDTH,
+  });
 }
 
 export function shouldCollapseSidebar({

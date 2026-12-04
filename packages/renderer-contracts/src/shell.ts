@@ -27,7 +27,7 @@ export type ShellRegionSlotProps = Readonly<{
 
 export type ShellSidebarPluginEntrySlotProps = Readonly<{
   activeViewKey: RendererPluginViewKey | null;
-  hiddenEntryIds?: ReadonlySet<string>;
+  renderPin?(id: string, label: string): ReactNode;
   projectId?: string;
   threadId?: string;
   onOpen(viewKey: RendererPluginViewKey): void;

@@ -4,35 +4,38 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { MessageKey } from '../../shared/i18n/messages.js';
 import { readBrowserStorageValue, writeBrowserStorageValue } from '../../shared/preferences/browserStorage.js';
 
-export function useStoredSidebarIds(storageKey: string, saveError: MessageKey) {
-  const [ids, setIds] = useState(() => readIds(storageKey));
+const EMPTY_IDS: readonly string[] = [];
+
+export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, defaultIds = EMPTY_IDS) {
+  const [ids, setIds] = useState(() => readStoredSidebarIds(storageKey, defaultIds));
   const { t } = useI18n();
   const toast = useToast();
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === storageKey || event.key === null) setIds(readIds(storageKey));
+      if (event.key === storageKey || event.key === null) setIds(readStoredSidebarIds(storageKey, defaultIds));
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
-  }, [storageKey]);
+  }, [defaultIds, storageKey]);
 
   const toggle = useCallback((id: string) => {
     // Read the latest stored IDs in case another window's storage event is still pending.
-    const current = readIds(storageKey);
+    const current = readStoredSidebarIds(storageKey, defaultIds);
     const next = current.has(id) ? new Set([...current].filter((item) => item !== id)) : new Set([id, ...current]);
     if (!writeBrowserStorageValue(storageKey, JSON.stringify([...next]))) {
       toast.error(t(saveError));
       return;
     }
     setIds(next);
-  }, [saveError, storageKey, t, toast]);
+  }, [defaultIds, saveError, storageKey, t, toast]);
 
   return { ids, toggle };
 }
 
-function readIds(storageKey: string): Set<string> {
+export function readStoredSidebarIds(storageKey: string, defaultIds = EMPTY_IDS): Set<string> {
   try {
-    const value: unknown = JSON.parse(readBrowserStorageValue(storageKey) ?? '[]');
-    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : []);
-  } catch { return new Set(); }
+    const stored = readBrowserStorageValue(storageKey);
+    const value: unknown = stored === null ? defaultIds : JSON.parse(stored);
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : defaultIds);
+  } catch { return new Set(defaultIds); }
 }

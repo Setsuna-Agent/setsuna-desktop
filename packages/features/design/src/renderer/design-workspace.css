@@ -42,7 +42,7 @@
 .design-workspace__editing > :is(.design-workspace__bar, .design-workspace__library-header) {
   position: absolute;
   z-index: 2;
-  inset-block-start: var(--design-panel-edge);
+  inset-block-start: var(--design-control-top);
   inset-inline-start: var(--design-panel-edge);
   inline-size: max-content;
   max-inline-size: var(--design-file-bar-max-width);
@@ -91,6 +91,48 @@
 
 .design-workspace__editing:has(.design-editor__layers[data-fullscreen]) > :is(.design-workspace__bar, .design-workspace__library-header) {
   visibility: hidden;
+}
+
+@container design-workspace style(--design-titlebar-controls: merged) {
+  :is(.design-workspace__editing, .design-editor) {
+    --design-control-top: calc(var(--design-titlebar-inset) + var(--design-tool-gap));
+  }
+
+  .design-workspace__editing {
+    --design-file-bar-space: calc(var(--design-toolbar-height) + var(--design-tool-gap) / 2);
+  }
+
+  .design-editor__body {
+    --design-toolbar-top: var(--design-tool-gap);
+    --design-inspector-top: calc(var(--design-toolbar-top) + var(--design-toolbar-height) + var(--design-tool-gap));
+  }
+
+  .design-editor__body .design-canvas__actions {
+    inset-block-start: var(--design-toolbar-top);
+    inset-inline-end: var(--design-titlebar-trailing-inset);
+    max-inline-size: var(--design-titlebar-actions-width);
+  }
+
+  .design-editor__body[data-toolbar-position='top'][data-layers] .design-canvas__toolbars {
+    grid-template-columns: minmax(0, 1fr) var(--design-titlebar-actions-width);
+    column-gap: var(--design-titlebar-drag-width);
+    padding-block-start: var(--design-toolbar-top);
+    padding-inline: var(--design-titlebar-tools-start) var(--design-titlebar-trailing-inset);
+  }
+
+  .design-editor__body[data-toolbar-position='top'] .design-tools[aria-orientation='horizontal'] {
+    grid-column: 1;
+  }
+
+  .design-editor__body[data-toolbar-position='top'] .design-canvas__actions {
+    grid-column: 2;
+    margin-inline-end: 0;
+    max-inline-size: 100%;
+  }
+
+  .design-canvas__toolbars > :is(.design-tools[aria-orientation='horizontal'], .design-canvas__actions) {
+    -webkit-app-region: no-drag;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

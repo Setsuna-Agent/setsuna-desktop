@@ -1,0 +1,260 @@
+import { rendererPluginViewKey, shellSidebarPluginEntrySlot, type ShellSidebarPluginEntrySlotProps } from '@setsuna-desktop/renderer-contracts/shell';
+import { Popover, Switch } from '@setsuna-desktop/renderer-ui';
+import { Gauge, Keyboard, Moon, MoreHorizontal, Pin, Plus, Sun } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { usePluginManagementFeatureSnapshot } from '../../composition/PluginManagementFeatureBoundary.js';
+import { usePluginAppCatalog } from '../../kernel/declarative-plugin-ui/app-appearance/usePluginAppCatalog.js';
+import { PluginAppOrderProvider } from '../../kernel/declarative-plugin-ui/app-order/PluginAppOrderProvider.js';
+import { rendererPluginSidebarEntryId } from '../../kernel/declarative-plugin-ui/plugin-identity.js';
+import { RendererOwnedListSlot, useRendererOwnedSlots } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
+import { useI18n } from '../../shared/i18n/I18nProvider.js';
+import { useResolvedThemeMode } from '../../shared/preferences/useThemeTransition.js';
+import type { KeyboardShortcutCommandId } from '../../shared/shortcuts/keyboardShortcutCommands.js';
+import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { AppTooltip, Button, IconButton } from '../../shared/ui/primitives.js';
+import { PresetAvatar } from '../../shared/ui/icon-avatars/PresetAvatar.js';
+import { CreatePluginAppDialog } from '../app-creation/CreatePluginAppDialog.js';
+import { usePluginAppCreation, type CreatePluginAppChat } from '../app-creation/usePluginAppCreation.js';
+import { FloatingSidebarNavigation, useFloatingSidebarNavigation } from '../sidebar/FloatingSidebarNavigation.js';
+import { SidebarNavigationFooter } from '../sidebar/SidebarNavigationFooter.js';
+import { SidebarOrderProvider } from '../sidebar/SidebarOrderProvider.js';
+import { SidebarAboutIcon, SidebarUserDialog, type SidebarUserDialogName } from '../sidebar/SidebarUserDialog.js';
+import { readStoredSidebarIds, useStoredSidebarIds } from '../sidebar/useStoredSidebarIds.js';
+import type { MainView } from '../types.js';
+import { AppNavigationIcon, type AppNavigationIconName } from './AppNavigationIcon.js';
+
+const DEFAULT_PINNED_ENTRIES = ['chat', 'pull-requests', 'automation', 'capabilities', 'theme', 'settings'];
+const NO_PLUGINS = [] as const;
+
+export function AppNavigation({
+  footer,
+  activeView,
+  activeProjectId,
+  activeThreadId,
+  selectedPluginViewKey,
+  runtimeActivityTriggerRef,
+  onToggleTheme,
+  onOpenChat,
+  onOpenDesign,
+  onOpenCapabilities,
+  onOpenPullRequests,
+  onOpenAutomation,
+  onOpenPluginView,
+  onRefreshPluginView,
+  onViewPlugin,
+  onCreateApp,
+  onFocusComposer,
+  onOpenRuntimeActivity,
+  onOpenSettings,
+}: {
+  footer: HTMLDivElement | null;
+  activeView: MainView;
+  activeProjectId: string | null;
+  activeThreadId?: string;
+  selectedPluginViewKey: string | null;
+  runtimeActivityTriggerRef: RefObject<HTMLButtonElement>;
+  onToggleTheme(event: { currentTarget: HTMLElement }): void;
+  onOpenChat(): void;
+  onOpenDesign(): void;
+  onOpenCapabilities(): void;
+  onOpenPullRequests(): void;
+  onOpenAutomation(): void;
+  onOpenPluginView(viewKey: string): void;
+  onRefreshPluginView(viewKey: string): void;
+  onViewPlugin(pluginId: string): void;
+  onCreateApp: CreatePluginAppChat;
+  onFocusComposer(): void;
+  onOpenRuntimeActivity(): void;
+  onOpenSettings(): void;
+}) {
+  const { t } = useI18n();
+  const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
+  const floating = useFloatingSidebarNavigation();
+  const toolbarTarget = floating.enabled && typeof document !== 'undefined' ? document.body : footer;
+  const inTitlebar = !toolbarTarget;
+  const designActive = activeView === 'design';
+  const showShortcuts = !designActive || !inTitlebar;
+  const [defaultPins] = useState(() => {
+    const hiddenEntries = readStoredSidebarIds('setsuna-hidden-navigation-entries');
+    return DEFAULT_PINNED_ENTRIES.filter((id) => !hiddenEntries.has(id));
+  });
+  const { ids: pinnedEntries, toggle: togglePin } = useStoredSidebarIds('setsuna-pinned-navigation-entries', 'sidebar.navigationSaveFailed', defaultPins);
+  const { plugins } = usePluginManagementFeatureSnapshot();
+  const slots = useRendererOwnedSlots();
+  const pinnedAppIds = showShortcuts ? slots.listEntryIds(shellSidebarPluginEntrySlot).filter((id) => pinnedEntries.has(id)) : [];
+  const pluginApps = usePluginAppCatalog(pinnedAppIds.length ? plugins : NO_PLUGINS, pinnedEntries);
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<SidebarUserDialogName | null>(null);
+  const handingOffFocus = useRef(false);
+  const focusMovedToolbar = useRef(false);
+  const dark = useResolvedThemeMode() === 'dark';
+  useEffect(() => setOpen(false), [toolbarTarget, designActive]);
+  useLayoutEffect(() => {
+    if (!focusMovedToolbar.current) return;
+    focusMovedToolbar.current = false;
+    runtimeActivityTriggerRef.current?.focus();
+  }, [floating.enabled, runtimeActivityTriggerRef]);
+  const label = t(inTitlebar ? 'sidebar.switchApps' : 'sidebar.moreActions');
+  const tooltipPlacement = inTitlebar ? 'bottom' : 'top';
+  const launch = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+  const openDialog = (action: () => void) => {
+    if (open) {
+      // Let the destination take focus instead of restoring focus to the menu trigger.
+      handingOffFocus.current = true;
+      runtimeActivityTriggerRef.current?.focus();
+    }
+    launch(action);
+  };
+  const route = (id: AppNavigationIconName, label: string, commandId: KeyboardShortcutCommandId, onSelect: () => void) => ({
+    id, label, commandId, onSelect, current: activeView === id,
+    icon: <AppNavigationIcon name={id} />,
+  });
+  const home = route('chat', t('sidebar.chats'), 'app.openChat', onOpenChat);
+  const design = route('design', t('feature.design.workspace'), 'app.openDesign', onOpenDesign);
+  const titlebarHome = { ...home, label: t('shortcuts.command.openChat') };
+  const renderTitlebarButton = ({ icon, label, commandId, onSelect }: typeof home) => (
+    <ShortcutTooltip placement="bottom" commandId={commandId} label={label}>
+      <IconButton label={label} title="" className="app-shell-icon-control" onClick={() => launch(onSelect)}>{icon}</IconButton>
+    </ShortcutTooltip>
+  );
+  const routes = [
+    home,
+    design,
+    route('pull-requests', 'Pull Request', 'app.openPullRequests', onOpenPullRequests),
+    route('automation', t('feature.automation.title'), 'app.openAutomation', onOpenAutomation),
+    route('capabilities', t('sidebar.plugins'), 'app.openCapabilities', onOpenCapabilities),
+  ];
+  const actions: NavigationEntry[] = [
+    { id: 'create-app', label: t('appCreation.title'), icon: <Plus size={16} />, dialog: true, onSelect: creation.show },
+    { id: 'theme', label: t(dark ? 'sidebar.switchToLightTheme' : 'sidebar.switchToDarkTheme'), commandId: 'app.toggleTheme',
+      icon: dark ? <Sun size={16} /> : <Moon size={16} />, onSelect: onToggleTheme },
+    route('settings', t('sidebar.openSettings'), 'app.openSettings', onOpenSettings),
+    { id: 'runtime-activity', label: t('feature.runtimeActivity.title'), icon: <Gauge size={16} />, dialog: true, onSelect: onOpenRuntimeActivity },
+    { id: 'keyboard-shortcuts', label: t('settings.section.shortcuts'), icon: <Keyboard size={16} />, dialog: true, onSelect: () => setDialog('shortcuts') },
+    { id: 'about', label: t('shell.menu.about'), icon: <SidebarAboutIcon />, dialog: true, onSelect: () => setDialog('about') },
+  ];
+  const appsById = new Map(pluginApps.map((app) => [rendererPluginSidebarEntryId(app.pluginId, app.contributionId), app]));
+  const pinnedApps = pinnedAppIds.flatMap<NavigationEntry>((id) => {
+    const app = appsById.get(id);
+    if (!app) return [];
+    const viewKey = rendererPluginViewKey(app.pluginId, app.contributionId);
+    return [{ id, label: app.name, current: activeView === 'plugin' && selectedPluginViewKey === viewKey,
+      icon: <PresetAvatar avatar={app.avatar} color={app.avatarColor} />, onSelect: () => onOpenPluginView(viewKey) }];
+  });
+  const pinnedShortcuts = [...routes, ...actions].filter(({ id }) => pinnedEntries.has(id)).concat(pinnedApps);
+  const select = (entry: NavigationEntry, event: MouseEvent<HTMLButtonElement>) => {
+    const run = () => entry.onSelect(event);
+    if (entry.dialog) openDialog(run);
+    else launch(run);
+  };
+  const renderPin = (id: string, name: string) => {
+    const pinned = pinnedEntries.has(id);
+    const pinLabel = t('sidebar.pinNavigationEntry', { name });
+    return <AppTooltip title={pinned ? t('sidebar.unpinNavigationEntry', { name }) : pinLabel} placement="right">
+      <IconButton label={pinLabel} title="" aria-pressed={pinned} className="app-navigation__pin" onClick={() => togglePin(id)}>
+        <Pin size={14} fill={pinned ? 'currentColor' : 'none'} aria-hidden="true" />
+      </IconButton>
+    </AppTooltip>;
+  };
+  const renderMenuEntry = (entry: NavigationEntry) => (
+    <div className="app-navigation__menu-row" key={entry.id}>
+      <NavigationButton entry={entry} onClick={(event) => select(entry, event)} />
+      {renderPin(entry.id, entry.label)}
+    </div>
+  );
+  const pluginNavigation: ShellSidebarPluginEntrySlotProps = {
+    activeViewKey: activeView === 'plugin' ? selectedPluginViewKey : null,
+    ...(activeProjectId ? { projectId: activeProjectId } : {}),
+    ...(activeThreadId ? { threadId: activeThreadId } : {}),
+    onOpen: (key) => launch(() => onOpenPluginView(key)),
+    onRefresh: onRefreshPluginView,
+    onViewPlugin: (pluginId) => launch(() => onViewPlugin(pluginId)),
+    onModifyApp: (app) => openDialog(() => { void creation.modify(app); }),
+  };
+  const menu = (
+    <div className="app-navigation__menu">
+      <div className="app-navigation__floating-setting">
+        <span>{t('sidebar.floatingNavigation')}</span>
+        <Switch label={t('sidebar.floatingNavigation')} checked={floating.enabled} onCheckedChange={(enabled) => {
+          if (!floating.update({ enabled })) return;
+          focusMovedToolbar.current = true;
+          setOpen(false);
+        }} />
+      </div>
+      <div className="app-navigation__menu-actions">{routes.map(renderMenuEntry)}</div>
+      <div className="app-navigation__plugins" role="group" aria-label={t('sidebar.pluginFeatures')}>
+        <PluginAppOrderProvider>
+          <RendererOwnedListSlot slot={shellSidebarPluginEntrySlot} props={{ ...pluginNavigation, renderPin }} />
+        </PluginAppOrderProvider>
+      </div>
+      <div className="app-navigation__menu-actions">{actions.map(renderMenuEntry)}</div>
+    </div>
+  );
+  const trigger = (
+    <AppTooltip title={label} placement={tooltipPlacement} disabled={open}>
+      <Popover content={menu} contentLabel={label} className="app-navigation-popover"
+        placement={inTitlebar ? 'bottomRight' : 'topRight'} open={open} onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          if (!handingOffFocus.current) return;
+          handingOffFocus.current = false;
+          event.preventDefault();
+        }}>
+        <Button ref={runtimeActivityTriggerRef} variant="ghost" className="app-shell-icon-control app-navigation__trigger"
+          type="button" aria-label={label}>
+          <MoreHorizontal size={16} />
+        </Button>
+      </Popover>
+    </AppTooltip>
+  );
+  const toolbarProps = { menu: trigger, items: pinnedShortcuts.map((entry) => ({
+    id: entry.id,
+    button: <NavigationButton entry={entry} iconOnly tooltipPlacement={tooltipPlacement} onClick={(event) => select(entry, event)} />,
+  })) };
+  const toolbar = showShortcuts ? (
+    <SidebarOrderProvider>
+      {floating.enabled && toolbarTarget ? <FloatingSidebarNavigation {...toolbarProps} position={floating.position}
+        onMove={(position) => { floating.update({ position }); }} /> : <SidebarNavigationFooter {...toolbarProps} inTitlebar={inTitlebar} />}
+    </SidebarOrderProvider>
+  ) : null;
+
+  return <>
+    {activeView === 'settings' ? renderTitlebarButton(titlebarHome) : null}
+    {inTitlebar && !designActive && pinnedEntries.has(design.id) ? null : renderTitlebarButton(designActive ? titlebarHome : design)}
+    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
+    <CreatePluginAppDialog creation={creation} />
+    <SidebarUserDialog name={dialog} onClose={() => setDialog(null)} />
+  </>;
+}
+
+type NavigationEntry = {
+  id: string;
+  icon: ReactNode;
+  label: string;
+  commandId?: KeyboardShortcutCommandId;
+  current?: boolean;
+  dialog?: boolean;
+  onSelect(event: MouseEvent<HTMLButtonElement>): void;
+};
+
+function NavigationButton({ entry: { icon, label, commandId, current, dialog }, iconOnly = false, tooltipPlacement = 'top', onClick }: {
+  entry: NavigationEntry;
+  iconOnly?: boolean;
+  tooltipPlacement?: 'top' | 'bottom';
+  onClick(event: MouseEvent<HTMLButtonElement>): void;
+}) {
+  const button = (
+    <Button variant="ghost" className={`app-navigation__button${current ? ' is-active' : ''}`}
+      aria-label={label} aria-current={current ? 'page' : undefined} aria-haspopup={dialog ? 'dialog' : undefined} onClick={onClick}>
+      {icon}
+      {iconOnly ? null : <span className="app-navigation__entry-label">{label}</span>}
+    </Button>
+  );
+  if (!iconOnly) return button;
+  return commandId
+    ? <ShortcutTooltip commandId={commandId} label={label} placement={tooltipPlacement}>{button}</ShortcutTooltip>
+    : <AppTooltip title={label} placement={tooltipPlacement}>{button}</AppTooltip>;
+}

@@ -1,0 +1,109 @@
+.app-shell--split-content .app-workbench {
+  grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr);
+}
+
+.app-shell--split-content .app-workbench > :is(.app-route-loading, .feature-recovery) {
+  grid-column: 2;
+  grid-row: content / -1;
+}
+
+.app-conversation-content {
+  display: contents;
+}
+
+.app-conversation-content--active {
+  display: grid;
+  grid-column: 2;
+  grid-row: content / -1;
+  grid-template-columns: [conversation] minmax(0, 1fr) [workspace] var(--desktop-agent-workspace-width);
+  grid-template-rows: [notice] auto [content] minmax(0, 1fr) [bottom] var(--app-bottom-panel-height);
+  min-width: 0;
+  min-height: 0;
+  background: var(--desktop-agent-main-bg);
+  transition:
+    grid-template-columns var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing),
+    grid-template-rows 180ms ease;
+}
+
+body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .desktop-terminal-resizing) .app-conversation-content--active {
+  transition: none;
+}
+
+.app-conversation-content--active > .desktop-chat-panel {
+  grid-column: conversation;
+}
+
+.app-shell--chat:not(.desktop-agent-page--workspace-focused):has(
+  .app-conversation-content--active > .desktop-chat-panel .chat-messages:not(.chat-messages--starter)
+) {
+  --chat-titlebar-overlap: 18px;
+  --chat-titlebar-fade-depth: 16px;
+  --chat-titlebar-tint: color-mix(in srgb, var(--desktop-agent-main-bg) 76%, transparent);
+  --chat-titlebar-background: linear-gradient(to bottom,
+    var(--desktop-agent-main-bg) calc(100% - var(--chat-titlebar-overlap)), var(--chat-titlebar-tint));
+
+  &:not(.app-shell--inset-headers) > .app-topbar,
+  > .app-workbench > .app-content-header {
+    background: var(--chat-titlebar-background);
+    border-bottom: 0;
+  }
+
+  > .app-topbar > .app-topbar__workspace {
+    background: var(--desktop-agent-main-bg);
+  }
+
+  .app-conversation-content--active > .desktop-chat-panel {
+    margin-block-start: calc(-1 * var(--chat-titlebar-overlap));
+    padding-block-start: var(--chat-titlebar-overlap);
+  }
+
+  .app-conversation-content--active > .desktop-chat-panel > .chat-main-workspace > .chat-main-conversation {
+
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: 2;
+      inset: 0 0 auto;
+      height: var(--chat-titlebar-fade-depth);
+      background: linear-gradient(to bottom, var(--chat-titlebar-tint), transparent);
+      pointer-events: none;
+    }
+
+    > .chat-messages:not(.chat-messages--starter) {
+      /* Preserve the first message and bottom anchor while extending the scrollport behind the header. */
+      --chat-message-top-inset: var(--chat-titlebar-overlap);
+      margin-block-start: calc(-1 * var(--chat-titlebar-overlap));
+      scroll-padding-block-start: calc(var(--chat-titlebar-overlap) + var(--chat-titlebar-fade-depth));
+      background: var(--desktop-agent-main-bg);
+      isolation: isolate;
+    }
+  }
+}
+
+.app-conversation-content--active > .automation-error {
+  grid-column: 1 / -1;
+  grid-row: notice;
+}
+
+.app-conversation-content--active > :is(.assistant-conversation-unavailable, .automation-loading, .feature-recovery) {
+  grid-column: 1 / -1;
+  grid-row: content / bottom;
+}
+
+.app-conversation-content--active :is(.desktop-workspace-panel-slot, .desktop-workspace-panel:not(.desktop-workspace-panel--bottom-floating)) {
+  grid-column: workspace;
+}
+
+.app-shell--split-content .app-conversation-content--active :is(.bottom-panel, .desktop-workspace-panel.desktop-workspace-panel--bottom-floating) {
+  grid-column: 1 / -1;
+}
+
+.desktop-agent-page--workspace-focused .app-conversation-content--active {
+  grid-template-columns: [conversation] 0 [workspace] minmax(0, 1fr);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-conversation-content--active {
+    transition: none;
+  }
+}

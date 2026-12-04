@@ -127,6 +127,15 @@
   overscroll-behavior: contain;
 }
 
+.app-workbench:has(> .app-sidebar-navigation:not(:empty)) .desktop-agent-sidebar__body {
+  --sidebar-footer-fade: 16px;
+
+  /* Give the last row room to scroll completely above the fade. */
+  padding-block-end: var(--sidebar-footer-fade);
+  scroll-padding-block-end: var(--sidebar-footer-fade);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sidebar-footer-fade)), transparent);
+}
+
 .desktop-agent-sidebar__group {
   flex: 0 0 auto;
   min-width: 0;
@@ -418,10 +427,6 @@
   outline: 0;
 }
 
-.desktop-agent-session__select[draggable] {
-  cursor: grab;
-}
-
 /* PR entry stays visible; transient row actions sit immediately to its left. */
 .desktop-agent-session > .desktop-agent-session__pr { position: absolute; right: var(--desktop-agent-row-action-inset); top: 50%; transform: translateY(-50%); }
 .desktop-agent-session:has(.desktop-agent-session__pr) .desktop-agent-session__meta,
@@ -569,7 +574,6 @@
   border-radius: var(--app-radius-md);
   color: var(--app-sidebar-text);
   background: transparent;
-  cursor: pointer;
   text-align: left;
   transition:
     background 140ms ease,

@@ -421,7 +421,7 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
   </nav> : null;
   const openDocuments = new Map(busyDocuments);
   if (documentRef && activeDocumentKey && !openDocuments.has(activeDocumentKey)) openDocuments.set(activeDocumentKey, documentRef);
-  return <div className="design-workspace" data-visible={visible}>
+  return <div className="design-workspace" data-visible={visible} data-design-workspace-surface={documentRef || emptyProjectId ? 'canvas' : 'catalog'}>
     {[...openDocuments].map(([key, ref]) => {
       const current = key === activeDocumentKey;
       const selected = current && !preview;

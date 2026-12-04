@@ -174,8 +174,6 @@ and warranty notice is included in the generated `ui-icons.js` resource and must
 preserved when that resource is copied into an app. Lucide includes portions derived
 from Cole Bemis's Feather icons, as identified in that notice.
 
-The solid navigation glyphs in `AppNavigationIcon.tsx` also adapt Lucide silhouettes.
-
 ISC License
 
 Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.

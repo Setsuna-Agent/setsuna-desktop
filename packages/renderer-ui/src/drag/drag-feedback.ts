@@ -113,11 +113,12 @@ function trackDragPreview(owner: Window, scope: HTMLElement, image: HTMLElement,
   };
 }
 
-/** Preview a vertical reorder without changing the persisted order or remounting native drag sources. */
+/** Preview a reorder without changing the persisted order or remounting native drag sources. */
 export function useDragReorderPreview(
   root: RefObject<HTMLElement>,
-  { draggedId, beforeId, orderKey, itemSelector = '[data-reorder-id]' }: {
+  { draggedId, beforeId, orderKey, itemSelector = '[data-reorder-id]', axis = 'vertical' }: {
     draggedId: string | null; beforeId?: string | null; orderKey: string; itemSelector?: string;
+    axis?: 'vertical' | 'horizontal';
   },
 ) {
   const reduce = useReducedMotion();
@@ -143,15 +144,24 @@ export function useDragReorderPreview(
       const index = beforeId == null ? ordered.length : ordered.findIndex((row) => row.dataset.reorderId === beforeId);
       ordered.splice(index < 0 ? ordered.length : index, 0, source);
     }
-    const gap = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop - rows[0].offsetHeight : 0;
-    let top = rows[0]?.offsetTop ?? 0;
+    const horizontal = axis === 'horizontal';
+    const rtl = horizontal && root.current !== null && getComputedStyle(root.current).direction === 'rtl';
+    const size = (row: HTMLElement) => horizontal ? row.offsetWidth : row.offsetHeight;
+    const offset = (row: HTMLElement) => {
+      if (!horizontal) return row.offsetTop;
+      return rtl ? -row.offsetLeft - row.offsetWidth : row.offsetLeft;
+    };
+    const gap = rows.length > 1 ? offset(rows[1]) - offset(rows[0]) - size(rows[0]) : 0;
+    let start = rows.length ? offset(rows[0]) : 0;
     for (const row of source ? ordered : rows) {
-      const y = source ? top - row.offsetTop : 0;
-      top += row.offsetHeight + gap;
+      // Use layout offsets, which exclude any transform from the previous preview frame.
+      const delta = source ? (start - offset(row)) * (rtl ? -1 : 1) : 0;
+      start += size(row) + gap;
       animations.current.get(row)?.stop();
-      animations.current.set(row, animate(row, { y }, reduce || committed ? { duration: 0 } : SPRING_LAYOUT));
+      animations.current.set(row, animate(row, horizontal ? { x: delta } : { y: delta },
+        reduce || committed ? { duration: 0 } : SPRING_LAYOUT));
     }
-  }, [root, draggedId, beforeId, orderKey, itemSelector, reduce]);
+  }, [root, draggedId, beforeId, orderKey, itemSelector, axis, reduce]);
 
   useEffect(() => {
     const active = animations.current;

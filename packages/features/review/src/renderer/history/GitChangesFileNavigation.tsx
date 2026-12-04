@@ -77,7 +77,7 @@ export function GitChangesFileNavigation({ groups, selectedKey, sidebarExpanded,
           icon: <ReviewFileIcon path={file.path} />,
           label: <span className="git-changes-file-navigation__file" title={file.path}>
             <span className="git-changes-file-navigation__file-heading">
-              <span className="git-changes-file-navigation__filename">{filename}</span>
+              <span className="git-changes-file-navigation__filename" data-sd-file-status={file.action}>{filename}</span>
               <ReviewChangeCounts additions={file.additions} deletions={file.deletions} />
             </span>
             {directory ? <span className="git-changes-file-navigation__directory">{directory.slice(0, -1)}</span> : null}

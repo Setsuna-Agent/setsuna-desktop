@@ -208,9 +208,6 @@ describe('declarative Plugin UI gateway', () => {
     ));
     const sidebarCalls = list.mock.calls as unknown as Array<[unknown, Record<string, unknown>]>;
     const sidebarRegistration = sidebarCalls.find(([slot]) => slot === shellSidebarPluginEntrySlot)?.[1];
-    const isVisible = sidebarRegistration?.when as (props: { hiddenEntryIds?: ReadonlySet<string> }) => boolean;
-    expect(isVisible({})).toBe(true);
-    expect(isVisible({ hiddenEntryIds: new Set([String(sidebarRegistration?.id)]) })).toBe(false);
     expect(keyed).toHaveBeenCalledWith(
       shellPluginPageSlot,
       expect.objectContaining({ id: expect.stringContaining('.page'), key: 'release-checker/release.page' }),

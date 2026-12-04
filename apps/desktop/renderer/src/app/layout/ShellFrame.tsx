@@ -15,7 +15,8 @@ export function ShellFrame({
   sidebarCollapsed = false,
   onToggleSidebar,
   showSidebarToggle = true,
-  navigationRail,
+  navigation,
+  sidebarNavigationRef,
   navigationActions,
   applicationMenu,
   toolbarTitle,
@@ -32,7 +33,8 @@ export function ShellFrame({
   sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
   showSidebarToggle?: boolean;
-  navigationRail?: ReactNode;
+  navigation?: ReactNode;
+  sidebarNavigationRef?: Ref<HTMLDivElement>;
   navigationActions?: ReactNode;
   applicationMenu?: ReactNode;
   toolbarTitle?: ReactNode;
@@ -42,11 +44,19 @@ export function ShellFrame({
   className?: string;
   inspectorOpen?: boolean;
 }) {
+  const { t } = useI18n();
   const showWindowControls = getDesktopPlatform() === 'win32';
   const insetHeaders = showWindowControls && Boolean(applicationMenu);
   const windowState = useDesktopWindowState();
   const windowMaximized = windowState.maximized || windowState.fullScreen;
-  const sidebarToggleAction = showSidebarToggle ? onToggleSidebar : undefined;
+  const sidebarToggleLabel = t(sidebarCollapsed ? 'shell.sidebar.expand' : 'shell.sidebar.collapse');
+  const sidebarToggle = showSidebarToggle && onToggleSidebar ? (
+    <ShortcutTooltip commandId="layout.toggleSidebar" label={sidebarToggleLabel} placement="bottom">
+      <IconButton label={sidebarToggleLabel} title="" className="app-shell-icon-control" onClick={onToggleSidebar}>
+        <PanelLeft size={16} />
+      </IconButton>
+    </ShortcutTooltip>
+  ) : null;
   const rootClassName = [
     'app-shell',
     'desktop-agent-page',
@@ -54,7 +64,6 @@ export function ShellFrame({
     windowState.fullScreen ? 'app-shell--window-fullscreen' : '',
     windowState.focused ? 'app-shell--window-focused' : '',
     inspectorOpen ? 'app-shell--inspector-open' : '',
-    navigationRail ? 'app-shell--with-navigation' : '',
     insetHeaders ? 'app-shell--inset-headers' : '',
     className,
   ]
@@ -79,21 +88,21 @@ export function ShellFrame({
         <div className="app-topbar__brand">
           <TitlebarNavigation
             actions={navigationActions}
-            sidebarCollapsed={sidebarCollapsed}
-            showSidebarToggle={showSidebarToggle}
+            navigation={navigation}
+            sidebarToggle={sidebarToggle}
             onNewChat={sidebarCollapsed && showSidebarToggle ? onNewChat : undefined}
-            onToggleSidebar={sidebarToggleAction}
           />
         </div>
         {insetHeaders ? applicationMenu : contentHeader}
         {insetHeaders ? null : workspaceHeader}
         {showWindowControls ? <WindowControls maximized={windowMaximized} /> : null}
+        <div className="app-topbar__drag-region" aria-hidden="true" />
       </header>
-      {navigationRail}
       <div className={`app-workbench ${inspectorOpen ? '' : 'app-workbench--inspector-closed'}`}>
         {insetHeaders ? contentHeader : null}
         {insetHeaders ? workspaceHeader : null}
         {children}
+        {sidebarNavigationRef ? <div className="app-sidebar-navigation" ref={sidebarNavigationRef} /> : null}
       </div>
     </div>
   );
@@ -101,43 +110,28 @@ export function ShellFrame({
 
 function TitlebarNavigation({
   actions,
+  navigation,
   onNewChat,
-  sidebarCollapsed,
-  showSidebarToggle,
-  onToggleSidebar,
+  sidebarToggle,
 }: {
   actions?: ReactNode;
+  navigation?: ReactNode;
   onNewChat?: () => void;
-  sidebarCollapsed: boolean;
-  showSidebarToggle: boolean;
-  onToggleSidebar?: () => void;
+  sidebarToggle?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
     <div className="app-topbar__nav">
       {actions}
-      {showSidebarToggle && onToggleSidebar ? (
-        <ShortcutTooltip
-          commandId="layout.toggleSidebar"
-          label={sidebarCollapsed ? t('shell.sidebar.expand') : t('shell.sidebar.collapse')}
-        >
-          <IconButton
-            label={sidebarCollapsed ? t('shell.sidebar.expand') : t('shell.sidebar.collapse')}
-            title=""
-            className="app-shell-icon-control"
-            onClick={onToggleSidebar}
-          >
-            <PanelLeft size={16} />
-          </IconButton>
-        </ShortcutTooltip>
-      ) : null}
+      {sidebarToggle}
       {onNewChat ? (
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')}>
-          <IconButton title="" label={t('app.newChat')} className="app-shell-icon-control app-topbar__new-chat" onClick={onNewChat}>
+          <IconButton title="" label={t('app.newChat')} className="app-shell-icon-control" onClick={onNewChat}>
             <Plus size={15} />
           </IconButton>
         </ShortcutTooltip>
       ) : null}
+      {navigation}
     </div>
   );
 }

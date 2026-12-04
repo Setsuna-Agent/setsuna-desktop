@@ -14,12 +14,14 @@ type DesktopPanelResizeOptions = {
   bottomPanelVisible?: boolean;
   sidebarManuallyCollapsed?: boolean;
   sidebarManuallyExpanded?: boolean;
+  workspaceWithinContent?: boolean;
   workspaceVisible?: boolean;
 };
 
 const SIDEBAR_WIDTH_VARIABLES = ['--app-sidebar-width', '--app-topbar-sidebar-width'] as const;
-const SIDEBAR_MIN_WIDTH = 208;
+const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 360;
+const SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
 export const WORKBENCH_MAIN_MIN_WIDTH = 420;
 export const WORKBENCH_SPLIT_MAIN_MIN_WIDTH = 520;
 const WORKBENCH_MAIN_MIN_HEIGHT = 260;
@@ -30,14 +32,27 @@ const TERMINAL_MAX_HEIGHT = 520;
 
 export function useDesktopPanelResize(
   shellRef: RefObject<HTMLDivElement | null>,
-  { bottomPanelVisible = true, sidebarManuallyCollapsed = false, sidebarManuallyExpanded = false, workspaceVisible = true }: DesktopPanelResizeOptions = {},
+  {
+    bottomPanelVisible = true,
+    sidebarManuallyCollapsed = false,
+    sidebarManuallyExpanded = false,
+    workspaceWithinContent = false,
+    workspaceVisible = true,
+  }: DesktopPanelResizeOptions = {},
 ) {
-  const [sidebarWidth, setSidebarWidth] = useState(240);
-  const defaultWorkspaceWidth = useCallback(() => workspaceDefaultWidthForLayout({
-    sidebarWidth: sidebarManuallyCollapsed ? 0 : sidebarWidth,
-    viewportWidth: readWorkbenchWidth(shellRef.current),
-    keepSidebarExpanded: sidebarManuallyExpanded,
-  }), [shellRef, sidebarManuallyCollapsed, sidebarManuallyExpanded, sidebarWidth]);
+  const [sidebarWidth, setSidebarWidth] = useState(248);
+  const contentSidebarWidth = useCallback((viewportWidth: number) => {
+    const fits = canFitWorkbenchSidebar({ sidebarWidth, viewportWidth });
+    return !sidebarManuallyCollapsed && (sidebarManuallyExpanded || fits) ? sidebarWidth : 0;
+  }, [sidebarManuallyCollapsed, sidebarManuallyExpanded, sidebarWidth]);
+  const defaultWorkspaceWidth = useCallback(() => {
+    const viewportWidth = readWorkbenchWidth(shellRef.current);
+    return workspaceDefaultWidthForLayout({
+      sidebarWidth: workspaceWithinContent ? contentSidebarWidth(viewportWidth) : sidebarManuallyCollapsed ? 0 : sidebarWidth,
+      viewportWidth,
+      keepSidebarExpanded: workspaceWithinContent || sidebarManuallyExpanded,
+    });
+  }, [contentSidebarWidth, shellRef, sidebarManuallyCollapsed, sidebarManuallyExpanded, sidebarWidth, workspaceWithinContent]);
   const [workspaceWidth, setWorkspaceWidth] = useState(defaultWorkspaceWidth);
   const preferredWorkspaceWidthRef = useRef<number | null>(null);
   const [workspaceRestoreWidth, setWorkspaceRestoreWidth] = useState<number | null>(null);
@@ -87,14 +102,19 @@ export function useDesktopPanelResize(
 
   const clampWorkspaceWidth = useCallback(
     (value: number) => {
+      const viewportWidth = readWorkbenchWidth(shellRef.current);
       const layout = {
-        sidebarWidth: sidebarManuallyExpanded ? sidebarWidth : readShellPixelVariable(shellRef.current, '--app-sidebar-width', sidebarWidth),
-        viewportWidth: readWorkbenchWidth(shellRef.current),
+        sidebarWidth: workspaceWithinContent
+          ? contentSidebarWidth(viewportWidth)
+          : sidebarManuallyExpanded ? sidebarWidth : readShellPixelVariable(shellRef.current, '--app-sidebar-width', sidebarWidth),
+        viewportWidth,
       };
       const clamped = clampWorkspaceWidthForLayout(value, layout);
-      return sidebarManuallyExpanded ? Math.min(clamped, workspaceMaxWidthForExpandedSidebar(layout)) : clamped;
+      return workspaceWithinContent || sidebarManuallyExpanded
+        ? Math.min(clamped, workspaceMaxWidthForExpandedSidebar(layout))
+        : clamped;
     },
-    [shellRef, sidebarManuallyExpanded, sidebarWidth],
+    [contentSidebarWidth, shellRef, sidebarManuallyExpanded, sidebarWidth, workspaceWithinContent],
   );
 
   const clampTerminalHeight = useCallback(
@@ -124,12 +144,13 @@ export function useDesktopPanelResize(
   );
   const updateWorkspacePreviewResize = useCallback(
     (value: number) => {
+      if (workspaceWithinContent) return;
       const nextCanFitSidebar = canWorkspaceKeepSidebarExpanded(value);
       if (workspacePreviewCanFitSidebarRef.current === nextCanFitSidebar) return;
       workspacePreviewCanFitSidebarRef.current = nextCanFitSidebar;
       setWorkspacePreviewWidth(value);
     },
-    [canWorkspaceKeepSidebarExpanded],
+    [canWorkspaceKeepSidebarExpanded, workspaceWithinContent],
   );
   const endWorkspacePreviewResize = useCallback(() => {
     workspacePreviewCanFitSidebarRef.current = null;
@@ -266,7 +287,9 @@ export function useDesktopPanelResize(
     workspaceMaxWidth,
     workspaceMaximized,
     workspaceSinglePane,
-    workspaceMinWidth: workspaceMinimumWidth(workbenchWidth - (sidebarManuallyExpanded ? sidebarWidth : 0)),
+    workspaceMinWidth: workspaceMinimumWidth(workbenchWidth - (
+      workspaceWithinContent ? contentSidebarWidth(workbenchWidth) : sidebarManuallyExpanded ? sidebarWidth : 0
+    )),
     workspaceLayoutWidth,
     workspaceWidth,
   };
@@ -352,6 +375,16 @@ function usePointerResize({
 
 function clampSidebarWidth(value: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(value)));
+}
+
+export function canFitWorkbenchSidebar({ sidebarWidth, viewportWidth, workspaceWidth = 0, mainMinWidth = WORKBENCH_MAIN_MIN_WIDTH }: {
+  sidebarWidth: number;
+  viewportWidth: number;
+  workspaceWidth?: number;
+  mainMinWidth?: number;
+}): boolean {
+  return viewportWidth > SIDEBAR_AUTO_COLLAPSE_WIDTH
+    && viewportWidth >= sidebarWidth + workspaceWidth + mainMinWidth;
 }
 
 function workspaceDefaultWidthForLayout({ sidebarWidth, viewportWidth: availableViewportWidth, keepSidebarExpanded = false }: {
@@ -451,7 +484,7 @@ function viewportWidth(): number {
   return typeof window === 'undefined' ? WORKSPACE_MIN_WIDTH + SIDEBAR_MAX_WIDTH + WORKBENCH_SPLIT_MAIN_MIN_WIDTH : window.innerWidth * pageScaleInverse();
 }
 
-/** Use the content surface width so the global navigation rail never consumes panel space. */
+/** Use the workbench client width after accounting for native window borders. */
 export function readWorkbenchWidth(shell: HTMLElement | null): number {
   return shell?.querySelector<HTMLElement>('.app-workbench')?.clientWidth ?? shell?.clientWidth ?? viewportWidth();
 }

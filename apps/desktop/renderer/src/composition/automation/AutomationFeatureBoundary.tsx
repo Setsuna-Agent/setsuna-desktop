@@ -21,9 +21,10 @@ export function AutomationRouteAdapter(props: AppRouteContentProps) {
     if (selected) await reloadThreads();
     return selected;
   }, [props.onSelectConversation, reloadThreads]);
-  if (!client) return <main className="automation-main automation-loading" role="alert">{t('feature.automation.unavailable')}</main>;
+  if (!client) return <main className="automation-loading" role="alert">{t('feature.automation.unavailable')}</main>;
   return <AutomationPage client={client} threadId={props.runtime.currentThread?.id} openConversation={openConversation}
     ModelPicker={AutomationModelPicker}
+    renderSidebar={props.renderAutomationSidebar}
     onSelectStarterPrompt={props.setDraft}
     renderToolbar={(toolbar) => <FeatureRouteTopbar {...toolbar} />}
     renderConversation={(starterContent, starterFooter, turnNavigationRequest) => <ChatRouteAdapter {...props}

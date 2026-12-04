@@ -3,6 +3,7 @@ import type { PullRequestsRendererHost } from '../../src/renderer/host.js';
 import { PullRequestsHostContext } from '../../src/renderer/context.js';
 
 export const rendererHost: PullRequestsRendererHost = {
+  Sidebar: ({ children }) => <aside>{children}</aside>,
   Markdown: ({ content }) => <div>{content}</div>,
   PageHeader: ({ title }) => <h2>{title}</h2>,
   CodePatch: ({ patch }) => <pre>{patch}</pre>,

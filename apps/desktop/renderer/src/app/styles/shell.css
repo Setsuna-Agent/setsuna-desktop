@@ -1,53 +1,17 @@
 .app-shell {
-  --app-navigation-width: 0px;
-  --app-workbench-inset: 0px;
+  --app-sidebar-navigation-height: 50px;
   --app-sidebar-motion-duration: 220ms;
   --app-sidebar-motion-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --app-pane-edge-color: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 8%));
 
   display: grid;
-  grid-template-columns: var(--app-navigation-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--app-topbar-height) minmax(0, 1fr);
   width: 100%;
   height: 100%;
   overflow: hidden;
-  /* 无导航栏时沿用不透明的侧栏基底。 */
   background: var(--app-sidebar-bg);
   font-weight: var(--app-font-weight);
-}
-
-.app-shell--with-navigation {
-  --app-navigation-width: 48px;
-  --app-workbench-inset: 4px;
-  --app-navigation-surface-opacity: 100%;
-
-  position: relative;
-  isolation: isolate;
-  background: transparent;
-}
-
-:root[data-theme='light'] .app-shell--with-navigation.app-shell--window-focused {
-  --app-navigation-surface-opacity: 80%;
-}
-
-.app-shell--with-navigation::before {
-  /* 外框只绘制在工作台外，避免背景重叠后不透明度升高；圆角与工作台共用。 */
-  position: absolute;
-  z-index: -1;
-  inset: var(--app-topbar-height) var(--app-workbench-inset) var(--app-workbench-inset) var(--app-navigation-width);
-  border-radius: var(--app-radius-container);
-  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--app-shell-bg) var(--app-navigation-surface-opacity), transparent);
-  content: '';
-  pointer-events: none;
-}
-
-.app-shell--with-navigation > .app-workbench {
-  margin: 0 var(--app-workbench-inset) var(--app-workbench-inset) 0;
-  border-radius: var(--app-radius-container);
-  background: color-mix(in srgb, var(--app-sidebar-bg) var(--app-navigation-surface-opacity), transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--desktop-agent-sidebar-edge) 50%, transparent),
-    var(--app-shadow-workbench);
-  overflow: hidden;
 }
 
 :root[data-desktop-platform='win32'] .app-shell:not(.app-shell--window-maximized) {
@@ -56,24 +20,60 @@
   border-radius: var(--app-window-radius);
 }
 
+/* One edge connects the titlebar and sidebar across their shared boundary. */
+.app-shell:has(> .app-workbench > .app-sidebar-slot)::after {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  justify-self: start;
+  z-index: 41;
+  width: 1px;
+  translate: var(--app-sidebar-width) 0;
+  background: var(--app-pane-edge-color);
+  pointer-events: none;
+  transition:
+    translate var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing),
+    opacity 110ms ease;
+  content: '';
+}
+
+.app-shell--inset-headers:has(> .app-workbench > .app-sidebar-slot)::after {
+  grid-row: 2 / -1;
+}
+
+.desktop-agent-page--sidebar-collapsed:has(> .app-workbench > .app-sidebar-slot)::after {
+  opacity: 0;
+}
+
+body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sidebar-slot)::after {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell:has(> .app-workbench > .app-sidebar-slot)::after {
+    transition: none;
+  }
+}
+
 .app-topbar {
-  --app-topbar-leading-width: calc(var(--app-navigation-width) + var(--app-topbar-sidebar-width, var(--app-sidebar-width)));
-  --app-topbar-trailing-width: calc(var(--app-titlebar-control-width) + var(--app-workbench-inset));
+  --app-topbar-leading-width: var(--app-topbar-sidebar-width, var(--app-sidebar-width));
+  --app-topbar-leading-track: minmax(var(--app-topbar-leading-width), max-content);
+  --app-topbar-trailing-width: var(--app-titlebar-control-width);
+  --app-topbar-content-padding: 12px;
 
   display: grid;
   grid-column: 1 / -1;
   grid-row: 1;
   position: relative;
   z-index: 40;
-  /* 侧边栏折叠时原生控件仍然可见，因此只有标题栏主轨道可以收缩。 */
+  /* The mode and window controls set the minimum usable titlebar space. */
   grid-template-columns:
-    var(--app-topbar-leading-width)
-    minmax(0, 1fr)
-    min(max(0px, calc(var(--desktop-agent-workspace-width) - var(--app-titlebar-control-width))), max(0px, calc(100% - var(--app-topbar-leading-width) - var(--app-topbar-trailing-width))))
+    var(--app-topbar-leading-track)
+    minmax(var(--app-topbar-content-min-width, 0px), 1fr)
+    minmax(0px, max(0px, calc(var(--desktop-agent-workspace-width) - var(--app-titlebar-control-width))))
     var(--app-topbar-trailing-width);
   min-width: 0;
   height: var(--app-topbar-height);
-  background: transparent;
+  background: var(--desktop-agent-main-bg);
   border-bottom: 0;
   transition: grid-template-columns var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
   -webkit-app-region: drag;
@@ -95,7 +95,8 @@
   grid-column: 1;
   padding: 0 var(--app-topbar-item-gap) 0 var(--app-topbar-native-controls-inset);
   color: var(--app-sidebar-text);
-  background: transparent;
+  background: linear-gradient(to right,
+    var(--app-sidebar-bg) var(--app-topbar-leading-width), transparent var(--app-topbar-leading-width));
   font-weight: 500;
   overflow: hidden;
 }
@@ -199,7 +200,7 @@
   grid-column: 2;
   position: relative;
   justify-content: flex-end;
-  padding: 0 12px;
+  padding: 0 var(--app-topbar-content-padding);
   border-radius: 0;
   background: transparent;
   overflow: hidden;
@@ -212,18 +213,8 @@
   flex: 0 0 auto;
 }
 
-/* Slot 可能渲染为空；标题与右侧工具栏按实际内容共用同一条分隔线样式。 */
-.app-topbar__right:has(> .chat-toolbar-title:not(:empty), > .app-topbar__route-slot:not(:empty))::before,
-.app-topbar__workspace:not(:empty)::before {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 1px;
-  height: 18px;
-  background: var(--desktop-agent-sidebar-edge);
-  content: '';
-  pointer-events: none;
-  transform: translateY(-50%);
+.app-shell--inspector-open:not(.desktop-agent-page--workspace-focused) .app-topbar__workspace:not(:empty) {
+  border-inline-start: 1px solid var(--app-pane-edge-color);
 }
 
 .app-topbar__workspace {
@@ -299,11 +290,6 @@
   background: var(--desktop-agent-control-hover-bg);
 }
 
-.desktop-agent-page--sidebar-collapsed .app-topbar {
-  /* 折叠导航已包含窗口左侧留白，不再叠加下方独立导航栏的宽度。 */
-  --app-topbar-leading-width: var(--app-topbar-collapsed-leading-width);
-}
-
 .desktop-agent-page--sidebar-collapsed .app-topbar__brand {
   gap: var(--app-topbar-item-gap);
   padding-right: var(--app-topbar-navigation-divider-inset);
@@ -311,7 +297,7 @@
   background: transparent;
 }
 
-/* Resolve the dependent collapsed-header width at the root too, including portal titles. */
+/* Fullscreen leaves the whole leading edge available to the navigation controls. */
 :root[data-desktop-platform='darwin']:has(.app-shell--window-fullscreen) {
   --app-topbar-native-controls-inset: 12px;
 }
@@ -332,7 +318,7 @@
   justify-content: flex-end;
   gap: var(--app-toolbar-action-gap);
   height: 100%;
-  padding-right: calc(var(--app-topbar-item-gap) + var(--app-workbench-inset));
+  padding-right: var(--app-topbar-item-gap);
   background: transparent;
 }
 
@@ -343,7 +329,7 @@
 
 .app-workbench {
   display: grid;
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 2;
   position: relative;
   grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr) var(--desktop-agent-workspace-width);
@@ -390,12 +376,6 @@
   box-shadow: var(--app-shadow-popover);
 }
 
-@media (min-width: 761px) {
-  .app-sidebar-slot {
-    box-shadow: inset -1px 0 color-mix(in srgb, var(--desktop-agent-sidebar-edge) 50%, transparent);
-  }
-}
-
 body.desktop-agent-sidebar-resizing .app-workbench,
 body.desktop-agent-workspace-resizing .app-workbench,
 body.desktop-terminal-resizing .app-workbench {
@@ -409,6 +389,26 @@ body.desktop-agent-workspace-resizing .app-topbar {
 
 .app-workbench--inspector-closed {
   grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr) 0;
+}
+
+/* Let full-width settings surfaces meet the window edge when the titlebar has no page controls. */
+@media (width > 760px) {
+  .desktop-agent-page--settings-open:not(.app-shell--inset-headers):has(
+    > .app-workbench > .desktop-settings-panel > .chat-user-settings__content--wide
+  ):not(:has(
+    > .app-topbar > .app-topbar__right > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
+    > .app-topbar > .app-topbar__workspace:not(:empty)
+  )) {
+    > .app-topbar {
+      background: transparent;
+    }
+
+    > .app-workbench > .desktop-settings-panel {
+      --sd-settings-titlebar-inset: calc(var(--app-topbar-height) - 16px);
+      height: auto;
+      margin-block-start: calc(-1 * var(--app-topbar-height));
+    }
+  }
 }
 
 .app-design-route-layer {
@@ -433,6 +433,81 @@ body.desktop-agent-workspace-resizing .app-topbar {
   min-height: 0;
   min-width: 0;
   background: var(--app-bg);
+}
+
+.app-design-route:has(> [data-design-workspace-surface='canvas']) {
+  --design-titlebar-inset: calc(var(--app-topbar-height) + var(--app-design-inset-header-height, 0px));
+  grid-row: 1 / -1;
+  margin-block-start: calc(-1 * var(--app-topbar-height));
+}
+
+/* The native drag strip and navigation remain above the canvas. */
+.app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']) > .app-topbar {
+  --app-text: light-dark(#242424, #ffffff);
+  --app-text-muted: light-dark(#545454, #b5b5b5);
+  background: transparent;
+}
+
+.app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) .design-workspace__editing:not([inert]) .design-editor__stage[data-design-appearance='light']) > .app-topbar {
+  color-scheme: light;
+}
+
+.app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) .design-workspace__editing:not([inert]) .design-editor__stage[data-design-appearance='dark']) > .app-topbar {
+  color-scheme: dark;
+}
+
+.app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) .design-workspace__editing:not([inert]) .design-editor__layers[data-fullscreen]) > .app-topbar {
+  color-scheme: inherit;
+}
+
+.app-topbar__drag-region {
+  display: none;
+}
+
+/* Keep a drag area between the editing tools and the right-hand actions. */
+@media (min-width: 1200px) {
+  .app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']):not(:has(
+    > .app-topbar > .app-topbar__right > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
+    > .app-workbench > .app-content-header > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty),
+    > .app-workbench > .app-design-route-layer .design-workspace__editing:not([inert]) .design-editor__layers[data-fullscreen]
+  )) {
+    --design-titlebar-controls: merged;
+    --design-titlebar-tools-start: calc(var(--app-topbar-native-controls-inset) + 4 * var(--app-topbar-navigation-control-size));
+    --design-titlebar-actions-width: 176px;
+    --design-titlebar-drag-width: 64px;
+    --design-titlebar-trailing-inset: calc(var(--app-titlebar-control-width) + var(--app-topbar-item-gap));
+
+    &.app-shell--inset-headers {
+      --design-titlebar-tools-start: max(36%, 360px);
+    }
+
+    > .app-topbar {
+      pointer-events: none;
+      -webkit-app-region: no-drag;
+    }
+
+    > .app-topbar > :is(.app-topbar__brand, .app-menu-bar, .app-window-controls) {
+      pointer-events: auto;
+    }
+
+    > .app-topbar > :is(.app-topbar__brand, .app-menu-bar) {
+      -webkit-app-region: drag;
+    }
+
+    > .app-topbar > .app-menu-bar {
+      justify-self: start;
+    }
+
+    > .app-topbar > .app-topbar__drag-region {
+      display: block;
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: calc(var(--design-titlebar-trailing-inset) + var(--design-titlebar-actions-width));
+      inline-size: var(--design-titlebar-drag-width);
+      pointer-events: auto;
+      -webkit-app-region: drag;
+    }
+  }
 }
 
 .app-sidebar-slot {
@@ -499,6 +574,17 @@ body.desktop-agent-workspace-resizing .app-topbar {
   width: 10px;
   height: 100%;
   cursor: col-resize;
+}
+
+.app-sidebar-resize-slot {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  position: relative;
+  pointer-events: none;
+}
+
+.app-sidebar-resize-slot > .desktop-agent-sidebar__resize-handle {
+  pointer-events: auto;
 }
 
 .desktop-agent-sidebar__resize-handle::after,
@@ -583,10 +669,9 @@ body.desktop-terminal-resizing {
 .desktop-agent-page--workspace-focused .desktop-workspace-panel:not(.desktop-workspace-panel--bottom-floating) {
   grid-column: 3;
   width: 100%;
-  border-left: 0;
-  box-shadow: none;
+  border-inline-start: 0;
 }
 
 .desktop-agent-page--workspace-focused:not(.app-shell--inset-headers) .app-topbar {
-  grid-template-columns: var(--app-topbar-leading-width) 0 minmax(0, 1fr) var(--app-topbar-trailing-width);
+  grid-template-columns: var(--app-topbar-leading-track) 0 minmax(0, 1fr) var(--app-topbar-trailing-width);
 }

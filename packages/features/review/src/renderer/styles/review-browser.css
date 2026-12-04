@@ -117,10 +117,25 @@ body.desktop-review-file-tree-resizing * {
   min-width: 0;
 }
 
+.desktop-review-file-tree__path {
+  width: 100%;
+}
+
+.desktop-review-file-tree__path :is(.desktop-workspace-file-path__directory, .desktop-workspace-file-path__separator) {
+  color: var(--app-text-muted);
+}
+
+.desktop-review-file-tree__path .desktop-workspace-file-path__filename {
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .desktop-review-file-tree__row .desktop-review-change-counts {
   gap: 4px;
-  font-size: 10px;
-  line-height: 14px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .desktop-review-file-tree__empty {

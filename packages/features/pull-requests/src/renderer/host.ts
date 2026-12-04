@@ -18,6 +18,7 @@ export type PullRequestCommentInputProps = {
   onChange(value: string, quotes?: PullRequestQuoteReference[]): void; onSubmit(): void;
 };
 export type PullRequestsRendererHost = {
+  Sidebar: ComponentType<{ className?: string; children: ReactNode }>;
   PageHeader: ComponentType<SettingsPageHeaderProps>;
   Markdown: ComponentType<{ content: string; baseUrl: string }>;
   CodePatch: ComponentType<PullRequestPatchViewProps>;

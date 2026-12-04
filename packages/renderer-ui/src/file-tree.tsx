@@ -22,6 +22,13 @@ export const FileTreeSurface = forwardRef<HTMLDivElement, SurfaceProps>(function
   </LayoutGroup></FileTreeLayoutContext.Provider>;
 });
 
+/** Owns one guide for an expanded directory, spanning its visible descendants. */
+export function FileTreeChildren({ parentDepth, children }: { parentDepth: number; children: ReactNode }) {
+  return <div className="sd-file-tree__children" style={{ '--sd-file-tree-parent-depth': parentDepth } as CSSProperties}>
+    {children}
+  </div>;
+}
+
 type FileTreeRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   depth: number;
   expanded?: boolean;
@@ -31,11 +38,12 @@ type FileTreeRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'
   /** Files have a default icon; directories omit it. null removes the icon slot. */
   icon?: ReactNode;
   label: ReactNode;
+  fileStatus?: string;
   extra?: ReactNode;
 };
 
 export const FileTreeRow = forwardRef<HTMLButtonElement, FileTreeRowProps>(function FileTreeRow({
-  depth, expanded, selected = false, animateEntry = true, icon, label, extra, className, style, disabled, ...props
+  depth, expanded, selected = false, animateEntry = true, icon, label, fileStatus, extra, className, style, disabled, ...props
 }, ref) {
   const reduce = useReducedMotion();
   const layoutDependency = useContext(FileTreeLayoutContext);
@@ -51,9 +59,6 @@ export const FileTreeRow = forwardRef<HTMLButtonElement, FileTreeRowProps>(funct
       style={{ '--sd-file-tree-depth': depth, ...style } as CSSProperties}>
       {selected ? <motion.span aria-hidden="true" className="sd-file-tree__selection" layoutId="selection"
         layoutDependency={layoutDependency} initial={false} transition={reduce ? { duration: 0 } : SPRING_LAYOUT} /> : null}
-      {depth > 0 ? <motion.span aria-hidden="true" className="sd-file-tree__branch"
-        initial={reduce || !animateEntry ? false : { opacity: 0, scaleY: 0 }} animate={{ opacity: 1, scaleY: 1 }}
-        transition={{ duration: reduce ? 0 : 0.3, ease: 'easeOut' }} /> : null}
       {directory ? <motion.span aria-hidden="true" className="sd-file-tree__chevron"
         animate={{ rotate: expanded ? 90 : 0 }} transition={reduce ? { duration: 0 } : iconSpring}>
         <ChevronRight size={14} />
@@ -61,7 +66,7 @@ export const FileTreeRow = forwardRef<HTMLButtonElement, FileTreeRowProps>(funct
       {rowIcon != null ? <span aria-hidden="true" className="sd-file-tree__icon">
         {rowIcon}
       </span> : null}
-      <span className="sd-file-tree__label">{label}</span>
+      <span className="sd-file-tree__label" data-sd-file-status={fileStatus}>{label}</span>
       {extra ? <span className="sd-file-tree__extra">{extra}</span> : null}
     </button>
   </motion.div>;

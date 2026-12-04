@@ -54,15 +54,21 @@ export function findChatMessageAnchorTarget(viewport: HTMLElement, anchor?: Chat
 
 export function readVisibleChatMessageAnchor(viewport: HTMLElement): ChatMessageScrollAnchor | undefined {
   const bounds = viewport.getBoundingClientRect();
-  if (bounds.bottom <= bounds.top) return undefined;
+  const inverse = pageScaleInverse();
+  const visibleTop = bounds.top + chatViewportTopInset(viewport) / inverse;
+  if (bounds.bottom <= visibleTop) return undefined;
   for (const node of viewport.querySelectorAll<HTMLElement>(messageSelector)) {
     const message = node.getBoundingClientRect();
     if (message.top >= bounds.bottom) break;
-    if (node.dataset.messageId && message.height > 0 && message.bottom > bounds.top) {
-      return { id: node.dataset.messageId, offset: (message.top - bounds.top) * pageScaleInverse() };
+    if (node.dataset.messageId && message.height > 0 && message.bottom > visibleTop) {
+      return { id: node.dataset.messageId, offset: (message.top - bounds.top) * inverse };
     }
   }
   return undefined;
+}
+
+export function chatViewportTopInset(viewport: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(viewport).scrollPaddingBlockStart) || 0;
 }
 
 export function chatMessageAnchorTop(viewport: HTMLElement, target: HTMLElement, offset: number): number {

@@ -22,5 +22,6 @@ export function useConnection(client: PullRequestsClient, state: PullRequestConn
     };
     return { ...client, publish: guard(client.publish), act: guard(client.act), react: guard(client.react), mergeMessage: guard(client.mergeMessage) };
   }, [client, refresh]);
-  return { ...snapshot, refresh, client: accountClient };
+  const checking = !snapshot.connection && (!snapshot.error || snapshot.pending);
+  return { ...snapshot, checking, refresh, client: accountClient };
 }

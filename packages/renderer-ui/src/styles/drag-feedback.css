@@ -41,7 +41,6 @@
   animation: none !important;
 }
 
-.sd-drag-preview .sd-file-tree__branch,
 .sd-drag-preview .sd-file-tree__selection { display: none; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,7 @@
 @import "../../shared/find/content-find.css";
 @import "./shell.css";
 @import "./windows-shell.css";
+@import "./conversation-content.css";
 @import "./navigation.css";
 
 .app-blank-surface {

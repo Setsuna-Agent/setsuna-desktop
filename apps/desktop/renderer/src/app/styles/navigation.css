@@ -1,61 +1,226 @@
-.app-navigation {
+.app-sidebar-navigation {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  align-self: end;
+  align-items: center;
+  height: var(--app-sidebar-navigation-height);
+  min-width: 0;
+  padding-block: 6px 8px;
+  padding-inline: 8px;
+  overflow: hidden;
+  z-index: 3;
+  background: linear-gradient(
+    var(--app-sidebar-bg),
+    color-mix(in srgb, var(--app-sidebar-bg) 97%, var(--app-sidebar-text)) 16px
+  );
+}
+
+.app-sidebar-navigation:empty {
+  display: none;
+}
+
+.app-workbench:has(> .app-sidebar-navigation:not(:empty)) > .app-sidebar-slot > .app-sidebar {
+  padding-block-end: var(--app-sidebar-navigation-height);
+}
+
+.app-navigation__shortcuts {
   position: relative;
   display: flex;
-  grid-column: 1;
-  grid-row: 2;
-  flex-direction: column;
   align-items: center;
-  min-height: 0;
-  padding: 8px 0;
+  min-width: 0;
+  gap: 3px;
+  padding: 2px 4px;
   color: var(--app-sidebar-text-secondary);
   user-select: none;
 }
 
-.app-navigation__routes,
-.app-navigation__plugins,
-.app-navigation__app-order,
-.app-navigation__footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 8px;
-  width: 100%;
+.app-navigation__shortcuts--titlebar {
+  width: max-content;
+  max-width: max(26px, min(
+    calc(var(--app-navigation-titlebar-space, var(--app-scaled-viewport-width)) / 3),
+    var(--app-navigation-titlebar-budget, var(--app-scaled-viewport-width))
+  ));
+  padding: 0;
+  -webkit-app-region: no-drag;
 }
 
-.app-navigation__viewport {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+.app-shell--inspector-open:not(.app-shell--inset-headers, .desktop-agent-page--workspace-focused)
+  > .app-topbar:has(.app-navigation__shortcuts--titlebar) {
+  --app-topbar-content-min-width: calc(var(--app-topbar-navigation-control-size) + 2 * var(--app-topbar-content-padding));
+  --app-navigation-titlebar-space: calc(var(--app-scaled-viewport-width) - var(--desktop-agent-workspace-width));
+  --app-navigation-titlebar-controls-space: calc(
+    var(--app-navigation-titlebar-space) - var(--app-topbar-native-controls-inset)
+    - var(--app-topbar-navigation-divider-inset) - var(--app-topbar-content-min-width)
+  );
+  /* At high density zoom, tighten the five leading controls before moving the workspace boundary. */
+  --app-navigation-leading-control-size: var(--app-topbar-navigation-control-size);
+  --app-navigation-leading-control-slot: clamp(24px,
+    calc((var(--app-navigation-titlebar-controls-space) - 26px) / 5),
+    calc(var(--app-topbar-navigation-control-size) + var(--app-topbar-navigation-item-gap))
+  );
+  --app-navigation-titlebar-budget: calc(var(--app-navigation-titlebar-controls-space) - 5 * var(--app-navigation-leading-control-slot));
+
+  > .app-topbar__brand {
+    --app-topbar-navigation-control-size: min(var(--app-navigation-leading-control-size), var(--app-navigation-leading-control-slot));
+    --app-topbar-navigation-item-gap: calc(var(--app-navigation-leading-control-slot) - var(--app-topbar-navigation-control-size));
+  }
+}
+
+.app-floating-sidebar-navigation-layer {
+  position: fixed;
+  top: 4px;
+  left: 8px;
+  width: calc(var(--app-scaled-viewport-width) - 16px);
+  height: calc(var(--app-scaled-viewport-height) - 12px);
+  z-index: calc(var(--app-z-drag) - 1);
+  pointer-events: none;
+}
+
+.app-floating-sidebar-navigation {
+  position: absolute;
+  width: max-content;
+  max-width: min(360px, 100%);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+.app-floating-sidebar-navigation .app-navigation__shortcuts {
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow-popover);
+}
+
+.app-navigation__move.app-shell-icon-control.sd-button {
+  width: 20px;
+  min-width: 20px;
+  height: 26px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.app-navigation__move.app-shell-icon-control.sd-button:active {
+  cursor: grabbing;
+}
+
+.app-navigation__pinned-rail {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.app-navigation__pinned-rail[data-compact] {
+  visibility: hidden;
+}
+
+.app-navigation__pinned {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
-.app-navigation__viewport::-webkit-scrollbar {
-  display: none;
+.app-navigation__pinned-items {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 2px;
 }
 
-.app-navigation__routes {
-  padding-bottom: 8px;
-}
-
-.app-navigation__plugins {
+.app-navigation__pinned-item {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
   position: relative;
-  margin-top: 4px;
-  padding-top: 12px;
+  padding-inline: 1.5px;
+}
+
+.app-navigation__pinned-item > .sd-shortcut-tooltip-target {
+  display: flex;
+}
+
+.app-navigation__scroll.app-shell-icon-control.sd-button {
+  width: 18px;
+  min-width: 18px;
+  height: 26px;
+}
+
+.app-navigation__shortcuts .app-navigation__trigger.sd-button,
+.app-navigation__pinned-item .app-navigation__button.sd-button {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  border-radius: var(--app-toolbar-control-radius);
+}
+
+.app-navigation__pinned-item .app-navigation__button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app-navigation-popover.sd-popover {
+  --app-navigation-menu-available-width: calc(var(--radix-popover-content-available-width, 100vw) * var(--app-page-scale-inverse, 1));
+
+  width: max-content;
+  min-width: min(224px, var(--app-navigation-menu-available-width));
+  max-width: min(320px, var(--app-navigation-menu-available-width));
+  max-height: var(--radix-popover-content-available-height, 70vh);
+  padding: 6px;
+  overflow: auto;
+}
+
+.app-navigation__menu {
+  display: grid;
+  gap: 6px;
+}
+
+.app-navigation__floating-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 7px;
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.app-navigation__floating-setting > .sd-switch {
+  zoom: 0.75;
+}
+
+.app-navigation__menu-actions, .app-navigation__app-order {
+  display: grid;
+  gap: 2px;
 }
 
 .app-navigation__app-order { position: relative; }
-.app-navigation__app-order:empty { display: none; }
+.app-navigation__plugins:has(.app-navigation__app-order:empty) { display: none; }
 
-.app-navigation__plugins::before {
-  position: absolute;
-  top: 0;
-  width: 24px;
-  height: 1px;
-  background: var(--desktop-agent-sidebar-edge);
-  content: '';
+.app-navigation__menu-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-inline-end: 4px;
+  border-radius: var(--app-radius-sm);
+}
+
+.app-navigation__menu-row:is(:hover, :has(> :focus-visible, > [data-overlay-open])) {
+  background: var(--app-toolbar-control-hover-bg);
+}
+
+.app-navigation__menu-row:has(> .app-navigation__button.is-active) {
+  background: var(--app-toolbar-control-active-bg);
+}
+
+.app-navigation__entry-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .app-navigation__button.sd-button {
@@ -64,9 +229,6 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
   padding: 0;
   border: 0;
   border-radius: 10px;
@@ -75,13 +237,52 @@
 }
 
 .app-navigation__button.sd-button:is(:hover, [data-overlay-open]):not(:disabled) {
-  color: var(--app-text);
+  color: var(--app-sidebar-text);
   background: var(--app-toolbar-control-hover-bg);
 }
 
 .app-navigation__button.sd-button.is-active:not(:disabled) {
   color: var(--app-text);
   background: var(--app-toolbar-control-active-bg);
+}
+
+.sd-drag-preview .app-navigation__pinned-item .app-navigation__button.sd-button {
+  background: transparent;
+}
+
+.app-navigation__menu-row > .app-navigation__button.sd-button {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 30px;
+  height: auto;
+  padding: 4px 7px;
+  gap: 8px;
+  border-radius: var(--app-radius-sm);
+  text-align: start;
+}
+
+.app-navigation__menu-row > .app-navigation__button > :not(.app-navigation__entry-label) {
+  flex-shrink: 0;
+}
+
+.app-navigation__menu-row > .sd-button:is(.app-navigation__button, .app-navigation__pin):is(:hover, :active, [data-overlay-open], .is-active):not(:disabled) {
+  background: transparent;
+}
+
+.app-navigation__pin.sd-button {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--app-text-muted);
+}
+
+.app-navigation__pin.sd-button[aria-pressed='true'] {
+  color: var(--app-text);
 }
 
 .app-navigation__button > svg {
@@ -98,26 +299,21 @@
   stroke-width: 1.7;
 }
 
-.app-navigation__button[draggable='true'] {
-  cursor: grab;
-}
-
-.app-navigation__button[data-dragging='true'] {
-  background: var(--sd-drag-placeholder) !important;
+.app-navigation__menu-row:has(> .app-navigation__button[data-dragging='true']) {
+  background: var(--sd-drag-placeholder);
   outline: 1px dashed var(--sd-drag-outline);
   outline-offset: -1px;
-  cursor: grabbing;
 }
 
-.app-navigation__button[data-dragging='true'] > * {
+.app-navigation__menu-row:has(> [data-dragging='true']) > * {
   opacity: 0;
 }
 
 .app-navigation__avatar {
   display: block;
   flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
+  width: 18px;
+  height: 18px;
   overflow: hidden;
   border-radius: 50%;
 }
@@ -137,8 +333,4 @@
 .app-navigation__button.sd-button:focus-visible {
   outline: 0;
   box-shadow: var(--app-focus-ring);
-}
-
-.app-navigation .sd-shortcut-tooltip-target {
-  display: flex;
 }

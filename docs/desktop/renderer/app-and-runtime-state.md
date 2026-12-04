@@ -94,7 +94,7 @@ Updater 不进入 App controller。Renderer composition 注入宿主 capability�
 | `AppRouteContent.tsx` | Chat、设置、能力和自动任务等普通 view 选择 |
 | `AppChatSurface.tsx` | Chat surface 组合 |
 | `AppSidebarSurface.tsx` | 仅在聊天页组合项目、置顶和会话列表；插件页由能力模块持有侧栏，PR 与独立插件页面不挂载聊天侧栏 |
-| `AppNavigationRail.tsx` | 常驻全局图标栏、插件页面入口及底部设置菜单 |
+| `AppNavigation.tsx` | 左上角对话与设计切换、左栏底部的常用应用与主题切换、更多菜单 |
 | `AboutDialog.tsx` | 全局图标栏“更多操作”中的应用信息弹窗；复用正式图标，从根 package.json 读取版本、作者与许可证，外部链接经 preload 打开 |
 | `AppWorkspaceToolbar.tsx` | Workspace toolbar |
 | `AppChatToolbarTitle.tsx` | 项目内外的对话标题及重命名、归档菜单 |
@@ -115,7 +115,7 @@ Layout 只组合已经定义清楚的状态和 callback，不在 render 中发�
 
 全局导航默认用 `Cmd/Ctrl+1` 到 `Cmd/Ctrl+5` 依次打开对话主页、Pull Request、自动化、已配置的助理对话和设计工作区。命令面板和侧栏悬停提示读取当前快捷键设置。返回主页会保留当前对话。`Cmd/Ctrl+Shift+M` 切换明暗主题，复用图标按钮的切换逻辑和动画起点。
 
-对话、Pull Request、自动任务、能力管理和设置入口由 `AppNavigationIcon` 统一切换线框与实心图标，选中状态直接来自现有导航状态。实心变体保留时钟指针、房门和齿轮中心的透明留白，适配浅色、深色与自定义侧栏背景；插件应用继续使用自己的头像。
+对话、设计、Pull Request、自动化、能力管理和设置入口由 `AppNavigationIcon` 统一使用线框图标。快捷栏用对比度更高的前景色标出当前页，插件应用继续使用自己的头像。
 
 置顶分组标题与项目分组一样支持折叠。置顶会话复用普通会话行的悬停、键盘聚焦和选中效果；图钉只在悬停或键盘聚焦时显示，以实心表示已置顶，不因置顶而常亮或高亮整行。
 

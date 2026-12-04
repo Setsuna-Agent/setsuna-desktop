@@ -158,18 +158,6 @@
     - var(--app-topbar-navigation-icon-inset)
   );
   --app-topbar-native-controls-inset: 82px;
-  /* 从窗口左缘计算折叠后的完整顶部导航宽度，包含原生控件留白和四个导航按钮。 */
-  --app-topbar-collapsed-leading-width: calc(
-    var(--app-topbar-native-controls-inset)
-    + var(--app-topbar-navigation-control-size)
-    + var(--app-topbar-navigation-item-gap)
-    + var(--app-topbar-navigation-control-size)
-    + var(--app-topbar-navigation-item-gap)
-    + var(--app-topbar-navigation-control-size)
-    + var(--app-topbar-navigation-item-gap)
-    + var(--app-topbar-navigation-control-size)
-    + var(--app-topbar-navigation-divider-inset)
-  );
   --desktop-workspace-toolbar-height: 42px;
   /* 右侧工作区面板（审查、变更、文件）共用的内部几何：一种分隔线、一种工具栏高度、一种搜索框。 */
   --desktop-panel-divider: color-mix(in srgb, var(--app-border) 70%, transparent);
@@ -182,7 +170,7 @@
   --desktop-panel-nav-bg: var(--app-bg);
   --app-titlebar-text: var(--app-sidebar-text-secondary);
   --app-titlebar-control-width: 0px;
-  --app-sidebar-width: 240px;
+  --app-sidebar-width: 248px;
   --desktop-agent-main-min-width: 420px;
   --desktop-agent-workspace-width: clamp(520px, 37vw, 760px);
   --app-bottom-panel-height: 260px;
@@ -208,7 +196,6 @@
   --desktop-agent-sidebar-active-bg: color-mix(in srgb, var(--app-sidebar-text) 10%, var(--app-sidebar-bg));
   --desktop-agent-sidebar-active-text: var(--app-text);
   --desktop-agent-sidebar-active-shadow: none;
-  --desktop-agent-sidebar-edge: color-mix(in srgb, var(--app-sidebar-text) 12%, var(--app-shell-bg));
   --desktop-agent-sidebar-separator-color: rgba(0, 0, 0, 0.045);
   --desktop-agent-accent: var(--app-primary);
   --desktop-agent-button-border: color-mix(in srgb, var(--app-border) 88%, transparent);
@@ -390,7 +377,7 @@
   --desktop-agent-sidebar-hover-bg: #eeefef;
 }
 
-:root[data-theme='light'][data-sidebar-background-style='contrast']:has(.app-shell--with-navigation:not(.app-shell--window-focused)) {
+:root[data-theme='light'][data-sidebar-background-style='contrast']:has(.app-shell:not(.app-shell--window-focused)) {
   --app-sidebar-bg: #fcfcfc;
   --app-shell-bg: #f6f6f6;
 }

@@ -4,6 +4,7 @@ import { ConversationPullRequests, ThreadPullRequestBadge, ThreadPullRequestsPro
 import { useI18n } from '../shared/i18n/I18nProvider.js';
 import { copyTextToClipboard } from '../shared/lib/clipboard.js';
 import { CodePatchView } from '../shared/code/PierreCode.js';
+import { AppSidebar } from '../shared/ui/AppSidebar.js';
 import { PageHeader } from '../shared/ui/primitives.js';
 import { ScrollOverlay } from '../shared/ui/ScrollOverlay.js';
 import { DocumentMarkdown } from '@setsuna-desktop/renderer-ui';
@@ -20,7 +21,7 @@ export function PullRequestsFeatureBoundary({ children }: { children(host: PullR
   const { t, locale } = useI18n();
   const toast = useToast();
   return children({
-    Markdown, PageHeader, CodePatch: CodePatchView, CommentInput: PullRequestCommentInput, ScrollOverlay,
+    Sidebar: AppSidebar, Markdown, PageHeader, CodePatch: CodePatchView, CommentInput: PullRequestCommentInput, ScrollOverlay,
     openExternal, copyText: copyTextToClipboard,
     notifyError: (message) => { toast.error(message); },
     translate: t, locale,

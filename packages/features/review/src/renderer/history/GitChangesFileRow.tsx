@@ -26,7 +26,7 @@ export function GitChangesFileRow({ file, pathContext, group, selected, busy, on
       <Button variant="ghost" className="git-changes-file__select" type="button" title={file.previousPath ? file.previousPath + ' → ' + file.path : file.path} aria-pressed={selected} onClick={onSelect}>
         <ReviewFileIcon path={file.path} />
         <span className="git-changes-file__path">
-          <span className="git-changes-file__name">{filename}</span>
+          <span className="git-changes-file__name" data-sd-file-status={file.action}>{filename}</span>
           {directory ? <span className="git-changes-file__directory">{directory.slice(0, -1)}</span> : null}
         </span>
       </Button>
@@ -35,7 +35,7 @@ export function GitChangesFileRow({ file, pathContext, group, selected, busy, on
         {group === 'unstaged' ? <ReviewIconButton tooltip disabled={busy} label={t('feature.review.history.discardFile')} onClick={() => onAction('discard', file)}><Undo2 size={14} /></ReviewIconButton> : null}
         {group === 'unstaged' || group === 'staged' ? <ReviewIconButton tooltip disabled={busy} label={t(group === 'staged' ? 'feature.review.history.unstageFile' : 'feature.review.history.stageFile')} onClick={() => onAction(group === 'staged' ? 'unstage' : 'stage', file)}>{group === 'staged' ? <Minus size={15} /> : <Plus size={15} />}</ReviewIconButton> : null}
       </span>
-      <span className={'git-changes-file__status is-' + file.action.toLowerCase()}>{file.action === 'Created' ? group === 'unstaged' ? 'U' : 'A' : file.action === 'Deleted' ? 'D' : file.action === 'Renamed' ? 'R' : 'M'}</span>
+      <span className="git-changes-file__status" data-sd-file-status={file.action}>{file.action === 'Created' ? group === 'unstaged' ? 'U' : 'A' : file.action === 'Deleted' ? 'D' : file.action === 'Renamed' ? 'R' : 'M'}</span>
     </div>
   );
 }

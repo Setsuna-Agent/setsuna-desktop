@@ -1,4 +1,4 @@
-import { FileTreeSurface, FileTreeRow, ResizeHandle, TextField } from '@setsuna-desktop/renderer-ui';
+import { FileTreeSurface, FileTreeChildren, FileTreeRow, ResizeHandle, TextField } from '@setsuna-desktop/renderer-ui';
 
 import {
   List,
@@ -14,6 +14,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import type { DesktopDiffFile } from '../contracts/index.js';
 import { useReviewRendererHost } from './host.js';
@@ -23,7 +24,7 @@ import {
   ReviewIconButton as IconButton,
 } from './primitives.js';
 import { ReviewChangeCounts } from './ReviewChangeCounts.js';
-import { ReviewFileIcon } from './ReviewFileVisuals.js';
+import { ReviewFileIcon, ReviewFilePath } from './ReviewFileVisuals.js';
 import { buildReviewFileTree, type ReviewFileTreeNode as FileTreeNode } from './model/reviewFileTree.js';
 
 const REVIEW_FILE_TREE_DEFAULT_WIDTH = 248;
@@ -126,7 +127,7 @@ export const ReviewFileNavigator = memo(function ReviewFileNavigator({
     window.addEventListener('pointercancel', stopResize);
   }, [width]);
 
-  const renderFileRow = (file: DesktopDiffFile, label: string, depth: number): JSX.Element => {
+  const renderFileRow = (file: DesktopDiffFile, label: ReactNode, depth: number): JSX.Element => {
     const selected = file.path === selectedPath;
     return (
       <div className="desktop-review-file-tree__node" key={`file:${file.path}`}>
@@ -134,6 +135,7 @@ export const ReviewFileNavigator = memo(function ReviewFileNavigator({
           depth={depth}
           selected={selected}
           label={label}
+          fileStatus={file.action}
           icon={<ReviewFileIcon path={file.path} />}
           extra={<ReviewChangeCounts additions={file.additions} deletions={file.deletions} />}
           aria-label={file.path}
@@ -160,7 +162,11 @@ export const ReviewFileNavigator = memo(function ReviewFileNavigator({
           type="button"
           onClick={() => toggleDirectory(node.path)}
         />
-        {expanded ? node.children.map((child) => renderNode(child, depth + 1)) : null}
+        {expanded ? (
+          <FileTreeChildren parentDepth={depth}>
+            {node.children.map((child) => renderNode(child, depth + 1))}
+          </FileTreeChildren>
+        ) : null}
       </div>
     );
   };
@@ -170,7 +176,7 @@ export const ReviewFileNavigator = memo(function ReviewFileNavigator({
     : t('feature.review.workspace.fileBrowser.showTree');
   const rows = layout === 'tree'
     ? tree.map((node) => renderNode(node))
-    : visibleFiles.map((file) => renderFileRow(file, file.path, 0));
+    : visibleFiles.map((file) => renderFileRow(file, <ReviewFilePath className="desktop-review-file-tree__path" path={file.path} />, 0));
   const navigatorStyle = {
     '--desktop-review-file-tree-width': `${width}px`,
     '--desktop-review-file-tree-track-width': `${visible ? width : 0}px`,

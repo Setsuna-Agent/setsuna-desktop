@@ -11,14 +11,13 @@ export type PullRequestDetailSession = {
   diff: PullRequestDiffSession; scroll: Map<string, PullRequestScrollPosition>;
   data: PullRequestDetailData;
 };
-export const DEFAULT_PR_SIDEBAR_WIDTH = 340;
 export type PullRequestSession = {
   repository: string; filters: PullRequestFilters; selected: PullRequestReference | null;
-  sidebarWidth: number; listScroll: number; details: Map<string, PullRequestDetailSession>;
+  listScroll: number; details: Map<string, PullRequestDetailSession>;
   list: PullRequestListData;
 };
 export function createPullRequestSession(): PullRequestSession {
-  return { repository: '', filters: { state: 'all', author: '', search: '' }, selected: null, sidebarWidth: DEFAULT_PR_SIDEBAR_WIDTH, listScroll: 0, details: new Map(), list: createPullRequestListData() };
+  return { repository: '', filters: { state: 'all', author: '', search: '' }, selected: null, listScroll: 0, details: new Map(), list: createPullRequestListData() };
 }
 
 /** Owned by the renderer feature, so panel unmounts do not erase reading state. */
