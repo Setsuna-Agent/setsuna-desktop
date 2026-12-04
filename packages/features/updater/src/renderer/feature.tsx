@@ -43,7 +43,7 @@ export const updaterRendererFeature = defineRendererFeature({
     context.ui.list(shellTopbarActionSlot, {
       id: 'updater.ready-action',
       order: 100,
-      render: (props) => <UpdaterTopbarAction {...props} service={service} />,
+      render: ({ translate }) => <UpdaterTopbarAction service={service} translate={translate} />,
     });
     registerSettingsPageExtension(context.ui, {
         entryId: 'updater.about-settings',

@@ -1,27 +1,28 @@
-import { useConfirm } from '@setsuna-desktop/renderer-ui';
-import type { ShellTopbarActionSlotProps } from '@setsuna-desktop/renderer-contracts/shell';
-import { Bell } from 'lucide-react';
+import { Button, useConfirm } from '@setsuna-desktop/renderer-ui';
+import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
+import { CircleArrowUp } from 'lucide-react';
 import type { UpdaterRendererStateService } from './service.js';
 import { useUpdaterServiceView } from './view-model.js';
 
 export function UpdaterTopbarAction({
   service,
   translate,
-  ui,
-}: ShellTopbarActionSlotProps & Readonly<{
+}: Readonly<{
   service: UpdaterRendererStateService;
+  translate: RendererTranslate;
 }>) {
   const updater = useUpdaterServiceView(service, translate);
   const confirm = useConfirm();
-  if (!updater.ready) return null;
+  const { state } = updater;
+  if (!updater.ready || !state) return null;
   return (
-    <ui.IconButton
-      className="app-topbar-update-alert"
+    <Button
+      variant="primary"
+      size="small"
+      icon={<CircleArrowUp size={14} aria-hidden="true" />}
+      aria-haspopup="dialog"
       disabled={updater.installing}
-      label={updater.alertLabel}
       onClick={async () => {
-        const state = updater.state;
-        if (!state) return;
         const accepted = await confirm({
           title: updater.statusTitle,
           description: translate(state.platform === 'darwin'
@@ -43,8 +44,7 @@ export function UpdaterTopbarAction({
         }
       }}
     >
-      <Bell size={15} />
-      <span className="app-topbar-update-alert__badge" aria-hidden="true" />
-    </ui.IconButton>
+      {updater.installButtonText}
+    </Button>
   );
 }
