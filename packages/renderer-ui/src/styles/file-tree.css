@@ -15,28 +15,26 @@
   gap: 4px;
   width: 100%;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   padding: 0 6px 0 calc(6px + var(--sd-file-tree-depth) * var(--sd-file-tree-indent));
   border: 0;
   border-radius: var(--app-radius-sm);
-  color: var(--app-text-muted);
+  color: var(--app-text);
   background: transparent;
   font-family: var(--app-font-family);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 400;
   text-align: left;
   cursor: pointer;
-  transition: color 150ms ease, background 150ms ease;
+  transition: background 150ms ease;
 }
 
 .sd-file-tree__row:is(:hover, [data-overlay-open], [data-context-menu-open]):not(:disabled) {
-  color: var(--app-text);
   background: var(--desktop-agent-control-hover-bg);
 }
 
 .sd-file-tree__row.is-selected {
-  color: var(--app-text);
   font-weight: 500;
 }
 
@@ -59,16 +57,21 @@
   pointer-events: none;
 }
 
-.sd-file-tree__branch {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 14px;
-  width: calc(var(--sd-file-tree-depth) * var(--sd-file-tree-indent));
-  /* 每行延续所有祖先层级的引导线，避免展开子目录后外层线段中断。 */
-  background: repeating-linear-gradient(to right, var(--app-border) 0 1px, transparent 1px var(--sd-file-tree-indent));
-  transform-origin: top;
-  pointer-events: none;
+.sd-file-tree__children {
+  position: relative;
+  min-width: 0;
+}
+
+@media (any-hover: hover) {
+  .sd-file-tree :hover > .sd-file-tree__children::after {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(14px + var(--sd-file-tree-parent-depth) * var(--sd-file-tree-indent));
+    inline-size: 1px;
+    background: var(--app-border);
+    pointer-events: none;
+    content: '';
+  }
 }
 
 .sd-file-tree__chevron,
@@ -81,12 +84,31 @@
   height: 16px;
 }
 
+.sd-file-tree__chevron {
+  color: var(--app-text-muted);
+}
+
 .sd-file-tree__label {
   min-width: 0;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+[data-sd-file-status]:not([data-sd-file-status='unchanged' i]) {
+  color: color-mix(in srgb, var(--sd-file-status-color, var(--app-info)) 68%, var(--app-text));
+}
+
+[data-sd-file-status='added' i],
+[data-sd-file-status='created' i],
+[data-sd-file-status='copied' i] {
+  --sd-file-status-color: var(--app-success);
+}
+
+[data-sd-file-status='deleted' i],
+[data-sd-file-status='removed' i] {
+  --sd-file-status-color: var(--app-danger);
 }
 
 .sd-file-tree__extra {

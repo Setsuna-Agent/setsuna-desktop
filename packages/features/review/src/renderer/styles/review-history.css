@@ -7,7 +7,7 @@
   --git-row-active-bg: color-mix(in srgb, var(--app-text) 8%, var(--git-surface));
   --git-gutter: 10px;
   --git-row-inset: var(--desktop-panel-row-inset);
-  --git-file-row-height: 40px;
+  --git-file-row-height: 28px;
   --git-history-heading-height: 36px;
   container: git-changes / inline-size;
   flex: 1;
@@ -21,16 +21,19 @@
   --git-row-active-bg: color-mix(in srgb, var(--app-text) 11%, var(--git-surface));
 }
 
-/* Match file-tree typography without inheriting generic button emphasis. */
 .git-changes-panel .git-history-section-heading,
-.git-changes-panel .git-changes-files__group-toggle,
-.git-changes-panel .git-changes-file__select,
 .git-changes-panel .git-history-row__commit {
   color: var(--app-text);
   font-family: var(--app-font-family);
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
+}
+
+.git-changes-panel .git-changes-files__group-toggle,
+.git-changes-panel .git-changes-file__select {
+  color: var(--app-text);
+  font: 400 13px/20px var(--app-font-family);
 }
 
 .git-changes-panel .git-history-ref,
@@ -385,7 +388,7 @@ button.git-history-section-heading { cursor: pointer; }
   border-top: 1px solid var(--git-border);
 }
 
-.git-changes-files__group-heading { align-items: center; gap: 4px; }
+.git-changes-files__group-heading { align-items: center; gap: 4px; height: var(--git-file-row-height); }
 .git-changes-files__group-heading:hover { background: var(--git-row-hover-bg); }
 .git-changes-files__group-toggle {
   display: flex;
@@ -398,7 +401,6 @@ button.git-history-section-heading { cursor: pointer; }
   border: 0;
   border-radius: 0;
   background: transparent;
-  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -444,26 +446,29 @@ button.git-history-section-heading { cursor: pointer; }
   color: var(--app-text-muted);
   cursor: pointer;
   text-align: left;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
   content-visibility: auto;
   contain-intrinsic-size: auto var(--git-file-row-height);
 }
 
-.git-changes-file__select { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: var(--git-file-row-height); padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; font: inherit; text-align: left; }
+.git-changes-file__select { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; text-align: left; }
 .git-changes-file__path {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  align-items: baseline;
   flex: 1;
-  align-content: center;
+  gap: 6px;
   min-width: 0;
   overflow: hidden;
 }
 .git-changes-file__name,
-.git-changes-file__directory { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.git-changes-file__name { min-width: 0; }
-.git-changes-file__directory { min-width: 0; color: var(--app-text-subtle); font-size: 11px; font-weight: 400; line-height: 14px; }
+.git-changes-file__directory { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-changes-file__directory {
+  flex: 1 1 0;
+  direction: rtl;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+}
 .git-changes-file__actions,
 .git-changes-group__actions { display: none; flex-shrink: 0; align-self: center; align-items: center; }
 .git-changes-file:hover .git-changes-file__actions,
@@ -476,11 +481,7 @@ button.git-history-section-heading { cursor: pointer; }
 .git-changes-group__actions button:hover:not(:disabled) { background: var(--desktop-agent-control-hover-bg); color: var(--app-text); }
 .git-changes-file__actions button:disabled,
 .git-changes-group__actions button:disabled { opacity: var(--app-disabled-opacity); cursor: default; }
-.git-changes-file__status { flex: 0 0 14px; font-size: 11px; line-height: var(--git-file-row-height); text-align: center; }
-.git-changes-file__status.is-created { color: var(--app-success); }
-.git-changes-file__status.is-deleted { color: var(--app-danger); }
-.git-changes-file__status.is-modified,
-.git-changes-file__status.is-renamed { color: var(--app-text-muted); }
+.git-changes-file__status { flex: 0 0 14px; font-size: 11px; line-height: 16px; text-align: center; }
 
 .git-history-graph > .git-history-section-heading,
 .git-conflict-history__header .git-history-section-heading {

@@ -33,7 +33,7 @@ export { Slider } from './slider.js';
 export { WheelPicker, type WheelPickerOption, type WheelPickerProps } from './wheel-picker.js';
 export { ResizeHandle } from './resize-handle.js';
 export { FileTreeToggle } from './file-tree-toggle.js';
-export { FileTreeSurface, FileTreeRow } from './file-tree.js';
+export { FileTreeSurface, FileTreeChildren, FileTreeRow } from './file-tree.js';
 export { FilePathBreadcrumb, type FilePathDirectoryProps } from './file-path-breadcrumb/file-path-breadcrumb.js';
 export { useNativeDragPreview, useDragReorderPreview } from './drag/drag-feedback.js';
 export { useReorderLayout, useListChangeLayout, animateReorderLayout, reorderItemRect } from './drag/reorder-layout.js';

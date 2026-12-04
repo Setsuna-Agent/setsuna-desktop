@@ -1,5 +1,5 @@
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
-import { ResizeHandle, Button } from '@setsuna-desktop/renderer-ui';
+import { Button } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
 import {
   ChevronDown,
@@ -14,7 +14,7 @@ import {
   type Ref,
 } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
-import { AppSidebar } from '../../shared/ui/AppSidebar.js';
+import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { SidebarCollapsibleContent } from './SidebarCollapsibleContent.js';
 import { SidebarMenuOpenContext } from './SidebarMenuContext.js';
@@ -192,26 +192,12 @@ export function AgentSidebar({
           onToggleThreadPin={onToggleThreadPin}
         />
       </div>
-      <ResizeHandle
-        className="desktop-agent-sidebar__resize-handle"
-        type="button"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t('sidebar.resize')}
-        aria-valuemin={minWidth}
-        aria-valuemax={maxWidth}
-        aria-valuenow={width}
-        title={t('sidebar.resizeHint')}
-        onPointerDown={onResizeStart}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowLeft') {
-            event.preventDefault();
-            onResizeStep(-16);
-          } else if (event.key === 'ArrowRight') {
-            event.preventDefault();
-            onResizeStep(16);
-          }
-        }}
+      <AppSidebarResizeHandle
+        minWidth={minWidth}
+        maxWidth={maxWidth}
+        width={width}
+        onResizeStart={onResizeStart}
+        onResizeStep={onResizeStep}
       />
     </AppSidebar>
   );

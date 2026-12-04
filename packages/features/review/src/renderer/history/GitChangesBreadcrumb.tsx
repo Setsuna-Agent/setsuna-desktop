@@ -1,4 +1,4 @@
-import { FilePathBreadcrumb, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
+import { FilePathBreadcrumb, FileTreeChildren, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
 import { useMemo, useState, type Ref } from 'react';
 import type { DesktopGitChangedFile } from '../../contracts/index.js';
 import { useReviewRendererHost } from '../host.js';
@@ -43,6 +43,7 @@ function BreadcrumbFileTree({ directory, files, selectedPath, selectedRef, onSel
     const opened = folder && expanded.has(node.path);
     return <div key={node.path}>
       <FileTreeRow depth={depth} label={node.name} title={node.path} aria-label={node.path}
+        fileStatus={folder ? undefined : node.file.action}
         ref={!folder && node.file.path === selectedPath ? selectedRef : undefined}
         selected={!folder && node.file.path === selectedPath} expanded={folder ? opened : undefined}
         icon={folder ? undefined : <ReviewFileIcon path={node.file.path} />}
@@ -54,7 +55,9 @@ function BreadcrumbFileTree({ directory, files, selectedPath, selectedRef, onSel
             return next;
           });
         }} />
-      {node.type === 'directory' && opened ? node.children.map((child) => renderNode(child, depth + 1)) : null}
+      {node.type === 'directory' && opened ? <FileTreeChildren parentDepth={depth}>
+        {node.children.map((child) => renderNode(child, depth + 1))}
+      </FileTreeChildren> : null}
     </div>;
   };
   return <FileTreeSurface layoutDependency={layoutDependency}>

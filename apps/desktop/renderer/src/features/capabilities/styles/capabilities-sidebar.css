@@ -89,18 +89,3 @@
   color: var(--desktop-agent-sidebar-active-text);
   background: var(--desktop-agent-sidebar-active-bg);
 }
-
-/* 分类入口属于插件页面，窄窗口下仍可通过顶部开关展开访问。 */
-@media (max-width: 760px) {
-  .desktop-agent-page--capabilities-open .app-workbench {
-    grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr);
-  }
-
-  .desktop-agent-page--capabilities-open .app-sidebar-slot {
-    display: block;
-  }
-
-  .desktop-agent-page--capabilities-open .capabilities-page {
-    grid-column: 2 / -1;
-  }
-}

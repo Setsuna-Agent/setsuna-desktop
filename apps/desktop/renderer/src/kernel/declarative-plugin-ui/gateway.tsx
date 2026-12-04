@@ -235,8 +235,7 @@ function declarativeRendererPlugin(
         ui.list(shellSidebarPluginEntrySlot, {
           id: navigationEntryId,
           order: contribution.order ?? 0,
-          when: ({ hiddenEntryIds }) => !hiddenEntryIds?.has(navigationEntryId),
-          render: ({ activeViewKey, onOpen, onRefresh, onViewPlugin, onModifyApp, projectId, threadId }) => (
+          render: ({ activeViewKey, renderPin, onOpen, onRefresh, onViewPlugin, onModifyApp, projectId, threadId }) => (
             <DeclarativePluginSidebarEntry
               active={activeViewKey === viewKey}
               entryId={navigationEntryId}
@@ -251,6 +250,7 @@ function declarativeRendererPlugin(
               onRemove={() => removeApp(plugin.id)}
               onViewPlugin={() => onViewPlugin(plugin.id)}
               onModifyApp={onModifyApp}
+              renderPin={renderPin}
             />
           ),
         });

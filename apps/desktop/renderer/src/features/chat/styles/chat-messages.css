@@ -100,7 +100,8 @@
   min-width: 0;
   min-height: 0;
   /* Balance the scrollbar gutter without changing the composer's shared content inset. */
-  padding: 18px calc(var(--chat-content-inline-padding) - var(--chat-scrollbar-width));
+  padding-block: calc(18px + var(--chat-message-top-inset, 0px)) 18px;
+  padding-inline: calc(var(--chat-content-inline-padding) - var(--chat-scrollbar-width));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;

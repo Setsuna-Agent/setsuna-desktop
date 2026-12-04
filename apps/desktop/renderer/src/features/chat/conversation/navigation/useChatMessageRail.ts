@@ -24,6 +24,7 @@ export function useChatMessageRail({ items, scrollRef, contentRef }: {
     const viewportTop = viewportRect.top;
     const inverse = pageScaleInverse();
     const style = window.getComputedStyle(viewport);
+    const topInset = Number.parseFloat(style.scrollPaddingBlockStart) || 0;
     const requiredGutter = ['inset', 'width', 'gap'].reduce((total, part) => (
       total + Number.parseFloat(style.getPropertyValue(`--chat-message-rail-${part}`))
     ), 0);
@@ -44,7 +45,8 @@ export function useChatMessageRail({ items, scrollRef, contentRef }: {
       positions,
       hasGutter,
       pixelScale: window.devicePixelRatio / inverse,
-      pixelTop: viewportTop * window.devicePixelRatio,
+      pixelTop: (viewportTop + topInset / inverse) * window.devicePixelRatio,
+      topInset,
     };
   }, [contentRef, ids, scrollRef]);
 
@@ -59,18 +61,19 @@ export function useChatMessageRail({ items, scrollRef, contentRef }: {
       frame = null;
       const measured = measure();
       if (!measured) return;
-      const { positions, hasGutter, pixelScale, pixelTop } = measured;
-      const readingRange = chatMessageReadingRange(positions, viewport.scrollTop, viewport.clientHeight);
+      const { positions, hasGutter, pixelScale, pixelTop, topInset } = measured;
+      const height = Math.max(0, viewport.clientHeight - topInset);
+      const readingRange = chatMessageReadingRange(positions, viewport.scrollTop + topInset, height);
       const next = {
         activeIndex: activeChatMessageIndex(positions, viewport.scrollTop, viewport.clientHeight, viewport.scrollHeight),
         readingStart: readingRange.start,
         readingEnd: readingRange.end,
-        height: viewport.clientHeight,
-        top: viewport.offsetTop,
+        height,
+        top: viewport.offsetTop + topInset,
         width: viewport.clientWidth,
         pixelScale,
         pixelTop,
-        visible: hasGutter && positions.length > 1 && viewport.clientHeight > 0 && viewport.scrollHeight > viewport.clientHeight + 1,
+        visible: hasGutter && positions.length > 1 && height > 0 && viewport.scrollHeight > viewport.clientHeight + 1,
       };
       setLayout((current) => current.activeIndex === next.activeIndex && current.height === next.height
         && current.readingStart === next.readingStart && current.readingEnd === next.readingEnd
@@ -109,10 +112,10 @@ export function useChatMessageRail({ items, scrollRef, contentRef }: {
 
   const messageOffset = useCallback((id: string): number | null => {
     const viewport = scrollRef.current;
-    const position = measure()?.positions.find((entry) => entry.id === id);
-    if (!viewport || !position) return null;
-    const topInset = Number.parseFloat(window.getComputedStyle(viewport).scrollPaddingBlockStart) || 0;
-    return Math.max(0, position.top - Math.max(topInset, (viewport.clientHeight - position.height) / 2));
+    const measured = measure();
+    const position = measured?.positions.find((entry) => entry.id === id);
+    if (!viewport || !measured || !position) return null;
+    return Math.max(0, position.top - Math.max(measured.topInset, (viewport.clientHeight - position.height) / 2));
   }, [measure, scrollRef]);
 
   return { layout, messageOffset };

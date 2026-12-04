@@ -37,7 +37,7 @@ import { useIdentityRequestGuard } from '../../shared/hooks/useIdentityRequestGu
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { useThreadGroups } from '../sidebar/useThreadGroups.js';
 import type { ChatCapabilitySelectionRequest, MainView } from '../types.js';
-import { isConversationView, isFeatureConversationView } from '../mainViews.js';
+import { isConversationView, isFeatureConversationView, usesSplitWorkbench } from '../mainViews.js';
 import { useNetworkProxyFeatureView } from '../../composition/NetworkProxyFeatureBoundary.js';
 import { useModelProviderFeatureService } from '../../composition/ModelProviderFeatureBoundary.js';
 import { useConversationDebugFeatureEnabled } from '../../composition/ConversationDebugFeatureBoundary.js';
@@ -391,8 +391,9 @@ export function useDesktopAppController() {
 
   const workspaceViewVisible = isConversationView(activeView);
   const shellClassName = [
+    activeView === 'chat' ? 'app-shell--chat' : '',
     activeView === 'settings' ? 'desktop-agent-page--settings-open' : '',
-    activeView === 'capabilities' ? 'desktop-agent-page--capabilities-open' : '',
+    usesSplitWorkbench(activeView) ? 'app-shell--split-content' : '',
     workspaceViewVisible && workspaceSinglePane ? 'desktop-agent-page--workspace-focused' : '',
     shellSidebarState.collapsed ? 'desktop-agent-page--sidebar-collapsed' : '',
     bottomPanelVisible ? 'desktop-agent-page--bottom-panel-open' : '',
@@ -471,7 +472,7 @@ export function useDesktopAppController() {
 
 export function resolveShellSidebarState(activeView: MainView, sidebarCollapsed: boolean) {
   if (activeView === 'settings') return { collapsed: false, reservesLayout: true };
-  const hasSidebar = activeView === 'capabilities' || isConversationView(activeView);
+  const hasSidebar = usesSplitWorkbench(activeView);
   return {
     collapsed: !hasSidebar || sidebarCollapsed,
     reservesLayout: hasSidebar && !sidebarCollapsed,

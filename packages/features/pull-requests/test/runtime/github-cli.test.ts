@@ -23,16 +23,18 @@ describe('GitHub CLI transport', () => {
   it('falls back to the app installation only when system gh is missing and provides a usable login command', async () => {
     const executable = "/Users/alice/My Apps/gh's/bin/gh";
     commandResult('', 'ENOENT');
+    commandResult('', 1, 'No credentials');
     commandResult('{"hosts":{}}');
     const status = await new GitHubCli(executable).status();
     expect(status.state).toBe('signed-out');
     expect(status.loginCommand).toContain(' auth login --hostname github.com --web');
     expect(status.loginCommand).not.toBe('gh auth login --hostname github.com --web');
-    expect(execute.mock.calls.map(([file]) => file)).toEqual(['gh', executable]);
+    expect(execute.mock.calls.map(([file]) => file)).toEqual(['gh', executable, executable]);
     execute.mockClear();
+    commandResult('', 1, 'No credentials');
     commandResult('{"hosts":{}}');
     expect((await new GitHubCli(executable).status()).state).toBe('signed-out');
-    expect(execute.mock.calls.map(([file]) => file)).toEqual(['gh']);
+    expect(execute.mock.calls.map(([file]) => file)).toEqual(['gh', 'gh']);
   });
 
   it('uses the managed executable for Git credentials without exporting tokens or changing global Git configuration', async () => {
@@ -45,24 +47,37 @@ describe('GitHub CLI transport', () => {
     expect(execute.mock.calls.map(([, args]) => args)).toEqual([['--version'], ['--version']]);
   });
 
-  it('uses the active CLI account and reads its identity through the same gh API authentication', async () => {
-    commandResult(JSON.stringify({ hosts: { 'github.com': [{ active: false, state: 'error' }, { active: true, state: 'success' }] } }));
+  it('validates the active CLI account and reads its identity with one GitHub request', async () => {
     commandResult(http(200, { login: 'alice', avatar_url: 'https://avatars.githubusercontent.com/u/1' }));
     expect(await new GitHubCli().status()).toEqual({ state: 'connected', login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/1', error: null, loginCommand: 'gh auth login --hostname github.com --web' });
     expect(execute.mock.calls.map(([file, args]) => [file, args])).toEqual([
-      ['gh', ['auth', 'status', '--active', '--hostname', 'github.com', '--json', 'hosts']],
       ['gh', ['api', '/user', '--hostname', 'github.com', '--method', 'GET', '--include']],
     ]);
   });
 
   it.each([
-    { output: '', code: 'ENOENT', state: 'not-installed' },
     { output: '{"hosts":{}}', code: 0, state: 'signed-out' },
-    { output: '{"hosts":{"github.com":[{"active":true,"state":"error"}]}}', code: 0, state: 'error' },
+    { output: '{"hosts":{"github.com":[{"active":true,"state":"success"}]}}', code: 0, state: 'error' },
     { output: '', code: 1, state: 'error' },
-  ])('reports $state without treating missing CLI or a failed account check as a successful connection', async ({ output, code, state }) => {
+  ])('reports $state without treating a failed profile read as a successful connection', async ({ output, code, state }) => {
+    commandResult('', 1, 'Profile request failed');
     commandResult(output, code);
     expect(await new GitHubCli().status()).toMatchObject({ state, login: null, avatarUrl: null });
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { code: 'ENOENT', state: 'not-installed' },
+    { code: null, state: 'error' },
+  ])('reports $state without another check when gh cannot run to completion', async ({ code, state }) => {
+    commandResult('', code);
+    expect(await new GitHubCli().status()).toMatchObject({ state, login: null, avatarUrl: null });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it('reports expired credentials from the HTTP response without a second check', async () => {
+    commandResult(http(401, { message: 'Bad credentials' }), 1);
+    expect(await new GitHubCli().status()).toMatchObject({ state: 'signed-out', login: null });
     expect(execute).toHaveBeenCalledOnce();
   });
 

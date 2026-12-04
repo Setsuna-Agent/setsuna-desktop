@@ -13,10 +13,11 @@ import { createAutomationToolbar, type AutomationToolbarProps } from './task-too
 import { AutomationCreateMenu } from './AutomationCreateMenu.js';
 import type { AutomationRendererHost } from './host.js';
 
-export function AutomationPage({ client, threadId, openConversation, onSelectStarterPrompt, renderConversation, renderToolbar, ModelPicker, translate: t, locale }: {
+export function AutomationPage({ client, threadId, openConversation, onSelectStarterPrompt, renderSidebar, renderConversation, renderToolbar, ModelPicker, translate: t, locale }: {
   client: AutomationClient; threadId?: string; openConversation(threadId: string): Promise<boolean>;
   onSelectStarterPrompt(prompt: string): void;
   ModelPicker: AutomationRendererHost['ModelPicker'];
+  renderSidebar?(sidebar: ReactNode): ReactNode;
   renderToolbar(props: AutomationToolbarProps): ReactNode;
   renderConversation(starterContent?: ReactNode, starterFooter?: ReactNode, turnNavigationRequest?: ChatTurnNavigationRequest): ReactNode;
   translate: RendererTranslate; locale: string;
@@ -25,9 +26,8 @@ export function AutomationPage({ client, threadId, openConversation, onSelectSta
   const actions = useAutomationTaskActions(client, page.perform, t);
   const task = page.selectedTask;
   const isSetupConversation = !task && page.selectedRunId === null;
-  return <main className="automation-page">
-    {task ? renderToolbar(createAutomationToolbar(task, page.busy, actions, t)) : null}
-    <aside className="automation-sidebar">
+  const sidebar = (
+    <div className="automation-sidebar">
       <header className="automation-sidebar__header"><h2>{t('feature.automation.title')}</h2>
         <AutomationCreateMenu busy={page.busy} translate={t} onCreateChat={() => void page.newConversation()}
           onCreateForm={() => void actions.create(isSetupConversation ? page.conversationId ?? undefined : undefined)} />
@@ -37,18 +37,18 @@ export function AutomationPage({ client, threadId, openConversation, onSelectSta
       </div>
       <AutomationActivity entries={page.activity} selectedRunId={page.selectedRunId} busy={page.busy}
         translate={t} locale={locale} onSelect={page.select} onDelete={actions.removeRun} />
-    </aside>
-    <section className="automation-main">
-      {page.error ? <div className="automation-error" role="alert">{page.error}<Button variant="ghost" disabled={page.busy} onClick={page.retry}>{t('feature.automation.retry')}</Button></div> : null}
-      <div className="automation-conversation">
-        {page.conversationId && threadId === page.conversationId ? renderConversation(
-          isSetupConversation ? <AutomationStarter translate={t} /> : undefined,
-          isSetupConversation ? <AutomationStarterSuggestions translate={t} onSelect={onSelectStarterPrompt} /> : undefined,
-          page.turnNavigationRequest,
-        ) : <div className="automation-loading" role="status">{t('feature.automation.loading')}</div>}
-      </div>
-    </section>
+    </div>
+  );
+  return <>
+    {task ? renderToolbar(createAutomationToolbar(task, page.busy, actions, t)) : null}
+    {renderSidebar ? renderSidebar(sidebar) : <aside>{sidebar}</aside>}
+    {page.error ? <div className="automation-error" role="alert">{page.error}<Button variant="ghost" disabled={page.busy} onClick={page.retry}>{t('feature.automation.retry')}</Button></div> : null}
+    {page.conversationId && threadId === page.conversationId ? renderConversation(
+      isSetupConversation ? <AutomationStarter translate={t} /> : undefined,
+      isSetupConversation ? <AutomationStarterSuggestions translate={t} onSelect={onSelectStarterPrompt} /> : undefined,
+      page.turnNavigationRequest,
+    ) : <div className="automation-loading" role="status">{t('feature.automation.loading')}</div>}
     <ToastNotice message={page.actionError} />
     {actions.editor ? <TaskEditor task={actions.editor.task} threadId={actions.editor.threadId} client={client} models={page.snapshot.models} projects={page.snapshot.projects} ModelPicker={ModelPicker} translate={t} onClose={actions.closeEditor} onSaved={() => { void page.perform(async () => undefined); }} /> : null}
-  </main>;
+  </>;
 }

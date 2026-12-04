@@ -1,9 +1,8 @@
 .pr-workbench {
-  position: relative;
-  grid-column: 1 / -1;
+  grid-column: 2;
   grid-row: content / -1;
   display: grid;
-  grid-template-columns: var(--pr-sidebar-width, 340px) minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -13,29 +12,27 @@
   font-size: 13px;
 }
 
-.pr-workbench--connection { grid-template-columns: minmax(0, 1fr); }
-.pr-workbench--connection::before { content: ''; position: absolute; inset: 0 0 auto; height: var(--app-topbar-height); -webkit-app-region: drag; }
 .pr-scroll-area { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .pr-scroll-area__viewport { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; scrollbar-width: none; }
 .pr-scroll-area__viewport::-webkit-scrollbar { display: none; }
 .pr-scroll-area__content { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
 .pr-sidebar {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--app-sidebar-bg);
-  color: var(--app-sidebar-text);
-  box-shadow: inset -1px 0 color-mix(in srgb, var(--desktop-agent-sidebar-edge) 50%, transparent);
+  font-size: 13px;
 }
-.pr-sidebar__resize-handle { position: absolute; z-index: 12; top: 0; bottom: 0; left: calc(var(--pr-sidebar-width) - 5px); width: 10px; cursor: col-resize; -webkit-app-region: no-drag; }
-.pr-sidebar__resize-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: transparent; }
-.pr-sidebar__header { display: flex; align-items: center; padding: 10px 12px; gap: 6px; }
-/* Header whitespace can move the window; interactive controls remain no-drag. */
-.pr-sidebar__header, .pr-detail__topline { -webkit-app-region: drag; user-select: none; }
-.pr-sidebar__header h1 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 600; }
+.pr-sidebar__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin: 10px 8px 8px;
+  padding-left: 8px;
+}
+.pr-detail__topline { -webkit-app-region: drag; user-select: none; }
+.pr-sidebar__header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
 .pr-sidebar .sd-icon-button { border-radius: var(--app-radius-md); color: var(--app-sidebar-text-secondary); }
-.pr-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 0 10px 8px; }
+.pr-filters { display: grid; flex-shrink: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 0 8px 8px; }
 .pr-filters .sd-field { min-width: 0; width: 100%; min-height: 30px; padding-block: 4px; border-color: transparent; border-radius: var(--app-radius-md); background: var(--desktop-agent-sidebar-hover-bg); color: var(--app-sidebar-text); font-size: 12px; }
 .pr-filters__trigger { position: relative; }
 .pr-filters__trigger.is-active { background: var(--app-accent-soft); }
@@ -214,7 +211,6 @@
 .pr-diff__navigation .sd-field { width: 100%; border-color: transparent; border-radius: var(--app-radius-full); background: var(--app-bg); }
 .pr-diff__files-content { padding: 0 8px 12px; }
 .pr-diff__files .sd-file-tree { padding: 0; }
-.pr-diff__files .sd-file-tree__branch { display: none; }
 .pr-diff__files :is(.sd-file-tree__row, .sd-file-tree__selection) { border-radius: var(--app-radius-lg); }
 .pr-diff__content > header { display: flex; flex: 0 0 auto; align-items: center; gap: 12px; min-width: 0; min-height: var(--app-control-height); padding: 10px 12px; font-size: 12px; }
 .pr-diff__file-info { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
@@ -239,9 +235,6 @@
 }
 @container pr-diff-dialog (max-width: 680px) {
   .pr-diff { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 28%) minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .pr-workbench { grid-column: 1 / -1; }
 }
 
 .pr-reactions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--app-text-muted); }

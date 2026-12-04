@@ -2,7 +2,6 @@ import type { RuntimeActivityRendererService } from '@setsuna-desktop/feature-ru
 import {
   RuntimeActivityCenter,
   RuntimeActivityConversationServices,
-  RuntimeActivityMenuItem,
   type RuntimeActivityCenterProps,
 } from '@setsuna-desktop/feature-runtime-activity/renderer';
 import { createContext, useContext, type ReactNode } from 'react';
@@ -36,11 +35,6 @@ export function RuntimeActivityFeatureCenter(
       ui={{ Button, IconButton }}
     />
   );
-}
-
-export function RuntimeActivityFeatureMenuItem({ onClick }: Readonly<{ onClick: () => void }>) {
-  const { t } = useI18n();
-  return <RuntimeActivityMenuItem onClick={onClick} translate={t} />;
 }
 
 export function RuntimeActivityFeatureConversationServices({

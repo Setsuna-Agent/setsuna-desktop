@@ -6,6 +6,13 @@
   container: model-provider-workspace / inline-size;
 }
 
+/* The pane backgrounds can continue behind the titlebar while controls stay below its drag area. */
+.model-provider-settings:not(:has(> .model-provider-settings__layout)),
+.model-provider-settings__rail,
+.model-provider-settings__editor {
+  padding-block-start: var(--sd-settings-titlebar-inset, 0px);
+}
+
 .model-provider-settings__layout {
   --model-provider-divider: color-mix(in srgb, var(--app-border) 68%, transparent);
 
@@ -1000,6 +1007,10 @@
   .model-provider-settings__rail {
     border-right: 0;
     border-bottom: 1px solid var(--model-provider-divider);
+  }
+
+  .model-provider-settings__editor {
+    padding-block-start: 0;
   }
 }
 

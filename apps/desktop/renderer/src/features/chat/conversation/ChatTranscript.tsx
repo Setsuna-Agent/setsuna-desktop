@@ -21,7 +21,6 @@ import {
   type ReactNode,
 } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
-import { pageScaleInverse } from '../../../shared/lib/zoomedPortalPosition.js';
 import type { DesktopReviewOpenHandler } from '../../workspace/model.js';
 import {
   reconcileRuntimePluginUsesByTurn,
@@ -43,7 +42,7 @@ import { AssistantLoadingIndicator } from './ChatWorkHistory.js';
 import { ChatTurnStartWork } from './activity/ChatTurnStartWork.js';
 import { runtimeHookUsesByTurn, type RuntimeHookUse } from './activity/runtimeHookUsage.js';
 import { usePinnedChatScroll } from './ChatWorkspaceScroll.js';
-import { readHistoryScrollAnchor, restoredHistoryScrollTop, type HistoryScrollAnchor } from './chatHistoryScrollAnchor.js';
+import { chatMessageAnchorTop, chatViewportTopInset, readHistoryScrollAnchor, restoredHistoryScrollTop, type HistoryScrollAnchor } from './chatHistoryScrollAnchor.js';
 import { useChatReadingPosition, type ChatReadingPosition, type ChatReadingPositionScope } from './useChatReadingPosition.js';
 import { ChatMessageRail } from './navigation/ChatMessageRail.js';
 import { useChatTurnNavigation } from './navigation/useChatTurnNavigation.js';
@@ -371,9 +370,9 @@ export function ChatTranscript({
       if (!viewport) return;
       // Stop following before expansion; bring an offscreen message start back
       // into view before collapse removes the text currently being read.
-      const offset = expanded ? 0 : Math.min(0,
-        (element.getBoundingClientRect().top - viewport.getBoundingClientRect().top) * pageScaleInverse() - 8);
-      scrollToReadingOffset(Math.max(0, viewport.scrollTop + offset), 'auto');
+      const top = expanded ? viewport.scrollTop : Math.min(viewport.scrollTop,
+        chatMessageAnchorTop(viewport, element, Math.max(8, chatViewportTopInset(viewport))));
+      scrollToReadingOffset(Math.max(0, top), 'auto');
     },
   }), [findOpen, scrollRefInternal, scrollToReadingOffset]);
   const loadEarlierMessages = useCallback(() => {

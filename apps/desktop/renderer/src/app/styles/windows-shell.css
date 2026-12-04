@@ -63,6 +63,17 @@
   display: none;
 }
 
+.app-shell--inset-headers .app-workbench:has(> .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']) {
+  &:has(> .app-content-header > :not(.app-topbar__route-slot:empty, .chat-toolbar-title:empty)) {
+    --app-design-inset-header-height: var(--app-topbar-height);
+  }
+
+  > .app-content-header {
+    border-bottom: 0;
+    background: transparent;
+  }
+}
+
 .app-content-header {
   grid-column: 2;
   justify-content: flex-end;
@@ -85,8 +96,35 @@
   grid-column: 3;
 }
 
-.app-shell--inspector-open .app-workspace-header {
-  border-left: 1px solid var(--desktop-agent-subtle-divider);
+/* The conversation owns the split. Align both inset headers within the outer content track. */
+.app-shell--split-content .app-content-header {
+  margin-inline-end: var(--desktop-agent-workspace-width);
+  transition: margin-inline-end var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
+}
+
+.app-shell--split-content .app-workspace-header {
+  grid-column: 2;
+  justify-self: end;
+  width: min(100%, var(--desktop-agent-workspace-width));
+  transition: width var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
+}
+
+.desktop-agent-page--workspace-focused.app-shell--split-content .app-workspace-header {
+  width: 100%;
+}
+
+body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing) .app-shell--split-content :is(.app-content-header, .app-workspace-header) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell--split-content :is(.app-content-header, .app-workspace-header) {
+    transition: none;
+  }
+}
+
+.app-shell--inspector-open:not(.desktop-agent-page--workspace-focused) .app-workspace-header {
+  border-inline-start: 1px solid var(--app-pane-edge-color);
 }
 
 /* The header follows the panel's grid track while tabs retain their full width. */

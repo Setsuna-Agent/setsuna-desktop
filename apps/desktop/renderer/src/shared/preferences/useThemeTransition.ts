@@ -1,5 +1,5 @@
 import type { DesktopThemeMode } from '@setsuna-desktop/contracts';
-import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { readBrowserStorageValue, writeBrowserStorageValue } from './browserStorage.js';
 
@@ -62,7 +62,7 @@ export function useThemeTransition() {
     apply();
   }, []);
 
-  const setThemeModeWithTransition = useCallback((nextMode: ThemeMode, event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
+  const setThemeModeWithTransition = useCallback((nextMode: ThemeMode, { currentTarget }: { currentTarget: HTMLElement }) => {
     const root = document.documentElement;
     // Settings and the sidebar share one root transition; ignore overlapping requests.
     if (root.dataset.themeTransition) return;
@@ -78,7 +78,7 @@ export function useThemeTransition() {
       return;
     }
 
-    const rect = event.currentTarget.getBoundingClientRect();
+    const rect = currentTarget.getBoundingClientRect();
     // Button coordinates also give keyboard activation the correct reveal origin.
     root.style.setProperty('--desktop-theme-transition-origin', `${rect.left + rect.width / 2}px ${rect.top + rect.height / 2}px`);
     root.dataset.themeTransition = 'circle';
@@ -97,7 +97,7 @@ export function useThemeTransition() {
     void transition.finished.then(cleanup, cleanup);
   }, [setThemeMode]);
 
-  const toggleWithTransition = useCallback((event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
+  const toggleWithTransition = useCallback((event: { currentTarget: HTMLElement }) => {
     setThemeModeWithTransition(resolveThemeMode(mode) === 'dark' ? 'light' : 'dark', event);
   }, [mode, setThemeModeWithTransition]);
 

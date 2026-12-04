@@ -1,5 +1,5 @@
 import { WorkspaceOverviewPanel } from './WorkspaceOverviewPanel.js';
-import { FileTreeToggle, FileTreeSurface, FileTreeRow, ResizeHandle, TextField, Button, IconButton } from '@setsuna-desktop/renderer-ui';
+import { FileTreeToggle, FileTreeSurface, FileTreeChildren, FileTreeRow, ResizeHandle, TextField, Button, IconButton } from '@setsuna-desktop/renderer-ui';
 
 import {
   WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES,
@@ -270,7 +270,11 @@ export function WorkspacePanel({
           }}
           onClick={() => (directory ? toggleDirectory(node.path) : onOpenEntry(node.entry))}
         />
-        {directory && expanded ? node.children.map((child) => renderTreeNode(child, level + 1)) : null}
+        {directory && expanded ? (
+          <FileTreeChildren parentDepth={level}>
+            {node.children.map((child) => renderTreeNode(child, level + 1))}
+          </FileTreeChildren>
+        ) : null}
       </div>
     );
   };

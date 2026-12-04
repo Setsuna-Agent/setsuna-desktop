@@ -10,13 +10,12 @@ import { GitHubCliLoginCommand } from '../GitHubCliLoginCommand.js';
 export function PullRequestConnectionScreen({ client, auth }: { client: PullRequestsClient; auth: ReturnType<typeof useConnection> }) {
   const t = usePrText();
   const installation = useCliInstallation(client, auth.refresh);
-  const checking = !auth.connection && (!auth.error || auth.pending);
   const needsSetup = auth.connection?.state === 'not-installed' || auth.connection?.state === 'signed-out';
   const installLabel = installation.pending ? installation.state?.phase === 'downloading'
     ? t('cliDownloading', { progress: Math.floor(100 * installation.state.receivedBytes / (installation.state.totalBytes || 1)) })
     : t(installation.state?.phase === 'verifying' ? 'cliVerifying' : installation.state?.phase === 'installing' ? 'cliInstalling' : 'cliPreparing') : t('installCli');
   return <main className="pr-empty pr-welcome">
-    {checking ? <PullRequestSkeleton kind="connection" label={t('loading')} /> : <>
+    {auth.checking ? <PullRequestSkeleton kind="connection" label={t('loading')} /> : <>
       <Github size={36} />
       <h2>{t(needsSetup ? 'connectTitle' : 'connectionCheckFailed')}</h2>
       {needsSetup ? <p>{t(auth.connection?.state === 'not-installed' ? 'cliNotInstalled' : 'connectDescription')}</p> : null}

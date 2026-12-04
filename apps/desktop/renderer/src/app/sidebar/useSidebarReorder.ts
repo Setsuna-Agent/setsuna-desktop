@@ -6,7 +6,11 @@ const SIDEBAR_DRAG_TYPE = 'application/x-setsuna-sidebar-order';
 type DropTarget = { id: string; position: SidebarDropPosition };
 type SidebarDrag = { id: string; orderKey: string; target: DropTarget | null };
 
-export function useSidebarReorder(ids: readonly string[], onMove: (source: string, target: string, position: SidebarDropPosition) => void) {
+export function useSidebarReorder(
+  ids: readonly string[],
+  onMove: (source: string, target: string, position: SidebarDropPosition) => void,
+  axis: 'vertical' | 'horizontal' = 'vertical',
+) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<SidebarDrag | null>(null);
   const [drag, setDrag] = useState<SidebarDrag | null>(null);
@@ -17,7 +21,7 @@ export function useSidebarReorder(ids: readonly string[], onMove: (source: strin
     ? active.target.position === 'before' ? active.target.id : otherIds[otherIds.indexOf(active.target.id) + 1] ?? null
     : ids[ids.indexOf(active?.id ?? '') + 1] ?? null;
   useDragReorderPreview(rootRef, {
-    draggedId: active?.id ?? null, beforeId, orderKey,
+    draggedId: active?.id ?? null, beforeId, orderKey, axis,
     itemSelector: ':scope > [data-reorder-id]',
   });
 
@@ -48,6 +52,11 @@ export function useSidebarReorder(ids: readonly string[], onMove: (source: strin
   };
   const positionAt = (event: DragEvent<HTMLElement>): SidebarDropPosition => {
     const rect = event.currentTarget.getBoundingClientRect();
+    if (axis === 'horizontal') {
+      const leftHalf = event.clientX < rect.left + rect.width / 2;
+      const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+      return leftHalf !== rtl ? 'before' : 'after';
+    }
     return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
   };
 

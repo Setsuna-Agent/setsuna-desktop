@@ -5,8 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
 import { composeRendererMessages } from '@setsuna-desktop/feature-core/renderer';
 import { runtimeActivityRendererFeature } from '@setsuna-desktop/feature-runtime-activity/renderer';
+import type { PluginManagementRendererService, PluginManagementSnapshot } from '@setsuna-desktop/feature-plugin-management/contracts';
 import { hostMessages } from '../../../../src/shared/i18n/messages.js';
-import { SidebarUserMenu } from '../../../../src/app/sidebar/SidebarUserMenu.js';
+import { AppNavigation } from '../../../../src/app/layout/AppNavigation.js';
+import { CapabilitiesRefreshBoundary } from '../../../../src/composition/CapabilitiesRefreshBoundary.js';
+import { PluginManagementFeatureServiceBoundary } from '../../../../src/composition/PluginManagementFeatureBoundary.js';
 import { I18nProvider } from '../../../../src/shared/i18n/I18nProvider.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
 
@@ -24,21 +27,27 @@ it('opens app information from the global navigation menu, handles external link
     desktop: { platform: 'win32', setInterfaceLanguage: vi.fn(async () => true) },
     links: { openExternal },
   });
+  const noop = () => undefined;
+  const snapshot: PluginManagementSnapshot = { catalogRevision: '', extensions: [], marketplace: [], marketplaceErrors: [], plugins: [] };
+  const service = { getSnapshot: () => snapshot, subscribe: () => noop } as unknown as PluginManagementRendererService;
+  const coordinator = { refresh: async () => undefined, refreshAll: async () => undefined, register: () => noop };
   render(
     <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}>
-      <SidebarUserMenu
-        settingsActive={false}
-        runtimeActivityTriggerRef={createRef<HTMLButtonElement>()}
-        themeToggleTriggerRef={createRef<HTMLButtonElement>()}
-        onOpenRuntimeActivity={() => undefined}
-        onOpenSettings={() => undefined}
-      />
+      <CapabilitiesRefreshBoundary coordinator={coordinator}>
+        <PluginManagementFeatureServiceBoundary service={service}>
+          <AppNavigation footer={null} activeView="chat" activeProjectId={null} selectedPluginViewKey={null}
+            runtimeActivityTriggerRef={createRef<HTMLButtonElement>()} onToggleTheme={noop}
+            onOpenChat={noop} onOpenDesign={noop} onOpenCapabilities={noop} onOpenPullRequests={noop}
+            onOpenAutomation={noop} onOpenPluginView={noop} onRefreshPluginView={noop} onViewPlugin={noop}
+            onCreateApp={async () => false} onFocusComposer={noop} onOpenRuntimeActivity={noop} onOpenSettings={noop} />
+        </PluginManagementFeatureServiceBoundary>
+      </CapabilitiesRefreshBoundary>
     </I18nProvider>,
     { wrapper: RendererPluginTestHost },
   );
-  const more = screen.getByRole('button', { name: '更多操作' });
+  const more = screen.getByRole('button', { name: '切换应用' });
   fireEvent.click(more);
-  fireEvent.click(screen.getByRole('menuitem', { name: '关于 Setsuna Desktop' }));
+  fireEvent.click(screen.getByRole('button', { name: '关于 Setsuna Desktop' }));
   const dialog = screen.getByRole('dialog', { name: '关于 Setsuna Desktop' });
   expect(within(dialog).getByText(/^v\d+\.\d+\.\d+/u)).toBeTruthy();
   expect(within(dialog).getByText('Windows')).toBeTruthy();

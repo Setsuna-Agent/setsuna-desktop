@@ -1,4 +1,4 @@
-import { FileIcon, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
+import { FileIcon, FileTreeChildren, FileTreeRow, FileTreeSurface } from '@setsuna-desktop/renderer-ui';
 import { useMemo } from 'react';
 import type { PullRequestFile } from '../contracts/index.js';
 
@@ -48,8 +48,19 @@ function TreeChildren({ parent, depth, path, collapsed, toggle, onSelect }: {
       label += `/${node.name}`;
     }
     return <div key={`${node.file ? 'file' : 'directory'}:${node.path}`}>
-      <FileTreeRow depth={depth} label={label} title={node.path} expanded={node.file ? undefined : !collapsed.has(node.path)} selected={Boolean(node.file) && path === node.path} icon={node.file ? <FileIcon path={node.path} /> : undefined} onClick={() => node.file ? onSelect(node.path) : toggle(node.path)} />
-      {!node.file && !collapsed.has(node.path) ? <TreeChildren parent={node} depth={depth + 1} path={path} collapsed={collapsed} toggle={toggle} onSelect={onSelect} /> : null}
+      <FileTreeRow
+        depth={depth}
+        label={label}
+        title={node.path}
+        fileStatus={node.file?.status}
+        expanded={node.file ? undefined : !collapsed.has(node.path)}
+        selected={Boolean(node.file) && path === node.path}
+        icon={node.file ? <FileIcon path={node.path} /> : undefined}
+        onClick={() => node.file ? onSelect(node.path) : toggle(node.path)}
+      />
+      {!node.file && !collapsed.has(node.path) ? <FileTreeChildren parentDepth={depth}>
+        <TreeChildren parent={node} depth={depth + 1} path={path} collapsed={collapsed} toggle={toggle} onSelect={onSelect} />
+      </FileTreeChildren> : null}
     </div>;
   })}</>;
 }

@@ -8,6 +8,12 @@ export function isFeatureConversationView(view: MainView): view is FeatureConver
 }
 
 /** Routes that render the conversation surface together with its workspace panels. */
-export function isConversationView(view: MainView): boolean {
+export function isConversationView(view: MainView): view is 'chat' | FeatureConversationView {
   return view === 'chat' || isFeatureConversationView(view);
+}
+
+export type SplitWorkbenchView = 'capabilities' | 'pull-requests' | 'chat' | FeatureConversationView;
+
+export function usesSplitWorkbench(view: MainView): view is SplitWorkbenchView {
+  return view === 'capabilities' || view === 'pull-requests' || isConversationView(view);
 }

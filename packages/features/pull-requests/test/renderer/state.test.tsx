@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import type { PullRequestDetail, PullRequestDiscussion, PullRequestListResult } from '../../src/contracts/index.js';
+import type { PullRequestConnection, PullRequestDetail, PullRequestDiscussion, PullRequestListResult } from '../../src/contracts/index.js';
 import type { PullRequestsClient } from '../../src/renderer/client.js';
 import type { PullRequestsRendererHost } from '../../src/renderer/host.js';
 import { PullRequestsHostContext } from '../../src/renderer/context.js';
@@ -25,6 +25,7 @@ import { commentNode, githubFixture, head, reference, repositoryNode, summaryNod
 afterEach(() => { cleanup(); notifyError.mockClear(); });
 const notifyError = vi.fn();
 const host: PullRequestsRendererHost = {
+  Sidebar: ({ children }) => <aside>{children}</aside>,
   Markdown: ({ content }) => <div>{content}</div>, PageHeader: () => null, CodePatch: () => null, ScrollOverlay: () => null,
   CommentInput: ({ value, label, disabled, maxLength, onChange, footer }) => <><textarea aria-label={label} value={value} disabled={disabled} maxLength={maxLength} onChange={(event) => onChange(event.currentTarget.value)} />{footer}</>,
   translate: (key, params) => `${key.replace('feature.pullRequests.', '')}${params?.error ? `: ${params.error}` : ''}`,
@@ -38,6 +39,26 @@ const clientWith = (methods: Partial<PullRequestsClient>) => ({
 const detail = () => readRequest(githubFixture(() => ({ repository: repositoryNode() })).api, reference);
 
 describe('PR navigation and drafts', () => {
+  it('discovers local repositories while the account check is blocked and waits for authorization before listing PRs', async () => {
+    let finishConnection!: (value: PullRequestConnection) => void;
+    const connection = vi.fn(() => new Promise<PullRequestConnection>((resolve) => { finishConnection = resolve; }));
+    const repositories = vi.fn(async () => ({ repositories: [{ id: 'owner/repo', fullName: 'owner/repo', projects: [], remotes: [] }], issues: [] }));
+    const list = vi.fn(async () => ({ items: [], cursor: null }));
+    const client = clientWith({
+      connection, repositories, list,
+      installation: vi.fn(async () => ({ phase: 'idle', receivedBytes: 0, totalBytes: null, error: null })),
+    });
+    render(<PullRequestsPage client={client} connectionState={new PullRequestConnectionState(client)} host={host} session={createPullRequestSession()} />);
+    await waitFor(() => expect(repositories).toHaveBeenCalledOnce());
+    expect(connection).toHaveBeenCalledOnce();
+    expect(list).not.toHaveBeenCalled();
+
+    await act(async () => finishConnection({ state: 'connected', login: 'alice', avatarUrl: null, error: null, loginCommand: '' }));
+    await screen.findByText('noResults');
+    expect(list).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repository: 'owner/repo' }), expect.any(AbortSignal));
+    expect(repositories).toHaveBeenCalledOnce();
+  });
+
   it.each(['repositories', 'project', 'list'] as const)('reports a %s failure without presenting an empty result and recovers on refresh', async (operation) => {
     const repositories = vi.fn(async () => ({ repositories: [{ id: 'owner/repo', fullName: 'owner/repo', projects: [], remotes: [] }], issues: [] as { project: string; message: string }[] }));
     const list = vi.fn(async () => ({ items: [], cursor: null }));
