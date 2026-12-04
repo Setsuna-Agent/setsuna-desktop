@@ -44,19 +44,23 @@ export class GitHubCli {
   }
 
   async status(signal?: AbortSignal): Promise<PullRequestConnection> {
-    const auth = await this.run(['auth', 'status', '--active', '--hostname', 'github.com', '--json', 'hosts'], undefined, signal);
-    const command = auth.executable === 'gh' ? 'gh' : process.platform === 'win32'
-      ? `& '${auth.executable.replaceAll("'", "''")}'` : shellQuote(auth.executable);
+    // /user both validates gh's active credentials and provides the identity needed by the UI.
+    const profile = await this.runApi('/user', { signal });
+    const command = profile.executable === 'gh' ? 'gh' : process.platform === 'win32'
+      ? `& '${profile.executable.replaceAll("'", "''")}'` : shellQuote(profile.executable);
     const blank = { login: null, avatarUrl: null, error: null, loginCommand: `${command} auth login --hostname github.com --web` };
-    if (auth.code === 'ENOENT') return { ...blank, state: 'not-installed' };
+    if (profile.code === 'ENOENT') return { ...blank, state: 'not-installed' };
     try {
-      if (auth.code !== 0) throw new Error(auth.stderr.trim() || 'Could not check GitHub CLI authentication.');
-      const status = JSON.parse(auth.stdout) as { hosts: Record<string, { active: boolean; state: string }[]> };
-      const active = status.hosts['github.com']?.find((account) => account.active);
-      if (!active) return { ...blank, state: 'signed-out' };
-      // JSON auth status exits successfully even for invalid accounts or network failures.
-      if (active.state !== 'success') throw new Error(auth.stderr.trim() || 'GitHub CLI could not validate the active account. Run gh auth status for details.');
-      const response = await this.request('/user', { signal });
+      const response = readResponse(profile);
+      if (!response) {
+        if (profile.code === null) throw new Error(profile.stderr.trim() || 'Could not read the GitHub CLI account.');
+        // Without an HTTP response gh may be signed out, or the request may have failed in transit.
+        const auth = await gh(profile.executable, ['auth', 'status', '--active', '--hostname', 'github.com', '--json', 'hosts'], undefined, signal);
+        if (auth.code !== 0) throw new Error(auth.stderr.trim() || profile.stderr.trim() || 'Could not check GitHub CLI authentication.');
+        const status = JSON.parse(auth.stdout) as { hosts: Record<string, { active: boolean }[]> };
+        if (!status.hosts['github.com']?.some((account) => account.active)) return { ...blank, state: 'signed-out' };
+        throw new Error(profile.stderr.trim() || auth.stderr.trim() || 'Could not read the GitHub CLI account.');
+      }
       if (response.status === 401) return { ...blank, state: 'signed-out' };
       const user = await response.json() as { login?: string; avatar_url?: string; message?: string };
       if (!response.ok || !user.login) return { ...blank, state: 'error', error: user.message ?? 'Could not read the GitHub CLI account.' };
@@ -68,26 +72,22 @@ export class GitHubCli {
   }
 
   async request(path: string, init: RequestInit = {}): Promise<Response> {
+    const result = await this.runApi(path, init);
+    const response = readResponse(result);
+    if (response) return response;
+    throw new FeatureOperationFailure({
+      code: result.code === 'ENOENT' ? 'GITHUB_CLI_NOT_FOUND' : 'GITHUB_REQUEST_FAILED',
+      message: result.stderr.trim() || 'GitHub CLI did not return an HTTP response.', retryable: false,
+    });
+  }
+
+  private async runApi(path: string, init: RequestInit) {
     if (!path.startsWith('/') || path.startsWith('//') || /[\\\s{}]/u.test(path)) throw new Error('Expected a GitHub API path.');
     const args = ['api', path, '--hostname', 'github.com', '--method', init.method ?? 'GET', '--include'];
     new Headers(init.headers).forEach((value, key) => { args.push('--header', `${key}: ${value}`); });
     if (init.body !== undefined && typeof init.body !== 'string') throw new Error('Expected a JSON request body.');
     if (init.body !== undefined) args.push('--input', '-');
-    const result = await this.run(args, init.body, init.signal ?? undefined);
-    // gh exits nonzero for API/GraphQL errors, but still prints the HTTP response.
-    // Preserve it so the API layer can distinguish rejected and ambiguous writes.
-    const match = /^HTTP\/[\d.]+ (\d{3})[^\r\n]*\r?\n([\s\S]*?)\r?\n\r?\n/u.exec(result.stdout);
-    if (!match) throw new FeatureOperationFailure({
-      code: result.code === 'ENOENT' ? 'GITHUB_CLI_NOT_FOUND' : 'GITHUB_REQUEST_FAILED',
-      message: result.stderr.trim() || 'GitHub CLI did not return an HTTP response.', retryable: false,
-    });
-    const status = Number(match[1]);
-    const headers = new Headers();
-    for (const line of match[2].split(/\r?\n/u)) {
-      const colon = line.indexOf(':');
-      if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
-    }
-    return new Response([204, 205, 304].includes(status) ? null : result.stdout.slice(match[0].length), { status, headers });
+    return this.run(args, init.body, init.signal ?? undefined);
   }
 
   async gitEnvironment(): Promise<Record<string, string>> {
@@ -102,6 +102,19 @@ export class GitHubCli {
       GIT_CONFIG_KEY_3: 'http.followRedirects', GIT_CONFIG_VALUE_3: 'false',
     };
   }
+}
+
+function readResponse(result: CommandResult): Response | null {
+  // gh exits nonzero for API errors but still prints their HTTP response.
+  const match = /^HTTP\/[\d.]+ (\d{3})[^\r\n]*\r?\n([\s\S]*?)\r?\n\r?\n/u.exec(result.stdout);
+  if (!match) return null;
+  const status = Number(match[1]);
+  const headers = new Headers();
+  for (const line of match[2].split(/\r?\n/u)) {
+    const colon = line.indexOf(':');
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+  }
+  return new Response([204, 205, 304].includes(status) ? null : result.stdout.slice(match[0].length), { status, headers });
 }
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\"'\"'")}'`;
