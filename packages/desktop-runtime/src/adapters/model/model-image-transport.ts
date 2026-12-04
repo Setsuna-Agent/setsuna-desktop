@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { RuntimeImageCompression } from '@setsuna-desktop/contracts';
+import { nativeImageCodecAvailable } from '../../utils/native-image-codec.js';
 
 type TransportImage = { data: Buffer; type: string };
 
@@ -52,6 +53,7 @@ export class ModelImageTransport {
 }
 
 async function optimizePng(data: Buffer, compression: Exclude<RuntimeImageCompression, 'original'>): Promise<TransportImage | null> {
+  if (!nativeImageCodecAvailable) return null;
   if (!isStaticPng(data)) return null;
   // Lazy loading keeps text-only turns independent of the native encoder. Encoding
   // runs on libvips workers, never as a synchronous task on the runtime event loop.
