@@ -123,7 +123,7 @@ export function useWorkspaceCodeViewSurface(): WorkspaceCodeViewSurface {
           shadowObserver = new MutationObserver(bindCodeScroller);
           shadowObserver.observe(observedShadowRoot, {
             attributes: true,
-            attributeFilter: ['style'],
+            attributeFilter: ['style', 'data-overflow'],
             childList: true,
             characterData: true,
             subtree: true,

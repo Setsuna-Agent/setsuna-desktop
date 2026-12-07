@@ -416,6 +416,7 @@ export function ChatComposer({
       workspaceMentionRequest.entry,
       currentValue.value,
       currentValue.slotConfig,
+      workspaceMentionRequest.position,
     );
     if (insertion) {
       editor.focus({ cursor: 'end', preventScroll: true });

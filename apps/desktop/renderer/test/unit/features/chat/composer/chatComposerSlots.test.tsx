@@ -44,6 +44,25 @@ const entry: WorkspaceEntrySearchItem = {
 };
 
 describe('workspace mention slots', () => {
+  it('keeps distinct selections of a file through sending, draft recovery and structured paste', () => {
+    const file = { ...entry, absolutePath: '/other root/#files/vite.config.ts' };
+    const range = { line: 6, endLine: 16 };
+    const existing = createWorkspaceMentionSlots(file);
+    const added = createWorkspaceMentionInsertion(file, 'existing ', existing, range)!.slots;
+    const chip = added[0]!;
+    if (chip.type !== 'tag') throw new Error('Expected a file reference');
+    const token = '@"/other root/#files/vite.config.ts"#6-16';
+    expect(chip.props.value).toBe(token);
+    const recovered = createReferenceDraftSlots(`${token} 请检查`, []);
+    expect(createWorkspaceMentionInsertion(file, token, recovered, range)).toBeNull();
+    expect(createWorkspaceMentionInsertion(file, token, recovered, { line: 8 })).not.toBeNull();
+    const copied = getChatComposerSlotReference(recovered[0]);
+    const pasted = createChatComposerClipboardPastePlan(JSON.stringify({ version: 1, parts: [copied] }), []);
+    expect(pasted?.slots.map(getChatComposerSlotReference)).toEqual([
+      { type: 'workspace', entry: expect.objectContaining({ path: file.absolutePath }), position: range },
+    ]);
+  });
+
   it.each([
     { path: 'src/domain/agent-pc', name: 'agent-pc', kind: 'directory' as const },
     { path: '/worktree/设计 文档/spec.md', name: 'spec.md', kind: 'file' as const },

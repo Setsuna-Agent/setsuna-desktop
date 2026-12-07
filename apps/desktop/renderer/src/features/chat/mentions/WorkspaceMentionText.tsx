@@ -15,6 +15,7 @@ export const WorkspaceMentionText = memo(function WorkspaceMentionText({ content
             key={`mention:${part.start}`}
             onOpen={part.entryType === 'directory' ? onOpenWorkspaceDirectory : onOpenWorkspaceFile}
             path={part.path}
+            position={part.position}
             type={part.entryType}
           />
         )

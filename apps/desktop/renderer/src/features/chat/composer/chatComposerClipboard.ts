@@ -6,6 +6,7 @@ import type { ComposerSlot } from './editor/types.js';
 import { isBrowserTabReference } from '@setsuna-desktop/feature-browser/contracts';
 import { isCollaborationDisplayName, isCollaborationRoleName } from '@setsuna-desktop/feature-collaboration/contracts';
 import { isRuntimeThreadReference } from '@setsuna-desktop/contracts';
+import { isWorkspaceLinePosition } from '../mentions/workspaceMentionParser.js';
 import type { RuntimePluginSummary, RuntimeSkillSummary } from '@setsuna-desktop/contracts';
 import {
   createSelectedSkillSlot,
@@ -81,7 +82,7 @@ export function createChatComposerClipboardPastePlan(
       continue;
     }
     if (part.type === 'workspace') {
-      slots.push(createWorkspaceMentionReferenceSlot(part.entry));
+      slots.push(createWorkspaceMentionReferenceSlot(part.entry, part.position));
       continue;
     }
     if (part.type === 'design') {
@@ -280,6 +281,7 @@ function isClipboardPart(value: unknown): value is ChatComposerClipboardPart {
     && (value.displayName === undefined || isCollaborationDisplayName(value.displayName));
   if (value.type === 'thread') return isRuntimeThreadReference(value.thread);
   if (value.type !== 'workspace' || !isRecord(value.entry)) return false;
+  if (value.position !== undefined && (value.entry.kind !== 'file' || !isWorkspaceLinePosition(value.position))) return false;
   return (value.entry.kind === 'file' || value.entry.kind === 'directory')
     && typeof value.entry.name === 'string'
     && typeof value.entry.path === 'string'

@@ -326,6 +326,7 @@ function ChangesWorkspace() {
 
 const noop = () => undefined;
 const panelProps = {
+  fileLineWrap: { enabled: true, toggle: noop },
   activePanel: createChangesPanel(),
   activeProject: { id: 'project_1', name: 'Fixture', path: '/repo', createdAt: '', updatedAt: '' },
   entryOperationPending: false,

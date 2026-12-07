@@ -1,5 +1,6 @@
 import type { RuntimeMessageAttachment, WorkspaceEntrySearchItem } from '@setsuna-desktop/contracts';
 import type { RendererAppRouteId } from '@setsuna-desktop/renderer-contracts/shell';
+import type { SourceLineRange } from '../shared/code/fileLineSelection.js';
 
 export type MainView = RendererAppRouteId;
 
@@ -13,6 +14,7 @@ export type ChatCapabilitySelectionRequest = {
 
 export type ChatWorkspaceMentionRequest = {
   entry: WorkspaceEntrySearchItem;
+  position?: SourceLineRange;
   requestId: number;
 };
 

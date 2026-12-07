@@ -14,7 +14,7 @@ import type {
 import { parseDesignSelectionMentions } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { designSelectionSlot } from '../mentions/DesignSelectionReference.js';
 import { WorkspaceMentionLabel } from '../mentions/WorkspaceMentionLabel.js';
-import { parseWorkspaceMentionText } from '../mentions/workspaceMentionParser.js';
+import { parseWorkspaceMentionText, workspaceLineMention, type WorkspaceLinePosition, type WorkspaceMentionTextPart } from '../mentions/workspaceMentionParser.js';
 import { BrowserTabReferenceLabel } from '../mentions/BrowserTabReference.js';
 import { CollaborationAgentReferenceLabel } from '../mentions/CollaborationAgentReference.js';
 import { ThreadReferenceLabel } from '../mentions/ThreadReference.js';
@@ -35,7 +35,7 @@ export type ChatComposerSlotReference =
   | { type: 'browser-tab'; tab: BrowserTabReference }
   | { type: 'agent'; role: string; displayName?: string }
   | { type: 'thread'; thread: RuntimeThreadReference }
-  | { type: 'workspace'; entry: WorkspaceEntrySearchItem };
+  | { type: 'workspace'; entry: WorkspaceEntrySearchItem; position?: WorkspaceLinePosition };
 
 export type ChatComposerReferenceSlot = Extract<ComposerSlot, { type: 'tag' }> & {
   composerReference: ChatComposerSlotReference;
@@ -139,6 +139,8 @@ export function createReferenceDraftSlots(
   }).map((reference) => ({ ...reference, slot: createSkillReferenceSlot(reference.skillId, value.slice(reference.start, reference.end), skillsById.get(reference.skillId)) }));
   const selectedReferences = [
     ...references,
+    ...parseWorkspaceMentionText(value).flatMap((part) => part.type === 'mention' && part.position
+      ? [{ start: part.start, end: part.start + part.serializedText.length, slot: workspaceSlotFromMention(part) }] : []),
     ...parseCollaborationAgentMentions(value).map(({ role, displayName, start, end }) => ({
       start, end, slot: createCollaborationAgentMentionSlot(role, displayName),
     })),
@@ -223,17 +225,21 @@ export function createMessageDraftSlots(
     if (slot.type !== 'text') return [slot];
     return parseWorkspaceMentionText(slot.value ?? '').map((part) => {
       if (part.type === 'text') return createTextSlot(part.value);
-      const path = part.path.replace(/[\\/]+$/u, '');
-      const reference = createWorkspaceMentionReferenceSlot({
-        kind: part.entryType,
-        name: path.split(/[\\/]/u).at(-1) || part.path,
-        path: part.path,
-        parent: path.slice(0, Math.max(0, path.lastIndexOf('/'), path.lastIndexOf('\\'))),
-      });
+      const reference = workspaceSlotFromMention(part);
       reference.props.value = part.serializedText;
       return reference;
     });
   });
+}
+
+function workspaceSlotFromMention(part: Extract<WorkspaceMentionTextPart, { type: 'mention' }>) {
+  const path = part.path.replace(/[\\/]+$/u, '');
+  return createWorkspaceMentionReferenceSlot({
+    kind: part.entryType,
+    name: path.split(/[\\/]/u).at(-1) || part.path,
+    path: part.path,
+    parent: path.slice(0, Math.max(0, path.lastIndexOf('/'), path.lastIndexOf('\\'))),
+  }, part.position);
 }
 
 export function createWorkspaceDraftReferences(slots: ComposerSlot[] = []): WorkspaceDraftReference[] {
@@ -242,7 +248,7 @@ export function createWorkspaceDraftReferences(slots: ComposerSlot[] = []): Work
   for (const slot of slots) {
     const end = offset + serializedSlotValue(slot).length;
     const reference = getChatComposerSlotReference(slot);
-    if (reference?.type === 'workspace') references.push({ start: offset, end, entry: reference.entry });
+    if (reference?.type === 'workspace' && !reference.position) references.push({ start: offset, end, entry: reference.entry });
     offset = end;
   }
   return references;
@@ -292,31 +298,33 @@ export function createSelectedSkillReferences(
   return references;
 }
 
-export function createWorkspaceMentionSlots(entry: WorkspaceEntrySearchItem, leadingText = ''): ComposerSlot[] {
+export function createWorkspaceMentionSlots(entry: WorkspaceEntrySearchItem, leadingText = '', position?: WorkspaceLinePosition): ComposerSlot[] {
   return [
     ...(leadingText ? [createTextSlot(leadingText)] : []),
-    createWorkspaceMentionReferenceSlot(entry),
+    createWorkspaceMentionReferenceSlot(entry, position),
     createTextSlot(' '),
   ];
 }
 
 export function createWorkspaceMentionReferenceSlot(
   entry: WorkspaceEntrySearchItem,
+  position?: WorkspaceLinePosition,
 ): ChatComposerReferenceSlot {
-  const resultText = `@${entryLabel(entry)}`;
+  const path = entry.absolutePath ?? entry.path;
   return {
     type: 'tag',
     key: createReferenceSlotKey(workspaceMentionSlotKeyPrefix),
-    composerReference: { type: 'workspace', entry },
+    composerReference: { type: 'workspace', entry, ...(position ? { position } : {}) },
     props: {
       label: (
         <WorkspaceMentionLabel
           name={entry.name}
-          path={entry.absolutePath ?? entry.path}
+          path={path}
+          position={position}
           type={entry.kind}
         />
       ),
-      value: resultText,
+      value: workspaceMentionValue(entry, position),
     },
   };
 }
@@ -331,14 +339,15 @@ export function createWorkspaceMentionInsertion(
   entry: WorkspaceEntrySearchItem,
   currentValue: string,
   currentSlots: ComposerSlot[],
+  position?: WorkspaceLinePosition,
 ): WorkspaceMentionInsertion | null {
-  if (hasWorkspaceMentionSlot(currentSlots, entry)) return null;
+  if (hasWorkspaceMentionSlot(currentSlots, workspaceMentionValue(entry, position))) return null;
 
   const needsLeadingSpace = Boolean(currentValue) && !/\s$/u.test(currentValue);
   return {
     // ChatPromptInput cannot reliably replace a trailing text node after multiple imperative
     // insertions. Preserve existing whitespace and only add a separator when needed.
-    slots: createWorkspaceMentionSlots(entry, needsLeadingSpace ? ' ' : ''),
+    slots: createWorkspaceMentionSlots(entry, needsLeadingSpace ? ' ' : '', position),
   };
 }
 
@@ -362,8 +371,11 @@ function serializedSlotValue(slot: ComposerSlot): string {
   return '';
 }
 
-function hasWorkspaceMentionSlot(slots: ComposerSlot[], entry: WorkspaceEntrySearchItem): boolean {
-  const resultText = `@${entryLabel(entry)}`;
+function workspaceMentionValue(entry: WorkspaceEntrySearchItem, position?: WorkspaceLinePosition): string {
+  return position ? workspaceLineMention(entry.absolutePath ?? entry.path, position) : `@${entryLabel(entry)}`;
+}
+
+function hasWorkspaceMentionSlot(slots: ComposerSlot[], resultText: string): boolean {
   return slots.some((slot) => (
     slot.type === 'tag'
     && slot.key.startsWith(workspaceMentionSlotKeyPrefix)

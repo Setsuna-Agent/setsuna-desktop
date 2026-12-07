@@ -62,11 +62,11 @@ export function AppChatSurface({
   const workspaceMentionRequest = scopedWorkspaceMentionRequest?.composerKey === conversation.composerKey
     ? scopedWorkspaceMentionRequest.request
     : null;
-  const requestWorkspaceMention = useCallback((entry: WorkspaceEntrySearchItem) => {
+  const requestWorkspaceMention = useCallback((entry: WorkspaceEntrySearchItem, position?: ChatWorkspaceMentionRequest['position']) => {
     workspaceMentionRequestIdRef.current += 1;
     setScopedWorkspaceMentionRequest({
       composerKey: conversation.composerKey,
-      request: { entry, requestId: workspaceMentionRequestIdRef.current },
+      request: { entry, position, requestId: workspaceMentionRequestIdRef.current },
     });
   }, [conversation.composerKey]);
   const consumeWorkspaceMentionRequest = useCallback((requestId: number) => {
