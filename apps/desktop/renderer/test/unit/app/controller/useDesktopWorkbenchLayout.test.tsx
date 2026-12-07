@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useDesktopWorkbenchLayout } from '../../../../src/app/controller/useDesktopWorkbenchLayout.js';
@@ -11,18 +11,49 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('keeps the chat sidebar accessible while resizing the workspace and restores the wider split after collapse', () => {
+it('gives the workspace room during a drag and restores the sidebar when the divider moves back', () => {
+  const flushFrames = mockAnimationFrames();
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1100);
+  const { result } = renderHook(() => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
+    activeView: 'chat', workspaceVisible: true, bottomPanelVisible: false,
+  }));
+  flushFrames();
+  act(() => result.current.setSidebarCollapsed(false));
+  flushFrames();
+  const handle = render(<button onPointerDown={result.current.handleWorkspaceResizeStart} />).getByRole('button');
+  const startX = window.innerWidth - result.current.workspaceWidth;
+  const beyondSidebarLimit = 540;
+  const endX = beyondSidebarLimit - 50;
+  const moveTo = (clientX: number) => {
+    fireEvent.pointerMove(window, { pointerId: 1, clientX });
+    flushFrames();
+  };
+  fireEvent.pointerDown(handle, { pointerId: 1, clientX: startX });
+  try {
+    moveTo(startX - 20);
+    expect(result.current.sidebarCollapsed).toBe(false);
+    moveTo(beyondSidebarLimit);
+    expect(result.current.sidebarCollapsed).toBe(true);
+    moveTo(startX);
+    expect(result.current.sidebarCollapsed).toBe(false);
+    moveTo(beyondSidebarLimit);
+    moveTo(endX);
+  } finally {
+    fireEvent.pointerUp(window, { pointerId: 1 });
+  }
+  act(() => window.dispatchEvent(new Event('resize')));
+  flushFrames();
+  expect(result.current.sidebarCollapsed).toBe(true);
+  expect(result.current.workspaceWidth).toBe(window.innerWidth - endX);
+  expect(result.current.workspaceSinglePane).toBe(false);
+});
+
+it('fits an explicitly reopened sidebar and restores the wider workspace preference after manual collapse', () => {
   const flushFrames = mockAnimationFrames();
   const viewportWidth = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1920);
   const { result } = renderHook(() => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
     activeView: 'chat', workspaceVisible: true, bottomPanelVisible: false,
   }));
-  flushFrames();
-  act(() => result.current.handleWorkspaceResizeStep(Number.POSITIVE_INFINITY));
-  flushFrames();
-  expect(result.current.sidebarCollapsed).toBe(false);
-
-  act(() => result.current.setSidebarCollapsed(true));
   flushFrames();
   act(() => result.current.handleWorkspaceResizeStep(Number.POSITIVE_INFINITY));
   flushFrames();

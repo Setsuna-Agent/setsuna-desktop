@@ -54,21 +54,32 @@ export function useDesktopPanelResize(
     });
   }, [contentSidebarWidth, shellRef, sidebarManuallyCollapsed, sidebarManuallyExpanded, sidebarWidth, workspaceWithinContent]);
   const [workspaceWidth, setWorkspaceWidth] = useState(defaultWorkspaceWidth);
-  const preferredWorkspaceWidthRef = useRef<number | null>(null);
+  const workspacePreference = useRef<{ width: number | null; reserveSidebar: boolean }>({ width: null, reserveSidebar: true });
   const [workspaceRestoreWidth, setWorkspaceRestoreWidth] = useState<number | null>(null);
   const [workspacePreviewWidth, setWorkspacePreviewWidth] = useState<number | null>(null);
   const [workbenchWidth, setWorkbenchWidth] = useState(() => readWorkbenchWidth(shellRef.current));
   const [terminalHeight, setTerminalHeight] = useState(260);
-  const workspacePreviewCanFitSidebarRef = useRef<boolean | null>(null);
   const workspaceMaximized = workspaceRestoreWidth !== null;
   const workspaceSinglePane = workspaceVisible && workspaceMaximized;
+  const canWorkspaceKeepSidebarExpanded = useCallback(
+    (workspaceWidth: number) => canWorkspaceWidthKeepExpandedSidebar({
+      sidebarWidth, viewportWidth: readWorkbenchWidth(shellRef.current), workspaceWidth,
+    }),
+    [shellRef, sidebarWidth],
+  );
+  const rememberWorkspaceWidth = useCallback((width: number) => {
+    const reserveSidebar = canWorkspaceKeepSidebarExpanded(width);
+    const crossedSidebarLimit = reserveSidebar !== workspacePreference.current.reserveSidebar;
+    workspacePreference.current = { width, reserveSidebar };
+    return crossedSidebarLimit;
+  }, [canWorkspaceKeepSidebarExpanded]);
   const setPreferredWorkspaceWidth = useCallback<Dispatch<SetStateAction<number>>>((value) => {
     setWorkspaceWidth((current) => {
       const next = typeof value === 'function' ? value(current) : value;
-      preferredWorkspaceWidthRef.current = next;
+      rememberWorkspaceWidth(next);
       return next;
     });
-  }, []);
+  }, [rememberWorkspaceWidth]);
   const setShellVariables = useCallback(
     (names: CssVariableName, value: string) => {
       const shell = shellRef.current;
@@ -101,7 +112,7 @@ export function useDesktopPanelResize(
   });
 
   const clampWorkspaceWidth = useCallback(
-    (value: number) => {
+    (value: number, reserveSidebar = workspacePreference.current.reserveSidebar) => {
       const viewportWidth = readWorkbenchWidth(shellRef.current);
       const layout = {
         sidebarWidth: workspaceWithinContent
@@ -110,12 +121,14 @@ export function useDesktopPanelResize(
         viewportWidth,
       };
       const clamped = clampWorkspaceWidthForLayout(value, layout);
-      return workspaceWithinContent || sidebarManuallyExpanded
+      return (workspaceWithinContent ? reserveSidebar : sidebarManuallyExpanded)
         ? Math.min(clamped, workspaceMaxWidthForExpandedSidebar(layout))
         : clamped;
     },
     [contentSidebarWidth, shellRef, sidebarManuallyExpanded, sidebarWidth, workspaceWithinContent],
   );
+  // A gesture can claim the sidebar's space. Passive reflows honor the last split or sidebar expansion.
+  const clampWorkspaceResize = useCallback((value: number) => clampWorkspaceWidth(value, false), [clampWorkspaceWidth]);
 
   const clampTerminalHeight = useCallback(
     (value: number) =>
@@ -124,42 +137,28 @@ export function useDesktopPanelResize(
       }),
     [shellRef],
   );
-  const canWorkspaceKeepSidebarExpanded = useCallback(
-    (value: number) =>
-      canWorkspaceWidthKeepExpandedSidebar({
-        sidebarWidth,
-        viewportWidth: readWorkbenchWidth(shellRef.current),
-        workspaceWidth: value,
-      }),
-    [shellRef, sidebarWidth],
-  );
   const beginWorkspacePreviewResize = useCallback(
     (value: number) => {
-      preferredWorkspaceWidthRef.current = value;
+      rememberWorkspaceWidth(value);
       setWorkspaceRestoreWidth(null);
-      workspacePreviewCanFitSidebarRef.current = canWorkspaceKeepSidebarExpanded(value);
       setWorkspacePreviewWidth(null);
     },
-    [canWorkspaceKeepSidebarExpanded],
+    [rememberWorkspaceWidth],
   );
   const updateWorkspacePreviewResize = useCallback(
     (value: number) => {
-      if (workspaceWithinContent) return;
-      const nextCanFitSidebar = canWorkspaceKeepSidebarExpanded(value);
-      if (workspacePreviewCanFitSidebarRef.current === nextCanFitSidebar) return;
-      workspacePreviewCanFitSidebarRef.current = nextCanFitSidebar;
-      setWorkspacePreviewWidth(value);
+      // Between threshold crossings the pointer updates the grid directly.
+      if (rememberWorkspaceWidth(value)) setWorkspacePreviewWidth(value);
     },
-    [canWorkspaceKeepSidebarExpanded, workspaceWithinContent],
+    [rememberWorkspaceWidth],
   );
   const endWorkspacePreviewResize = useCallback(() => {
-    workspacePreviewCanFitSidebarRef.current = null;
     setWorkspacePreviewWidth(null);
   }, []);
 
   const handleWorkspaceResizeStart = usePointerResize({
     bodyClassName: 'desktop-agent-workspace-resizing',
-    clamp: clampWorkspaceWidth,
+    clamp: clampWorkspaceResize,
     cssVariables: '--desktop-agent-workspace-width',
     direction: -1,
     getPointerPosition: (event) => event.clientX,
@@ -188,12 +187,12 @@ export function useDesktopPanelResize(
   const handleWorkspaceResizeStep = useCallback(
     (delta: number) => {
       setWorkspaceRestoreWidth(null);
-      stepResizeValue('--desktop-agent-workspace-width', clampWorkspaceWidth, setPreferredWorkspaceWidth, delta);
+      stepResizeValue('--desktop-agent-workspace-width', clampWorkspaceResize, setPreferredWorkspaceWidth, delta);
     },
-    [clampWorkspaceWidth, setPreferredWorkspaceWidth, stepResizeValue],
+    [clampWorkspaceResize, setPreferredWorkspaceWidth, stepResizeValue],
   );
   const toggleWorkspaceMaximized = useCallback(() => {
-    preferredWorkspaceWidthRef.current ??= workspaceWidth;
+    workspacePreference.current.width ??= workspaceWidth;
     // Keep the normal width separate so resizing the window while maximized does not overwrite it.
     const nextValue = clampWorkspaceWidth(workspaceRestoreWidth ?? workspaceWidth);
     setWorkspaceRestoreWidth(workspaceMaximized ? null : workspaceWidth);
@@ -207,11 +206,11 @@ export function useDesktopPanelResize(
       viewportWidth: readWorkbenchWidth(shellRef.current),
     };
     const maxExpandedWorkspaceWidth = workspaceMaxWidthForExpandedSidebar(expandedLayout);
-    workspacePreviewCanFitSidebarRef.current = null;
+    workspacePreference.current.reserveSidebar = true;
     setWorkspaceRestoreWidth(null);
     setWorkspacePreviewWidth(null);
     setWorkspaceWidth((current) => {
-      const preferredWidth = preferredWorkspaceWidthRef.current ?? workspaceDefaultWidthForLayout({ ...expandedLayout, keepSidebarExpanded: true });
+      const preferredWidth = workspacePreference.current.width ?? workspaceDefaultWidthForLayout({ ...expandedLayout, keepSidebarExpanded: true });
       const nextValue = Math.min(preferredWidth, maxExpandedWorkspaceWidth);
       setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
       if (nextValue === current) return current;
@@ -239,7 +238,7 @@ export function useDesktopPanelResize(
             return current;
           }
           // Window constraints affect the rendered width, not the user's split preference.
-          const preferredWidth = preferredWorkspaceWidthRef.current ?? defaultWorkspaceWidth();
+          const preferredWidth = workspacePreference.current.width ?? defaultWorkspaceWidth();
           const nextValue = clampWorkspaceWidth(preferredWidth);
           setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
           if (nextValue === current) return current;
@@ -266,8 +265,11 @@ export function useDesktopPanelResize(
   }, [bottomPanelVisible, clampTerminalHeight, clampWorkspaceWidth, defaultWorkspaceWidth, setShellVariables, shellRef, workspaceMaximized, workspaceVisible]);
 
   const terminalMaxHeight = clampTerminalHeight(TERMINAL_MAX_HEIGHT);
-  const workspaceMaxWidth = clampWorkspaceWidth(Number.POSITIVE_INFINITY);
+  const workspaceMaxWidth = clampWorkspaceResize(Number.POSITIVE_INFINITY);
   const workspaceLayoutWidth = workspaceSinglePane ? workbenchWidth : workspacePreviewWidth ?? workspaceWidth;
+  const workspaceNeedsSidebarSpace = workspaceSinglePane || (
+    workspaceVisible && !workspacePreference.current.reserveSidebar && !canWorkspaceKeepSidebarExpanded(workspaceLayoutWidth)
+  );
 
   return {
     handleSidebarResizeStep,
@@ -287,6 +289,7 @@ export function useDesktopPanelResize(
     workspaceMaxWidth,
     workspaceMaximized,
     workspaceSinglePane,
+    workspaceNeedsSidebarSpace,
     workspaceMinWidth: workspaceMinimumWidth(workbenchWidth - (
       workspaceWithinContent ? contentSidebarWidth(workbenchWidth) : sidebarManuallyExpanded ? sidebarWidth : 0
     )),
