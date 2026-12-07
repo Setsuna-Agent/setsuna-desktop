@@ -1,7 +1,7 @@
 import { defineFeature } from '@setsuna-desktop/feature-core/definition';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import type { RuntimeCodec } from '@setsuna-desktop/feature-core/codec';
-import { codec, object } from './schema.js';
+import { codec, httpsUrl, nullable, object, text } from './schema.js';
 import * as models from './models.js';
 import { threadPullRequestsInput, threadPullRequestsResult } from './thread-pull-requests.js';
 import { activityInputCodec, activityResultCodec } from './activity.js';
@@ -23,6 +23,8 @@ function operation<I, O>(name: string, input: RuntimeCodec<I>, output: RuntimeCo
   });
 }
 export const readPullRequestConnection = operation('connection.read', empty, models.connectionCodec);
+export const readRepositoryUserAvatar = operation('account.repository-avatar',
+  codec(object({ projectId: text(512, /\S/u), rootId: text(512, /\S/u) })), codec(nullable(httpsUrl)));
 export const readGitHubCliInstallation = operation('cli-installation.read', empty, models.cliInstallationCodec);
 export const installGitHubCli = operation('cli-installation.start', empty, models.cliInstallationCodec, true);
 export const readPullRequestRepositories = operation('repositories.list', empty, models.repositoriesCodec);

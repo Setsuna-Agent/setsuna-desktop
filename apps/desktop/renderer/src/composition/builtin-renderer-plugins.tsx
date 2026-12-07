@@ -95,6 +95,10 @@ const HOST_WORKSPACE_PANEL_TYPES = RENDERER_WORKSPACE_PANEL_TYPES.filter((panelT
   panelType !== 'browser' && panelType !== 'terminal'
 ));
 
+const accountAvatarSlot = declareRendererChildSlot(shellSidebarAvatarSlot, {
+  fallback: { render: ({ renderDefault }) => renderDefault() },
+});
+
 const appShellPlugin = defineRendererPlugin({
   id: 'core.app-shell',
   activate({ ui }) {
@@ -103,9 +107,7 @@ const appShellPlugin = defineRendererPlugin({
       priority: 0,
       children: [
         declareRendererChildSlot(shellSidebarSlot, { required: true }),
-        declareRendererChildSlot(shellSidebarAvatarSlot, {
-          fallback: { render: ({ renderDefault }) => renderDefault() },
-        }),
+        accountAvatarSlot,
         declareRendererChildSlot(shellSidebarPluginEntrySlot),
         declareRendererChildSlot(shellTopbarTitleSlot, { required: true }),
         declareRendererChildSlot(shellTopbarActionsSlot, { required: true }),
@@ -137,6 +139,7 @@ const routePlugin = defineRendererPlugin({
     ];
     const chatWorkspaceSlots = [
       ...chatSurfaceSlots,
+      accountAvatarSlot,
       declareRendererChildSlot(workspacePanelSlot, { requiredKeys: RENDERER_WORKSPACE_PANEL_TYPES }),
     ];
     registerRoute(ui, 'chat', chatWorkspaceSlots);

@@ -6,6 +6,7 @@ import { GitHubApi } from './github-api.js';
 import { GitHubCli } from './github-cli.js';
 import { GitHubCliInstaller, managedGitHubCliPath } from './github-cli-installation.js';
 import { PullRequestRepositories } from './repositories.js';
+import { createRepositoryUserAvatarReader } from './account/repository-avatar.js';
 import { listRequests, readRequest, readRequestSummary } from './pull-requests.js';
 import { attachmentProjectionCodec, emptyAttachments, reduceThreadAttachments } from './thread-attachments.js';
 import { ThreadPullRequests } from './thread-pull-requests.js';
@@ -36,6 +37,7 @@ export const pullRequestsRuntimeFeature = defineRuntimeFeature({
     const installer = new GitHubCliInstaller(installation, { isInstalled: (signal) => github.isInstalled(signal) });
     const api = new GitHubApi(github);
     const repositories = new PullRequestRepositories(workspace);
+    const repositoryUserAvatar = createRepositoryUserAvatarReader(github, installation.fetch);
     const files = new PullRequestFiles(api);
     const actions = new PullRequestActions(api);
     const reactions = new PullRequestReactionActions(api);
@@ -53,6 +55,8 @@ export const pullRequestsRuntimeFeature = defineRuntimeFeature({
     routes.register(context.scope, operations.readGitHubCliInstallation, () => installer.read());
     routes.register(context.scope, operations.installGitHubCli, () => installer.start());
     routes.register(context.scope, operations.readPullRequestConnection, (_, { signal }) => github.status(signal));
+    routes.register(context.scope, operations.readRepositoryUserAvatar, async (target, { signal }) =>
+      repositoryUserAvatar(await workspace.resolveWorkspaceRoot(target), signal));
     routes.register(context.scope, operations.readPullRequestRepositories, (_, { signal }) => repositories.list(signal));
     routes.register(context.scope, operations.readThreadPullRequests, ({ threadIds }, { signal }) => threadRequests.read(threadIds, signal));
     routes.register(context.scope, operations.listPullRequests, async (input, { signal }) => {

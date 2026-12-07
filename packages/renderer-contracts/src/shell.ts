@@ -25,6 +25,10 @@ export type ShellRegionSlotProps = Readonly<{
   renderDefault(): ReactNode;
 }>;
 
+export type ShellAccountAvatarSlotProps = ShellRegionSlotProps & Readonly<{
+  workspace?: { projectId: string; rootId: string };
+}>;
+
 export type ShellSidebarPluginEntrySlotProps = Readonly<{
   activeViewKey: RendererPluginViewKey | null;
   renderPin?(id: string, label: string): ReactNode;
@@ -77,7 +81,7 @@ export const shellSidebarSlot = defineSingleRendererSlot<ShellRegionSlotProps>({
   userConfigurable: true,
 });
 
-export const shellSidebarAvatarSlot = defineSingleRendererSlot<ShellRegionSlotProps>({
+export const shellSidebarAvatarSlot = defineSingleRendererSlot<ShellAccountAvatarSlotProps>({
   id: 'renderer.shell.sidebar.avatar',
   scope: 'app',
   userConfigurable: false,
