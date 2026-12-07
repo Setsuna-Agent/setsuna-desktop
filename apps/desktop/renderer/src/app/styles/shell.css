@@ -497,10 +497,11 @@ body.desktop-agent-workspace-resizing .app-topbar {
     > .app-workbench > .app-design-route-layer .design-workspace__editing:not([inert]) .design-editor__layers[data-fullscreen]
   )) {
     --design-titlebar-controls: merged;
+    --design-titlebar-actions: merged;
     --design-titlebar-tools-start: calc(var(--app-topbar-native-controls-inset) + 4 * var(--app-topbar-navigation-control-size));
     --design-titlebar-actions-width: 176px;
     --design-titlebar-drag-width: 64px;
-    --design-titlebar-trailing-inset: calc(var(--app-titlebar-control-width) + var(--app-topbar-item-gap));
+    --design-titlebar-trailing-inset: calc(var(--app-titlebar-control-width) + 12px);
 
     > .app-topbar {
       pointer-events: none;
@@ -523,6 +524,19 @@ body.desktop-agent-workspace-resizing .app-topbar {
       inline-size: var(--design-titlebar-drag-width);
       pointer-events: auto;
       -webkit-app-region: drag;
+    }
+  }
+
+  /* On Windows, caption buttons own the top-right titlebar corner; stack the actions bar below them flush to the right edge. */
+  :root[data-desktop-platform='win32'] .app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']):not(:has(
+    > .app-topbar > .app-topbar__right > :not(:is(.app-topbar__route-slot, .chat-toolbar-title, .app-topbar__actions):empty),
+    > .app-workbench > .app-design-route-layer .design-workspace__editing:not([inert]) .design-editor__layers[data-fullscreen]
+  )) {
+    --design-titlebar-actions: stacked;
+    --design-titlebar-tools-end: calc(var(--app-titlebar-control-width) + var(--design-titlebar-drag-width));
+
+    > .app-topbar > .app-topbar__drag-region {
+      inset-inline-end: var(--app-titlebar-control-width);
     }
   }
 }

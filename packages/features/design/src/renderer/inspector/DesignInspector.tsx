@@ -3,11 +3,12 @@ import {
   AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, Circle, CodeXml, Component, Diamond, FlipHorizontal2, FlipVertical2, Frame, Globe, Group,
   ImageIcon, LayoutGrid, RotateCw, Square, Type,
 } from 'lucide-react';
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { forwardRef, useContext, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Checkbox, Disclosure, IconButton } from '@setsuna-desktop/renderer-ui';
 import { maxDesignPolygonSides, minDesignPolygonSides, type DesignFrame, type DesignLayout, type DesignNode } from '../../contracts/index.js';
 import { DesignSidePanel } from '../canvas/DesignSidePanels.js';
+import { DesignUiHostContext } from '../context/design-ui-host.js';
 import { DesignComponentActions, type ComponentActions } from '../components/DesignComponentActions.js';
 import { DesignInstanceFields } from '../components/DesignInstanceFields.js';
 import { DesignAppearanceFields, DesignEffectFields } from './DesignAppearanceFields.js';
@@ -88,6 +89,7 @@ export const DesignInspector = forwardRef<DesignInspectorHandle, InspectorProps>
   onSave, onPaintPreview, onLayoutChange, onAlign, translate: t,
 }, ref) {
   const scroll = useRef<HTMLDivElement>(null);
+  const ScrollOverlay = useContext(DesignUiHostContext)?.ScrollOverlay;
   const [preview, setPreview] = useState<InspectorCanvasPreview>();
   useImperativeHandle(ref, () => ({ preview: setPreview }), []);
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [selection?.id, selectedCount]);
@@ -113,7 +115,7 @@ export const DesignInspector = forwardRef<DesignInspectorHandle, InspectorProps>
     </IconButton> : undefined}
     collapse={{ label: t('feature.design.collapseProperties'), onClick: onClose }}
     title={selection ? <LayerIdentity key={selection.id} {...selection} readOnly={disabled || locked} fieldEdits={fieldEdits} translate={t} /> : undefined}>
-    <div className="design-panel-scroll" ref={scroll}>
+    <div className="design-panel-scroll" ref={scroll} data-scroll-overlay={Boolean(ScrollOverlay) || undefined}>
       <div className="design-inspector">
         {selection ? <fieldset key={selection.id} disabled={locked || disabled} className="design-inspector__fields">
           {boardModes}
@@ -130,6 +132,7 @@ export const DesignInspector = forwardRef<DesignInspectorHandle, InspectorProps>
         <DesignExportFields disabled={exportDisabled} onExport={onExport} translate={t} />
       </div>
     </div>
+    {ScrollOverlay ? <ScrollOverlay scrollRef={scroll} /> : null}
   </DesignSidePanel>;
 });
 
