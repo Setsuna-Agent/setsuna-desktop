@@ -6,13 +6,11 @@ import { ReviewFileNavigator } from './ReviewFileNavigator.js';
 
 const SINGLE_FILE_EXPANSION_REQUEST = { expanded: true, version: 0 } as const;
 
-type ReviewFileBrowserProps = Omit<
-  ComponentProps<typeof ReviewSummarySection>,
-  'fileExpansionRequest' | 'summary'
-> & {
+type ReviewFileBrowserProps = ComponentProps<typeof ReviewSummarySection> & {
   files: DesktopDiffFile[];
   selectedFile: DesktopDiffFile | null;
   navigatorVisible: boolean;
+  singleFileReview: boolean;
   onSelectFile(filePath: string): void;
 };
 
@@ -21,40 +19,40 @@ type ReviewFileBrowserProps = Omit<
  * owns filter, layout and width state so directory interactions cannot rerender the heavy diff.
  */
 export function ReviewFileBrowser({
+  fileExpansionRequest,
   files,
   navigatorVisible,
   selectedFile,
+  singleFileReview,
+  summary,
   onSelectFile,
   ...summarySectionProps
 }: ReviewFileBrowserProps) {
-  const selectedSummary = useMemo<DesktopDiffSummary | null>(() => (
-    selectedFile
-      ? {
-          additions: selectedFile.additions,
-          deletions: selectedFile.deletions,
-          files: [selectedFile],
-        }
-      : null
-  ), [selectedFile]);
+  const selectedSummary = useMemo<DesktopDiffSummary | null>(() => {
+    if (!singleFileReview || !selectedFile) return null;
+    return { additions: selectedFile.additions, deletions: selectedFile.deletions, files: [selectedFile] };
+  }, [selectedFile, singleFileReview]);
 
   return (
     <div className="desktop-review-file-browser">
       <Virtualizer
-        className="desktop-review-panel__sections desktop-review-file-browser__diff"
+        className={`desktop-review-panel__sections desktop-review-file-browser__diff${files.length ? '' : ' desktop-review-panel__sections--empty'}`}
         contentClassName="desktop-review-panel__sections-content"
       >
         <ReviewSummarySection
           {...summarySectionProps}
-          fileExpansionRequest={SINGLE_FILE_EXPANSION_REQUEST}
-          summary={selectedSummary}
+          fileExpansionRequest={singleFileReview ? SINGLE_FILE_EXPANSION_REQUEST : fileExpansionRequest}
+          summary={singleFileReview ? selectedSummary : summary}
         />
       </Virtualizer>
-      <ReviewFileNavigator
-        visible={navigatorVisible}
-        files={files}
-        selectedPath={selectedFile?.path ?? null}
-        onSelect={onSelectFile}
-      />
+      {files.length > 0 && (
+        <ReviewFileNavigator
+          visible={navigatorVisible}
+          files={files}
+          selectedPath={selectedFile?.path ?? null}
+          onSelect={onSelectFile}
+        />
+      )}
     </div>
   );
 }

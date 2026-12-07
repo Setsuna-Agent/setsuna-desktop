@@ -11,6 +11,8 @@ export type DesktopReviewFileVersionInput = {
   filePath: string;
   side: 'before' | 'after';
   source: 'unstaged' | 'staged' | 'branch' | 'latest' | 'commit';
+  /** When expanding a Git diff, the text must still match the blob in its patch. */
+  expectedObjectId?: string;
   /** Fixed historical object pair; independent of the current worktree and index. */
   revisions?: { before: string | null; after: string };
 };

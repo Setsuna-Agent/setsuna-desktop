@@ -1,3 +1,106 @@
+diff --git a/dist/components/FileDiff.js b/dist/components/FileDiff.js
+index 4ee3d95f21fa52834ebd4e726d88669a90722dbd..7c6795ac97b8abd4a15298f2c0fc6fecd77f0d62 100644
+--- a/dist/components/FileDiff.js
++++ b/dist/components/FileDiff.js
+@@ -446,3 +446,5 @@ var FileDiff = class {
+-		} catch (error) {
+-			if (this.options.disableErrorHandling === true) throw error;
+-			console.error(error);
++		} catch (loadError) {
++			// A failed read revealed no lines. A retry should count only the new click.
++			if (this.fileDiff === fileDiff && fileDiff.isPartial) this.hunksRenderer.getExpandedHunksMap().clear();
++			if (this.options.disableErrorHandling === true) throw loadError;
++			console.error(loadError);
+diff --git a/dist/renderers/DiffHunksRenderer.js b/dist/renderers/DiffHunksRenderer.js
+index 05893a48168aaf8bf6d0a0d501e862bb6481f776..717b095c53722c5d72d0f5fd3fdd0eaca166e207 100644
+--- a/dist/renderers/DiffHunksRenderer.js
++++ b/dist/renderers/DiffHunksRenderer.js
+@@ -547 +547,2 @@ var DiffHunksRenderer = class {
+-			hunkSeparators,
++			hunkSeparators,
++			hunkSeparatorLabels: this.options.hunkSeparatorLabels,
+@@ -964 +965,2 @@ function getModifiedLinesString(lines) {
+-function getModifiedLinesString(lines) {
++function getModifiedLinesString(lines) {
++	if (lines === void 0) return "More unchanged context may be available";
+@@ -1063 +1065,2 @@ function pushSeparator(type, { hunkIndex, collapsedLines, rangeSize, hunkSpecs,
+-	const content = typeof collapsedLines === "number" ? getModifiedLinesString(collapsedLines) : "More unchanged context may be available";
++	const labels = context.hunkSeparatorLabels;
++	const content = (labels?.formatLines ?? getModifiedLinesString)(typeof collapsedLines === "number" ? collapsedLines : void 0);
+@@ -1066 +1069,2 @@ function pushSeparator(type, { hunkIndex, collapsedLines, rangeSize, hunkSpecs,
+-		content,
++		content,
++		labels,
+@@ -1075 +1079,2 @@ function pushSeparator(type, { hunkIndex, collapsedLines, rangeSize, hunkSpecs,
+-		content,
++		content,
++		labels,
+diff --git a/dist/utils/createSeparator.js b/dist/utils/createSeparator.js
+index e13a442d292fbd370ba474731f6fae8272c1b2b4..cd8f7e1c69443774f308a8bcdc0acfc9da0f9285 100644
+--- a/dist/utils/createSeparator.js
++++ b/dist/utils/createSeparator.js
+@@ -3 +3,3 @@ import { createHastElement, createIconElement, createTextNodeElement } from "./h
+-function createExpandButton(type) {
++function createExpandButton(type, labels) {
++	const label = type === "up" ? labels?.expandDown ?? "Expand unchanged lines below"
++		: type === "down" ? labels?.expandUp ?? "Expand unchanged lines above" : labels?.expandAll ?? "Expand all";
+@@ -5 +7 @@ function createExpandButton(type) {
+-		tagName: "div",
++		tagName: "button",
+@@ -11 +13,3 @@ function createExpandButton(type) {
+-			role: "button",
++			type: "button",
++			"aria-label": label,
++			title: label,
+@@ -19 +23 @@ function createExpandButton(type) {
+-function createSeparator({ type, content, expandIndex, chunked = false, slotName, isFirstHunk, isLastHunk }) {
++function createSeparator({ type, content, labels, expandIndex, chunked = false, slotName, isFirstHunk, isLastHunk }) {
+@@ -29,12 +33,6 @@ function createSeparator({ type, content, expandIndex, chunked = false, slotName
+-		if (expandIndex != null) if (!chunked) {
+-			contentChildren.push(createExpandButton(!isFirstHunk && !isLastHunk ? "both" : isFirstHunk ? "down" : "up"));
+-			buttonCount++;
+-		} else {
+-			if (!isFirstHunk) {
+-				contentChildren.push(createExpandButton("up"));
+-				buttonCount++;
+-			}
+-			if (!isLastHunk) {
+-				contentChildren.push(createExpandButton("down"));
+-				buttonCount++;
+-			}
++		if (expandIndex != null) {
++			// Leading and interior gaps have two reachable ends, even when fewer than one chunk remains.
++			if (isLastHunk) contentChildren.push(createExpandButton("up", labels));
++			else if (type === "line-info" || chunked && !isFirstHunk) contentChildren.push(createExpandButton("up", labels), createExpandButton("down", labels));
++			else contentChildren.push(createExpandButton(isFirstHunk ? "down" : "both", labels));
++			buttonCount = contentChildren.length;
+@@ -53 +51 @@ function createSeparator({ type, content, expandIndex, chunked = false, slotName
+-			children: [createTextNodeElement("Expand all")],
++			children: [createTextNodeElement(labels?.expandAll ?? "Expand all")],
+diff --git a/dist/utils/getDiffHunksRendererOptions.js b/dist/utils/getDiffHunksRendererOptions.js
+index abb59633fcc08bef5b3d078e94fc9aa320120c8f..775dd3fab4fb90aa6fb38c031f5953fefa6639a9 100644
+--- a/dist/utils/getDiffHunksRendererOptions.js
++++ b/dist/utils/getDiffHunksRendererOptions.js
+@@ -20 +20,2 @@ function getDiffHunksRendererOptions(options) {
+-		hunkSeparators: typeof options?.hunkSeparators === "function" ? "custom" : options?.hunkSeparators,
++		hunkSeparators: typeof options?.hunkSeparators === "function" ? "custom" : options?.hunkSeparators,
++		hunkSeparatorLabels: options?.hunkSeparatorLabels,
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index 9806b78fcb0b605a4613d5171467b77a7d278d7a..c1392e499ee830a465d16c0f986b8ae3f06c5822 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -357 +357,7 @@ interface BaseDiffOptions extends BaseCodeOptions {
+-  hunkSeparators?: HunkSeparators;
++  hunkSeparators?: HunkSeparators;
++  hunkSeparatorLabels?: {
++    formatLines(count: number | undefined): string;
++    expandDown: string;
++    expandUp: string;
++    expandAll: string;
++  };
+@@ -376 +382 @@ interface BaseDiffOptions extends BaseCodeOptions {
+-type BaseDiffOptionsWithDefaults = Required<Omit<BaseDiffOptions, 'unsafeCSS' | 'preferredHighlighter' | 'parseDiffOptions' | 'loadDiffFiles'>>;
++type BaseDiffOptionsWithDefaults = Required<Omit<BaseDiffOptions, 'unsafeCSS' | 'preferredHighlighter' | 'parseDiffOptions' | 'loadDiffFiles' | 'hunkSeparatorLabels'>>;
 diff --git a/dist/renderers/FileRenderer.js b/dist/renderers/FileRenderer.js
 index fb146c3585d1ee374b8d99fefe26867b6384a73a..d4f7d163ac10dcc35efd41ee2ab2a69416c7292d 100644
 --- a/dist/renderers/FileRenderer.js

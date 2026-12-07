@@ -31,7 +31,7 @@ overrides:
 
 patchedDependencies:
   '@pierre/diffs@1.3.3':
-    hash: j5q3yf2u3knkwnyd3yvaiewbzq
+    hash: kb2o4prpunoi53axqtcko4q7qi
     path: patches/@pierre__diffs@1.3.3.patch
   '@silurus/ooxml@0.88.0':
     hash: f5fn2wpfe2uiya5zr6vazx7hv4
@@ -158,7 +158,7 @@ importers:
       '@openuidev/react-headless': 0.18.1_d7kkqth4rfqpq6dwogyaccc2nu
       '@openuidev/react-lang': 1.0.1_5yfq6773nza3rwxfv535ygh6mq
       '@openuidev/react-ui': 0.18.1_mho2t4eipj57ejmys6n3bftbp4
-      '@pierre/diffs': 1.3.3_j5q3yf2u3knkwnyd3yvaiewbzq_nnrd3gsncyragczmpvfhocinkq
+      '@pierre/diffs': 1.3.3_kb2o4prpunoi53axqtcko4q7qi_nnrd3gsncyragczmpvfhocinkq
       '@setsuna-desktop/contracts': link:packages/contracts
       '@setsuna-desktop/feature-approval-review': link:packages/features/approval-review
       '@setsuna-desktop/feature-artifact': link:packages/features/artifact
@@ -700,7 +700,7 @@ importers:
       lucide-react: ^0.468.0
       react: ^18.3.1
     dependencies:
-      '@pierre/diffs': 1.3.3_j5q3yf2u3knkwnyd3yvaiewbzq_nnrd3gsncyragczmpvfhocinkq
+      '@pierre/diffs': 1.3.3_kb2o4prpunoi53axqtcko4q7qi_nnrd3gsncyragczmpvfhocinkq
       '@setsuna-desktop/contracts': link:../../contracts
       '@setsuna-desktop/feature-core': link:../../feature-core
       '@setsuna-desktop/renderer-contracts': link:../../renderer-contracts
@@ -722,7 +722,7 @@ importers:
       react: ^18.3.1
       react-dom: ^18.3.1
     dependencies:
-      '@pierre/diffs': 1.3.3_j5q3yf2u3knkwnyd3yvaiewbzq_nnrd3gsncyragczmpvfhocinkq
+      '@pierre/diffs': 1.3.3_kb2o4prpunoi53axqtcko4q7qi_nnrd3gsncyragczmpvfhocinkq
       '@setsuna-desktop/contracts': link:../../contracts
       '@setsuna-desktop/feature-core': link:../../feature-core
       '@setsuna-desktop/feature-workspace-apps': link:../workspace-apps
@@ -2891,7 +2891,7 @@ packages:
       webcrypto-core: 1.9.2
     dev: true
 
-  /@pierre/diffs/1.3.3_j5q3yf2u3knkwnyd3yvaiewbzq_nnrd3gsncyragczmpvfhocinkq:
+  /@pierre/diffs/1.3.3_kb2o4prpunoi53axqtcko4q7qi_nnrd3gsncyragczmpvfhocinkq:
     resolution: {integrity: sha512-LPoRv3vkfhrZbdRe/aPhJFjD1XK2JD9ALAdvral6ThG3qAcMDSytGbAXk3WQlt5+AZDOQXflHQwBWhw+89Ttzg==}
     peerDependencies:
       react: ^18.3.1 || ^19.0.0

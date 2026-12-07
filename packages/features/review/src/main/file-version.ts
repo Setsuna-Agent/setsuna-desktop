@@ -21,6 +21,8 @@ export function normalizeReviewFileVersionInput(value: unknown): DesktopReviewFi
   const source = input.source;
   if (!filePath || (side !== 'before' && side !== 'after')) return null;
   if (source !== 'unstaged' && source !== 'staged' && source !== 'branch' && source !== 'latest' && source !== 'commit') return null;
+  const expectedObjectId = input.expectedObjectId;
+  if (expectedObjectId !== undefined && (typeof expectedObjectId !== 'string' || !/^[a-f0-9]{4,64}$/u.test(expectedObjectId))) return null;
   let revisions: DesktopReviewFileVersionInput['revisions'];
   if (input.revisions !== undefined) {
     if (!input.revisions || typeof input.revisions !== 'object') return null;
@@ -34,6 +36,7 @@ export function normalizeReviewFileVersionInput(value: unknown): DesktopReviewFi
     filePath,
     side,
     source,
+    ...(expectedObjectId ? { expectedObjectId } : {}),
     baseRef: typeof input.baseRef === 'string' ? input.baseRef : null,
     ...(revisions ? { revisions } : {}),
   };

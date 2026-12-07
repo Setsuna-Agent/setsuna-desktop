@@ -42,7 +42,7 @@ export { DetailSection } from './detail-section.js';
 export { ArchiveSection, ArchiveRow } from './archive/archive-list.js';
 export { CollapsibleContent, CollapsibleList, CollapsibleListItem } from './collapsible/collapsible.js';
 export { IconSwap } from './icons/icon-swap.js';
-export { DiffViewControls } from './diff-view-controls.js';
+export { DiffViewControls, LineWrapToggle } from './diff-view-controls.js';
 export { Dock, DockItem, DockSeparator } from './dock.js';
 export { Skeleton } from './skeleton.js';
 export { Tabs, TabsList, TabsTrigger } from './tabs/tabs.js';

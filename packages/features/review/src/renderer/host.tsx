@@ -1,4 +1,4 @@
-import type { FileDiff, PostRenderPhase } from '@pierre/diffs';
+import type { FileDiff, FileDiffContentsLoader, PostRenderPhase } from '@pierre/diffs';
 import type { DiffLineAnnotation } from '@pierre/diffs/react';
 import type { CheckboxProps, SettingsDialogProps, SettingsModelPickerProps, SettingsToggleProps } from '@setsuna-desktop/renderer-contracts/settings';
 import type { DocumentPreviewProps, TextContextMenuTarget } from '@setsuna-desktop/renderer-contracts/workspace';
@@ -23,14 +23,17 @@ export type ReviewFileContextTarget = {
 
 export type ReviewCodePatchViewProps = {
   className?: string;
+  commentPaths?: { workspaceRoot: string; before: string; after: string };
   layout?: 'split' | 'unified';
   lineAnnotations?: DiffLineAnnotation<ReactNode>[];
+  loadDiffFiles?: FileDiffContentsLoader;
   onPostRender?: (
     node: HTMLElement,
     instance: FileDiff<ReactNode>,
     phase: PostRenderPhase,
   ) => unknown;
   patch: string;
+  retainSnapshot?: () => () => void;
   wrap?: boolean;
 };
 

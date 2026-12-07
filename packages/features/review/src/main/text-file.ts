@@ -1,4 +1,5 @@
 import { isProbablyBinaryFileContent } from '@setsuna-desktop/contracts';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { DesktopReviewTextFileResult } from '../contracts/index.js';
 import { normalizeReviewFileVersionInput, readReviewGitFile, reviewFileVersion } from './file-version.js';
@@ -23,8 +24,21 @@ export async function readReviewTextFile(workspaceRootValue: unknown, inputValue
     }
     if (!content || content.length > MAX_TEXT_FILE_BYTES) throw new Error('This file version is unavailable or too large.');
     if (isProbablyBinaryFileContent(content)) throw new Error('This file version is not a text document.');
-    return { ok: true, content: content.toString('utf8') };
+    const text = content.toString('utf8');
+    if (input.expectedObjectId && !matchesGitBlob(content, input.expectedObjectId)) {
+      // Worktree checkouts can use CRLF even when the patch identifies an LF Git blob.
+      if (!text.includes('\r\n') || !matchesGitBlob(Buffer.from(text.replaceAll('\r\n', '\n')), input.expectedObjectId)) {
+        throw new Error('This file has changed. Refresh the diff to expand its context.');
+      }
+    }
+    return { ok: true, content: text };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to read this file version.' };
   }
+}
+
+function matchesGitBlob(content: Buffer, objectId: string): boolean {
+  // Git patches abbreviate object IDs in both SHA-1 and SHA-256 repositories.
+  return ['sha1', 'sha256'].some((algorithm) => createHash(algorithm)
+    .update(`blob ${content.length}\0`).update(content).digest('hex').startsWith(objectId));
 }
