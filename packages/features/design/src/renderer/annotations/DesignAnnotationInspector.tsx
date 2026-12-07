@@ -1,8 +1,10 @@
 import { Hash, MessageSquare, Scan, StickyNote, Trash2 } from 'lucide-react';
+import { useContext, useRef } from 'react';
 import { IconButton } from '@setsuna-desktop/renderer-ui';
 import { designAnnotationDefaults, designAnnotationLeaderMode, designAnnotationLimits, type DesignAnnotation,
   type DesignAnnotationStyle } from '../../contracts/design-annotations.js';
 import { DesignSidePanel } from '../canvas/DesignSidePanels.js';
+import { DesignUiHostContext } from '../context/design-ui-host.js';
 import type { DesignScene } from '../design-layout.js';
 import { InspectorSection, NumberField } from '../inspector/DesignInspectorFields.js';
 import { AnnotationColorField, annotationField, AnnotationHighlightFields, AnnotationLeaderFields, AnnotationNoteFields,
@@ -20,6 +22,8 @@ export function DesignAnnotationInspector({ annotation, scene, noteText, scheme,
   onDelete(): void;
 }>) {
   const { disabled, onSave, translate: t } = edits;
+  const scroll = useRef<HTMLDivElement>(null);
+  const ScrollOverlay = useContext(DesignUiHostContext)?.ScrollOverlay;
   const { kind } = annotation;
   const iconKind = kind === 'note' && annotation.target ? 'callout' : kind;
   const Icon = { note: StickyNote, callout: MessageSquare, number: Hash, highlight: Scan }[iconKind];
@@ -40,7 +44,7 @@ export function DesignAnnotationInspector({ annotation, scene, noteText, scheme,
     actions={<IconButton size="small" label={t('feature.design.annotation.delete')} disabled={disabled} onClick={onDelete}>
       <Trash2 size={14} />
     </IconButton>}>
-    <div className="design-panel-scroll">
+    <div className="design-panel-scroll" ref={scroll} data-scroll-overlay={Boolean(ScrollOverlay) || undefined}>
       <div className="design-inspector">
         {kind === 'note' ? <AnnotationNoteFields annotation={annotation} noteText={noteText} scheme={scheme} edits={edits} /> : null}
         <InspectorSection title={t('feature.design.appearance')}>
@@ -77,5 +81,6 @@ export function DesignAnnotationInspector({ annotation, scene, noteText, scheme,
         </InspectorSection>
       </div>
     </div>
+    {ScrollOverlay ? <ScrollOverlay scrollRef={scroll} /> : null}
   </DesignSidePanel>;
 }

@@ -23,12 +23,12 @@
   display: grid;
   inline-size: var(--paint-opacity-width);
   box-sizing: border-box;
-  border-inline-start: 1px solid var(--design-line, var(--app-border));
+  border-inline-start: 1px solid var(--design-panel-divider, var(--design-line, var(--app-border)));
 }
 
 .design-paint-field__color > .sd-color-picker__trigger {
   inline-size: 100%;
-  block-size: var(--design-inspector-control-height, 30px);
+  block-size: calc(var(--design-inspector-control-height, 30px) - 2 * var(--design-inspector-control-border-width, 0px));
   min-inline-size: 0;
   min-block-size: 0;
   padding: 0 1px 0 4px;
@@ -41,10 +41,12 @@
 }
 
 .design-paint-field .design-inspector__field {
-  min-block-size: var(--design-inspector-control-height, 30px);
+  min-block-size: calc(var(--design-inspector-control-height, 30px) - 2 * var(--design-inspector-control-border-width, 0px));
   padding-inline: 2px 5px;
+  border: 0;
   border-radius: 0;
   background-color: transparent;
+  box-shadow: none;
 }
 
 .design-paint-field__name {
@@ -52,6 +54,7 @@
   padding-inline: 2px 5px;
   overflow: hidden;
   font-size: var(--design-inspector-value-font-size, 12px);
+  font-weight: 400;
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
