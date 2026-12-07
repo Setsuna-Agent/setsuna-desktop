@@ -69,7 +69,7 @@ export function ChatComposerOverlays({
     </>
   );
 
-  // Only in-message editing follows the caret; composers keep their full-width menu above the input.
+  // Inline editors follow the caret so their menus fit inside a message or a review.
   return anchor === 'caret'
     ? <AnchoredPopover getAnchorRect={getAnchorRect} className="chat-command-popover">{menus}</AnchoredPopover>
     : menus;

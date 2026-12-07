@@ -4,3 +4,24 @@
 [data-diff][data-dehydrated][data-diff-type="split"][data-overflow="scroll"] {
   padding-top: 0;
 }
+
+button[data-expand-button] {
+  padding: 0;
+  border: 0 solid var(--diffs-bg);
+  border-inline-end-width: 2px;
+}
+
+@media (pointer: fine) {
+  [data-separator-multi-button] [data-expand-up] { border-block-end-width: 1px; }
+  [data-separator-multi-button] [data-expand-down] { border-block-start-width: 1px; }
+}
+
+/* Pierre moves this slot into the hovered number cell. Keep the number's width while the button occupies it. */
+[data-column-number]:has(> [data-gutter-utility-slot]) > [data-line-number-content] {
+  visibility: hidden;
+}
+
+[data-column-number] > [data-gutter-utility-slot] {
+  inset-inline-end: 1ch;
+  z-index: 2;
+}

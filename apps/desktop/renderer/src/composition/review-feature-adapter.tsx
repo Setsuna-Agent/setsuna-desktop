@@ -20,7 +20,7 @@ import { MarkdownNavigationProvider } from '../features/chat/markdown/MarkdownNa
 import { MarkdownRenderer } from '../features/chat/markdown/MarkdownRenderer.js';
 import { WorkspaceFileContextMenu } from '../features/workspace/WorkspaceFileContextMenu.js';
 import { WorkspaceFileIcon } from '../features/workspace/WorkspaceFileIcon.js';
-import { CodePatchView } from '../shared/code/PierreCode.js';
+import { ReviewCommentPatch } from './review/ReviewCommentPatch.js';
 import { codeDiffLinesToPatch } from '../shared/code/diffPatch.js';
 import { useI18n } from '../shared/i18n/I18nProvider.js';
 import { copyTextToClipboard } from '../shared/lib/clipboard.js';
@@ -45,7 +45,7 @@ const reviewUi: ReviewRendererHost['ui'] = Object.freeze({
   Toggle: SettingsToggle,
   Checkbox,
   ContextMenu,
-  CodePatchView,
+  CodePatchView: ReviewCommentPatch,
   CommitMessageInput: ReviewCommitMessageInput,
   ConflictTaskProgress: ReviewConflictTaskProgress,
   ScrollOverlay,

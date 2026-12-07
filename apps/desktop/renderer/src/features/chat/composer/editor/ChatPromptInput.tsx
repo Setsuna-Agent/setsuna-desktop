@@ -1,7 +1,7 @@
 // Prompt surface adapted from beUI (MIT): https://beui.dev/components/agents/prompt-input
 import { Button } from '@setsuna-desktop/renderer-ui';
 import { createPortal } from 'react-dom';
-import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '../../../../shared/i18n/I18nProvider.js';
 import { applyComposerRange, composerFragment, composerRange, composerRangeAtTextOffset, extendCommandRange, hasEmptyComposerBreak, readComposerDocument, slotText } from './composerDocument.js';
 import { ChatSubmitIcon } from './ChatSubmitIcon.js';
@@ -19,10 +19,11 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onSubmit'> & {
   onPasteFile?(files: FileList): void;
   onSubmit?(value: string): unknown;
   onCancel?(): void;
+  onEscape?(): void;
 };
 type TagPortal = { element: HTMLElement; slot: Extract<ComposerSlot, { type: 'tag' }> };
 
-export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPromptInput({ value = '', slotConfig, disabled, loading, placeholder, allowEmptySubmit = false, 'aria-label': ariaLabel, autoSize = { minRows: 2, maxRows: 6 }, submitOn = 'enter', layout = 'stacked', leadingAction, header, footer, onChange, onSubmit, onCancel, onPasteFile, onKeyDown, ...props }, ref) {
+export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPromptInput({ value = '', slotConfig, disabled, loading, placeholder, allowEmptySubmit = false, 'aria-label': ariaLabel, autoSize = { minRows: 2, maxRows: 6 }, submitOn = 'enter', layout = 'stacked', leadingAction, header, footer, onChange, onSubmit, onCancel, onEscape, onPasteFile, onKeyDown, ...props }, ref) {
   const { t } = useI18n();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const revealCaret = useComposerCaretScroll(elementRef);
@@ -164,7 +165,16 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
     onClick={() => loading ? onCancel?.() : onSubmit?.(elementRef.current ? readComposerDocument(elementRef.current, references.current).map(slotText).join('') : value)}>
     <ChatSubmitIcon stop={Boolean(loading)} />
   </Button>;
-  return <div className={`chat-prompt ${layout === 'inline' ? 'chat-prompt--inline' : ''}`} data-disabled={disabled || undefined}>
+  // Handle Escape on bubble so an open command menu gets to dismiss itself first.
+  const handleEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || disabled || composing.current
+      || event.nativeEvent.isComposing || event.keyCode === 229 || !event.currentTarget.contains(event.target as Node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) onEscape?.();
+  };
+  return <div className={`chat-prompt ${layout === 'inline' ? 'chat-prompt--inline' : ''}`} data-disabled={disabled || undefined}
+    onKeyDown={onEscape ? handleEscape : undefined}>
     {header}
     {leadingAction ? <div className="chat-prompt__leading-action">{leadingAction}</div> : null}
     {/* Keep the editor focusable during the temporary contentEditable lock used for sending. */}

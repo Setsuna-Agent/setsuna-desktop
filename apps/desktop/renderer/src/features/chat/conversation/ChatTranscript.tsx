@@ -27,7 +27,7 @@ import {
   runtimePluginUsesByTurn,
   type RuntimePluginUse,
 } from '../plugin-usage/runtimePluginUsage.js';
-import type { UserMessageEditorStateProps } from './messages/useUserMessageEditor.js';
+import type { UserMessageEditorStateProps } from './messages/UserMessageEditor.js';
 import { UserMessageDisclosureContext } from './messages/useUserMessageDisclosure.js';
 import { useChatMessageOperations } from '../hooks/useChatMessageOperations.js';
 import { useThreadMessageHistory } from '../hooks/useThreadMessageHistory.js';
