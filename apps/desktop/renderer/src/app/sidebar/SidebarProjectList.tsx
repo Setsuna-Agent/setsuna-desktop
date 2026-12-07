@@ -46,11 +46,9 @@ export type SidebarProjectListProps = {
 export function SidebarProjectList({ projects, ...rowProps }: SidebarProjectListProps) {
   const order = useSidebarOrder('projects', projects);
   const reorder = useSidebarReorder(order.items.map((project) => project.id), order.move);
-  return <div className="desktop-agent-sidebar__project-list">
-    <div className="project-list sidebar-reorder-list" ref={reorder.rootRef}>
-      {order.items.map((project) => <SidebarProjectRow key={project.id} {...rowProps} project={project}
-        draggable={projects.length > 1} reorder={reorder} />)}
-    </div>
+  return <div className="desktop-agent-sidebar__project-list sidebar-reorder-list" ref={reorder.rootRef}>
+    {order.items.map((project) => <SidebarProjectRow key={project.id} {...rowProps} project={project}
+      draggable={projects.length > 1} reorder={reorder} />)}
   </div>;
 }
 
@@ -97,7 +95,8 @@ export function SidebarProjectRow({
   const isActiveProject = project.id === activeProjectId;
   const isForceExpandedProject = forceExpandedProjectIds.has(project.id);
   const isProjectCollapsed = collapsedProjectIds.has(project.id) && !isForceExpandedProject;
-  const shouldShowChildren = !isProjectCollapsed && (isForceExpandedProject || isActiveProject || projectThreads.length > 0);
+  const showEmptyProject = projectThreads.length === 0 && (isForceExpandedProject || isActiveProject);
+  const shouldShowChildren = !isProjectCollapsed && (unpinnedThreads.length > 0 || showEmptyProject);
 
   return (
     <div className="desktop-agent-project-node" key={project.id} {...reorder.rowProps(reorderId)}>
@@ -109,6 +108,7 @@ export function SidebarProjectRow({
       >
         <div
           className={`desktop-agent-project${projectActionMenuId === project.id ? ' is-menu-open' : ''}`}
+          data-current={isActiveProject || undefined}
           onContextMenu={(event) => {
             if (isProjectActionTarget(event.target)) return;
             event.preventDefault();
@@ -131,8 +131,7 @@ export function SidebarProjectRow({
             onKeyDown={(event) => {
               if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
               event.preventDefault();
-              const rect = event.currentTarget.getBoundingClientRect();
-              setMenuPoint({ x: rect.left + 20, y: rect.bottom });
+              setMenuPoint(null);
               if (projectActionMenuId !== project.id) onToggleProjectActions(project.id);
             }}
           >
@@ -159,7 +158,7 @@ export function SidebarProjectRow({
       </SidebarProjectHoverCard>
       <SidebarCollapsibleContent open={shouldShowChildren}>
         <div className="desktop-agent-project__children">
-          {projectThreads.length ? (
+          {unpinnedThreads.length ? (
             <SidebarThreadList
               menuThreadId={threadActionMenuId}
               project={project}
@@ -176,7 +175,7 @@ export function SidebarProjectRow({
               onTogglePin={onToggleThreadPin}
             />
           ) : (
-            <div className="desktop-agent-sidebar__empty desktop-agent-sidebar__empty--nested">{t('sidebar.emptyChats')}</div>
+            <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyChats')}</div>
           )}
         </div>
       </SidebarCollapsibleContent>
@@ -246,7 +245,7 @@ function ProjectActionMenu({
       >
         <MoreHorizontal size={14} />
       </Button>
-      <SidebarFloatingMenu anchorPoint={anchorPoint} open={open} placement="bottom-right" triggerRef={triggerRef} onClose={toggleMenu}>
+      <SidebarFloatingMenu anchorPoint={anchorPoint} open={open} triggerRef={triggerRef} onClose={toggleMenu}>
         <Button variant="ghost" type="button" role="menuitem"
           onClick={() => { toggleMenu(); onToggleProjectPin(project); }}>
           <Pin size={13} fill={pinned ? 'currentColor' : 'none'} />

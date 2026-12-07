@@ -2,10 +2,6 @@
   position: relative;
 }
 
-.sd-drag-preview .desktop-agent-project__select {
-  gap: 8px;
-}
-
 .sidebar-reorder-list > [data-reordering] {
   border-radius: var(--app-radius-md);
   background: var(--sd-drag-placeholder);

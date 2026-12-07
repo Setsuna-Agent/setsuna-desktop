@@ -1,11 +1,12 @@
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
-import { Button } from '@setsuna-desktop/renderer-ui';
+import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
 import {
   ChevronDown,
   FolderPlus,
   Plus,
   Search,
+  SquarePen,
 } from 'lucide-react';
 import {
   useState,
@@ -74,7 +75,7 @@ export function AgentSidebar({
 }: {
   activeProjectId: string | null;
   activeThreadId?: string | null;
-  /** Feature-provided shortcuts in the fixed command area, below new chat. */
+  /** Feature-provided shortcuts below the new chat and search rows. */
   assistantEntries?: ReactNode;
   collapsed?: boolean;
   runningThreadId?: string | null;
@@ -142,18 +143,19 @@ export function AgentSidebar({
     >
       <div className="desktop-agent-sidebar__top-actions">
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')} placement="bottom">
-          <Button variant="ghost" className="desktop-agent-command" type="button" onClick={onCreateCurrentThread}>
-            <Plus className="desktop-agent-command__icon" size={15} />
+          <Button variant="ghost" className="desktop-agent-command" onClick={onCreateCurrentThread}>
+            <SquarePen className="desktop-agent-command__icon" size={16} aria-hidden="true" />
             <span className="desktop-agent-command__label">{t('app.newChat')}</span>
           </Button>
         </ShortcutTooltip>
-        {assistantEntries}
         <ShortcutTooltip commandId="app.searchChats" label={t('sidebar.search')} placement="bottom">
-          <Button variant="ghost" ref={searchTriggerRef} className={`desktop-agent-command ${searchOpen ? 'is-active' : ''}`} type="button" onClick={onToggleSearch}>
-            <Search className="desktop-agent-command__icon" size={15} />
+          <Button ref={searchTriggerRef} variant="ghost" className="desktop-agent-command"
+            aria-haspopup="dialog" aria-expanded={searchOpen} onClick={onToggleSearch}>
+            <Search className="desktop-agent-command__icon" size={16} aria-hidden="true" />
             <span className="desktop-agent-command__label">{t('sidebar.search')}</span>
           </Button>
         </ShortcutTooltip>
+        {assistantEntries}
       </div>
       <div
         className="desktop-agent-sidebar__body"
@@ -239,9 +241,7 @@ function ProjectSection({ projects, listProps, projectsCollapsed, showEmpty, onC
         {projectsCollapsed ? null : projects.length ? (
           <SidebarProjectList {...listProps} projects={projects} />
         ) : showEmpty ? (
-          <div className="desktop-agent-sidebar__project-list">
-            <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div>
-          </div>
+          <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div>
         ) : null}
       </SidebarCollapsibleContent>
     </section>
@@ -286,10 +286,10 @@ function GlobalThreadSection({
   const { t } = useI18n();
 
   return (
-    <section className="desktop-agent-sidebar__group desktop-agent-sidebar__group--sessions">
+    <section className="desktop-agent-sidebar__group">
       <div className="desktop-agent-sidebar__section-head">
         <Button variant="ghost"
-          className={`desktop-agent-sidebar__section-title-button ${!activeProjectId ? 'is-active' : ''}`}
+          className="desktop-agent-sidebar__section-title-button"
           type="button"
           aria-expanded={!sessionsCollapsed}
           onClick={onToggleSessionsCollapsed}
@@ -298,9 +298,9 @@ function GlobalThreadSection({
           <ChevronDown className={`desktop-agent-sidebar__section-toggle ${sessionsCollapsed ? 'is-collapsed' : ''}`} size={13} />
         </Button>
         <div className="desktop-agent-sidebar__section-actions">
-          <Button variant="ghost" className="agent-sidebar-icon-button" type="button" aria-label={t('app.newChat')} onClick={onCreateGlobalThread}>
+          <IconButton className="agent-sidebar-icon-button" label={t('app.newChat')} onClick={onCreateGlobalThread}>
             <Plus size={14} />
-          </Button>
+          </IconButton>
         </div>
       </div>
       <SidebarCollapsibleContent open={!sessionsCollapsed}>
@@ -320,9 +320,7 @@ function GlobalThreadSection({
             onTogglePin={onToggleThreadPin}
           />
         ) : (
-          <div className="app-sidebar__list">
-            <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>
-          </div>
+          <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>
         )}
       </SidebarCollapsibleContent>
     </section>

@@ -171,6 +171,12 @@
   --app-titlebar-text: var(--app-sidebar-text-secondary);
   --app-titlebar-control-width: 0px;
   --app-sidebar-width: 248px;
+  /* 侧栏内容与原生窗口控件共用 16px 边距，列表高亮向两侧各延伸一份行内边距。 */
+  --app-sidebar-gutter: calc(16px * var(--app-page-scale-inverse));
+  --app-sidebar-row-padding: 8px;
+  --app-sidebar-row-gutter: calc(var(--app-sidebar-gutter) - var(--app-sidebar-row-padding));
+  /* 列表行尾和各页面的底栏图标共用内收间距。 */
+  --app-sidebar-icon-inset: 10px;
   --desktop-agent-main-min-width: 420px;
   --desktop-agent-workspace-width: clamp(520px, 37vw, 760px);
   --app-bottom-panel-height: 260px;

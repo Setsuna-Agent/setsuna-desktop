@@ -50,15 +50,16 @@ function Entry({ service, activeThreadId, entry }: EntryProps & { service: Assis
       <AssistantContextMenu translate={t} disabled={busy} onEdit={() => setEditing(true)} onDelete={() => void deletion.remove(assistant.id)}>
         <Button variant="ghost" className={`desktop-agent-command ${active ? 'is-active' : ''}`} type="button" disabled={busy}
           aria-current={active || undefined} aria-description={connectionLabel} onClick={() => void entry.open(assistant.id)}>
-          <span className="desktop-agent-command__avatar desktop-agent-command__assistant-avatar">
-            <AssistantAvatar assistant={assistant} size="inline" className="desktop-icon-avatar--glyph" />
+          <span className="desktop-agent-command__assistant-avatar">
+            <AssistantAvatar assistant={assistant} size="menu" />
             <AssistantConnectionDot state={connectionState} />
           </span>
           <span className="desktop-agent-command__label">{assistant.name}</span>
         </Button>
       </AssistantContextMenu>
     </ShortcutTooltip> : <Button variant="ghost" className="desktop-agent-command" type="button" onClick={() => setEditing(true)}>
-      <UserRoundPlus className="desktop-agent-command__icon" size={15} /><span className="desktop-agent-command__label">{t('feature.assistants.create')}</span>
+      <UserRoundPlus className="desktop-agent-command__icon" size={16} aria-hidden="true" />
+      <span className="desktop-agent-command__label">{t('feature.assistants.create')}</span>
     </Button>}
     <ToastNotice message={error} />
     {editing ? <AssistantEditor key={assistant?.id ?? 'new'} assistant={assistant} snapshot={snapshot} service={service} ui={assistantsHostUi} translate={t}

@@ -27,6 +27,10 @@ import { AppNavigationIcon, type AppNavigationIconName } from './AppNavigationIc
 const DEFAULT_PINNED_ENTRIES = ['chat', 'pull-requests', 'automation', 'capabilities', 'theme', 'settings'];
 const NO_PLUGINS = [] as const;
 
+function shortcutBarRect(trigger: HTMLElement): DOMRect {
+  return (trigger.closest('.app-navigation__shortcuts') ?? trigger).getBoundingClientRect();
+}
+
 export function AppNavigation({
   footer,
   activeView,
@@ -196,7 +200,8 @@ export function AppNavigation({
   const trigger = (
     <AppTooltip title={label} placement="top" disabled={open}>
       <Popover content={menu} contentLabel={label} className="app-navigation-popover"
-        placement="topRight" open={open} onOpenChange={setOpen}
+        placement={floating.enabled ? 'topRight' : 'topLeft'}
+        getAnchorRect={floating.enabled ? undefined : shortcutBarRect} open={open} onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           if (!handingOffFocus.current) return;
           handingOffFocus.current = false;

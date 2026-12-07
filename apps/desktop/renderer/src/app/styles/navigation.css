@@ -1,4 +1,6 @@
 .app-sidebar-navigation {
+  --app-navigation-glyph-size: 16px;
+  --app-navigation-shortcut-size: calc(var(--app-navigation-glyph-size) + var(--app-sidebar-row-padding) * 2);
   display: grid;
   grid-column: 1;
   grid-row: 1 / -1;
@@ -7,14 +9,10 @@
   align-items: center;
   height: var(--app-sidebar-navigation-height);
   min-width: 0;
-  padding-block: 6px 8px;
-  padding-inline: 8px;
+  padding: 4px var(--app-sidebar-gutter) 8px;
   overflow: hidden;
   z-index: 3;
-  background: linear-gradient(
-    var(--app-sidebar-bg),
-    color-mix(in srgb, var(--app-sidebar-bg) 97%, var(--app-sidebar-text)) 16px
-  );
+  background: var(--app-sidebar-bg);
 }
 
 .app-sidebar-navigation:empty {
@@ -31,16 +29,29 @@
   align-items: center;
   min-width: 0;
   gap: 3px;
-  padding: 2px 4px;
   color: var(--app-sidebar-text-secondary);
   user-select: none;
+}
+
+.app-sidebar-navigation > .app-navigation__shortcuts {
+  /* 导航左缘是菜单锚点。按钮自带内边距，只补足图标所需的剩余留白。 */
+  padding-inline: calc(var(--app-sidebar-icon-inset) - var(--app-sidebar-row-padding));
+}
+
+.app-sidebar-navigation :is(.app-navigation__pinned-items, .app-navigation__pinned-item) {
+  padding-inline: 0;
+}
+
+.app-sidebar-navigation .sd-button > :is(svg, .desktop-icon-avatar, .desktop-icon-avatar-image, .app-navigation__avatar) {
+  width: var(--app-navigation-glyph-size);
+  height: var(--app-navigation-glyph-size);
 }
 
 .app-floating-sidebar-navigation-layer {
   position: fixed;
   top: 4px;
-  left: 8px;
-  width: calc(var(--app-scaled-viewport-width) - 16px);
+  left: var(--app-sidebar-gutter);
+  width: calc(var(--app-scaled-viewport-width) - var(--app-sidebar-gutter) * 2);
   height: calc(var(--app-scaled-viewport-height) - 12px);
   z-index: calc(var(--app-z-drag) - 1);
   pointer-events: none;
@@ -55,6 +66,7 @@
 }
 
 .app-floating-sidebar-navigation .app-navigation__shortcuts {
+  padding: 2px 4px;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-sm);
   background: var(--app-surface);
@@ -107,16 +119,16 @@
 }
 
 .app-navigation__scroll.app-shell-icon-control.sd-button {
-  width: 18px;
-  min-width: 18px;
-  height: 26px;
+  width: var(--app-navigation-shortcut-size, 18px);
+  min-width: var(--app-navigation-shortcut-size, 18px);
+  height: var(--app-navigation-shortcut-size, 26px);
 }
 
 .app-navigation__shortcuts .app-navigation__trigger.sd-button,
 .app-navigation__pinned-item .app-navigation__button.sd-button {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
+  width: var(--app-navigation-shortcut-size, 26px);
+  min-width: var(--app-navigation-shortcut-size, 26px);
+  height: var(--app-navigation-shortcut-size, 26px);
   border-radius: var(--app-toolbar-control-radius);
 }
 
@@ -258,8 +270,8 @@
 }
 
 .app-navigation__button > .desktop-icon-avatar svg {
-  width: 18px;
-  height: 18px;
+  width: var(--app-navigation-glyph-size, 18px);
+  height: var(--app-navigation-glyph-size, 18px);
   stroke-width: 1.7;
 }
 
