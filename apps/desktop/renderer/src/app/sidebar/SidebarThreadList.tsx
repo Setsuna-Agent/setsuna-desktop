@@ -89,7 +89,7 @@ export function SidebarThreadList({
   });
 
   return (
-    <div ref={reorder.rootRef} className={`sidebar-reorder-list ${variant === 'project' ? 'desktop-agent-session-list' : 'app-sidebar__list'}`}>
+    <div ref={reorder.rootRef} className="sidebar-reorder-list app-sidebar__list">
       {visibleThreads.map((thread) => (
         <SidebarThreadRow
           key={thread.id}

@@ -5,7 +5,7 @@ import { useContext, useState, type KeyboardEvent as ReactKeyboardEvent, type Mo
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ActionTooltip } from '../../shared/ui/primitives.js';
 import { SidebarThreadMenu } from './SidebarThreadMenu.js';
-import { SidebarMenuOpenContext } from './SidebarMenuContext.js';
+import { sidebarMenuAnchorRect, SidebarMenuOpenContext } from './SidebarMenuContext.js';
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
 import { SidebarThreadHoverCard } from './SidebarThreadHoverCard.js';
 import { SidebarThreadTitle } from './SidebarThreadTitle.js';
@@ -74,8 +74,8 @@ export function SidebarThreadRow({
   const handleSelectKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault();
-      const rect = event.currentTarget.getBoundingClientRect();
-      openContextMenu(rect.left + 20, rect.top + 20);
+      const rect = sidebarMenuAnchorRect(event.currentTarget);
+      openContextMenu(rect.left, rect.bottom);
     }
   };
   const handleArchiveClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -134,18 +134,19 @@ export function SidebarThreadRow({
   );
 
   return (
-    <div
-      className={className}
-      {...reorder?.rowProps(reorderId)}
-      data-dragging={threadDrag.dragging || undefined}
-      onContextMenu={handleContextMenu}
-      onMouseEnter={() => setHovered(!hoverDisabled)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <SidebarThreadHoverCard disabled={hoverDisabled} project={project} thread={thread}>
+    <SidebarThreadHoverCard disabled={hoverDisabled} project={project} thread={thread}>
+      <div
+        className={className}
+        {...reorder?.rowProps(reorderId)}
+        data-dragging={threadDrag.dragging || undefined}
+        onContextMenu={handleContextMenu}
+        onMouseEnter={() => setHovered(!hoverDisabled)}
+        onMouseLeave={() => setHovered(false)}
+      >
         <Button variant="ghost"
           className="desktop-agent-session__select"
           data-sidebar-thread-id={thread.id}
+          aria-current={selected ? 'page' : undefined}
           type="button"
           draggable
           onDragStart={(event) => {
@@ -160,17 +161,17 @@ export function SidebarThreadRow({
           <SidebarThreadWorktreeBadge thread={thread} />
           <SidebarThreadAutomationBadge thread={thread} />
         </Button>
-      </SidebarThreadHoverCard>
-      <PullRequestsFeatureThreadBadge threadId={thread.id} />
-      {meta}
-      {selected ? (
-        <span className="desktop-agent-session__navigation-hint" aria-hidden="true">
-          <ArrowUp size={14} strokeWidth={1.75} />
-          <ArrowDown size={14} strokeWidth={1.75} />
-        </span>
-      ) : null}
-      {menuOpen ? <SidebarThreadMenu anchor={menuAnchorPoint} thread={thread} pinned={pinned} running={isRunning}
-        actions={threadMenu} onRename={onRename} onTogglePin={onTogglePin} onArchive={onArchive} onOpenInNewWindow={onOpenInNewWindow} /> : null}
-    </div>
+        {meta}
+        {selected ? (
+          <span className="desktop-agent-session__navigation-hint" aria-hidden="true">
+            <ArrowUp size={14} strokeWidth={1.75} />
+            <ArrowDown size={14} strokeWidth={1.75} />
+          </span>
+        ) : null}
+        <PullRequestsFeatureThreadBadge threadId={thread.id} />
+        {menuOpen ? <SidebarThreadMenu anchor={menuAnchorPoint} thread={thread} pinned={pinned} running={isRunning}
+          actions={threadMenu} onRename={onRename} onTogglePin={onTogglePin} onArchive={onArchive} onOpenInNewWindow={onOpenInNewWindow} /> : null}
+      </div>
+    </SidebarThreadHoverCard>
   );
 }

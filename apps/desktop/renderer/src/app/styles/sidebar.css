@@ -1,22 +1,26 @@
 @import './sidebar-order.css';
 
-.desktop-agent-sidebar {
-  --desktop-agent-row-start: 8px;
-  --desktop-agent-content-start: 16px;
-  --desktop-agent-text-start: 40px;
-  --desktop-agent-icon-size: 16px;
-  --desktop-agent-leading-center: calc(var(--desktop-agent-text-start) - var(--desktop-agent-icon-size));
-  --desktop-agent-leading-gap: calc(var(--desktop-agent-text-start) - var(--desktop-agent-leading-center) - var(--desktop-agent-icon-size) / 2);
-  --desktop-agent-row-action-inset: 6px;
-  --desktop-agent-row-action-size: 22px;
-  --desktop-agent-row-height: 30px;
-  --desktop-agent-row-gap: 1px;
-  --desktop-agent-sidebar-muted: color-mix(in srgb, var(--app-sidebar-text) 60%, var(--app-sidebar-bg));
-  --desktop-agent-sidebar-active-text: var(--app-sidebar-text);
-  /* 导航文字共用阅读尺寸与标准字重，层级由颜色和分组间距表达。 */
-  font-size: 14px;
-  font-weight: 500;
+/* 拖拽预览挂在 body 下，与原行共用图标列和文字排版。 */
+.desktop-agent-sidebar,
+.sd-drag-preview :is(.desktop-agent-project__select, .desktop-agent-session__select) {
+  --desktop-agent-leading-size: 20px;
+  --desktop-agent-leading-gap: 6px;
+  --desktop-agent-row-height: 27px;
+  --desktop-agent-list-text: light-dark(#3f4955, var(--app-sidebar-text));
+  font-size: var(--app-font-size);
+  font-weight: calc(var(--app-font-weight) - 100);
   line-height: 20px;
+}
+
+.desktop-agent-sidebar {
+  --desktop-agent-control-hover-bg: var(--desktop-agent-sidebar-hover-bg);
+  --desktop-agent-list-muted: color-mix(in srgb, var(--desktop-agent-list-text) 75%, var(--app-sidebar-bg));
+  --desktop-agent-thread-text-inset: var(--app-sidebar-row-padding);
+  --desktop-agent-row-action-padding: 4px;
+  --desktop-agent-row-action-inset: calc(var(--app-sidebar-row-padding) - var(--desktop-agent-row-action-padding));
+  --desktop-agent-row-action-size: 22px;
+  --desktop-agent-row-gap: 4px;
+  container-type: inline-size;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -39,77 +43,77 @@
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 8px 10px;
-  background: transparent;
+  gap: var(--desktop-agent-row-gap);
+  padding: 8px var(--app-sidebar-row-gutter);
+  background: var(--app-sidebar-bg);
 }
 
 .desktop-agent-sidebar[data-scrolled] > .desktop-agent-sidebar__top-actions {
   box-shadow: var(--app-shadow-scroll-edge);
 }
 
-.desktop-agent-sidebar__top-actions > .sd-shortcut-tooltip-target {
-  display: flex;
-  width: 100%;
+.desktop-agent-command,
+.desktop-agent-project__select {
+  display: grid;
+  grid-template-columns: var(--desktop-agent-leading-size) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--desktop-agent-leading-gap);
 }
 
 .desktop-agent-command {
-  /* Shared Button hover/press feedback must use the same fill as sidebar rows. */
-  --desktop-agent-control-hover-bg: var(--desktop-agent-sidebar-hover-bg);
-  display: flex;
-  align-items: center;
-  gap: var(--desktop-agent-leading-gap);
   width: 100%;
   height: var(--desktop-agent-row-height);
-  padding: 0 8px 0 calc(var(--desktop-agent-leading-center) - var(--desktop-agent-row-start) - var(--desktop-agent-icon-size) / 2);
+  padding: 0 var(--app-sidebar-row-padding);
   border: 0;
-  border-radius: var(--app-radius-md);
-  color: var(--app-sidebar-text);
+  border-radius: var(--app-radius-sm);
+  color: var(--desktop-agent-list-text);
   background: transparent;
   font: inherit;
   text-align: left;
 }
 
-.desktop-agent-command.is-active {
-  color: var(--desktop-agent-sidebar-active-text);
+.desktop-agent-command:is(.is-active, [aria-expanded='true']) {
   background: var(--desktop-agent-sidebar-hover-bg);
+  font-weight: var(--app-font-weight);
 }
 
-.desktop-agent-command__icon {
-  flex: 0 0 var(--desktop-agent-icon-size);
-  width: var(--desktop-agent-icon-size);
-  color: currentColor;
+.desktop-agent-command:is(:hover, :active, [data-overlay-open]):not(:disabled) {
+  color: var(--desktop-agent-list-text);
 }
 
-/* The parent command area owns the insets, including for the assistant shortcut. */
+.desktop-agent-command__icon,
+.desktop-agent-project__icon {
+  width: 16px;
+  height: 16px;
+  justify-self: start;
+}
+
 .desktop-agent-sidebar__assistants {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  gap: 4px;
-}
-
-.desktop-agent-command > .desktop-agent-command__avatar {
-  flex: 0 0 var(--desktop-agent-icon-size);
-  width: var(--desktop-agent-icon-size);
-  height: var(--desktop-agent-icon-size);
-  border-radius: 5px;
+  gap: var(--desktop-agent-row-gap);
 }
 
 .desktop-agent-command__assistant-avatar {
-  --assistant-connection-dot-size: 8px;
+  --assistant-connection-dot-size: 9px;
   --assistant-connection-dot-surface: var(--app-sidebar-bg);
   position: relative;
   display: inline-flex;
+  justify-self: start;
+}
+
+.desktop-agent-command__assistant-avatar > .desktop-icon-avatar-size--menu {
+  width: var(--desktop-agent-leading-size);
+  height: var(--desktop-agent-leading-size);
 }
 
 .desktop-agent-command:is(:hover, :active, [data-overlay-open]):not(:disabled) .desktop-agent-command__assistant-avatar,
 .desktop-agent-command.is-active .desktop-agent-command__assistant-avatar {
-  --assistant-connection-dot-surface: var(--desktop-agent-sidebar-hover-bg);
+  --assistant-connection-dot-surface: var(--desktop-agent-control-hover-bg);
 }
 
 .desktop-agent-command__label {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -120,8 +124,9 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  gap: 16px;
   min-height: 0;
-  padding-bottom: 4px;
+  padding: 4px 0 8px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -137,28 +142,24 @@
 }
 
 .desktop-agent-sidebar__group {
+  /* 以整个侧栏为准，原生滚动条出现时只占用列表外侧的留白。 */
   flex: 0 0 auto;
+  inline-size: calc(100cqi - 2 * var(--app-sidebar-row-gutter));
   min-width: 0;
-}
-
-.desktop-agent-sidebar__group--sessions {
-  flex: 0 0 auto;
-  min-height: auto;
+  margin-inline-start: var(--app-sidebar-row-gutter);
 }
 
 .desktop-agent-sidebar__project-list {
   display: grid;
+  gap: var(--desktop-agent-row-gap);
   min-width: 0;
-  padding: 0 8px;
 }
 
 .app-sidebar__list {
   display: flex;
-  flex: 0 0 auto;
   flex-direction: column;
   gap: var(--desktop-agent-row-gap);
-  padding: 0 8px 4px;
-  overflow: visible;
+  min-width: 0;
 }
 
 .desktop-agent-sidebar__section-head {
@@ -166,14 +167,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: var(--desktop-agent-row-height);
-  padding: 0 15px 0 var(--desktop-agent-content-start);
-  color: var(--desktop-agent-sidebar-muted);
-  position: relative;
+  height: 28px;
+  padding-inline: var(--app-sidebar-row-padding) var(--desktop-agent-row-action-inset);
+  color: var(--desktop-agent-list-muted);
+  font-size: 13px;
+  font-weight: var(--app-font-weight);
 }
 
 .desktop-agent-sidebar__section-title-button {
   display: inline-flex;
+  flex: 1;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -190,13 +193,9 @@
 }
 
 .desktop-agent-sidebar__section-title-button.sd-button:is(:hover, :active):not(:disabled) {
-  color: inherit;
+  color: var(--app-sidebar-text);
   background: transparent;
   border-color: transparent;
-}
-
-.desktop-agent-sidebar__section-title-button.is-active {
-  color: inherit;
 }
 
 .desktop-agent-sidebar__section-title-button span {
@@ -222,6 +221,7 @@
 }
 
 .desktop-agent-sidebar__section-toggle.is-collapsed {
+  opacity: 1;
   transform: rotate(-90deg);
 }
 
@@ -230,14 +230,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 2px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms ease;
-}
-
-.desktop-agent-sidebar__section-actions .agent-sidebar-icon-button {
-  width: 22px;
-  height: 22px;
+  margin-inline-end: var(--app-sidebar-icon-inset);
 }
 
 .desktop-agent-sidebar__section-head:hover .desktop-agent-sidebar__section-toggle,
@@ -246,20 +239,23 @@
   pointer-events: auto;
 }
 
-.desktop-agent-sidebar__section-head:hover .desktop-agent-sidebar__section-actions,
-.desktop-agent-sidebar__section-head:focus-within .desktop-agent-sidebar__section-actions {
-  opacity: 1;
-  pointer-events: auto;
+.agent-sidebar-icon-button,
+.desktop-agent-project__action,
+.desktop-agent-session__running,
+.desktop-agent-session__pin-button,
+.desktop-agent-session__archive-button,
+.desktop-agent-session > .desktop-agent-session__pr {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 var(--desktop-agent-row-action-padding);
+  border: 0;
 }
 
 .agent-sidebar-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 24px;
   height: 24px;
-  padding: 0;
-  border: 0;
   border-radius: var(--app-radius-sm);
   color: var(--app-sidebar-text-secondary);
   background: transparent;
@@ -293,13 +289,6 @@
   color: var(--app-danger);
 }
 
-.project-list {
-  display: grid;
-  gap: var(--desktop-agent-row-gap);
-  width: 100%;
-  min-width: 0;
-}
-
 .is-spinning {
   animation: app-spin 900ms linear infinite;
 }
@@ -317,17 +306,10 @@
   position: relative;
 }
 
+/* 父子行间距随子列表一起收起，折叠后相邻项目只保留列表自身的一份间距。 */
 .desktop-agent-project__children {
-  /* 间距放在折叠内容内，避免收起后留下空隙或在卸载时跳动。 */
-  padding: var(--desktop-agent-row-gap) 0 8px;
-}
-
-.desktop-agent-session-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--desktop-agent-row-gap);
-  width: 100%;
-  min-width: 0;
+  --desktop-agent-thread-text-inset: calc(var(--app-sidebar-row-padding) + var(--desktop-agent-leading-size) + var(--desktop-agent-leading-gap));
+  padding-block-start: var(--desktop-agent-row-gap);
 }
 
 .desktop-agent-thread-list__show-more {
@@ -335,23 +317,24 @@
   align-items: center;
   width: 100%;
   min-height: var(--desktop-agent-row-height);
-  padding: 0 6px 0 calc(var(--desktop-agent-text-start) - var(--desktop-agent-row-start));
+  padding-block: 0;
+  padding-inline: var(--desktop-agent-thread-text-inset) var(--app-sidebar-row-padding);
   border: 0;
-  border-radius: var(--app-radius-md);
-  color: var(--desktop-agent-sidebar-muted);
+  border-radius: var(--app-radius-sm);
+  color: var(--desktop-agent-list-muted);
   background: transparent;
   font: inherit;
   text-align: left;
 }
 
 .desktop-agent-thread-list__show-more:hover {
-  color: var(--app-text-subtle);
+  color: var(--app-sidebar-text);
   background: var(--desktop-agent-sidebar-hover-bg);
 }
 
 .desktop-agent-thread-list__show-more:focus-visible {
   outline: 0;
-  color: var(--app-text-subtle);
+  color: var(--app-sidebar-text);
   box-shadow: var(--app-focus-ring);
 }
 
@@ -359,53 +342,30 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0;
   width: 100%;
   min-width: 0;
   height: var(--desktop-agent-row-height);
-  margin-left: 0;
-  padding: 0 var(--desktop-agent-row-action-inset) 0 calc(var(--desktop-agent-text-start) - var(--desktop-agent-row-start) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
-  color: var(--app-sidebar-text);
+  padding-inline-end: var(--desktop-agent-row-action-inset);
+  border-radius: var(--app-radius-sm);
+  color: var(--desktop-agent-list-text);
   background: transparent;
   text-align: left;
   transition:
-    border-color 160ms ease,
     background 160ms ease,
     box-shadow 160ms ease,
     color 160ms ease;
 }
 
-.app-sidebar__list > .desktop-agent-session {
-  padding-left: calc(var(--desktop-agent-content-start) - var(--desktop-agent-row-start) - 1px);
-}
-
-.app-sidebar__list > .desktop-agent-thread-list__show-more {
-  padding-left: calc(var(--desktop-agent-content-start) - var(--desktop-agent-row-start));
-}
-
-/* 菜单接管鼠标后，用打开状态保留来源行的高亮和操作区。 */
-.desktop-agent-session:is(:hover, .is-menu-open, :has([data-overlay-open]), :has(:focus-visible)) {
-  color: var(--desktop-agent-sidebar-active-text);
-  border-color: transparent;
-  background: var(--desktop-agent-sidebar-hover-bg);
-}
-
-/* 经过位移的操作槽会创建层叠上下文；提升整行层级，避免其提示框被后续会话行遮盖。 */
-.desktop-agent-session:is(:hover, .is-menu-open, :has([data-overlay-open]), :has(:focus-visible)) {
-  z-index: 1;
-}
-
-.desktop-agent-session.is-active {
-  color: var(--desktop-agent-sidebar-active-text);
-  border-color: transparent;
-  background: var(--desktop-agent-sidebar-hover-bg);
+/* 纯标题行保留完整文字宽度；出现任一行尾图标时整组一次性内收。 */
+.desktop-agent-session:where(:hover, .is-menu-open, .is-running, [data-overlay-open], :has(:focus-visible, [data-overlay-open])),
+.desktop-agent-session:has(.desktop-agent-thread-worktree-badge, .desktop-agent-thread-origin-badge, .desktop-agent-session__pr),
+.desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active {
+  padding-inline-end: calc(var(--desktop-agent-row-action-inset) + var(--app-sidebar-icon-inset));
 }
 
 .desktop-agent-session:has(.desktop-agent-session__select:focus-visible) {
   outline: 0;
-  box-shadow: var(--app-focus-ring), var(--desktop-agent-sidebar-active-shadow);
+  box-shadow: var(--app-focus-ring);
 }
 
 .desktop-agent-session__select {
@@ -414,7 +374,8 @@
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
-  padding: 0;
+  padding-block: 0;
+  padding-inline: var(--desktop-agent-thread-text-inset) var(--desktop-agent-row-action-padding);
   border: 0;
   color: inherit;
   background: transparent;
@@ -427,14 +388,6 @@
   outline: 0;
 }
 
-/* PR entry stays visible; transient row actions sit immediately to its left. */
-.desktop-agent-session > .desktop-agent-session__pr { position: absolute; right: var(--desktop-agent-row-action-inset); top: 50%; transform: translateY(-50%); }
-.desktop-agent-session:has(.desktop-agent-session__pr) .desktop-agent-session__meta,
-.desktop-agent-session:has(.desktop-agent-session__pr) .desktop-agent-session__navigation-hint { right: calc(var(--desktop-agent-row-action-inset) + 24px); }
-.desktop-agent-session:has(.desktop-agent-session__pr) .desktop-agent-session__select { padding-right: 28px; }
-.desktop-agent-session.is-running:has(.desktop-agent-session__pr) .desktop-agent-session__select { padding-right: calc(var(--desktop-agent-row-action-size) + 32px); }
-.desktop-agent-session:has(.desktop-agent-session__pr):is(:hover, .is-menu-open, :has(:focus-visible), :has([data-overlay-open])) .desktop-agent-session__select { padding-right: calc(var(--desktop-agent-row-action-size) * 2 + 32px); }
-
 .desktop-agent-session[data-dragging]:not([data-reordering]) {
   opacity: 0.45;
 }
@@ -445,9 +398,10 @@
 
 .sd-drag-preview .desktop-agent-session__select,
 .sd-drag-preview .desktop-agent-project__select {
-  height: 36px;
-  padding: 6px 10px;
-  font: 13px / 20px var(--app-font-family);
+  height: var(--desktop-agent-row-height);
+  padding: 0 10px;
+  color: var(--desktop-agent-list-text);
+  font-family: var(--app-font-family);
 }
 
 .sd-drag-preview .desktop-agent-session__title-track {
@@ -457,76 +411,57 @@
 
 .sd-drag-preview .desktop-agent-session__title-track > [aria-hidden] { display: none; }
 
-.desktop-agent-session__title,
 .desktop-agent-session__meta {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-agent-session__meta {
-  position: absolute;
-  top: 50%;
-  right: var(--desktop-agent-row-action-inset);
+  /* 行尾只为可见操作占位，标题自然使用剩余宽度。 */
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   flex: 0 0 auto;
-  width: calc(var(--desktop-agent-row-action-size) * 2);
+  width: 0;
   height: var(--desktop-agent-row-action-size);
-  overflow: visible;
   color: var(--app-sidebar-text-secondary);
-  transform: translateY(-50%);
+}
+
+.desktop-agent-session__running,
+.desktop-agent-session__pin-button,
+.desktop-agent-session__archive-button {
+  width: var(--desktop-agent-row-action-size);
+  height: var(--desktop-agent-row-action-size);
 }
 
 .desktop-agent-session__running {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--desktop-agent-row-action-size);
-  height: var(--desktop-agent-row-action-size);
   color: color-mix(in srgb, var(--desktop-agent-accent) 72%, var(--app-sidebar-text-secondary));
 }
 
 .desktop-agent-session__pin-button,
 .desktop-agent-session__archive-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--desktop-agent-row-action-size);
-  height: var(--desktop-agent-row-action-size);
-  padding: 0;
-  border: 0;
   border-radius: var(--app-radius-sm);
   color: var(--app-text-subtle);
   background: transparent;
   box-shadow: none;
   opacity: 0;
   pointer-events: none;
-  /* Match the title's immediate padding change so fading actions never overlap restored text. */
+  /* Clear hidden actions immediately so they never cover the expanding title. */
   transition:
     background 160ms ease,
     color 160ms ease;
 }
 
-.desktop-agent-session.is-running .desktop-agent-session__select {
-  padding-right: calc(var(--desktop-agent-row-action-size) + 8px);
+.desktop-agent-session.is-running .desktop-agent-session__meta {
+  width: var(--desktop-agent-row-action-size);
 }
 
-.desktop-agent-session:is(:hover, .is-menu-open, :has([data-overlay-open]), :has(:focus-visible)) .desktop-agent-session__select {
-  padding-right: calc(var(--desktop-agent-row-action-size) * 2 + 8px);
-}
+.desktop-agent-session:is(:hover, .is-menu-open, [data-overlay-open], :has(:focus-visible, [data-overlay-open])) {
+  z-index: 1;
 
-.desktop-agent-session:is(:hover, .is-menu-open, :has([data-overlay-open]), :has(:focus-visible)) .desktop-agent-session__pin-button {
-  opacity: 1;
-  pointer-events: auto;
-}
+  & .desktop-agent-session__meta {
+    width: calc(var(--desktop-agent-row-action-size) * 2);
+  }
 
-.desktop-agent-session:is(:hover, .is-menu-open, :has([data-overlay-open]), :has(:focus-visible)) .desktop-agent-session__archive-button,
-.desktop-agent-session__archive-button:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
+  & :is(.desktop-agent-session__pin-button, .desktop-agent-session__archive-button) {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .desktop-agent-session__pin-button:hover,
@@ -536,18 +471,16 @@
 }
 
 .desktop-agent-session__navigation-hint {
-  position: absolute;
-  top: 50%;
-  right: var(--desktop-agent-row-action-inset);
   display: none;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 4px;
   width: calc(var(--desktop-agent-row-action-size) * 2);
   height: var(--desktop-agent-row-action-size);
+  padding-inline-end: var(--desktop-agent-row-action-padding);
   color: var(--app-sidebar-text);
   pointer-events: none;
-  transform: translateY(-50%);
 }
 
 .desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active .desktop-agent-session__navigation-hint {
@@ -555,50 +488,39 @@
 }
 
 .desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active .desktop-agent-session__meta {
-  visibility: hidden;
-}
-
-.desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active .desktop-agent-session__select {
-  padding-right: calc(var(--desktop-agent-row-action-size) * 2 + 8px);
+  display: none;
 }
 
 .desktop-agent-project {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
   min-width: 0;
   height: var(--desktop-agent-row-height);
-  padding: 0 var(--desktop-agent-row-action-inset) 0 calc(var(--desktop-agent-leading-center) - var(--desktop-agent-row-start) - 1px - var(--desktop-agent-icon-size) / 2);
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
-  color: var(--app-sidebar-text);
+  padding-inline-end: var(--desktop-agent-row-action-inset);
+  border-radius: var(--app-radius-sm);
+  color: var(--desktop-agent-list-text);
   background: transparent;
   text-align: left;
-  transition:
-    background 140ms ease,
-    border-color 140ms ease;
+  transition: background var(--app-duration-fast) ease;
 }
 
-.desktop-agent-project:is(:hover, .is-menu-open, [data-overlay-open]) {
-  border-color: transparent;
-  color: var(--desktop-agent-sidebar-active-text);
+.desktop-agent-project:where(:hover, .is-menu-open, [data-overlay-open], :has(:focus-visible)),
+.desktop-agent-session:where(:hover, .is-menu-open, .is-active, [data-overlay-open], :has(:focus-visible, [data-overlay-open])) {
   background: var(--desktop-agent-sidebar-hover-bg);
 }
 
 .desktop-agent-project:has(.desktop-agent-project__select:focus-visible) {
   outline: 0;
-  box-shadow: var(--app-focus-ring), var(--desktop-agent-sidebar-active-shadow);
+  box-shadow: var(--app-focus-ring);
 }
 
 .desktop-agent-project__select {
-  display: flex;
-  align-items: center;
   flex: 1 1 auto;
-  gap: var(--desktop-agent-leading-gap);
   min-width: 0;
   height: 100%;
-  padding: 0;
+  padding-block: 0;
+  padding-inline: var(--app-sidebar-row-padding) var(--desktop-agent-row-action-padding);
   border: 0;
   color: inherit;
   background: transparent;
@@ -620,7 +542,6 @@
 
 .desktop-agent-project__text {
   display: flex;
-  flex: 1 1 auto;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -637,6 +558,9 @@
 
 .desktop-agent-session__title {
   flex: 1 1 auto;
+}
+
+.desktop-agent-session.is-active .desktop-agent-session__title {
   font-weight: var(--app-font-weight);
 }
 
@@ -797,46 +721,36 @@
   display: flex;
   align-items: center;
   min-height: var(--desktop-agent-row-height);
-  margin-left: 0;
-  padding: 0 8px 0 calc(var(--desktop-agent-content-start) - var(--desktop-agent-row-start));
-  color: var(--desktop-agent-sidebar-muted);
-  font: inherit;
-}
-
-.desktop-agent-sidebar__empty--nested {
-  padding-left: calc(var(--desktop-agent-text-start) - var(--desktop-agent-row-start));
+  padding-inline: var(--desktop-agent-thread-text-inset) var(--app-sidebar-row-padding);
+  color: var(--desktop-agent-list-muted);
+  font-size: 13px;
 }
 
 .desktop-agent-project__actions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex: 0 0 calc(var(--desktop-agent-row-action-size) + var(--desktop-agent-row-action-size) + 2px);
+  flex: 0 0 auto;
   gap: 2px;
-  width: calc(var(--desktop-agent-row-action-size) + var(--desktop-agent-row-action-size) + 2px);
+  width: 0;
   height: var(--desktop-agent-row-action-size);
   border-radius: var(--app-radius-sm);
   color: var(--app-sidebar-text-secondary);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
 }
 
-.desktop-agent-project:is(:hover, :focus-within, .is-menu-open, [data-overlay-open]) .desktop-agent-project__actions,
-.desktop-agent-project__actions:focus-visible {
+.desktop-agent-project:is(:hover, :focus-within, .is-menu-open, [data-overlay-open]) .desktop-agent-project__actions {
+  width: auto;
+  margin-inline-end: var(--app-sidebar-icon-inset);
   opacity: 1;
   pointer-events: auto;
 }
 
 .desktop-agent-project__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: var(--desktop-agent-row-action-size);
   height: var(--desktop-agent-row-action-size);
   min-width: var(--desktop-agent-row-action-size);
-  padding: 0;
-  border: 0;
   border-radius: var(--app-radius-sm);
   color: inherit;
   background: transparent;
@@ -857,8 +771,10 @@
 }
 
 .desktop-agent-project__icon {
-  flex: 0 0 var(--desktop-agent-icon-size);
-  width: var(--desktop-agent-icon-size);
-  height: var(--desktop-agent-icon-size);
-  stroke-width: 1.5;
+  color: var(--app-sidebar-text-secondary);
+  stroke-width: 1.75;
+}
+
+.desktop-agent-project[data-current] .desktop-agent-project__icon {
+  color: color-mix(in srgb, var(--app-primary) 40%, var(--app-sidebar-text));
 }

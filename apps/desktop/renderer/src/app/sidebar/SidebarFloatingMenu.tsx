@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MenuSurface } from '@setsuna-desktop/renderer-ui';
 import { focusMenuItem, menuFocusIntent } from '../../shared/lib/menuFocus.js';
 import { pageScaleInverse, zoomedPortalPosition } from '../../shared/lib/zoomedPortalPosition.js';
+import { sidebarMenuAnchorRect } from './SidebarMenuContext.js';
 
 const MENU_WIDTH = 138;
 
@@ -10,14 +11,12 @@ export function SidebarFloatingMenu({
   anchorPoint,
   children,
   open,
-  placement = 'bottom-left',
   triggerRef,
   onClose,
 }: {
   anchorPoint?: { x: number; y: number };
   children: ReactNode;
   open: boolean;
-  placement?: 'bottom-left' | 'bottom-right' | 'top-left';
   triggerRef: RefObject<HTMLElement>;
   onClose: () => void;
 }) {
@@ -27,19 +26,18 @@ export function SidebarFloatingMenu({
   useLayoutEffect(() => {
     if (!open) return undefined;
     const updatePosition = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect && !anchorPoint) return;
+      const trigger = triggerRef.current;
+      const row = trigger?.closest('.desktop-agent-project') ?? trigger;
+      const rect = !anchorPoint && row ? sidebarMenuAnchorRect(row) : null;
+      const point = anchorPoint ?? (rect && { x: rect.left, y: rect.bottom });
+      if (!point) return;
 
-      const menuHeight = menuRef.current?.offsetHeight ?? 0;
-      const opensToLeft = placement.endsWith('left');
-      const opensAbove = placement.startsWith('top');
       setPosition(zoomedPortalPosition({
-        anchorX: anchorPoint?.x ?? (opensToLeft ? (rect?.right ?? 0) : (rect?.left ?? 0)),
-        anchorY: anchorPoint?.y ?? (opensAbove ? (rect?.top ?? 0) : (rect?.bottom ?? 0)),
-        horizontalAlign: !anchorPoint && opensToLeft ? 'end' : 'start',
-        menuHeight,
+        anchorX: point.x,
+        anchorY: point.y,
+        menuHeight: menuRef.current?.offsetHeight ?? 0,
         menuWidth: menuRef.current?.offsetWidth ?? MENU_WIDTH,
-        offsetY: anchorPoint ? 0 : opensAbove ? -menuHeight - 6 : 6,
+        offsetY: anchorPoint ? 0 : 6,
         scaleInverse: pageScaleInverse(),
         viewportHeight: window.innerHeight,
         viewportWidth: window.innerWidth,
@@ -63,7 +61,7 @@ export function SidebarFloatingMenu({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [anchorPoint, onClose, open, placement, triggerRef]);
+  }, [anchorPoint, onClose, open, triggerRef]);
 
   if (!open) return null;
 
