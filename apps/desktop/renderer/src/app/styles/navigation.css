@@ -36,38 +36,6 @@
   user-select: none;
 }
 
-.app-navigation__shortcuts--titlebar {
-  width: max-content;
-  max-width: max(26px, min(
-    calc(var(--app-navigation-titlebar-space, var(--app-scaled-viewport-width)) / 3),
-    var(--app-navigation-titlebar-budget, var(--app-scaled-viewport-width))
-  ));
-  padding: 0;
-  -webkit-app-region: no-drag;
-}
-
-.app-shell--inspector-open:not(.app-shell--inset-headers, .desktop-agent-page--workspace-focused)
-  > .app-topbar:has(.app-navigation__shortcuts--titlebar) {
-  --app-topbar-content-min-width: calc(var(--app-topbar-navigation-control-size) + 2 * var(--app-topbar-content-padding));
-  --app-navigation-titlebar-space: calc(var(--app-scaled-viewport-width) - var(--desktop-agent-workspace-width));
-  --app-navigation-titlebar-controls-space: calc(
-    var(--app-navigation-titlebar-space) - var(--app-topbar-native-controls-inset)
-    - var(--app-topbar-navigation-divider-inset) - var(--app-topbar-content-min-width)
-  );
-  /* At high density zoom, tighten the five leading controls before moving the workspace boundary. */
-  --app-navigation-leading-control-size: var(--app-topbar-navigation-control-size);
-  --app-navigation-leading-control-slot: clamp(24px,
-    calc((var(--app-navigation-titlebar-controls-space) - 26px) / 5),
-    calc(var(--app-topbar-navigation-control-size) + var(--app-topbar-navigation-item-gap))
-  );
-  --app-navigation-titlebar-budget: calc(var(--app-navigation-titlebar-controls-space) - 5 * var(--app-navigation-leading-control-slot));
-
-  > .app-topbar__brand {
-    --app-topbar-navigation-control-size: min(var(--app-navigation-leading-control-size), var(--app-navigation-leading-control-slot));
-    --app-topbar-navigation-item-gap: calc(var(--app-navigation-leading-control-slot) - var(--app-topbar-navigation-control-size));
-  }
-}
-
 .app-floating-sidebar-navigation-layer {
   position: fixed;
   top: 4px;
@@ -110,10 +78,6 @@
   align-items: center;
   flex: 1 1 0;
   min-width: 0;
-}
-
-.app-navigation__pinned-rail[data-compact] {
-  visibility: hidden;
 }
 
 .app-navigation__pinned {

@@ -18,7 +18,6 @@ export function ShellFrame({
   navigation,
   sidebarNavigationRef,
   navigationActions,
-  applicationMenu,
   toolbarTitle,
   workspaceToolbar,
   actions,
@@ -36,7 +35,6 @@ export function ShellFrame({
   navigation?: ReactNode;
   sidebarNavigationRef?: Ref<HTMLDivElement>;
   navigationActions?: ReactNode;
-  applicationMenu?: ReactNode;
   toolbarTitle?: ReactNode;
   workspaceToolbar?: ReactNode;
   actions?: ReactNode;
@@ -46,7 +44,6 @@ export function ShellFrame({
 }) {
   const { t } = useI18n();
   const showWindowControls = getDesktopPlatform() === 'win32';
-  const insetHeaders = showWindowControls && Boolean(applicationMenu);
   const windowState = useDesktopWindowState();
   const windowMaximized = windowState.maximized || windowState.fullScreen;
   const sidebarToggleLabel = t(sidebarCollapsed ? 'shell.sidebar.expand' : 'shell.sidebar.collapse');
@@ -64,23 +61,20 @@ export function ShellFrame({
     windowState.fullScreen ? 'app-shell--window-fullscreen' : '',
     windowState.focused ? 'app-shell--window-focused' : '',
     inspectorOpen ? 'app-shell--inspector-open' : '',
-    insetHeaders ? 'app-shell--inset-headers' : '',
     className,
   ]
     .filter(Boolean)
     .join(' ');
   const routeTopbarSlot = <div className="app-topbar__route-slot" id={appRouteTopbarSlotId} />;
   const contentHeader = (
-    <div className={insetHeaders ? 'app-content-header' : 'app-topbar__right'}>
+    <div className="app-topbar__right">
       {routeTopbarSlot}
       {toolbarTitle ? <div className="chat-toolbar-title">{toolbarTitle}</div> : null}
       {status}
       {actions}
     </div>
   );
-  const workspaceHeader = (
-    <div className={insetHeaders ? 'app-workspace-header' : 'app-topbar__workspace'}>{workspaceToolbar}</div>
-  );
+  const workspaceHeader = <div className="app-topbar__workspace">{workspaceToolbar}</div>;
 
   return (
     <div ref={rootRef} className={rootClassName} style={style}>
@@ -93,14 +87,12 @@ export function ShellFrame({
             onNewChat={sidebarCollapsed && showSidebarToggle ? onNewChat : undefined}
           />
         </div>
-        {insetHeaders ? applicationMenu : contentHeader}
-        {insetHeaders ? null : workspaceHeader}
+        {contentHeader}
+        {workspaceHeader}
         {showWindowControls ? <WindowControls maximized={windowMaximized} /> : null}
         <div className="app-topbar__drag-region" aria-hidden="true" />
       </header>
       <div className={`app-workbench ${inspectorOpen ? '' : 'app-workbench--inspector-closed'}`}>
-        {insetHeaders ? contentHeader : null}
-        {insetHeaders ? workspaceHeader : null}
         {children}
         {sidebarNavigationRef ? <div className="app-sidebar-navigation" ref={sidebarNavigationRef} /> : null}
       </div>
@@ -145,10 +137,14 @@ function WindowControls({ maximized }: { maximized: boolean }) {
       <IconButton className="app-shell-icon-control" label={t('shell.window.minimize')} onClick={() => void controls?.minimize()}>
         <Minus size={14} />
       </IconButton>
-      <IconButton className="app-shell-icon-control" label={t(maximized ? 'shell.window.restore' : 'shell.window.maximize')} onClick={() => void controls?.toggleMaximize()}>
-        {maximized ? <Copy size={14} /> : <Square size={14} />}
+      <IconButton
+        className="app-shell-icon-control app-window-controls__maximize"
+        label={t(maximized ? 'shell.window.restore' : 'shell.window.maximize')}
+        onClick={() => void controls?.toggleMaximize()}
+      >
+        {maximized ? <Copy /> : <Square />}
       </IconButton>
-      <IconButton className="app-shell-icon-control app-window-controls__close" label={t('shell.window.close')} onClick={() => void controls?.close()}>
+      <IconButton className="app-shell-icon-control" label={t('shell.window.close')} onClick={() => void controls?.close()}>
         <X size={14} />
       </IconButton>
     </div>

@@ -42,8 +42,7 @@ body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .des
   --chat-titlebar-background: linear-gradient(to bottom,
     var(--desktop-agent-main-bg) calc(100% - var(--chat-titlebar-overlap)), var(--chat-titlebar-tint));
 
-  &:not(.app-shell--inset-headers) > .app-topbar,
-  > .app-workbench > .app-content-header {
+  > .app-topbar {
     background: var(--chat-titlebar-background);
     border-bottom: 0;
   }

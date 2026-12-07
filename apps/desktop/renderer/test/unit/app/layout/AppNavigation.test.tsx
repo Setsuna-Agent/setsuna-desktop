@@ -114,11 +114,10 @@ it('saves a position at the top without covering window controls and allows dock
     expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({ enabled: true, position: { x: 0.8, y: 0 } });
     docked.unmount();
 
-    mountNavigation(null);
+    mountNavigation(footer);
     fireEvent.click(more());
     toggle();
     expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({ enabled: false, position: { x: 0.8, y: 0 } });
-    expect(screen.getByRole('button', { name: '切换应用' })).toBeTruthy();
   } finally {
     cleanup();
     bounds.mockRestore();
@@ -176,8 +175,8 @@ it('saves a mixed shortcut order on drop and uses it after restarting navigation
     expect(localStorage.getItem('setsuna-pinned-navigation-entries')).toBe(pins);
     expanded.unmount();
 
-    const collapsed = mountNavigation(null, { plugins: [plugin], slots, onOpenPluginView });
-    fireEvent.click(within(collapsed.container).getByRole('button', { name: 'Notes' }));
+    mountNavigation(footer, { plugins: [plugin], slots, onOpenPluginView });
+    fireEvent.click(withinFooter.getByRole('button', { name: 'Notes' }));
     expect(onOpenPluginView).toHaveBeenCalledExactlyOnceWith('notes/home');
   } finally {
     cleanup();

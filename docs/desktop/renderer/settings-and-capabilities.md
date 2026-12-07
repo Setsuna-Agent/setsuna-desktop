@@ -15,7 +15,7 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 ### 页面编排
 
-二级管理页面使用 `SettingsViewUi.PageLayout`（宿主实现为 `shared/ui/SettingsPageLayout.tsx`），统一设置面包屑、返回动作、标题和 720px 内容宽度。面包屑与能力详情共用 `shared/ui/AppRouteBreadcrumb.tsx`，通过 `AppRouteTopbarPortal` 放入页面顶栏：macOS 位于窗口标题栏，Windows 位于菜单栏下方的内容顶栏。设置子页与能力详情均在面包屑最左侧提供返回按钮，内容区不再单独渲染导航栏。浏览器的管理页与「个性化 → 记忆预览」共用此布局。父页面标题置于 `SettingsSectionExtensionOutlet` 的默认内容内，进入扩展子页时一同替换，避免同时显示父、子两套标题。业务 Feature 继续持有列表、编辑表单与操作状态。
+二级管理页面使用 `SettingsViewUi.PageLayout`（宿主实现为 `shared/ui/SettingsPageLayout.tsx`），统一设置面包屑、返回动作、标题和 720px 内容宽度。面包屑与能力详情共用 `shared/ui/AppRouteBreadcrumb.tsx`，通过 `AppRouteTopbarPortal` 放入窗口标题栏。设置子页与能力详情均在面包屑最左侧提供返回按钮，内容区不再单独渲染导航栏。浏览器的管理页与「个性化 → 记忆预览」共用此布局。父页面标题置于 `SettingsSectionExtensionOutlet` 的默认内容内，进入扩展子页时一同替换，避免同时显示父、子两套标题。业务 Feature 继续持有列表、编辑表单与操作状态。
 
 设置位置由 `AppReadyLayout` 持有，并以 `SettingsPageLocation` 的分区和子页路径一起纳入全局前进、后退历史。`SettingsPage` 通过受控属性切换位置，使用 `SettingsPageNavigationProvider` 向 Feature 提供当前分区内的路径和导航动作；路径含义由 Feature 解释，宿主不识别浏览器的 `import`、`extensions` 等页面。浏览器管理页和扩展详情使用这条链路，外部打开扩展管理时一次提交完整目标。普通进入设置恢复上次位置，显式选择分区则进入该分区首页。
 

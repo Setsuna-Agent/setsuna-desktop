@@ -1,7 +1,6 @@
 import type { DesktopActivityPreferences, DesktopWindowCloseBehavior, DesktopWindowControlsState } from '@setsuna-desktop/contracts';
 import { BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { readWindowControlsState, toggleWindowMaximized } from '../window/frame.js';
-import { showApplicationMenu } from '../window/application-menu.js';
 import { resolveMainWindowSurfaceOptions } from '../window/surface.js';
 import { isDesktopRendererSender } from './sender.js';
 
@@ -21,7 +20,6 @@ export function registerWindowIpc({
   const channels = [
     'window-control:get-activity-preferences',
     'window-control:set-activity-preferences',
-    'window-control:show-application-menu',
     'window-control:execute-text-edit',
     'window-control:minimize',
     'window-control:toggle-maximize',
@@ -42,12 +40,6 @@ export function registerWindowIpc({
     if (!isDesktopRendererSender(event.sender) || !activityPreferences) throw new Error('Desktop preferences unavailable.');
     return activityPreferences.set(value);
   });
-  ipcMain.handle('window-control:show-application-menu' , (event, input: unknown) => {
-    if (!isDesktopRendererSender(event.sender)) return null;
-    const window = BrowserWindow.fromWebContents(event.sender);
-    return window ? showApplicationMenu(window, input) : null;
-  });
-
   ipcMain.handle('window-control:execute-text-edit', (event, command: unknown) => {
     if (!isDesktopRendererSender(event.sender) || event.sender.isDestroyed()
       || event.senderFrame !== event.sender.mainFrame) return false;

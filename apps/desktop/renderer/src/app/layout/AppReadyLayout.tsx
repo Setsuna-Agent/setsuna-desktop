@@ -7,6 +7,7 @@ import { useDesignClient } from '../../composition/design/DesignFeatureBoundary.
 import { DesignChatHost } from '../../composition/design/DesignChatHost.js';
 import { DesignWorkspaceRoute } from '../../composition/design/DesignWorkspaceRoute.js';
 import { TerminalActionsHostProvider, type TerminalActionsHost } from '../../composition/TerminalWorkspaceFeatureBoundary.js';
+import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
 import { ProjectIcon } from '../../shared/ui/ProjectIcon.js';
 import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
 import { useContentFindTarget } from '../../shared/find/useContentFindTarget.js';
@@ -58,7 +59,6 @@ import { ConversationExportOverlay } from '../../features/chat/export/Conversati
 import { ThreadReferenceNavigation } from '../../features/chat/mentions/ThreadReference.js';
 import { CollaborationAgentReferenceNavigation } from '../../features/chat/mentions/CollaborationAgentReference.js';
 import { ShellFrame } from './ShellFrame.js';
-import { AppMenuBar } from './AppMenuBar.js';
 import { useSecondaryRoutePrefetch } from './useSecondaryRoutePrefetch.js';
 import {
   RendererOwnedSingleSlot,
@@ -550,7 +550,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     <CollaborationAgentReferenceNavigation value={openCollaborationRole}>
     <DesignChatHost.Provider value={designChat}><BrowserSettingsNavigationProvider value={browserSettingsNavigation}>
     <TerminalActionsHostProvider host={terminalActionsHost}><ShellFrame
-      applicationMenu={<AppMenuBar handlers={shortcutHandlers} />}
       rootRef={shellRef}
       inspectorOpen={workspacePanelReservesLayout}
       style={shellStyle}
@@ -599,6 +598,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
                 project={activeProject}
                 title={toolbarTitle ?? activeProject?.name}
                 menuOpen={toolbarMenuOpen}
+                // Windows 移除编辑菜单后，保留一个不依赖快捷键绑定的会话查找入口。
+                onFindCurrentContent={getDesktopPlatform() === 'win32' && currentThread?.messages.length
+                  ? () => setFindInChatRequest((request) => request + 1) : undefined}
                 onMenuOpenChange={(open) => {
                   setToolbarMenuOpen(open);
                   if (open) navigation.setThreadActionMenuId(null);

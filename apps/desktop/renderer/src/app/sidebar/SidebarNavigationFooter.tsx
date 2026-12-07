@@ -7,13 +7,10 @@ import { useSidebarOrder } from './SidebarOrderProvider.js';
 import { useSidebarReorder } from './useSidebarReorder.js';
 
 // One shortcut with its insets and both scroll arrows.
-const MIN_SCROLL_RAIL_WIDTH = 69;
-
-export function SidebarNavigationFooter({ items, menu, dragHandle, inTitlebar = false }: {
+export function SidebarNavigationFooter({ items, menu, dragHandle }: {
   items: readonly { id: string; button: ReactNode }[];
   menu: ReactNode;
   dragHandle?: ReactNode;
-  inTitlebar?: boolean;
 }) {
   const { t } = useI18n();
   const order = useSidebarOrder('navigation-shortcuts', items);
@@ -24,7 +21,7 @@ export function SidebarNavigationFooter({ items, menu, dragHandle, inTitlebar = 
   const itemsRef = reorder.rootRef;
   const edgeDirection = useRef(0);
   const viewportId = useId();
-  const [edges, setEdges] = useState({ overflow: false, left: false, right: false, compact: false });
+  const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
 
   const measure = useCallback(() => {
     const rail = railRef.current;
@@ -36,12 +33,11 @@ export function SidebarNavigationFooter({ items, menu, dragHandle, inTitlebar = 
     const max = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
     const rtl = getComputedStyle(viewport).direction === 'rtl';
     const position = rtl ? max + viewport.scrollLeft : viewport.scrollLeft;
-    const compact = inTitlebar && overflow && rail.clientWidth < MIN_SCROLL_RAIL_WIDTH;
-    const next = { overflow: overflow && !compact, left: position > 0.5, right: position < max - 0.5, compact };
-    setEdges((previous) => previous.overflow === next.overflow && previous.left === next.left && previous.right === next.right && previous.compact === compact
+    const next = { overflow, left: position > 0.5, right: position < max - 0.5 };
+    setEdges((previous) => previous.overflow === next.overflow && previous.left === next.left && previous.right === next.right
       ? previous
       : next);
-  }, [inTitlebar, itemsRef]);
+  }, [itemsRef]);
 
   useLayoutEffect(() => {
     const rail = railRef.current;
@@ -78,9 +74,9 @@ export function SidebarNavigationFooter({ items, menu, dragHandle, inTitlebar = 
     });
   };
 
-  return <nav className={`app-navigation__shortcuts${inTitlebar ? ' app-navigation__shortcuts--titlebar' : ''}`} aria-label={t('sidebar.switchApps')}>
+  return <nav className="app-navigation__shortcuts" aria-label={t('sidebar.switchApps')}>
     {dragHandle}
-    <div className="app-navigation__pinned-rail" ref={railRef} data-compact={edges.compact || undefined}
+    <div className="app-navigation__pinned-rail" ref={railRef}
       onDragOverCapture={(event) => {
         if (!reorder.dragging || !edges.overflow || !viewportRef.current) return;
         const { left, right } = viewportRef.current.getBoundingClientRect();
