@@ -53,10 +53,10 @@ export function captureTextContextMenuTarget(event: MouseEvent): TextContextMenu
   };
 }
 
-function captureSelectionRanges(target: HTMLElement, selection: Selection | null): Range[] {
+export function captureSelectionRanges(target: HTMLElement, selection = target.ownerDocument.getSelection()): Range[] {
   if (!selection) return [];
   const root = target.getRootNode();
-  if (root instanceof ShadowRoot) {
+  if (root instanceof ShadowRoot && typeof selection.getComposedRanges === 'function') {
     // Chromium rescopes getRangeAt() to the host, hiding the code editor's selection.
     // Copy the composed endpoints into live ranges for validation and native editing.
     return selection.getComposedRanges({ shadowRoots: [root] }).map((selected) => {

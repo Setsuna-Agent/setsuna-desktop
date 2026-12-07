@@ -42,7 +42,7 @@ export const pullRequestsRendererFeature = defineRendererFeature({
     });
     context.ui.single(shellSidebarAvatarSlot, {
       id: 'pull-requests.account-avatar',
-      render: (props) => <GitHubAccountAvatar {...props} state={connectionState} />,
+      render: (props) => <GitHubAccountAvatar {...props} state={connectionState} readRepositoryAvatar={client.repositoryUserAvatar} />,
     });
     context.ui.keyed(shellRouteSlot, {
       id: 'pull-requests.page', key: 'pull-requests', priority: 10,

@@ -18,7 +18,7 @@ const EXPANSION = { expanded: true, version: 0 };
 const NO_FINDINGS: ComponentProps<typeof ReviewSummarySection>['findings'] = [];
 
 export const GitHistoryDiff = memo(function GitHistoryDiff({
-  files, fileView, diffLayout, lineWrap, details, pathContext, selectionKey, loading, error, actions, onRetry,
+  files, fileView, diffLayout, lineWrap, details, pathContext, selectionKey, retainSnapshot, loading, error, actions, onRetry,
 }: {
   files: DesktopDiffFile[];
   fileView: ReviewFileViewMode;
@@ -27,6 +27,7 @@ export const GitHistoryDiff = memo(function GitHistoryDiff({
   details: DesktopGitCommitDetails | null;
   pathContext: ReviewPathContext;
   selectionKey: string;
+  retainSnapshot?: () => () => void;
   loading: boolean;
   error: string | null;
   actions: GitHistoryFileActions;
@@ -44,6 +45,7 @@ export const GitHistoryDiff = memo(function GitHistoryDiff({
       {...actions}
       key={selectionKey}
       summary={summary}
+      retainSnapshot={retainSnapshot}
       diffLayout={diffLayout}
       fileView={fileView}
       lineWrap={lineWrap}

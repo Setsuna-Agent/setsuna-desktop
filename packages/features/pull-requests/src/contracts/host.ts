@@ -1,8 +1,9 @@
 import { defineCapability } from '@setsuna-desktop/feature-core/capability';
-import type { WorkspaceProjectList } from '@setsuna-desktop/contracts';
+import type { WorkspaceProjectList, WorkspaceProjectTarget } from '@setsuna-desktop/contracts';
 
 export const pullRequestsWorkspaceCapability = defineCapability<{
   listProjects(): Promise<WorkspaceProjectList>;
+  resolveWorkspaceRoot(target: WorkspaceProjectTarget): Promise<string>;
 }>({ id: 'pull-requests.workspace', description: 'Saved workspace projects used to discover GitHub remotes' });
 
 export type GitHubCliInstallationHost = {

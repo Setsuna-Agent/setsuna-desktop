@@ -16,6 +16,7 @@ import { memo, useState } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { EditIcon } from '../../../shared/ui/EditIcon.js';
 import { BrowserAnnotationReference } from '../mentions/BrowserAnnotationReference.js';
+import { SkillReferenceText } from '../skills/SkillReference.js';
 import { useChatSendQueueReorder } from './useChatSendQueueReorder.js';
 
 type QueueAction = 'delete' | 'edit' | 'send';
@@ -107,7 +108,7 @@ export const ChatSendQueue = memo(function ChatSendQueue({
                   </Button>
                   <div className="chat-send-queue__content">
                     {annotationMessage ? <BrowserAnnotationReference message={annotationMessage} /> : <p className="chat-send-queue__text" title={item.input}>
-                      {item.input || t('chat.queue.attachmentOnly')}
+                      {item.input ? <SkillReferenceText content={item.input} skillReferences={item.skillReferences} /> : t('chat.queue.attachmentOnly')}
                     </p>}
                     {attachments.length ? (
                       <span

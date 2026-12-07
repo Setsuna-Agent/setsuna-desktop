@@ -10,13 +10,13 @@ import {
 } from '@setsuna-desktop/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '../../../../shared/i18n/I18nProvider.js';
-import type { ChatAttachmentClient } from '../../composer/chatAttachmentStore.js';
-import { useChatAttachments } from '../../composer/useChatAttachments.js';
-import { useChatCommandController } from '../../composer/useChatCommandController.js';
-import { useChatComposerClipboard } from '../../composer/useChatComposerClipboard.js';
-import { createChatCapabilityCommandItems, createChatSkillCommandItems } from '../../composer/chatSlashCommandItems.js';
-import type { SlashCommandMenuItem } from '../../composer/ChatSlashCommandMenu.js';
-import { parseMentionCommand, parseSkillCommand, parseSlashCommand } from '../../composer/chatCommandUtils.js';
+import type { ChatAttachmentClient } from '../chatAttachmentStore.js';
+import { useChatAttachments } from '../useChatAttachments.js';
+import { useChatCommandController } from '../useChatCommandController.js';
+import { useChatComposerClipboard } from '../useChatComposerClipboard.js';
+import { createChatCapabilityCommandItems, createChatSkillCommandItems } from '../chatSlashCommandItems.js';
+import type { SlashCommandMenuItem } from '../ChatSlashCommandMenu.js';
+import { parseMentionCommand, parseSkillCommand, parseSlashCommand } from '../chatCommandUtils.js';
 import {
   createChatMentionSlots,
   createMessageDraftSlots,
@@ -25,19 +25,11 @@ import {
   createSelectedSkillSlot,
   createTextSlot,
   filterSelectedSkillsBySlots,
-} from '../../composer/chatComposerSlots.js';
-import type { ComposerEditor, ComposerSlot } from '../../composer/editor/types.js';
+} from '../chatComposerSlots.js';
+import type { ComposerEditor, ComposerSlot } from '../editor/types.js';
 import type { ChatMentionItem } from '../../mentions/chatMentionItems.js';
 
-export type UserMessageEditorStateProps = {
-  message: RuntimeMessage;
-  disabled: boolean;
-  submitting: boolean;
-  onCancel(): void;
-  onSubmit(input: MessagePatch): Promise<boolean>;
-};
-
-export type UserMessageEditorProps = UserMessageEditorStateProps & {
+export type InlineChatInputSources = {
   client: ChatAttachmentClient;
   activeProject?: WorkspaceProject;
   allowAgentMentions?: boolean;
@@ -47,8 +39,15 @@ export type UserMessageEditorProps = UserMessageEditorStateProps & {
   onSearchProjectEntries(query?: string, parent?: string | null): Promise<WorkspaceEntrySearchResponse>;
 };
 
-/** The inline editor owns its unsent draft/uploads; the transcript owns the mutation request. */
-export function useUserMessageEditor({
+export type InlineChatInputOptions = InlineChatInputSources & {
+  message?: RuntimeMessage;
+  disabled?: boolean;
+  submitting?: boolean;
+  onSubmit(input: MessagePatch): Promise<boolean>;
+};
+
+/** Each inline input owns its draft and uploads until its caller accepts the message. */
+export function useInlineChatInput({
   message,
   client,
   activeProject, allowAgentMentions, designProjectId,
@@ -58,24 +57,24 @@ export function useUserMessageEditor({
   plugins,
   onSearchProjectEntries,
   onSubmit,
-}: UserMessageEditorProps) {
+}: InlineChatInputOptions) {
   const { t } = useI18n();
   const editorRef = useRef<ComposerEditor>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [initialMessage] = useState(message);
   const [initialSlots] = useState(() => {
-    const restored = createMessageDraftSlots(message, skills, plugins);
+    const restored = message ? createMessageDraftSlots(message, skills, plugins) : [];
     // Sent text is trimmed. Restore the separator after a final tag so typing @, / or $
     // immediately after opening the editor behaves like a freshly selected reference.
     return restored.at(-1)?.type === 'tag' ? [...restored, createTextSlot(' ')] : restored;
   });
-  const [draft, setDraft] = useState(message.content);
+  const [draft, setDraft] = useState(message?.content ?? '');
   const [slots, setSlots] = useState(initialSlots);
   const attachments = useChatAttachments({ client });
   const locked = disabled || submitting || attachments.sending;
   const { replaceWithExisting } = attachments;
   useEffect(() => {
-    replaceWithExisting((initialMessage.attachments ?? []).filter(isRuntimeInputMessageAttachment));
+    replaceWithExisting((initialMessage?.attachments ?? []).filter(isRuntimeInputMessageAttachment));
     editorRef.current?.focus({ cursor: 'end', preventScroll: true });
   }, [initialMessage, replaceWithExisting]);
 
@@ -146,7 +145,7 @@ export function useUserMessageEditor({
     const skillReferences = createSelectedSkillReferences(current?.slotConfig ?? slots);
     const originalReferenceIds = new Set(createSelectedSkillReferences(initialSlots).map((reference) => reference.skillId));
     // Older messages may select Skills without visible ranges; editing text must retain those selections.
-    const unreferencedSkillIds = (initialMessage.skillIds ?? []).filter((id) => !originalReferenceIds.has(id));
+    const unreferencedSkillIds = (initialMessage?.skillIds ?? []).filter((id) => !originalReferenceIds.has(id));
     // Protect pending uploads if navigation unmounts the editor during regeneration.
     attachments.beginSend(submittedAttachments);
     const sent = await onSubmit({

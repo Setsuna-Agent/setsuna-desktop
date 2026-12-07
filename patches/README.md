@@ -2,7 +2,7 @@
 
 The root [package manifest](../package.json) pins these patches. When updating a dependency, check the behavior described here against the unpatched version first.
 
-## @pierre/diffs 1.3.3: live editor cache
+## @pierre/diffs 1.3.3
 
 `@pierre__diffs@1.3.3.patch` keeps the renderer's live text cache during plain-text
 editing so viewport refreshes do not replace inserted rows with the original
@@ -16,6 +16,10 @@ The fix updates the existing renderer cache in place; it does not remount the
 editor or discard drafts, selections or undo history. The editor interaction
 test covers typing, repeated theme changes and saving with that state intact.
 When upgrading, verify both behaviors before removing this patch.
+
+The diff renderer also accepts localized labels for collapsed lines and their
+direction buttons. The workspace review uses those buttons to reveal 50 lines
+at a time. A failed file read leaves the full range available for the next click.
 
 ## @silurus/ooxml 0.88.0: continuous DOCX sections
 

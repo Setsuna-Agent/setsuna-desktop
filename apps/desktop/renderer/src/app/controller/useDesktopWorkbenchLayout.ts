@@ -19,14 +19,14 @@ export function useDesktopWorkbenchLayout(shellRef: RefObject<HTMLDivElement | n
   const resize = useDesktopPanelResize(shellRef, {
     bottomPanelVisible, sidebarManuallyCollapsed, sidebarManuallyExpanded, workspaceWithinContent, workspaceVisible,
   });
-  const { fitWorkspaceForExpandedSidebar, sidebarWidth, workspaceLayoutWidth, workspaceSinglePane } = resize;
+  const { fitWorkspaceForExpandedSidebar, sidebarWidth, workspaceLayoutWidth, workspaceNeedsSidebarSpace } = resize;
   const sidebarCanExpand = useDesktopSidebarAutoCollapse({
     shellRef,
     sidebarWidth,
     workspaceVisible: workspaceVisible && !workspaceWithinContent,
     workspaceWidth: workspaceLayoutWidth,
   });
-  const sidebarCollapsed = (workspaceWithinContent && workspaceSinglePane) || shouldCollapseSidebar({
+  const sidebarCollapsed = (workspaceWithinContent && workspaceNeedsSidebarSpace) || shouldCollapseSidebar({
     canExpand: sidebarCanExpand,
     manuallyCollapsed: sidebarManuallyCollapsed,
     manuallyExpanded: sidebarManuallyExpanded,

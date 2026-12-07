@@ -51,6 +51,7 @@ import {
   type ReviewDiffNavigationRegistration,
 } from './hooks/useReviewNavigation.js';
 import { useReviewFilePreviews, useReviewFilePreviewRequest, type RequestReviewFilePreview } from './hooks/useReviewFilePreviews.js';
+import { useReviewDiffFiles } from './hooks/useReviewDiffFiles.js';
 
 const reviewFilePathCollator = new Intl.Collator('en', {
   numeric: true,
@@ -67,6 +68,7 @@ export function ReviewSummarySection({
   focusRequest,
   lineWrap,
   pathContext,
+  retainSnapshot,
   singleFileViewport = false,
   showFileActions = true,
   showFileHeaders = true,
@@ -88,6 +90,7 @@ export function ReviewSummarySection({
   focusRequest?: DesktopReviewFocusRequest | null;
   lineWrap: boolean;
   pathContext: ReviewPathContext;
+  retainSnapshot?: () => () => void;
   singleFileViewport?: boolean;
   showFileActions?: boolean;
   showFileHeaders?: boolean;
@@ -193,6 +196,7 @@ export function ReviewSummarySection({
               lineWrap={lineWrap}
               pathContext={pathContext}
               requestPreview={requestPreview}
+              retainSnapshot={retainSnapshot}
               scrollBody={scrollFileBody}
               showFileActions={showFileActions}
               showHeader={showFileHeaders}
@@ -234,6 +238,7 @@ const ReviewFileCard = memo(function ReviewFileCard({
   lineWrap,
   pathContext,
   requestPreview,
+  retainSnapshot,
   scrollBody,
   showFileActions,
   showHeader,
@@ -261,6 +266,7 @@ const ReviewFileCard = memo(function ReviewFileCard({
   lineWrap: boolean;
   pathContext: ReviewPathContext;
   requestPreview: RequestReviewFilePreview;
+  retainSnapshot?: () => () => void;
   scrollBody: boolean;
   showFileActions: boolean;
   showHeader: boolean;
@@ -297,6 +303,7 @@ const ReviewFileCard = memo(function ReviewFileCard({
     ReviewFileContextTarget | null
   >(null);
   const workspaceFilePath = reviewWorkspaceFilePath(file.path, pathContext);
+  const beforePath = file.previousPath ? reviewWorkspaceFilePath(file.previousPath, pathContext) : workspaceFilePath;
   const workspaceApp = resolveWorkspaceApp(workspaceApps, preferredWorkspaceApp, workspaceFilePath);
   const textDocumentPreview = !documentFormat && textFilePreview;
   const canOpenFile = Boolean(workspaceFilePath);
@@ -362,6 +369,8 @@ const ReviewFileCard = memo(function ReviewFileCard({
     if (file.truncated) return buildPatch(file);
     return file.patch ?? buildPatch(file);
   }, [buildPatch, expanded, file, imagePreview, documentDiffPreview, unsupportedPreview]);
+  const loadDiffFiles = useReviewDiffFiles(file, pathContext, beforePath, patch ? workspaceFilePath : null);
+  const root = pathContext.workspaceRoot?.replace(/[\\/]+$/u, '') ?? '';
 
   useEffect(() => {
     setExpanded(fileExpansionRequest.expanded);
@@ -376,11 +385,13 @@ const ReviewFileCard = memo(function ReviewFileCard({
 
   const openDiffLineContextMenu = (event: MouseEvent) => {
     if (event.defaultPrevented || !workspaceFilePath) return;
+    const textTarget = captureTextContextMenuTarget(event.nativeEvent);
+    if (textTarget?.editable) return;
     event.preventDefault();
     event.stopPropagation();
     setLineContextMenu({
       filePath: workspaceFilePath,
-      textTarget: captureTextContextMenuTarget(event.nativeEvent),
+      textTarget,
       line: pierreLineNumberFromEvent(event),
       x: event.clientX,
       y: event.clientY,
@@ -506,6 +517,12 @@ const ReviewFileCard = memo(function ReviewFileCard({
               onContextMenu={openDiffLineContextMenu}
             >
               <CodePatchView
+                key={JSON.stringify([
+                  pathContext.source, pathContext.source === 'branch' ? pathContext.baseRef : null,
+                  pathContext.revisions?.before, pathContext.revisions?.after,
+                ])}
+                commentPaths={pathContext.workspaceRoot && beforePath && workspaceFilePath
+                  ? { workspaceRoot: pathContext.workspaceRoot, before: `${root}/${beforePath}`, after: `${root}/${workspaceFilePath}` } : undefined}
                 className={[
                   'desktop-review-diff',
                   `desktop-review-diff--${diffLayout}`,
@@ -513,10 +530,12 @@ const ReviewFileCard = memo(function ReviewFileCard({
                 ].filter(Boolean).join(' ')}
                 layout={diffLayout}
                 lineAnnotations={lineAnnotations}
+                loadDiffFiles={loadDiffFiles}
                 onPostRender={getDiffTargetRegistration(
                   reviewFileNavigationTargetKey(file.path),
                 )}
                 patch={patch}
+                retainSnapshot={retainSnapshot}
                 wrap={lineWrap}
               />
               {file.truncated ? (

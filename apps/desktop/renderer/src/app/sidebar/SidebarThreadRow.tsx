@@ -13,7 +13,6 @@ import { SidebarThreadWorktreeBadge } from './SidebarThreadWorktreeBadge.js';
 import { SidebarThreadAutomationBadge } from './SidebarThreadAutomationBadge.js';
 import { useSidebarThreadDrag } from './useSidebarThreadDrag.js';
 import type { SidebarReorder } from './useSidebarReorder.js';
-import { PullRequestsFeatureThreadBadge } from '../../composition/PullRequestsFeatureBoundary.js';
 
 export function SidebarThreadRow({
   menuOpen,
@@ -168,7 +167,6 @@ export function SidebarThreadRow({
             <ArrowDown size={14} strokeWidth={1.75} />
           </span>
         ) : null}
-        <PullRequestsFeatureThreadBadge threadId={thread.id} />
         {menuOpen ? <SidebarThreadMenu anchor={menuAnchorPoint} thread={thread} pinned={pinned} running={isRunning}
           actions={threadMenu} onRename={onRename} onTogglePin={onTogglePin} onArchive={onArchive} onOpenInNewWindow={onOpenInNewWindow} /> : null}
       </div>

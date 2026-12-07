@@ -160,7 +160,7 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 2px;
+  gap: 8px;
 }
 
 /* Toolbar icon buttons use the shared .app-shell-icon-control geometry and states;

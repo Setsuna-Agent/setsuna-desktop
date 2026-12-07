@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DesktopDiffFile, DesktopDiffSummary, DesktopReviewFocusRequest } from '../../contracts/index.js';
 import { resolveReviewFile } from '../review-findings.js';
 
@@ -8,55 +8,62 @@ const reviewFilePathCollator = new Intl.Collator('en', {
   sensitivity: 'base',
 });
 
-/** The toolbar and single-file renderer share selection, including pending focus requests. */
+type FileSelection = {
+  path: string;
+  navigation?: { previousFocusKey: string | null; request: DesktopReviewFocusRequest };
+};
+
+/** A navigator click and an incoming review finding both use the diff's file navigation. */
 export function useReviewFileSelection({ summary, selectionKey, focusRequest }: {
   summary: DesktopDiffSummary | null;
   selectionKey: string;
   focusRequest?: DesktopReviewFocusRequest | null;
 }) {
-  const [selectedPathByKey, setSelectedPathByKey] = useState<Record<string, string>>({});
-  const handledFocusKeyRef = useRef<string | null>(null);
+  const [selectionByKey, setSelectionByKey] = useState<Record<string, FileSelection>>({});
   const sourceFiles = summary?.files ?? EMPTY_FILES;
   const files = useMemo(
     () => [...sourceFiles].sort((left, right) => reviewFilePathCollator.compare(left.path, right.path)),
     [sourceFiles],
   );
-  const focusedFile = useMemo(() => (
+  const saved = selectionByKey[selectionKey];
+  const focusKey = focusRequest ? JSON.stringify([focusRequest.path, focusRequest.version]) : null;
+  // A tree selection takes precedence until a new request arrives from the conversation.
+  const navigation = saved?.navigation;
+  const navigatorRequest = navigation?.previousFocusKey === focusKey ? navigation.request : null;
+  const externalFile = useMemo(() => (
     focusRequest?.path ? resolveReviewFile(summary, focusRequest.path) : null
   ), [focusRequest?.path, summary]);
-  const focusKey = focusedFile && focusRequest
-    ? JSON.stringify([selectionKey, focusedFile.path, focusRequest.version])
-    : null;
-  const pendingFocusedFile = focusKey && handledFocusKeyRef.current !== focusKey
-    ? focusedFile
-    : null;
-  const savedFile = files.find((file) => file.path === selectedPathByKey[selectionKey]);
-  const selectedFile = pendingFocusedFile ?? savedFile ?? files[0] ?? null;
+  const savedFile = saved && files.find((file) => file.path === saved.path);
+  const focusedFile = navigatorRequest ? savedFile : externalFile;
+  const selectedFile = focusedFile ?? savedFile ?? files[0] ?? null;
+  const selectedFocusRequest = navigatorRequest ?? focusRequest;
+  const externalFocusPath = navigatorRequest ? undefined : externalFile?.path;
 
   useEffect(() => {
-    if (!focusKey || !focusedFile || handledFocusKeyRef.current === focusKey) return;
-    handledFocusKeyRef.current = focusKey;
-    setSelectedPathByKey((current) => (
-      current[selectionKey] === focusedFile.path
-        ? current
-        : { ...current, [selectionKey]: focusedFile.path }
-    ));
-  }, [focusKey, focusedFile, selectionKey]);
+    if (!externalFocusPath) return;
+    setSelectionByKey((current) => {
+      const previous = current[selectionKey];
+      if (previous?.path === externalFocusPath && !previous.navigation) return current;
+      return { ...current, [selectionKey]: { path: externalFocusPath } };
+    });
+  }, [externalFocusPath, selectionKey]);
 
   const selectFile = useCallback((filePath: string) => {
-    // A still-mounted historical focus request must not undo a later manual selection.
-    handledFocusKeyRef.current = focusKey;
-    setSelectedPathByKey((current) => (
-      current[selectionKey] === filePath
-        ? current
-        : { ...current, [selectionKey]: filePath }
-    ));
+    setSelectionByKey((current) => {
+      // Keep repeated tree clicks distinct from the host's positive focus versions.
+      const version = (current[selectionKey]?.navigation?.request.version ?? 0) - 1;
+      const request = { path: filePath, version };
+      return {
+        ...current,
+        [selectionKey]: { path: filePath, navigation: { previousFocusKey: focusKey, request } },
+      };
+    });
   }, [focusKey, selectionKey]);
 
   return {
     files,
     selectedFile,
-    selectedFocusRequest: focusedFile === selectedFile ? focusRequest : null,
+    selectedFocusRequest: focusedFile || selectedFocusRequest?.finding ? selectedFocusRequest : null,
     selectFile,
   };
 }

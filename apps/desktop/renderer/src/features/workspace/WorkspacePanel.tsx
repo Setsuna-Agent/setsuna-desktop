@@ -1,5 +1,5 @@
 import { WorkspaceOverviewPanel } from './WorkspaceOverviewPanel.js';
-import { FileTreeToggle, FileTreeSurface, FileTreeChildren, FileTreeRow, ResizeHandle, TextField, Button, IconButton } from '@setsuna-desktop/renderer-ui';
+import { FileTreeToggle, FileTreeSurface, FileTreeChildren, FileTreeRow, LineWrapToggle, ResizeHandle, TextField, Button, IconButton } from '@setsuna-desktop/renderer-ui';
 
 import {
   WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES,
@@ -32,6 +32,7 @@ import {
 } from 'react';
 import { GitChangesFeaturePanel, ReviewFeaturePanel } from '../../composition/review-feature-panel-adapter.js';
 import { CodeFileView } from '../../shared/code/PierreCode.js';
+import { readonlySelectedLines, type SourceLineRange } from '../../shared/code/fileLineSelection.js';
 import { WorkspaceContentFind } from './WorkspaceContentFind.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { captureTextContextMenuTarget } from '../../shared/lib/textContextMenu.js';
@@ -64,6 +65,7 @@ import type {
 import {
   WorkspaceFileContextMenu,
   type WorkspaceFileContextTarget,
+  type WorkspaceSourceContextMenuHandler,
 } from './WorkspaceFileContextMenu.js';
 import { WorkspaceFileIcon } from './WorkspaceFileIcon.js';
 import { WorkspaceFileBreadcrumb } from './WorkspaceFileBreadcrumb.js';
@@ -99,6 +101,7 @@ export function WorkspacePanel({
   entryOperationPending,
   sourceRootPicker,
   fileDraft,
+  fileLineWrap,
   fileTree,
   fileFocusRequest,
   filePreview: workspaceFilePreview,
@@ -140,6 +143,7 @@ export function WorkspacePanel({
   sourceRootPicker?: ReactNode;
   entryOperationPending: boolean;
   fileDraft: WorkspaceFileDraftState;
+  fileLineWrap: { enabled: boolean; toggle(): void };
   fileTree: WorkspaceFileTreeState;
   fileFocusRequest: WorkspaceFileFocusRequest | null;
   filePreview: WorkspaceFileRead | null;
@@ -151,7 +155,7 @@ export function WorkspacePanel({
   reviewState: DesktopReviewState | null;
   selectedWorkspaceApp: DesktopWorkspaceApp | null;
   workspaceApps: DesktopWorkspaceApp[];
-  onAddFileToConversation: (entry: WorkspaceEntrySearchItem) => void;
+  onAddFileToConversation: (entry: WorkspaceEntrySearchItem, selectedLines?: SourceLineRange) => void;
   onCopyFilePath: (filePath: string) => void;
   onCreateEntry: (input: WorkspaceEntryCreateInput) => Promise<WorkspaceEntry | null>;
   onRenameEntry: (entryPath: string, name: string) => Promise<WorkspaceEntry | null>;
@@ -210,6 +214,22 @@ export function WorkspacePanel({
     (filePath: string) => onAddFileToConversation(workspaceFileMentionEntry(filePath)),
     [onAddFileToConversation],
   );
+
+  const openFileContextMenu: WorkspaceSourceContextMenuHandler = (event, selectedLines) => {
+    if (!filePreview || event.defaultPrevented) return;
+    event.preventDefault();
+    setContextMenu({
+      filePath: filePreview.path,
+      textTarget: window.setsunaDesktop?.windowControls?.executeTextEdit
+        ? captureTextContextMenuTarget(event.nativeEvent) : null,
+      image: filePreview.preview?.kind === 'image'
+        ? { filePath: filePreview.path, dataUrl: `data:${filePreview.preview.mimeType};base64,${filePreview.preview.base64}` } : undefined,
+      line: workspaceFileLineNumberFromEvent(event),
+      selectedLines,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  };
 
   const startTreeResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -307,6 +327,12 @@ export function WorkspacePanel({
         </span>
         <span className="sd-panel-toolbar__group">
           <span className="sd-panel-toolbar__surface">
+            {fileView.showingSource && <LineWrapToggle
+              className="app-shell-icon-control app-shell-icon-control--icon-state"
+              wrap={fileLineWrap.enabled}
+              label={t(fileLineWrap.enabled ? 'workspace.files.wrap.on' : 'workspace.files.wrap.off')}
+              onToggle={fileLineWrap.toggle}
+            />}
             <FileTreeToggle
               className="app-shell-icon-control"
               label={t(treeVisible ? 'workspace.files.collapseTree' : 'workspace.files.expandTree')}
@@ -379,21 +405,7 @@ export function WorkspacePanel({
         className={`desktop-editor ${filePreview && fileDraft.errorMessage ? 'has-save-error' : ''}`}
         data-text-context-menu={filePreview && (!filePreview.preview || filePreview.preview.kind === 'text'
           || filePreview.preview.kind === 'document') ? '' : undefined}
-        onContextMenu={filePreview ? (event) => {
-          if (event.defaultPrevented) return;
-          event.preventDefault();
-          const line = workspaceFileLineNumberFromEvent(event);
-          setContextMenu({
-            filePath: filePreview.path,
-            textTarget: window.setsunaDesktop?.windowControls?.executeTextEdit
-              ? captureTextContextMenuTarget(event.nativeEvent) : null,
-            image: filePreview.preview?.kind === 'image'
-              ? { filePath: filePreview.path, dataUrl: `data:${filePreview.preview.mimeType};base64,${filePreview.preview.base64}` } : undefined,
-            line,
-            x: event.clientX,
-            y: event.clientY,
-          });
-        } : undefined}
+        onContextMenu={openFileContextMenu}
       >
         {filePreview && fileDraft.errorMessage ? (
           <div className="desktop-editor__save-error" role="alert">
@@ -407,7 +419,9 @@ export function WorkspacePanel({
             fileDraft={fileDraft}
             fileFocusRequest={fileFocusRequest}
             viewMode={fileView.mode}
+            wrap={fileLineWrap.enabled}
             onOpenFile={onOpenProjectFile}
+            onSourceContextMenu={openFileContextMenu}
           />
         ) : (
           <div className="desktop-editor__empty">
@@ -504,11 +518,9 @@ export function WorkspacePanel({
         selectedWorkspaceApp={selectedWorkspaceApp}
         target={contextMenu}
         workspaceApps={workspaceApps}
-        onAddToConversation={(entryPath, type) => onAddFileToConversation(
-          type === 'directory'
-            ? workspaceDirectoryMentionEntry(entryPath)
-            : workspaceFileMentionEntry(entryPath),
-        )}
+        onAddToConversation={(entryPath, type, selectedLines) => type === 'directory'
+          ? onAddFileToConversation(workspaceDirectoryMentionEntry(entryPath))
+          : onAddFileToConversation(workspaceFileMentionEntry(entryPath), selectedLines)}
         onClose={() => setContextMenu(null)}
         onCopyPath={onCopyFilePath}
         onCopyImage={copyImage}
@@ -548,14 +560,18 @@ export function WorkspaceFilePreviewContent({
   fileDraft,
   fileFocusRequest,
   viewMode = 'source',
+  wrap = true,
   onOpenFile,
+  onSourceContextMenu,
 }: {
   file: WorkspaceFileRead;
   workspaceRoot?: string;
   fileDraft?: WorkspaceFileDraftState;
   fileFocusRequest?: WorkspaceFileFocusRequest | null;
   viewMode?: WorkspaceFileViewMode;
+  wrap?: boolean;
   onOpenFile?: (path: string, line?: number) => void;
+  onSourceContextMenu?: WorkspaceSourceContextMenuHandler;
 }) {
   const { t } = useI18n();
   if (isDesignDocumentPath(file.path)) return <WorkspaceDesignFile file={file} workspaceRoot={workspaceRoot} />;
@@ -595,21 +611,22 @@ export function WorkspaceFilePreviewContent({
     );
   }
   const previewing = viewMode === 'preview';
+  const codePreview = <CodeEditorPreview file={file} fileFocusRequest={activeFocusRequest} onSourceContextMenu={onSourceContextMenu} wrap={wrap} />;
   const source = fileDraft?.editing ? (
-    <Suspense fallback={(
-      <CodeEditorPreview file={file} fileFocusRequest={activeFocusRequest} />
-    )}>
+    <Suspense fallback={codePreview}>
       <LazyEditableWorkspaceFile
         key={workspaceFileKey(file)}
         content={fileDraft.content}
         file={file}
         fileFocusRequest={activeFocusRequest}
         active={!previewing}
+        wrap={wrap}
+        onSourceContextMenu={onSourceContextMenu}
         onChange={fileDraft.updateContent}
         onSave={fileDraft.save}
       />
     </Suspense>
-  ) : <CodeEditorPreview file={file} fileFocusRequest={activeFocusRequest} />;
+  ) : codePreview;
   return (
     <div className="desktop-file-document">
       {/* Keep the editor and its measured viewport alive, including undo and caret state. */}
@@ -636,9 +653,13 @@ export function WorkspaceFilePreviewContent({
 function CodeEditorPreview({
   file,
   fileFocusRequest,
+  onSourceContextMenu,
+  wrap,
 }: {
   file: WorkspaceFileRead;
   fileFocusRequest?: WorkspaceFileFocusRequest;
+  onSourceContextMenu?: WorkspaceSourceContextMenuHandler;
+  wrap: boolean;
 }) {
   const { t } = useI18n();
   const codeViewSurface = useWorkspaceCodeViewSurface();
@@ -647,6 +668,7 @@ function CodeEditorPreview({
       className="desktop-code-editor desktop-code-editor--code-view"
       role="region"
       aria-label={file.path}
+      onContextMenu={onSourceContextMenu && ((event) => onSourceContextMenu(event, readonlySelectedLines(event.nativeEvent)))}
     >
       <div className="desktop-code-editor__viewport">
         <CodeFileView
@@ -659,7 +681,7 @@ function CodeEditorPreview({
           name={file.path}
           unsafeCSS={workspaceCodeViewUnsafeCSS}
           virtualized
-          wrap
+          wrap={wrap}
         />
         <WorkspaceCodeViewScrollbar surface={codeViewSurface} />
         {file.truncated ? (

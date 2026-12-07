@@ -3,7 +3,7 @@ import type { PullRequestsClient } from '../client.js';
 
 const EMPTY: readonly ThreadPullRequest[] = Object.freeze([]);
 
-/** One batched local poll for all mounted thread badges and the environment panel. */
+/** The conversation environment and open PR panels share one batched local poll. */
 export class ThreadPullRequestsState implements ThreadPullRequestsStateService {
   private readonly listeners = new Map<string, Set<() => void>>();
   private readonly snapshots = new Map<string, readonly ThreadPullRequest[]>();

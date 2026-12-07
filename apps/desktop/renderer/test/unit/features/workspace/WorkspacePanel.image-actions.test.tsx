@@ -120,6 +120,7 @@ function Preview({ currentFile, searchEntries, onOpenEntry = noop }: {
   const tree = useWorkspaceFileTree({ workspaceKey: JSON.stringify([currentFile.projectId, currentFile.rootId]),
     enabled: Boolean(searchEntries), searchEntries: searchEntries ?? vi.fn() });
   return <I18nProvider initialLocale="zh-CN"><ToastProvider><WorkspacePanel
+    fileLineWrap={{ enabled: true, toggle: noop }}
     activePanel={createFilePanel(currentFile.path, currentFile.rootId)} activeProject={{ id: currentFile.projectId, name: 'Repo', path: '/repo', createdAt: '', updatedAt: '' }}
     filePreview={currentFile} fileFocusRequest={null} fileTree={tree} entryOperationPending={false} onSearchProjectEntries={searchEntries ?? vi.fn()} onSearchProjectText={noop}
     fileDraft={{ content: '', editing: false, canEdit: false, dirty: false,

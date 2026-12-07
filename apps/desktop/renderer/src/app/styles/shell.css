@@ -269,7 +269,12 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   margin-right: 11px;
   color: var(--app-text-muted);
   stroke-width: 1.7;
-  transform: translateY(0.5px);
+}
+
+/* 标题字面的视觉中线略高于行框中心，只微调图形的位置。 */
+.app-chat-toolbar-title__project-icon,
+.app-chat-toolbar-title__more > svg {
+  transform: translateY(-1px);
 }
 
 .app-chat-toolbar-title__label {

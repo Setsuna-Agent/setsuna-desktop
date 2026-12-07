@@ -5,6 +5,7 @@ export function createPullRequestsClient(transport: FeatureOperationTransport) {
   const bind = <I, O>(operation: FeatureOperationDescriptor<I, O>) => (input: I, signal?: AbortSignal) => transport.call(operation, input, { signal });
   return {
     connection: bind(operations.readPullRequestConnection), repositories: bind(operations.readPullRequestRepositories),
+    repositoryUserAvatar: bind(operations.readRepositoryUserAvatar),
     installation: bind(operations.readGitHubCliInstallation), install: bind(operations.installGitHubCli),
     list: bind(operations.listPullRequests), detail: bind(operations.readPullRequest),
     threads: bind(operations.readThreadPullRequests),

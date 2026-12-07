@@ -8,11 +8,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../../src/app/providers/ToastProvider.js';
 import { WorkspacePanel } from '../../../../src/features/workspace/WorkspacePanel.js';
 import { useWorkspaceFileTree } from '../../../../src/features/workspace/hooks/useWorkspaceFileTree.js';
+import { useWorkspaceFileLineWrap } from '../../../../src/features/workspace/hooks/useWorkspaceFileViewMode.js';
 import { createFilePanel, type WorkspaceFileFocusRequest } from '../../../../src/features/workspace/model.js';
 import { I18nProvider } from '../../../../src/shared/i18n/I18nProvider.js';
 import { CONTENT_FIND_REQUEST } from '../../../../src/shared/find/useContentFindTarget.js';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const file: WorkspaceFileRead = { projectId: 'project', path: 'README.md', content: '# Original',
   size: 10, truncated: false, revision: 'r1', preview: { kind: 'text' } };
 const noop = () => undefined;
@@ -22,7 +23,9 @@ function Document({ currentFile = file, initialContent = currentFile.content, fo
 }) {
   const [content, setContent] = useState(initialContent);
   const tree = useWorkspaceFileTree({ workspaceKey: 'project', enabled: false, searchEntries: vi.fn() });
+  const fileLineWrap = useWorkspaceFileLineWrap(currentFile.projectId);
   return <I18nProvider initialLocale="zh-CN"><ToastProvider><WorkspacePanel
+    fileLineWrap={fileLineWrap}
     activePanel={createFilePanel(currentFile.path)} activeProject={{ id: 'project', name: 'Repo', path: '/repo', createdAt: '', updatedAt: '' }}
     filePreview={currentFile} fileFocusRequest={focus} fileTree={tree} entryOperationPending={false} onSearchProjectEntries={vi.fn()} onSearchProjectText={noop}
     fileDraft={{ content, editing, canEdit: editing, dirty: content !== currentFile.content,
@@ -53,14 +56,16 @@ it('opens Markdown in preview by default and switches to source for a line navig
   expect(screen.queryByRole('button', { name: /^(查看源码|查看预览)$/u })).toBeNull();
 });
 
-it('previews unsaved input and keeps the live editor, selection and undo history when switching back', async () => {
+it('keeps unsaved input, selection and undo history across line wrapping and Markdown preview', async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     measureText: (text: string) => ({ width: text.length * 8 }),
   } as CanvasRenderingContext2D);
   let editor!: Editor<undefined>;
+  let fileInstance!: Parameters<Editor<undefined>['edit']>[0];
   const edit = Editor.prototype.edit;
   vi.spyOn(Editor.prototype, 'edit').mockImplementation(function (this: Editor<undefined>, instance) {
     editor = this;
+    fileInstance = instance;
     return edit.call(this, instance);
   });
   const view = render(<Document editing />);
@@ -78,12 +83,16 @@ it('previews unsaved input and keeps the live editor, selection and undo history
   });
   const changed = editor.getText();
   const selection = editor.getState().selections;
+  fireEvent.click(screen.getByRole('button', { name: /自动换行已开启/u }));
+  await waitFor(() => expect(fileInstance.options.overflow).toBe('scroll'));
   fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
   const article = await screen.findByRole('article');
   expect(article.textContent).toContain('Draft');
   expect(changed).not.toBe(file.content);
   expect(getInput()).toBe(input);
   fireEvent.click(screen.getByRole('button', { name: '查看源码' }));
+  fireEvent.click(screen.getByRole('button', { name: /自动换行已关闭/u }));
+  await waitFor(() => expect(fileInstance.options.overflow).toBe('wrap'));
   expect(getInput()).toBe(input);
   expect(editor.getText()).toBe(changed);
   expect(editor.getState().selections).toEqual(selection);

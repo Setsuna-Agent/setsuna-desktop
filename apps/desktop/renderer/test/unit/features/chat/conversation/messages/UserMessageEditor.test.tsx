@@ -4,8 +4,7 @@ import { pluginAppMentionText, threadMentionText, type MessagePatch, type Runtim
 import { browserTabMentionText } from '@setsuna-desktop/feature-browser/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { UserMessageEditor } from '../../../../../../src/features/chat/conversation/messages/UserMessageEditor.js';
-import type { UserMessageEditorProps } from '../../../../../../src/features/chat/conversation/messages/useUserMessageEditor.js';
+import { UserMessageEditor, type UserMessageEditorProps } from '../../../../../../src/features/chat/conversation/messages/UserMessageEditor.js';
 import { CHAT_COMPOSER_CLIPBOARD_TYPE } from '../../../../../../src/features/chat/composer/chatComposerClipboard.js';
 import { RendererPluginTestHost } from '../../../../support/RendererPluginTestHost.js';
 

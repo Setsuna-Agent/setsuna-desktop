@@ -40,6 +40,13 @@ it('reads full Markdown from the worktree, index and fixed history, including de
   }
   await expect(read('staged', 'after')).resolves.toEqual({ ok: true, content: contents('staged') });
   await expect(read('unstaged', 'before')).resolves.toEqual({ ok: true, content: contents('staged') });
+  const stagedBlob = await runGit(['rev-parse', ':docs/README.md'], root);
+  const version = { source: 'unstaged', side: 'after', filePath: 'README.md', expectedObjectId: stagedBlob.slice(0, 7) };
+  // The open diff identifies the staged bytes. A newer worktree cannot supply its context.
+  await expect(readReviewTextFile(workspace, version)).resolves.toMatchObject({ ok: false });
+  const checkedOut = contents('staged').replaceAll('\n', '\r\n');
+  await writeFile(file, checkedOut);
+  await expect(readReviewTextFile(workspace, version)).resolves.toEqual({ ok: true, content: checkedOut });
   await rm(file);
   await expect(read('staged', 'before')).resolves.toEqual({ ok: true, content: contents('committed') });
   await expect(read('commit', 'after')).resolves.toEqual({ ok: true, content: contents('committed') });

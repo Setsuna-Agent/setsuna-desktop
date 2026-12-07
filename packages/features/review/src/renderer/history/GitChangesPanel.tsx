@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DesktopDiffFile, DesktopGitChangedFile, DesktopGitCommit, DesktopGitRef, DesktopReviewState } from '../../contracts/index.js';
 import { useReviewRendererHost } from '../host.js';
+import { useReviewCommentSnapshot } from '../hooks/useReviewCommentSnapshot.js';
 import { useWorkspaceGitCommitDialog } from '../git/WorkspaceGitCommitDialog.js';
 import { GitCommitMessageEditor } from '../git/GitCommitMessageEditor.js';
 import { ReviewIconButton } from '../primitives.js';
@@ -43,15 +44,18 @@ export function GitChangesPanel(props: GitChangesPanelProps) {
   return <GitChangesWorkspace key={props.workspaceRoot} {...props} />;
 }
 
-function GitChangesWorkspace({ workspaceRoot, sourceRootPicker, editingMessage = false, reviewState, reviewError, reviewLoading, onRefresh, actions }: GitChangesPanelProps) {
+function GitChangesWorkspace({ workspaceRoot, sourceRootPicker, editingMessage = false, reviewState: latestReviewState, reviewError, reviewLoading, onRefresh, actions }: GitChangesPanelProps) {
   const { bridge, translate: t, ui: { ConflictTaskProgress } } = useReviewRendererHost();
   const { composer, messageEditor, conflictTasks, conflictOpenRequest } = useWorkspaceGitCommitDialog();
   const showMessageEditor = editingMessage && Boolean(messageEditor);
-  const history = useGitHistory(workspaceRoot, reviewState);
+  const history = useGitHistory(workspaceRoot, latestReviewState);
   const fileActions = useGitFileActions(workspaceRoot, onRefresh);
   const [selectedOid, setSelectedOid] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [worktreeSelection, setWorktreeSelection] = useState<{ source: 'staged' | 'unstaged'; path: string | null } | null>(null);
+  const { snapshot: reviewState, retainSnapshot } = useReviewCommentSnapshot(
+    latestReviewState, JSON.stringify([selectedOid, worktreeSelection?.source, worktreeSelection?.path]),
+  );
   const [detailOpen, setDetailOpen] = useState(true);
   const [navigationCollapsed, setNavigationCollapsed] = useState(false);
   const [diffLayout, setDiffLayout] = useState<DesktopReviewDiffLayout>('unified');
@@ -253,6 +257,7 @@ function GitChangesWorkspace({ workspaceRoot, sourceRootPicker, editingMessage =
           onOpenWorkspaceFile={actions.onOpenProjectFile}
         /> : <GitHistoryDiff
           files={files}
+          retainSnapshot={selectedOid ? undefined : retainSnapshot}
           fileView={fileView}
           diffLayout={diffLayout}
           lineWrap={lineWrap}

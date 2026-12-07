@@ -44,6 +44,7 @@ import { SubagentPanel } from '../../features/chat/SubagentPanel.js';
 import type { ChatModelSelectionHandler } from '../../features/chat/chatModelSelection.js';
 import type { WorkspaceFileDraftState } from '../../features/workspace/hooks/useWorkspaceFileDraft.js';
 import { useWorkspaceFileTree, type WorkspaceFileRevealRequest } from '../../features/workspace/hooks/useWorkspaceFileTree.js';
+import { useWorkspaceFileLineWrap } from '../../features/workspace/hooks/useWorkspaceFileViewMode.js';
 import { isFileWorkspacePanel } from '../../features/workspace/model.js';
 import type {
   DesktopPanelDropPlacement,
@@ -66,6 +67,7 @@ import {
 } from '../../features/workspace/WorkspaceFileContextMenu.js';
 import { WorkspaceResizeHandle } from '../../features/workspace/WorkspaceResizeHandle.js';
 import { workspaceFileMentionEntry } from '../../features/workspace/workspaceFileMention.js';
+import type { SourceLineRange } from '../../shared/code/fileLineSelection.js';
 import { RendererOwnedKeyedSlot } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { RuntimeAccessModeSelection } from '../../shared/lib/runtimeAccessMode.js';
@@ -185,13 +187,14 @@ export function DesktopWorkspacePanelLayer({
 }: Readonly<{
   model: DesktopWorkspacePanelModel;
   fileRevealRequest?: WorkspaceFileRevealRequest | null;
-  onAddWorkspaceMention(entry: WorkspaceEntrySearchItem): void;
+  onAddWorkspaceMention(entry: WorkspaceEntrySearchItem, selectedLines?: SourceLineRange): void;
   onCloseFileContextMenu(): void;
   workspaceFileContextTarget: WorkspaceFileContextTarget | null;
 }>) {
   const { actions, context, layout, panels } = model;
   const { t } = useI18n();
   const workspaceRoot = context.fileWorkspace?.path;
+  const fileLineWrap = useWorkspaceFileLineWrap(context.filePreview?.projectId);
   const watchEntries = useCallback((directoryPaths: string[], callback: () => void) => {
     if (!workspaceRoot) return () => undefined;
     return window.setsunaDesktop?.desktop.watchWorkspaceEntries?.(workspaceRoot, directoryPaths, callback)
@@ -231,6 +234,7 @@ export function DesktopWorkspacePanelLayer({
     activeProject: context.activeWorkspace,
     entryOperationPending: context.entryOperationPending,
     fileDraft: context.fileDraft,
+    fileLineWrap,
     fileTree,
     fileFocusRequest: context.fileFocusRequest,
     filePreview: context.filePreview,
@@ -296,9 +300,9 @@ export function DesktopWorkspacePanelLayer({
       onOpenFileWithApp: (appId: string, filePath: string, line?: number) => actions.onOpenFileWithApp(appId, absolute(filePath), line),
       onCopyFilePath: (filePath: string) => actions.onCopyFilePath(absolute(filePath)),
       onRevealFile: (filePath: string) => actions.onRevealFile(absolute(filePath)),
-      onAddFileToConversation: (entry: WorkspaceEntrySearchItem) => onAddWorkspaceMention({
+      onAddFileToConversation: (entry: WorkspaceEntrySearchItem, selectedLines?: SourceLineRange) => onAddWorkspaceMention({
         ...entry, rootId: root?.id, rootName: root ? workspaceRootName(root) : undefined, absolutePath: absolute(entry.path),
-      }),
+      }, selectedLines),
     };
   };
 

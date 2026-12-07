@@ -2,7 +2,8 @@ import type { MenuItem } from '@setsuna-desktop/renderer-ui';
 import type { WorkspaceEntry } from '@setsuna-desktop/contracts';
 import { resolveWorkspaceApp } from '@setsuna-desktop/feature-workspace-apps/contracts';
 import { Code2, Copy, FilePlus2, FolderOpen, FolderPlus, MessageSquare, PanelRightOpen, Pencil, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type MouseEvent } from 'react';
+import type { SourceLineRange } from '../../shared/code/fileLineSelection.js';
 import { translate, useI18n, type Translate } from '../../shared/i18n/I18nProvider.js';
 import type { TextContextMenuTarget } from '../../shared/lib/textContextMenu.js';
 import { TextEditingPointMenu } from '../../shared/ui/TextEditingPointMenu.js';
@@ -17,11 +18,14 @@ export type WorkspaceFileContextTarget = {
   triggerId?: string;
   image?: WorkspaceImageSource;
   line?: number;
+  selectedLines?: SourceLineRange;
   type?: WorkspaceEntry['type'];
   textTarget?: TextContextMenuTarget | null;
   x: number;
   y: number;
 };
+
+export type WorkspaceSourceContextMenuHandler = (event: MouseEvent<HTMLElement>, selectedLines?: SourceLineRange) => void;
 
 const defaultTranslate: Translate = (key, params) => translate('zh-CN', key, params);
 
@@ -46,7 +50,7 @@ export function WorkspaceFileContextMenu({
   selectedWorkspaceApp: DesktopWorkspaceApp | null;
   target: WorkspaceFileContextTarget | null;
   workspaceApps: DesktopWorkspaceApp[];
-  onAddToConversation: (filePath: string, type: WorkspaceEntry['type']) => void;
+  onAddToConversation: (filePath: string, type: WorkspaceEntry['type'], selectedLines?: SourceLineRange) => void;
   onClose: () => void;
   onCopyPath: (filePath: string) => void;
   onCopyImage?: (source: WorkspaceImageSource) => void;
@@ -67,6 +71,7 @@ export function WorkspaceFileContextMenu({
   const selectedWorkspaceApp = resolveWorkspaceApp(workspaceApps, preferredApp, directory ? null : target.filePath);
   const workspaceRoot = directory && !target.filePath;
   const image = target.image;
+  const selectedLines = target.selectedLines;
   const openItems: MenuItem[] = directory ? [] : [
     ...(onOpenProjectFile ? [{
       key: 'open-tab',
@@ -113,7 +118,11 @@ export function WorkspaceFileContextMenu({
     ...(!workspaceRoot ? [
       { key: 'copy', label: t(directory ? 'workspace.fileMenu.copyDirectoryPath' : 'workspace.fileMenu.copyPath'), icon: <Copy size={14} />, onClick: () => onCopyPath(target.filePath) },
       { key: 'reveal', label: workspaceFileRevealLabel(window.setsunaDesktop?.desktop.platform, t), icon: <FolderOpen size={14} />, onClick: () => onReveal(target.filePath) },
-      { key: 'add', label: t('workspace.fileMenu.addToChat'), icon: <MessageSquare size={14} />, onClick: () => onAddToConversation(target.filePath, target.type ?? 'file') },
+      { key: 'add', label: t('workspace.fileMenu.addToChat'), icon: <MessageSquare size={14} />,
+        extra: selectedLines && <span className="sd-menu__extra">{selectedLines.endLine
+          ? t('workspace.fileMenu.selectedLineRange', { line: selectedLines.line, endLine: selectedLines.endLine })
+          : t('workspace.fileMenu.selectedLine', { line: selectedLines.line })}</span>,
+        onClick: () => onAddToConversation(target.filePath, target.type ?? 'file', selectedLines) },
     ] : []),
     ...(onDeleteEntry && !workspaceRoot ? [
       { type: 'divider' as const },

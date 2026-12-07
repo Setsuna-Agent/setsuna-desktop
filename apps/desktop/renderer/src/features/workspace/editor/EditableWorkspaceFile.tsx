@@ -13,6 +13,8 @@ import {
 } from '../../../shared/code/PierreCode.js';
 import type { WorkspaceFileFocusRequest } from '../model.js';
 import { useCodeViewFind } from '../../../shared/code/useCodeViewFind.js';
+import { editorSelectedLines, readonlySelectedLines } from '../../../shared/code/fileLineSelection.js';
+import type { WorkspaceSourceContextMenuHandler } from '../WorkspaceFileContextMenu.js';
 import {
   useWorkspaceCodeViewSurface,
   workspaceCodeViewLayout,
@@ -27,7 +29,9 @@ type EditableWorkspaceFileProps = {
   file: Pick<WorkspaceFileRead, 'projectId' | 'rootId' | 'path' | 'revision'>;
   fileFocusRequest?: WorkspaceFileFocusRequest;
   language?: string;
+  wrap?: boolean;
   onChange: (content: string) => void;
+  onSourceContextMenu?: WorkspaceSourceContextMenuHandler;
   onSave: () => Promise<boolean>;
 };
 
@@ -37,7 +41,9 @@ export function EditableWorkspaceFile({
   file,
   fileFocusRequest,
   language,
+  wrap = true,
   onChange,
+  onSourceContextMenu,
   onSave,
 }: EditableWorkspaceFileProps) {
   const activeRef = useRef(active);
@@ -47,7 +53,7 @@ export function EditableWorkspaceFile({
   const options = usePierreFileOptions({
     layout: workspaceCodeViewLayout,
     unsafeCSS: workspaceCodeViewUnsafeCSS,
-    wrap: true,
+    wrap,
   });
   const itemId = workspaceFileKey(file);
   const findContainerRef = useCodeViewFind(codeViewRef, itemId, content);
@@ -80,6 +86,12 @@ export function EditableWorkspaceFile({
     <div
       className="desktop-code-editor desktop-code-editor--code-view"
       onKeyDown={handleKeyDown}
+      onContextMenu={onSourceContextMenu && ((event) => {
+        // The editor retains the document selection even when its endpoints scroll out of the DOM.
+        const editor = codeViewRef.current?.getEditor(itemId);
+        const lines = editor instanceof Editor ? editorSelectedLines(editor.getState().selections?.at(-1)) : undefined;
+        onSourceContextMenu(event, lines ?? readonlySelectedLines(event.nativeEvent));
+      })}
     >
       <div className="desktop-code-editor__viewport">
         <EditProvider createEditor={createEditor}>

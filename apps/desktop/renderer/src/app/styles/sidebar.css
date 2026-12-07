@@ -25,6 +25,10 @@
   user-select: none;
 }
 
+:root[data-sidebar-background-style='soft'] .desktop-agent-sidebar {
+  --desktop-agent-list-muted: var(--app-sidebar-text-secondary);
+}
+
 .desktop-agent-sidebar :where(input, textarea, [contenteditable='true']) {
   -webkit-user-select: text;
   user-select: text;
@@ -212,16 +216,12 @@
 .desktop-agent-sidebar__section-toggle {
   flex: 0 0 12px;
   width: 12px;
-  opacity: 0;
-  pointer-events: none;
   transition:
-    opacity 160ms ease,
     transform 160ms ease,
     color 160ms ease;
 }
 
 .desktop-agent-sidebar__section-toggle.is-collapsed {
-  opacity: 1;
   transform: rotate(-90deg);
 }
 
@@ -233,18 +233,11 @@
   margin-inline-end: var(--app-sidebar-icon-inset);
 }
 
-.desktop-agent-sidebar__section-head:hover .desktop-agent-sidebar__section-toggle,
-.desktop-agent-sidebar__section-head:focus-within .desktop-agent-sidebar__section-toggle {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .agent-sidebar-icon-button,
 .desktop-agent-project__action,
 .desktop-agent-session__running,
 .desktop-agent-session__pin-button,
-.desktop-agent-session__archive-button,
-.desktop-agent-session > .desktop-agent-session__pr {
+.desktop-agent-session__archive-button {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -358,7 +351,7 @@
 
 /* 纯标题行保留完整文字宽度；出现任一行尾图标时整组一次性内收。 */
 .desktop-agent-session:where(:hover, .is-menu-open, .is-running, [data-overlay-open], :has(:focus-visible, [data-overlay-open])),
-.desktop-agent-session:has(.desktop-agent-thread-worktree-badge, .desktop-agent-thread-origin-badge, .desktop-agent-session__pr),
+.desktop-agent-session:has(.desktop-agent-thread-worktree-badge, .desktop-agent-thread-origin-badge),
 .desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active {
   padding-inline-end: calc(var(--desktop-agent-row-action-inset) + var(--app-sidebar-icon-inset));
 }

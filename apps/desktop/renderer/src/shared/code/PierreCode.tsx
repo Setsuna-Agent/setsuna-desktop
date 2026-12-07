@@ -3,6 +3,7 @@ import {
   getSingularPatch,
   setLanguageOverride,
   type FileDiff as PierreFileDiff,
+  type FileDiffContentsLoader,
   type PostRenderPhase,
 } from '@pierre/diffs';
 import {
@@ -29,6 +30,7 @@ import {
   type RefObject,
 } from 'react';
 import { useCodeAppearance } from './CodeAppearanceProvider.js';
+import { useI18n } from '../i18n/I18nProvider.js';
 import { inferPatchLanguageOverride } from './patchLanguage.js';
 import { useCodeViewFind } from './useCodeViewFind.js';
 import { useDiffFind } from './useDiffFind.js';
@@ -59,12 +61,14 @@ type CodePatchViewProps = {
   className?: string;
   layout?: 'split' | 'unified';
   lineAnnotations?: DiffLineAnnotation<ReactNode>[];
+  loadDiffFiles?: FileDiffContentsLoader;
   onPostRender?: (
     node: HTMLElement,
     instance: PierreFileDiff<ReactNode>,
     phase: PostRenderPhase,
   ) => unknown;
   patch: string;
+  renderGutterUtility?: FileDiffProps<ReactNode>['renderGutterUtility'];
   showHeader?: boolean;
   virtualized?: boolean;
   wrap?: boolean;
@@ -178,27 +182,24 @@ export function CodePatchView({
   className,
   layout = 'unified',
   lineAnnotations,
+  loadDiffFiles,
   onPostRender,
   patch,
+  renderGutterUtility,
   showHeader = false,
   virtualized = false,
   wrap = false,
 }: CodePatchViewProps) {
-  const fileDiff = useMemo(() => {
-    const parsed = getSingularPatch(patch);
-    // Pierre otherwise keys highlights by path, even without workers. The same
-    // file can have different patches across review sources and refreshes.
-    parsed.cacheKey = patch;
-    const language = inferPatchLanguageOverride(parsed.name, patch);
-    return language ? setLanguageOverride(parsed, language) : parsed;
-  }, [patch]);
   const surface = (
     <CodePatchSurface
       className={className}
-      fileDiff={fileDiff}
+      key={loadDiffFiles ? patch : undefined}
       layout={layout}
       lineAnnotations={lineAnnotations}
+      loadDiffFiles={loadDiffFiles}
       onPostRender={onPostRender}
+      patch={patch}
+      renderGutterUtility={renderGutterUtility}
       showHeader={showHeader}
       wrap={wrap}
     />
@@ -220,19 +221,25 @@ export function CodePatchView({
   );
 }
 
-function CodePatchSurface({ className, fileDiff, layout, lineAnnotations, onPostRender, showHeader, wrap }:
-  Pick<CodePatchViewProps, 'className' | 'layout' | 'lineAnnotations' | 'onPostRender' | 'showHeader' | 'wrap'>
-  & Pick<FileDiffProps<ReactNode>, 'fileDiff'>) {
+function CodePatchSurface({ className, layout, lineAnnotations, loadDiffFiles, onPostRender, patch, renderGutterUtility, showHeader, wrap }:
+  Omit<CodePatchViewProps, 'children' | 'virtualized'>) {
+  const fileDiff = useMemo(() => {
+    const parsed = getSingularPatch(patch);
+    // The patch includes the Git blob IDs. Same-path reviews can have different highlights and context.
+    parsed.cacheKey = patch;
+    const language = inferPatchLanguageOverride(parsed.name, patch);
+    return language ? setLanguageOverride(parsed, language) : parsed;
+  }, [patch]);
   // Read the nearest virtualizer here, including CodePatchView's optional wrapper.
   const findPostRender = useDiffFind(fileDiff);
   const postRender = useCallback<NonNullable<CodePatchViewProps['onPostRender']>>((node, instance, phase) => {
     findPostRender(node, instance, phase);
     onPostRender?.(node, instance, phase);
   }, [findPostRender, onPostRender]);
-  const options = usePierreDiffOptions<ReactNode>({ layout, onPostRender: postRender, showHeader, wrap });
+  const options = usePierreDiffOptions<ReactNode>({ enableGutterUtility: Boolean(renderGutterUtility), layout, loadDiffFiles, onPostRender: postRender, showHeader, wrap });
   return <FileDiff className={['setsuna-pierre-surface', className].filter(Boolean).join(' ')}
     disableWorkerPool fileDiff={fileDiff} lineAnnotations={lineAnnotations} metrics={pierreDiffMetrics} options={options}
-    renderAnnotation={(annotation) => annotation.metadata} style={pierreSurfaceStyle} />;
+    renderAnnotation={(annotation) => annotation.metadata} renderGutterUtility={renderGutterUtility} style={pierreSurfaceStyle} />;
 }
 
 export function usePierreFileOptions({
@@ -266,12 +273,16 @@ export function usePierreFileOptions({
 }
 
 export function usePierreDiffOptions<LAnnotation = undefined>({
+  enableGutterUtility = false,
   layout = 'unified',
+  loadDiffFiles,
   onPostRender,
   showHeader = false,
   wrap = false,
 }: {
+  enableGutterUtility?: boolean;
   layout?: 'split' | 'unified';
+  loadDiffFiles?: FileDiffContentsLoader;
   onPostRender?: (
     node: HTMLElement,
     instance: PierreFileDiff<LAnnotation>,
@@ -281,11 +292,21 @@ export function usePierreDiffOptions<LAnnotation = undefined>({
   wrap?: boolean;
 } = {}): NonNullable<FileDiffProps<LAnnotation>['options']> {
   const appearance = useCodeAppearance();
+  const { t } = useI18n();
   return useMemo(() => ({
     diffIndicators: 'bars' as const,
     diffStyle: layout,
+    enableGutterUtility,
     disableFileHeader: !showHeader,
+    ...(loadDiffFiles ? { loadDiffFiles, expansionLineCount: 50, collapsedContextThreshold: 0 } : {}),
     hunkSeparators: 'line-info' as const,
+    hunkSeparatorLabels: {
+      formatLines: (count: number | undefined) => count === undefined ? t('code.diff.unknownUnmodifiedLines')
+        : t(count === 1 ? 'code.diff.unmodifiedLine' : 'code.diff.unmodifiedLines', { count }),
+      expandDown: t('code.diff.expandDown'),
+      expandUp: t('code.diff.expandUp'),
+      expandAll: t('code.diff.expandAll'),
+    },
     lineDiffType: 'none' as const,
     lineHoverHighlight: 'both' as const,
     onPostRender,
@@ -293,7 +314,7 @@ export function usePierreDiffOptions<LAnnotation = undefined>({
     theme: appearance.themes,
     themeType: appearance.resolvedTheme,
     unsafeCSS: `${scrollbarCSS}\n${contentFindCSS}\n${diffCSS}`,
-  }), [appearance.resolvedTheme, appearance.themes, layout, onPostRender, showHeader, wrap]);
+  }), [appearance.resolvedTheme, appearance.themes, enableGutterUtility, layout, loadDiffFiles, onPostRender, showHeader, t, wrap]);
 }
 
 function codeContentsVersion(contents: string): number {

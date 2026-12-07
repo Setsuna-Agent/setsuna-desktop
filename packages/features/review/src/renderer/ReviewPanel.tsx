@@ -1,12 +1,10 @@
 import { reviewProjectPreferenceIdentity } from './model/reviewBaseRefPreference.js';
-import { FileTreeToggle, TextField, Button, Dropdown, type MenuProps } from '@setsuna-desktop/renderer-ui';
+import { FileTreeToggle, LineWrapToggle, TextField, Button, Dropdown, type MenuProps } from '@setsuna-desktop/renderer-ui';
 
-import { Virtualizer } from '@pierre/diffs/react';
 import type { RuntimeReviewFinding, WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { DesktopWorkspaceApp } from '@setsuna-desktop/feature-workspace-apps/contracts';
 
 import {
-  AlignJustify,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -15,7 +13,6 @@ import {
   RefreshCw,
   Rows2,
   Search,
-  WrapText,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
@@ -45,8 +42,8 @@ import type {
 } from './review-types.js';
 import { ReviewChangeCounts } from './ReviewChangeCounts.js';
 import { canCompareReviewBranch } from './reviewChanges.js';
-import { ReviewSummarySection } from './ReviewDiffView.js';
 import { ReviewFileBrowser } from './ReviewFileBrowser.js';
+import { useReviewCommentSnapshot } from './hooks/useReviewCommentSnapshot.js';
 import { useReviewFileSelection } from './hooks/useReviewFileSelection.js';
 import { canPreviewReviewTextFile, ReviewFileViewControls, type ReviewFileViewMode } from './ReviewFileDocument.js';
 import { reviewFindingKey, reviewPathsMatch } from './review-findings.js';
@@ -144,7 +141,10 @@ export function DesktopReviewPanel({
   const [reviewLineWrapByKey, setReviewLineWrapByKey] = useState<Record<string, boolean>>({});
   const [fileExpansionRequest, setFileExpansionRequest] = useState<ReviewFileExpansionRequest>({ expanded: true, version: 0 });
   const [refreshFeedbackVisible, setRefreshFeedbackVisible] = useState(false);
-  const [fileTreeVisible, setFileTreeVisible] = useState(() => readReviewPreference(REVIEW_FILE_TREE_VISIBLE_STORAGE_KEY) !== 'false');
+  const [fileTreePreference, setFileTreePreference] = useState<boolean | null>(() => {
+    const stored = readReviewPreference(REVIEW_FILE_TREE_VISIBLE_STORAGE_KEY);
+    return stored === 'true' || stored === 'false' ? stored === 'true' : null;
+  });
   const refreshFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handledFocusRequestKeyRef = useRef<string | null>(null);
   const hasGit = Boolean(reviewState?.isGitRepository);
@@ -178,9 +178,14 @@ export function DesktopReviewPanel({
     : t('feature.review.workspace.wrap.off');
   const reviewRefreshing = loading || refreshFeedbackVisible;
   const reviewRefreshTip = t(reviewRefreshing ? 'feature.review.workspace.refreshing' : 'feature.review.workspace.refresh');
-  const activeSummary = reviewSummaryForSource(reviewState, activeSource, latestSummary);
-  const fileBrowserVisible = shouldUseReviewFileBrowser(activeSummary);
+  const { snapshot: activeSummary, retainSnapshot } = useReviewCommentSnapshot(
+    reviewSummaryForSource(reviewState, activeSource, latestSummary),
+    JSON.stringify([reviewSourceStorageKey, reviewState?.workspaceRoot, activeSource, activeSource === 'branch' ? activeBranchBaseRef : null]),
+  );
+  const hasReviewFiles = shouldUseReviewFileBrowser(activeSummary);
   const autoExpandReviewFiles = shouldAutoExpandReviewSummary(activeSummary);
+  const singleFileReview = hasReviewFiles && !autoExpandReviewFiles;
+  const fileTreeVisible = fileTreePreference ?? (singleFileReview && (activeSummary?.files.length ?? 0) > 1);
   const effectiveFileExpansionRequest = useMemo<ReviewFileExpansionRequest>(() => {
     // A previous small summary may have been expanded explicitly. Never carry
     // that bulk state into a large refresh/source switch: large reviews stay
@@ -233,11 +238,11 @@ export function DesktopReviewPanel({
       ])
     : null;
   const fileSelection = useReviewFileSelection({
-    summary: fileBrowserVisible ? activeSummary : null,
+    summary: activeSummary,
     selectionKey: `${reviewSourceStorageKey ?? 'review'}:${activeSource}`,
     focusRequest: focusTargetSource === activeSource ? focusRequest : null,
   });
-  const hasTextPreview = fileBrowserVisible
+  const hasTextPreview = singleFileReview
     ? Boolean(fileSelection.selectedFile && canPreviewReviewTextFile(fileSelection.selectedFile, pathContext))
     : Boolean(activeSummary?.files.some((file) => canPreviewReviewTextFile(file, pathContext)));
 
@@ -289,7 +294,6 @@ export function DesktopReviewPanel({
     );
   }
 
-  const hasReviewFiles = Boolean(activeSummary?.files.length);
   const bulkExpandDisabled = !effectiveFileExpansionRequest.expanded && !autoExpandReviewFiles;
   const reviewFileExpansionTip = t(
     effectiveFileExpansionRequest.expanded
@@ -388,134 +392,106 @@ export function DesktopReviewPanel({
             />
           ) : null}
         </div>
-        <div className="desktop-review-panel__actions sd-panel-toolbar__surface sd-panel-toolbar__actions">
+        <div className="desktop-review-panel__actions sd-panel-toolbar__actions">
           {hasTextPreview ? (
-            <ReviewFileViewControls mode={fileView} onChange={setFileView} />
+            <div className="sd-panel-toolbar__surface">
+              <ReviewFileViewControls mode={fileView} onChange={setFileView} />
+            </div>
           ) : null}
-          <div className="sd-panel-toolbar__group" role="group" aria-label={t('feature.review.workspace.diffDisplay')}>
-            {!fileBrowserVisible ? (
-              <ActionTooltip title={reviewFileExpansionTip}>
+          <div className="sd-panel-toolbar__surface">
+            <div className="sd-panel-toolbar__group" role="group" aria-label={t('feature.review.workspace.diffDisplay')}>
+              {!singleFileReview ? (
+                <ActionTooltip title={reviewFileExpansionTip}>
+                  <IconButton
+                    aria-pressed={!effectiveFileExpansionRequest.expanded}
+                    className="desktop-review-panel__file-expansion-toggle app-shell-icon-control app-shell-icon-control--icon-state"
+                    disabled={!hasReviewFiles || bulkExpandDisabled}
+                    label={reviewFileExpansionTip}
+                    title=""
+                    variant="ghost"
+                    onClick={handleReviewFileExpansionToggle}
+                  >
+                    {effectiveFileExpansionRequest.expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                  </IconButton>
+                </ActionTooltip>
+              ) : null}
+              <ActionTooltip title={reviewLayoutToggleTip}>
                 <IconButton
-                  aria-pressed={!effectiveFileExpansionRequest.expanded}
-                  className="desktop-review-panel__file-expansion-toggle app-shell-icon-control app-shell-icon-control--icon-state"
-                  disabled={!hasReviewFiles || bulkExpandDisabled}
-                  label={reviewFileExpansionTip}
+                  aria-pressed={reviewDiffLayout === 'split'}
+                  className="desktop-review-panel__layout-toggle app-shell-icon-control app-shell-icon-control--icon-state"
+                  label={reviewLayoutToggleTip}
                   title=""
                   variant="ghost"
-                  onClick={handleReviewFileExpansionToggle}
+                  onClick={handleReviewDiffLayoutToggle}
                 >
-                  {effectiveFileExpansionRequest.expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                  {reviewDiffLayout === 'split' ? <Columns2 size={14} /> : <Rows2 size={14} />}
                 </IconButton>
               </ActionTooltip>
-            ) : null}
-            <ActionTooltip title={reviewLayoutToggleTip}>
-              <IconButton
-                aria-pressed={reviewDiffLayout === 'split'}
-                className="desktop-review-panel__layout-toggle app-shell-icon-control app-shell-icon-control--icon-state"
-                label={reviewLayoutToggleTip}
-                title=""
-                variant="ghost"
-                onClick={handleReviewDiffLayoutToggle}
-              >
-                {reviewDiffLayout === 'split' ? <Columns2 size={14} /> : <Rows2 size={14} />}
-              </IconButton>
-            </ActionTooltip>
-            <ActionTooltip title={reviewLineWrapToggleTip}>
-              <IconButton
-                aria-pressed={reviewLineWrap}
+              <LineWrapToggle
                 className="desktop-review-panel__wrap-toggle app-shell-icon-control app-shell-icon-control--icon-state"
+                wrap={reviewLineWrap}
                 label={reviewLineWrapToggleTip}
-                title=""
-                variant="ghost"
-                onClick={handleReviewLineWrapToggle}
-              >
-                {reviewLineWrap ? <WrapText size={14} /> : <AlignJustify size={14} />}
-              </IconButton>
-            </ActionTooltip>
-          </div>
-          <div className="sd-panel-toolbar__group" role="group" aria-label={t('feature.review.workspace.actions')}>
-            <ActionTooltip title={reviewRefreshTip}>
-              <IconButton
-                aria-disabled={reviewRefreshing}
-                aria-busy={reviewRefreshing}
-                className={`desktop-review-panel__refresh app-shell-icon-control${reviewRefreshing ? ' is-refreshing' : ''}`}
-                label={reviewRefreshTip}
-                title=""
-                variant="ghost"
-                onClick={handleReviewRefresh}
-              >
-                <RefreshCw className="desktop-review-panel__refresh-icon" size={14} />
-              </IconButton>
-            </ActionTooltip>
-            {fileBrowserVisible ? (
-              <FileTreeToggle
-                className="app-shell-icon-control"
-                expanded={fileTreeVisible}
-                label={t(fileTreeVisible ? 'feature.review.workspace.fileBrowser.collapse' : 'feature.review.workspace.fileBrowser.expand')}
-                onToggle={() => {
-                  const next = !fileTreeVisible;
-                  setFileTreeVisible(next);
-                  writeReviewPreference(REVIEW_FILE_TREE_VISIBLE_STORAGE_KEY, String(next));
-                }}
+                onToggle={handleReviewLineWrapToggle}
               />
-            ) : null}
+            </div>
+            <div className="sd-panel-toolbar__group" role="group" aria-label={t('feature.review.workspace.actions')}>
+              <ActionTooltip title={reviewRefreshTip}>
+                <IconButton
+                  aria-disabled={reviewRefreshing}
+                  aria-busy={reviewRefreshing}
+                  className={`desktop-review-panel__refresh app-shell-icon-control${reviewRefreshing ? ' is-refreshing' : ''}`}
+                  label={reviewRefreshTip}
+                  title=""
+                  variant="ghost"
+                  onClick={handleReviewRefresh}
+                >
+                  <RefreshCw className="desktop-review-panel__refresh-icon" size={14} />
+                </IconButton>
+              </ActionTooltip>
+              {hasReviewFiles ? (
+                <FileTreeToggle
+                  className="app-shell-icon-control"
+                  expanded={fileTreeVisible}
+                  label={t(fileTreeVisible ? 'feature.review.workspace.fileBrowser.collapse' : 'feature.review.workspace.fileBrowser.expand')}
+                  onToggle={() => {
+                    const next = !fileTreeVisible;
+                    setFileTreePreference(next);
+                    writeReviewPreference(REVIEW_FILE_TREE_VISIBLE_STORAGE_KEY, String(next));
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       </header>
-      {fileBrowserVisible && activeSummary ? (
-        <ReviewFileBrowser
-          files={fileSelection.files}
-          selectedFile={fileSelection.selectedFile}
-          navigatorVisible={fileTreeVisible}
-          onSelectFile={fileSelection.selectFile}
-          emptyText={{
-            title: t(reviewEmptyTextKeys[activeSource].title),
-            description: t(reviewEmptyTextKeys[activeSource].description),
-          }}
-          diffLayout={reviewDiffLayout}
-          fileView={fileView}
-          findings={visibleFindings}
-          focusRequest={fileSelection.selectedFocusRequest}
-          lineWrap={reviewLineWrap}
-          pathContext={pathContext}
-          workspaceApp={workspaceApp}
-          workspaceApps={workspaceApps}
-          onAddFileToConversation={onAddFileToConversation}
-          onCopyFilePath={onCopyFilePath}
-          onExternalOpenFile={onExternalOpenFile}
-          onOpenFileWithApp={onOpenFileWithApp}
-          onOpenProjectFile={onOpenProjectFile}
-          onRevealFile={onRevealFile}
-        />
-      ) : (
-        <Virtualizer
-          className={`desktop-review-panel__sections${hasReviewFiles ? '' : ' desktop-review-panel__sections--empty'}`}
-          contentClassName="desktop-review-panel__sections-content"
-        >
-          <ReviewSummarySection
-            emptyText={{
-              title: t(reviewEmptyTextKeys[activeSource].title),
-              description: t(reviewEmptyTextKeys[activeSource].description),
-            }}
-            diffLayout={reviewDiffLayout}
-            fileView={fileView}
-            fileExpansionRequest={effectiveFileExpansionRequest}
-            findings={visibleFindings}
-            focusRequest={focusTargetSource === activeSource ? focusRequest : null}
-            lineWrap={reviewLineWrap}
-            pathContext={pathContext}
-            summary={activeSummary}
-            workspaceApp={workspaceApp}
-            workspaceApps={workspaceApps}
-            onAddFileToConversation={onAddFileToConversation}
-            onCopyFilePath={onCopyFilePath}
-            onExternalOpenFile={onExternalOpenFile}
-            onOpenFileWithApp={onOpenFileWithApp}
-            onOpenProjectFile={onOpenProjectFile}
-            onRevealFile={onRevealFile}
-          />
-        </Virtualizer>
-      )}
+      <ReviewFileBrowser
+        retainSnapshot={retainSnapshot}
+        files={fileSelection.files}
+        selectedFile={fileSelection.selectedFile}
+        navigatorVisible={fileTreeVisible}
+        onSelectFile={fileSelection.selectFile}
+        singleFileReview={singleFileReview}
+        summary={activeSummary}
+        emptyText={{
+          title: t(reviewEmptyTextKeys[activeSource].title),
+          description: t(reviewEmptyTextKeys[activeSource].description),
+        }}
+        diffLayout={reviewDiffLayout}
+        fileView={fileView}
+        fileExpansionRequest={effectiveFileExpansionRequest}
+        findings={visibleFindings}
+        focusRequest={fileSelection.selectedFocusRequest}
+        lineWrap={reviewLineWrap}
+        pathContext={pathContext}
+        workspaceApp={workspaceApp}
+        workspaceApps={workspaceApps}
+        onAddFileToConversation={onAddFileToConversation}
+        onCopyFilePath={onCopyFilePath}
+        onExternalOpenFile={onExternalOpenFile}
+        onOpenFileWithApp={onOpenFileWithApp}
+        onOpenProjectFile={onOpenProjectFile}
+        onRevealFile={onRevealFile}
+      />
     </section>
   );
 }
@@ -537,7 +513,7 @@ export function shouldAutoExpandReviewSummary(summary: DesktopDiffSummary | null
 }
 
 export function shouldUseReviewFileBrowser(summary: DesktopDiffSummary | null): boolean {
-  return Boolean(summary && isLargeReviewSummary(summary));
+  return Boolean(summary?.files.length);
 }
 
 function isLargeReviewSummary(summary: DesktopDiffSummary): boolean {

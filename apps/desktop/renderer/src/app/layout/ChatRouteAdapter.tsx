@@ -19,6 +19,8 @@ import { ChatForkProvider } from '../../features/chat/fork/ChatForkAction.js';
 import { useChatStarterLocation } from '../../features/chat/hooks/useChatStarterLocation.js';
 import { useBrowserAnnotationSend } from '../../features/chat/hooks/useBrowserAnnotationSend.js';
 import { useChatSubmissionQueue } from '../../features/chat/hooks/useChatSubmissionQueue.js';
+import { chatDesignProjectId } from '../../features/chat/mentions/chatMentionItems.js';
+import { ReviewCommentChatContext, type ReviewCommentChat } from '../../composition/review/ReviewCommentChatContext.js';
 import type { ChatPresentation, ChatStarterPresentation } from '../../features/chat/conversation/chat-workspace-types.js';
 import { AppChatSurface } from './AppChatSurface.js';
 import type { AppRouteContentProps } from './AppRouteContent.js';
@@ -101,6 +103,18 @@ export function ChatRouteAdapter({
     onSend: chatActions.sendInput,
   });
   const sendInput = useChatSubmissionQueue({ identity: chatIdentity, draft, sendInput: starterLocation.sendInput });
+  const threadId = runtime.currentThread?.id ?? null;
+  const allowAgentMentions = presentation !== 'messenger' && runtime.currentThread?.kind !== 'side' && !runtime.currentThread?.parentThreadId;
+  const designProjectId = chatDesignProjectId(runtime.currentThread, activeWorkspace);
+  const reviewComments = useMemo<ReviewCommentChat>(() => ({
+    identity: chatIdentity,
+    threadId,
+    editor: {
+      client: runtime.client, activeProject: activeWorkspace, allowAgentMentions, designProjectId,
+      skills: [...skills.skills], plugins: [...pluginManagement.plugins], onSearchProjectEntries: searchMentions,
+    },
+    sendInput,
+  }), [activeWorkspace, allowAgentMentions, chatIdentity, designProjectId, pluginManagement.plugins, runtime.client, searchMentions, sendInput, skills.skills, threadId]);
   const sendBrowserAnnotations = useBrowserAnnotationSend({
     identity: chatIdentity,
     client: runtime.client,
@@ -358,7 +372,9 @@ export function ChatRouteAdapter({
       onFork={onForkThread}
       onError={runtime.setError}
     >
-      <AppChatSurface conversation={conversation} onOpenPlugin={onOpenPlugin} workspace={workspace} />
+      <ReviewCommentChatContext.Provider value={reviewComments}>
+        <AppChatSurface conversation={conversation} onOpenPlugin={onOpenPlugin} workspace={workspace} />
+      </ReviewCommentChatContext.Provider>
     </ChatForkProvider>
   </WorkspaceBrowserMentions>;
 }

@@ -436,6 +436,30 @@ describe('DesktopReviewPanel interactions', () => {
     expect(screen.getByRole('button', { name: 'Refresh review information' })).toBeTruthy();
   });
 
+  it('navigates a single changed file and keeps small reviews readable together as more changes arrive', () => {
+    const first = diffFile('src/first.ts', 1);
+    const second = diffFile('src/second.ts', 2);
+    const panel = (files: DesktopDiffSummary['files']) => (
+      <ReviewRendererTestHost locale="zh-CN">
+        <DesktopReviewPanel activeProject={project} error={null} loading={false} reviewState={null}
+          latestSummary={{ files, additions: files.length, deletions: 0 }}
+          onExternalOpenFile={() => undefined} onOpenProjectFile={() => undefined}
+          onRefresh={() => undefined} onSelectBaseRef={() => undefined} />
+      </ReviewRendererTestHost>
+    );
+    const view = render(panel([first]));
+    fireEvent.click(screen.getByRole('button', { name: '展开变更文件', expanded: false }));
+    fireEvent.click(screen.getByRole('button', { name: '折叠所有文件改动' }));
+    fireEvent.click(screen.getByRole('button', { name: first.path, exact: true }));
+    expect(screen.getByRole('button', { name: /折叠 src\/first\.ts/u, expanded: true })).toBeTruthy();
+
+    view.rerender(panel([first, second]));
+    fireEvent.click(screen.getByRole('button', { name: second.path, exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '收起变更文件' }));
+    expect(screen.getByRole('button', { name: /折叠 src\/first\.ts/u, expanded: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /折叠 src\/second\.ts/u, expanded: true })).toBeTruthy();
+  });
+
   it('switches the only mounted diff and preserves large-review navigation preferences', async () => {
     const pierreRender = vi.spyOn(VirtualizedFileDiff.prototype, 'render');
     const summary: DesktopDiffSummary = {

@@ -30,12 +30,14 @@ vi.mock('../../../../src/features/workspace/documents/document-preview-engine.js
 
 const executeTextEdit = vi.fn<(command: DesktopTextEditCommand) => Promise<boolean>>();
 const copyFilePath = vi.fn();
+const addFileToConversation = vi.fn();
 const file: WorkspaceFileRead = { projectId: 'project', path: 'report.docx', content: '', size: 4,
   truncated: false, preview: { kind: 'document', format: 'docx' } };
 
 beforeEach(() => {
   executeTextEdit.mockReset().mockResolvedValue(true);
   copyFilePath.mockReset();
+  addFileToConversation.mockClear();
   vi.stubGlobal('setsunaDesktop', {
     windowControls: { executeTextEdit },
     desktop: { readWorkspaceDocument: vi.fn().mockResolvedValue({ ok: true, data: new Uint8Array([1]) }) },
@@ -102,7 +104,43 @@ it.each(['unselected paragraph', 'file tree'])('keeps file actions when right-cl
   expect(executeTextEdit).not.toHaveBeenCalled();
 });
 
-it('keeps file actions at an unselected code caret and pastes into that editor', async () => {
+function openCodeMenu(target: HTMLElement) {
+  // Chromium retargets a bubbling shadow event to the host while preserving its composed path.
+  const root = target.getRootNode() as ShadowRoot;
+  const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
+  const path: EventTarget[] = [];
+  for (let node: Node | null = target; node; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) path.push(node);
+  Object.defineProperty(event, 'composedPath', { value: () => [...path, window] });
+  fireEvent(root.host, event);
+}
+
+it('adds the selected source lines after the menu takes focus, and adds the whole file after deselection', async () => {
+  const source = { ...file, path: 'sample.log', content: 'same\nsame\nsame\nsame', preview: { kind: 'text' as const } };
+  const view = render(<Preview currentFile={source} />);
+  const root = await waitFor(() => {
+    const shadow = view.container.querySelector('diffs-container')?.shadowRoot;
+    expect(shadow?.querySelector('[data-line="4"]')).toBeTruthy();
+    return shadow!;
+  });
+  const row = (line: number) => root.querySelector<HTMLElement>(`[data-line="${line}"]`)!;
+  const range = document.createRange();
+  range.setStart(row(2).querySelector('span')!.firstChild!, 1);
+  range.setEnd(row(4), 0);
+  const selection = document.getSelection()!;
+  selection.addRange(range);
+  openCodeMenu(row(3));
+  const add = await screen.findByRole('menuitem', { name: /添加到对话.*第 2–3 行/ });
+  selection.removeAllRanges();
+  fireEvent.click(add);
+  expect(addFileToConversation).toHaveBeenLastCalledWith(expect.objectContaining({ path: source.path }), { line: 2, endLine: 3 });
+
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  openCodeMenu(row(3));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '添加到对话' }));
+  expect(addFileToConversation).toHaveBeenLastCalledWith(expect.objectContaining({ path: source.path }), undefined);
+});
+
+it('keeps file actions at a code caret, pastes into the editor and cites its selected line', async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     measureText: (text: string) => ({ width: text.length * 8 }),
   } as CanvasRenderingContext2D);
@@ -123,18 +161,9 @@ it('keeps file actions at an unselected code caret and pastes into that editor',
   Object.defineProperty(selection, 'getComposedRanges', { configurable: true,
     value: () => selection.rangeCount ? [selection.getRangeAt(0)] : [],
   });
-  const openCodeMenu = () => {
-    // Chromium retargets the bubbling event to the host while retaining its composed path.
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
-    const path: EventTarget[] = [input, root];
-    for (let node: Node | null = root.host; node; node = node.parentNode) path.push(node);
-    path.push(window);
-    Object.defineProperty(event, 'composedPath', { value: () => path });
-    fireEvent(root.host, event);
-  };
   try {
     act(() => { editor.focus({ lineNumber: 1 }); input.focus(); });
-    openCodeMenu();
+    openCodeMenu(input);
     fireEvent.click(await screen.findByRole('menuitem', { name: '剪切' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '复制' }));
     expect(executeTextEdit).not.toHaveBeenCalled();
@@ -149,11 +178,17 @@ it('keeps file actions at an unselected code caret and pastes into that editor',
       fireEvent.paste(root.activeElement!, { clipboardData });
       return true;
     });
-    openCodeMenu();
+    openCodeMenu(input);
     fireEvent.click(await screen.findByRole('menuitem', { name: '粘贴' }));
     await waitFor(() => expect(editor.getText()).toBe('pasted before after'));
     expect(executeTextEdit).toHaveBeenCalledExactlyOnceWith('paste');
     expect(copyFilePath).toHaveBeenCalledExactlyOnceWith(codeFile.path);
+
+    act(() => editor.setSelections([{ start: { line: 0, character: 1 }, end: { line: 0, character: 5 }, direction: 'backward' }]));
+    selection.removeAllRanges();
+    openCodeMenu(input);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /添加到对话.*第 1 行/ }));
+    expect(addFileToConversation).toHaveBeenLastCalledWith(expect.objectContaining({ path: codeFile.path }), { line: 1 });
   } finally {
     Reflect.deleteProperty(selection, 'getComposedRanges');
   }
@@ -169,6 +204,7 @@ function Preview({ currentFile = file, editing = false }: { currentFile?: Worksp
   const [content, setContent] = useState(currentFile.content);
   const tree = useWorkspaceFileTree({ workspaceKey: 'project', enabled: true, searchEntries });
   return <I18nProvider initialLocale="zh-CN"><ToastProvider><AppTextContextMenu /><WorkspacePanel
+    fileLineWrap={{ enabled: true, toggle: noop }}
     activePanel={createFilePanel(currentFile.path)} activeProject={{ id: currentFile.projectId, name: 'Repo', path: '/repo', createdAt: '', updatedAt: '' }}
     filePreview={currentFile} fileFocusRequest={null} fileTree={tree} entryOperationPending={false} onSearchProjectEntries={searchEntries} onSearchProjectText={noop}
     fileDraft={{ content, editing, canEdit: editing, dirty: false,
@@ -177,7 +213,7 @@ function Preview({ currentFile = file, editing = false }: { currentFile?: Worksp
       hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: noop, isFileDirty: () => false, updateContent: setContent, relocateEntry: noop }}
     latestReviewSummary={null} latestReviewFindings={[]} reviewError={null} reviewFocusRequest={null}
     reviewLoading={false} reviewState={null} selectedWorkspaceApp={null} workspaceApps={[]}
-    onAddFileToConversation={noop} onCopyFilePath={copyFilePath} onCreateEntry={async () => null}
+    onAddFileToConversation={addFileToConversation} onCopyFilePath={copyFilePath} onCreateEntry={async () => null}
     onRenameEntry={async () => null} onMoveEntry={async () => null} onDeleteEntry={async () => false}
     onExternalOpenFile={noop} onOpenFileWithApp={noop} onOpenEntry={noop} onOpenProjectFile={noop}
     onOpenFilesPanel={noop} onOpenBrowser={noop} onOpenSideChat={noop} onOpenTerminalPanel={noop}
