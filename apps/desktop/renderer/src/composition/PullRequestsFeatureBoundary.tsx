@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PullRequestsRendererHost } from '@setsuna-desktop/feature-pull-requests/renderer';
-import { ConversationPullRequests, ThreadPullRequestBadge, ThreadPullRequestsProvider, ThreadPullRequestNavigationProvider } from '@setsuna-desktop/feature-pull-requests/renderer';
+import { ConversationPullRequests, ThreadPullRequestsProvider, ThreadPullRequestNavigationProvider } from '@setsuna-desktop/feature-pull-requests/renderer';
 import { useI18n } from '../shared/i18n/I18nProvider.js';
 import { copyTextToClipboard } from '../shared/lib/clipboard.js';
 import { CodePatchView } from '../shared/code/PierreCode.js';
@@ -31,8 +31,4 @@ export function PullRequestsFeatureBoundary({ children }: { children(host: PullR
 export function PullRequestsFeatureConversation({ threadId }: { threadId: string }) {
   const { t } = useI18n();
   return <ConversationPullRequests threadId={threadId} translate={t} />;
-}
-export function PullRequestsFeatureThreadBadge({ threadId }: { threadId: string }) {
-  const { t } = useI18n();
-  return <ThreadPullRequestBadge threadId={threadId} translate={t} className="desktop-agent-session__pr" />;
 }

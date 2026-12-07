@@ -4,7 +4,6 @@ import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/co
 import {
   ChevronDown,
   FolderPlus,
-  Plus,
   Search,
   SquarePen,
 } from 'lucide-react';
@@ -299,7 +298,7 @@ function GlobalThreadSection({
         </Button>
         <div className="desktop-agent-sidebar__section-actions">
           <IconButton className="agent-sidebar-icon-button" label={t('app.newChat')} onClick={onCreateGlobalThread}>
-            <Plus size={14} />
+            <SquarePen size={14} aria-hidden="true" />
           </IconButton>
         </div>
       </div>

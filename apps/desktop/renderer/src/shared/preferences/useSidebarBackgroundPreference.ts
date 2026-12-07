@@ -6,7 +6,7 @@ import {
 } from './browserStorage.js';
 
 export const sidebarBackgroundOptions = [
-  { value: 'soft', label: '柔和', lightSwatch: '#f1f1f1', darkSwatch: '#272725' },
+  { value: 'soft', label: '柔和', lightSwatch: '#f6fafd', darkSwatch: '#262627' },
   { value: 'plain', label: '素净', lightSwatch: '#ffffff', darkSwatch: '#232321' },
   { value: 'contrast', label: '层次', lightSwatch: '#edf2f4', darkSwatch: '#292927' },
 ] as const;

@@ -14,10 +14,10 @@
   --app-bg: #ffffff;
   --app-window-bg: var(--app-bg);
   /* 默认“柔和”预设的外框与侧栏底色。 */
-  --app-sidebar-bg: #f1f1f1;
-  --app-shell-bg: #e2e2e2;
+  --app-sidebar-bg: #f6fafd;
+  --app-shell-bg: #ededee;
   --app-sidebar-text: #474747;
-  --app-sidebar-text-secondary: #6a6a6a;
+  --app-sidebar-text-secondary: #666666;
   --app-surface: #ffffff;
   --app-surface-overlay: #ffffff;
   --app-surface-subtle: #fafafa;
@@ -294,11 +294,11 @@
   --chat-prompt-shadow: var(--app-shadow-low);
   --app-bg: #1b1b1b;
   --app-toolbar-tab-active-bg: var(--desktop-agent-sidebar-hover-bg);
-  --app-sidebar-bg: #272725;
-  --app-shell-bg: #222220;
-  --app-sidebar-text: #d4d4d0;
-  --app-sidebar-text-secondary: #a3a29c;
-  /* 暖灰侧栏保持不透明，悬停与选中只轻微提亮底色。 */
+  --app-sidebar-bg: #262627;
+  --app-shell-bg: #212122;
+  --app-sidebar-text: #d4d4d4;
+  --app-sidebar-text-secondary: #a3a3a3;
+  /* 深色侧栏保持不透明，悬停与选中只轻微提亮底色。 */
   --desktop-agent-sidebar-hover-bg: color-mix(in srgb, #ffffff 4.5%, var(--app-sidebar-bg));
   --app-surface: #262626;
   --app-surface-overlay: #1b1b1b;

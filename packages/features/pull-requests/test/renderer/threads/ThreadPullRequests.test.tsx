@@ -2,28 +2,29 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ThreadPullRequest, ThreadPullRequestsResult, ThreadPullRequestsStateService } from '../../../src/contracts/index.js';
-import { ThreadPullRequestsProvider, ThreadPullRequestNavigationProvider, ThreadPullRequestBadge, ConversationPullRequests } from '../../../src/renderer/threads/ThreadPullRequests.js';
+import { ThreadPullRequestsProvider, ThreadPullRequestNavigationProvider, ConversationPullRequests } from '../../../src/renderer/threads/ThreadPullRequests.js';
 import { ThreadPullRequestsState } from '../../../src/renderer/threads/state.js';
 
 const item = (number: number): ThreadPullRequest => ({
   attachment: { repository: 'owner/repo', number, url: `https://github.com/owner/repo/pull/${number}`, attachedAt: '' }, summary: null, error: null,
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const translate = (key: string, params?: Record<string, string | number>) => `${key}${params?.count ?? ''}`;
 
-it('opens the chosen PR and its owning conversation from the shared multi-PR entry or environment list', async () => {
+it('opens the selected PR for the current conversation from its environment panel', () => {
   const open = vi.fn();
   const items = [item(12), item(13)];
   const service: ThreadPullRequestsStateService = { getSnapshot: () => items, subscribe: () => () => undefined, refresh: vi.fn() };
-  const view = render(<ThreadPullRequestsProvider service={service}><ThreadPullRequestNavigationProvider onOpen={open}>
-    <ThreadPullRequestBadge threadId="A" translate={translate} />
-  </ThreadPullRequestNavigationProvider></ThreadPullRequestsProvider>);
-  fireEvent.click(screen.getByRole('button', { name: 'feature.pullRequests.threadRequestCount2' }));
-  fireEvent.click(await screen.findByRole('button', { name: /owner\/repo #13/ }));
+  const panel = (threadId: string) => (
+    <ThreadPullRequestsProvider service={service}>
+      <ThreadPullRequestNavigationProvider onOpen={open}>
+        <ConversationPullRequests threadId={threadId} translate={(key) => key} />
+      </ThreadPullRequestNavigationProvider>
+    </ThreadPullRequestsProvider>
+  );
+  const view = render(panel('A'));
+  fireEvent.click(screen.getByRole('button', { name: /owner\/repo #13/ }));
   expect(open).toHaveBeenCalledExactlyOnceWith('A', expect.objectContaining({ repository: 'owner/repo', number: 13 }));
-  view.rerender(<ThreadPullRequestsProvider service={service}><ThreadPullRequestNavigationProvider onOpen={open}>
-    <ConversationPullRequests threadId="B" translate={translate} />
-  </ThreadPullRequestNavigationProvider></ThreadPullRequestsProvider>);
+  view.rerender(panel('B'));
   fireEvent.click(screen.getByRole('button', { name: /owner\/repo #12/ }));
   expect(open).toHaveBeenLastCalledWith('B', expect.objectContaining({ repository: 'owner/repo', number: 12 }));
 });
