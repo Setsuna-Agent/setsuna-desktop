@@ -5,7 +5,7 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconButton } from '../../shared/ui/primitives.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { appRouteTopbarSlotId } from '../../shared/ui/AppRouteTopbarPortal.js';
-import type { SidebarContentTransition } from './useSidebarContentTransition.js';
+import { useSidebarContentTransition, type SidebarLocation } from './useSidebarContentTransition.js';
 import { useDesktopWindowState } from './useDesktopWindowState.js';
 
 export function ShellFrame({
@@ -14,7 +14,7 @@ export function ShellFrame({
   rootRef,
   style,
   sidebarCollapsed = false,
-  sidebarTransition,
+  sidebarLocation = null,
   onToggleSidebar,
   showSidebarToggle = true,
   navigation,
@@ -32,7 +32,7 @@ export function ShellFrame({
   rootRef?: Ref<HTMLDivElement>;
   style?: CSSProperties;
   sidebarCollapsed?: boolean;
-  sidebarTransition?: SidebarContentTransition;
+  sidebarLocation?: SidebarLocation;
   onToggleSidebar?: () => void;
   showSidebarToggle?: boolean;
   navigation?: ReactNode;
@@ -48,6 +48,7 @@ export function ShellFrame({
   const { t } = useI18n();
   const showWindowControls = getDesktopPlatform() === 'win32';
   const windowState = useDesktopWindowState();
+  const sidebarTransition = useSidebarContentTransition(sidebarLocation, sidebarCollapsed);
   const windowMaximized = windowState.maximized || windowState.fullScreen;
   const sidebarToggleLabel = t(sidebarCollapsed ? 'shell.sidebar.expand' : 'shell.sidebar.collapse');
   const sidebarToggle = showSidebarToggle && onToggleSidebar ? (
@@ -93,7 +94,6 @@ export function ShellFrame({
         {contentHeader}
         {workspaceHeader}
         {showWindowControls ? <WindowControls maximized={windowMaximized} /> : null}
-        <div className="app-topbar__drag-region" aria-hidden="true" />
       </header>
       <div className={`app-workbench ${inspectorOpen ? '' : 'app-workbench--inspector-closed'}`}>
         {children}

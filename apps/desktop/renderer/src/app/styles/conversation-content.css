@@ -1,5 +1,5 @@
 .app-shell--split-content .app-workbench {
-  grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: var(--app-sidebar-track-width) minmax(0, 1fr);
 }
 
 .app-shell--split-content .app-workbench > :is(.app-route-loading, .feature-recovery) {
@@ -15,14 +15,12 @@
   display: grid;
   grid-column: 2;
   grid-row: content / -1;
-  grid-template-columns: [conversation] minmax(0, 1fr) [workspace] var(--desktop-agent-workspace-width);
+  grid-template-columns: [conversation] minmax(0, 1fr) [workspace] var(--app-workspace-track-width);
   grid-template-rows: [notice] auto [content] minmax(0, 1fr) [bottom] var(--app-bottom-panel-height);
   min-width: 0;
   min-height: 0;
   background: var(--desktop-agent-main-bg);
-  transition:
-    grid-template-columns var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing),
-    grid-template-rows 180ms ease;
+  transition: grid-template-rows 180ms ease;
 }
 
 body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .desktop-terminal-resizing) .app-conversation-content--active {

@@ -162,7 +162,8 @@ export function useDesktopWorkspacePanels({
   const bottomActivePanel = activePanelInSlot(bottomPanelSlot);
   const workspaceViewVisible = isConversationView(activeView);
   const sidePanelVisible = workspaceViewVisible && sidePanelExpanded && Boolean(sideActivePanel);
-  const sidePanelTransition = useSidePanelTransition(sidePanelVisible);
+  const panelSession = workspaceViewVisible ? JSON.stringify([activeView, targetIdentity, windowSessionKey]) : null;
+  const sidePanelTransition = useSidePanelTransition(sidePanelVisible, panelSession);
   const sidePanelPresent = sidePanelTransition.present;
   const bottomPanelVisible = workspaceViewVisible && bottomPanelExpanded && Boolean(bottomActivePanel);
   const browserPanelInstances = useMemo(
@@ -844,19 +845,24 @@ export function useDesktopWorkspacePanels({
   );
 }
 
-export function useSidePanelTransition(visible: boolean): {
+export function useSidePanelTransition(visible: boolean, session: string | null): {
   phase: SidePanelTransitionPhase;
   present: boolean;
 } {
   const [state, setState] = useState(() => ({
+    session,
     phase: null as SidePanelTransitionPhase,
     present: visible,
     targetVisible: visible,
   }));
   // Adjust before children commit. Updating the same derived state in an effect
   // would render the entire workspace again just after mounting its contents.
-  if (state.targetVisible !== visible) {
+  if (state.session !== session) {
+    // Navigation restores the destination's panels immediately, even midway through closing the previous one.
+    setState({ session, phase: null, present: visible, targetVisible: visible });
+  } else if (state.targetVisible !== visible) {
     setState({
+      session,
       phase: visible ? 'opening' : 'closing',
       present: visible || state.present,
       targetVisible: visible,
@@ -865,16 +871,11 @@ export function useSidePanelTransition(visible: boolean): {
 
   useEffect(() => {
     if (state.phase === null) return undefined;
-    const targetVisible = state.targetVisible;
     const timeoutId = window.setTimeout(() => {
-      setState((current) => (
-        current.targetVisible === targetVisible
-          ? { phase: null, present: targetVisible, targetVisible }
-          : current
-      ));
+      setState(current => current === state ? { ...current, phase: null, present: current.targetVisible } : current);
     }, SIDE_PANEL_TRANSITION_DURATION_MS);
     return () => window.clearTimeout(timeoutId);
-  }, [state.phase, state.targetVisible]);
+  }, [state]);
 
   return {
     phase: state.phase,
