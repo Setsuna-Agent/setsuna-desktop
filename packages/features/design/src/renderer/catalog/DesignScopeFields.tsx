@@ -60,7 +60,7 @@ export function DesignScopeFields({ projects, scope, onChange, translate: t }: R
     }}>
       <button type="button" className="design-workspace__project sd-field sd-select-field sd-select-field--with-icon"
         aria-label={t('feature.design.project')} aria-description={selectionLabel} title={selectionLabel}>
-        <span className="sd-select-field__icon"><DesignProjectIcon icon={project?.icon} size={15} /></span>
+        <span className="sd-select-field__icon"><DesignProjectIcon icon={project?.icon} size={14} /></span>
         <span className="sd-select-field__value">{project?.name ?? allProjects}</span>
         {projectIds.length ? <span className="design-workspace-home__project-count" aria-hidden="true">{projectIds.length}</span> : null}
       </button>

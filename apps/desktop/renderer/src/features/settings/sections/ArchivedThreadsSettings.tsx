@@ -1,6 +1,6 @@
 import type { RuntimeThread, RuntimeThreadSummary } from '@setsuna-desktop/contracts';
 import { ArchiveRow, ArchiveSection, ToastNotice, ConfirmDialogTrigger } from '@setsuna-desktop/renderer-ui';
-import { MessageSquare, PenTool, Trash2, Undo2 } from 'lucide-react';
+import { MessageSquare, SwatchBook, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { createDesktopRuntimeClient } from '../../../services/runtime-client/client.js';
 import { notifyDesignConversationArchiveChanged, observeDesignConversationArchives } from '../../../services/runtime-client/designConversationArchives.js';
@@ -104,7 +104,7 @@ export function ArchivedThreadsSettings({
           // Owned chats need a draft, and legacy chats need a project to appear in history.
           const canRestore = thread.featureId !== 'design' || Boolean(thread.origin ? thread.origin.entityId : thread.projectId);
           return (
-            <ArchiveRow key={thread.id} title={title} icon={thread.featureId === 'design' ? <PenTool size={18} /> : <MessageSquare size={18} />}
+            <ArchiveRow key={thread.id} title={title} icon={thread.featureId === 'design' ? <SwatchBook size={18} /> : <MessageSquare size={18} />}
               metadata={t('settings.archives.messagesUpdated', { count: thread.messageCount, date: formatSettingsDate(thread.updatedAt, locale) })}
               actions={<>
                 {canRestore && <Button variant="ghost" icon={<Undo2 size={14} />} disabled={busy}

@@ -1,6 +1,8 @@
 .app-sidebar-navigation {
   --app-navigation-glyph-size: 16px;
-  --app-navigation-shortcut-size: calc(var(--app-navigation-glyph-size) + var(--app-sidebar-row-padding) * 2);
+  --app-navigation-shortcut-padding: 4px;
+  --app-navigation-shortcut-size: calc(var(--app-navigation-glyph-size) + var(--app-navigation-shortcut-padding) * 2);
+  --app-navigation-shortcut-radius: 6px;
   display: grid;
   grid-column: 1;
   grid-row: 1 / -1;
@@ -9,7 +11,7 @@
   align-items: center;
   height: var(--app-sidebar-navigation-height);
   min-width: 0;
-  padding: 4px var(--app-sidebar-gutter) 8px;
+  padding: 2px var(--app-sidebar-gutter) 6px;
   overflow: hidden;
   z-index: 3;
   background: var(--app-sidebar-bg);
@@ -34,8 +36,12 @@
 }
 
 .app-sidebar-navigation > .app-navigation__shortcuts {
-  /* 导航左缘是菜单锚点。按钮自带内边距，只补足图标所需的剩余留白。 */
-  padding-inline: calc(var(--app-sidebar-icon-inset) - var(--app-sidebar-row-padding));
+  /* 导航左右外缘与侧栏内容边距对齐，图标与触发按钮保持紧凑间距。 */
+  padding-inline: 0;
+}
+
+.app-sidebar-navigation .app-navigation__pinned-items {
+  gap: 4px;
 }
 
 .app-sidebar-navigation :is(.app-navigation__pinned-items, .app-navigation__pinned-item) {
@@ -129,7 +135,7 @@
   width: var(--app-navigation-shortcut-size, 26px);
   min-width: var(--app-navigation-shortcut-size, 26px);
   height: var(--app-navigation-shortcut-size, 26px);
-  border-radius: var(--app-toolbar-control-radius);
+  border-radius: var(--app-navigation-shortcut-radius, var(--app-toolbar-control-radius));
 }
 
 .app-navigation__pinned-item .app-navigation__button > svg {
@@ -255,6 +261,14 @@
   padding: 0;
   border: 0;
   color: var(--app-text-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.app-navigation__menu-row:is(:hover, :focus-within):not(:has(> [data-dragging='true'])) > .app-navigation__pin.sd-button {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .app-navigation__pin.sd-button[aria-pressed='true'] {

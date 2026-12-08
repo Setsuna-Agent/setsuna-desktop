@@ -1,8 +1,8 @@
-import { Blocks, Clock3, GitPullRequestArrow, Home, PenTool, Settings } from 'lucide-react';
+import { Blocks, Clock3, GitPullRequestArrow, Home, Settings, SwatchBook } from 'lucide-react';
 
 const outlineIcons = {
   chat: Home,
-  design: PenTool,
+  design: SwatchBook,
   'pull-requests': GitPullRequestArrow,
   automation: Clock3,
   capabilities: Blocks,
@@ -11,7 +11,11 @@ const outlineIcons = {
 
 export type AppNavigationIconName = keyof typeof outlineIcons;
 
-export function AppNavigationIcon({ name }: { name: AppNavigationIconName }) {
+export function AppNavigationIcon({ name, size = 18, className }: {
+  name: AppNavigationIconName;
+  size?: number;
+  className?: string;
+}) {
   const OutlineIcon = outlineIcons[name];
-  return <OutlineIcon size={18} aria-hidden="true" focusable="false" />;
+  return <OutlineIcon size={size} className={className} aria-hidden="true" focusable="false" />;
 }

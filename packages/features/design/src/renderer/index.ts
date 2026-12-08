@@ -8,7 +8,10 @@ export { designAssetsCapability, designClientCapability, type DesignAssets, type
 export { DesignDocumentSurface } from './DesignDocumentSurface.js';
 export { listDesignStorageResources, cleanDesignStorageResources, designStorageResourceKey, type DesignStorageResource } from './catalog/local-design-resources.js';
 export type { DesignWorkspaceProps } from './DesignWorkspace.js';
-export { designHomeFilterForLocation, designHomeFilterForProjects, type DesignHomeFilter, type DesignWorkspaceLocation } from './catalog/design-workspace-location.js';
+export {
+  designHomeFilterForLocation, designHomeFilterForProjects, resolveDesignCanvasLocation,
+  type DesignHomeFilter, type DesignWorkspaceLocation,
+} from './catalog/design-workspace-location.js';
 export { DesignWorkspaceSurface } from './DesignWorkspaceSurface.js';
 export { DesignUiHostContext, type DesignShortcutSettingsProps } from './context/design-ui-host.js';
 

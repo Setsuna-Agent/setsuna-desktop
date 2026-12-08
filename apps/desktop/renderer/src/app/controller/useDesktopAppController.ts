@@ -44,7 +44,7 @@ import { useConversationDebugFeatureEnabled } from '../../composition/Conversati
 import { useUsageFeatureInvalidation } from '../../composition/UsageFeatureBoundary.js';
 import { useCapabilitiesRefreshCoordinator } from '../../composition/CapabilitiesRefreshBoundary.js';
 import { useReviewFeatureService } from '../../composition/ReviewFeatureBoundary.js';
-import { designHomeFilterForLocation, useDesignClient } from '../../composition/design/DesignFeatureBoundary.js';
+import { designHomeFilterForLocation, resolveDesignCanvasLocation, useDesignClient } from '../../composition/design/DesignFeatureBoundary.js';
 import type { RuntimeTurnSettlement } from '../../services/runtime-client/useRuntimeThreadState.js';
 import { useDesktopNavigation } from './useDesktopNavigation.js';
 import { useDesignWindowSession } from './useDesignWindowSession.js';
@@ -378,7 +378,18 @@ export function useDesktopAppController() {
     });
   }, [claimConversationSessionForThread, reviewRequests, runtime]);
 
-  const shellSidebarState = resolveShellSidebarState(activeView, sidebarCollapsed);
+  const designProjects = useMemo(() => {
+    const allProjects = new Map(projects.map((project) => [project.id, project]));
+    for (const source of designSources) if (!allProjects.has(source.id)) allProjects.set(source.id, source);
+    if (activeWorkspace && activeWorkspace.id === designLocation?.projectId && !allProjects.has(activeWorkspace.id)) {
+      allProjects.set(activeWorkspace.id, activeWorkspace);
+    }
+    return [...allProjects.values()];
+  }, [activeWorkspace, designLocation?.projectId, designSources, projects]);
+  const designCanvasOpen = activeView === 'design' && Boolean(resolveDesignCanvasLocation(designLocation, designProjects));
+  const designHomeActive = activeView === 'design' && !designCanvasOpen;
+  const hasPageSidebar = usesSplitWorkbench(activeView) || designHomeActive;
+  const shellSidebarState = resolveShellSidebarState(activeView, sidebarCollapsed, designHomeActive);
   const shellStyle = {
     '--app-sidebar-width': shellSidebarState.reservesLayout ? `${sidebarWidth}px` : '0px',
     '--app-topbar-sidebar-width': shellSidebarState.reservesLayout ? `${sidebarWidth}px` : '0px',
@@ -393,7 +404,7 @@ export function useDesktopAppController() {
   const shellClassName = [
     activeView === 'chat' ? 'app-shell--chat' : '',
     activeView === 'settings' ? 'desktop-agent-page--settings-open' : '',
-    usesSplitWorkbench(activeView) ? 'app-shell--split-content' : '',
+    hasPageSidebar ? 'app-shell--split-content' : '',
     workspaceViewVisible && workspaceSinglePane ? 'desktop-agent-page--workspace-focused' : '',
     shellSidebarState.collapsed ? 'desktop-agent-page--sidebar-collapsed' : '',
     bottomPanelVisible ? 'desktop-agent-page--bottom-panel-open' : '',
@@ -418,10 +429,13 @@ export function useDesktopAppController() {
     chatActions,
     clearCapabilitySelectionRequest,
     composerKey,
+    designCanvasOpen,
+    designHomeActive,
     designLocation,
-    designSources,
+    designProjects,
     draft,
     globalThreads,
+    hasPageSidebar,
     handleSidebarResizeStep,
     handleSidebarResizeStart,
     handleTerminalResizeStep,
@@ -470,9 +484,9 @@ export function useDesktopAppController() {
   };
 }
 
-export function resolveShellSidebarState(activeView: MainView, sidebarCollapsed: boolean) {
+export function resolveShellSidebarState(activeView: MainView, sidebarCollapsed: boolean, hasDesignSidebar = false) {
   if (activeView === 'settings') return { collapsed: false, reservesLayout: true };
-  const hasSidebar = usesSplitWorkbench(activeView);
+  const hasSidebar = usesSplitWorkbench(activeView) || (activeView === 'design' && hasDesignSidebar);
   return {
     collapsed: !hasSidebar || sidebarCollapsed,
     reservesLayout: hasSidebar && !sidebarCollapsed,

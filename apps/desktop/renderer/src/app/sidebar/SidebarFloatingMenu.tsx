@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { MenuSurface } from '@setsuna-desktop/renderer-ui';
 import { focusMenuItem, menuFocusIntent } from '../../shared/lib/menuFocus.js';
 import { pageScaleInverse, zoomedPortalPosition } from '../../shared/lib/zoomedPortalPosition.js';
-import { sidebarMenuAnchorRect } from './SidebarMenuContext.js';
 
 const MENU_WIDTH = 138;
 
@@ -26,15 +25,13 @@ export function SidebarFloatingMenu({
   useLayoutEffect(() => {
     if (!open) return undefined;
     const updatePosition = () => {
-      const trigger = triggerRef.current;
-      const row = trigger?.closest('.desktop-agent-project') ?? trigger;
-      const rect = !anchorPoint && row ? sidebarMenuAnchorRect(row) : null;
-      const point = anchorPoint ?? (rect && { x: rect.left, y: rect.bottom });
-      if (!point) return;
+      const rect = !anchorPoint ? triggerRef.current?.getBoundingClientRect() : null;
+      if (!anchorPoint && !rect) return;
 
       setPosition(zoomedPortalPosition({
-        anchorX: point.x,
-        anchorY: point.y,
+        anchorX: anchorPoint?.x ?? (rect?.left ?? 0),
+        anchorY: anchorPoint?.y ?? (rect?.bottom ?? 0),
+        horizontalAlign: 'start',
         menuHeight: menuRef.current?.offsetHeight ?? 0,
         menuWidth: menuRef.current?.offsetWidth ?? MENU_WIDTH,
         offsetY: anchorPoint ? 0 : 6,

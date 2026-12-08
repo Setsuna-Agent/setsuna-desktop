@@ -8,12 +8,14 @@ import { useSidebarReorder } from './useSidebarReorder.js';
 
 // One shortcut with its insets and both scroll arrows.
 export function SidebarNavigationFooter({ items, menu, dragHandle }: {
-  items: readonly { id: string; button: ReactNode }[];
+  items: readonly { id: string; fixed?: boolean; button: ReactNode }[];
   menu: ReactNode;
   dragHandle?: ReactNode;
 }) {
   const { t } = useI18n();
-  const order = useSidebarOrder('navigation-shortcuts', items);
+  const fixedItems = items.filter((item) => item.fixed);
+  const movableItems = items.filter((item) => !item.fixed);
+  const order = useSidebarOrder('navigation-shortcuts', movableItems);
   const reorder = useSidebarReorder(order.items.map((item) => item.id), order.move, 'horizontal');
   const dragPreview = useNativeDragPreview();
   const railRef = useRef<HTMLDivElement>(null);
@@ -94,6 +96,11 @@ export function SidebarNavigationFooter({ items, menu, dragHandle }: {
       ) : null}
       <div className="app-navigation__pinned" id={viewportId} ref={viewportRef} onScroll={measure}>
         <div className="app-navigation__pinned-items sidebar-reorder-list" ref={itemsRef}>
+          {fixedItems.map(({ id, button }) => (
+            <div key={id} className="app-navigation__pinned-item">
+              {button}
+            </div>
+          ))}
           {order.items.map(({ id, button }) => (
             <div key={id} className="app-navigation__pinned-item" {...reorder.rowProps(id)}
               draggable={order.items.length > 1} onDragStart={(event) => {

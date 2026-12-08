@@ -4,7 +4,7 @@ import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/co
 import { composeRendererMessages } from '@setsuna-desktop/feature-core/renderer';
 import { runtimeActivityRendererFeature } from '@setsuna-desktop/feature-runtime-activity/renderer';
 import { act, cleanup, fireEvent, render as renderUi, renderHook, screen, within } from '@testing-library/react';
-import { createElement, createRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentSidebar } from '../../../../src/app/sidebar/AgentSidebar.js';
 import { ToastProvider } from '../../../../src/app/providers/ToastProvider.js';
@@ -282,8 +282,6 @@ function sidebarProps(project: WorkspaceProject): ComponentProps<typeof AgentSid
     projectActionMenuId: null,
     projects: [project],
     projectsCollapsed: false,
-    searchOpen: false,
-    searchTriggerRef: createRef<HTMLButtonElement>(),
     sessionsCollapsed: false,
     threadActionMenuId: null,
     threadsByProjectId: new Map(),
@@ -293,6 +291,7 @@ function sidebarProps(project: WorkspaceProject): ComponentProps<typeof AgentSid
     onCreateCurrentThread: noop,
     onCreateGlobalThread: noop,
     onCreateProjectThread: noop,
+    onOpenDesign: noop,
     onEditProject: noop,
     onRemoveProject: noop,
     threadMenu: { canFork: false, canCreateWorktree: false, apps: [],
@@ -307,7 +306,6 @@ function sidebarProps(project: WorkspaceProject): ComponentProps<typeof AgentSid
     onSelectThread: noop,
     onToggleProjectActions: noop,
     onToggleProjectsCollapsed: noop,
-    onToggleSearch: noop,
     onToggleSessionsCollapsed: noop,
     onToggleThreadActions: noop,
     onToggleThreadPin: noop,

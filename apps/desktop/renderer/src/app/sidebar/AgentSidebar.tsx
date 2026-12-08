@@ -4,18 +4,17 @@ import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/co
 import {
   ChevronDown,
   FolderPlus,
-  Search,
   SquarePen,
 } from 'lucide-react';
 import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type Ref,
 } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { AppNavigationIcon } from '../layout/AppNavigationIcon.js';
 import { SidebarCollapsibleContent } from './SidebarCollapsibleContent.js';
 import { SidebarMenuOpenContext } from './SidebarMenuContext.js';
 import { SidebarThreadList } from './SidebarThreadList.js';
@@ -41,8 +40,6 @@ export function AgentSidebar({
   projectActionMenuId,
   projects,
   projectsCollapsed,
-  searchOpen,
-  searchTriggerRef,
   sessionsCollapsed,
   threadActionMenuId,
   threadsByProjectId,
@@ -54,6 +51,7 @@ export function AgentSidebar({
   onCreateCurrentThread,
   onCreateGlobalThread,
   onCreateProjectThread,
+  onOpenDesign,
   onEditProject,
   onRemoveProject,
   onResizeStep,
@@ -63,7 +61,6 @@ export function AgentSidebar({
   onSelectThread,
   onToggleProjectActions,
   onToggleProjectsCollapsed,
-  onToggleSearch,
   onToggleSessionsCollapsed,
   onToggleThreadActions,
   onToggleThreadPin,
@@ -74,11 +71,11 @@ export function AgentSidebar({
 }: {
   activeProjectId: string | null;
   activeThreadId?: string | null;
-  /** Feature-provided shortcuts below the new chat and search rows. */
+  /** Feature-provided shortcuts below the new chat and design rows. */
   assistantEntries?: ReactNode;
   collapsed?: boolean;
   runningThreadId?: string | null;
-  activeView: 'chat' | 'capabilities' | 'pull-requests';
+  activeView: 'chat' | 'design' | 'capabilities' | 'pull-requests';
   collapsedProjectIds: Set<string>;
   forceExpandedProjectIds: Set<string>;
   globalThreads: RuntimeThreadSummary[];
@@ -89,8 +86,6 @@ export function AgentSidebar({
   projectActionMenuId: string | null;
   projects: WorkspaceProject[];
   projectsCollapsed: boolean;
-  searchOpen: boolean;
-  searchTriggerRef: Ref<HTMLButtonElement>;
   sessionsCollapsed: boolean;
   threadActionMenuId: string | null;
   threadsByProjectId: Map<string, RuntimeThreadSummary[]>;
@@ -102,6 +97,7 @@ export function AgentSidebar({
   onCreateCurrentThread: () => void;
   onCreateGlobalThread: () => void;
   onCreateProjectThread: (projectId: string) => void;
+  onOpenDesign: () => void;
   onEditProject: (project: WorkspaceProject) => void;
   onRemoveProject: (project: WorkspaceProject) => void;
   onResizeStep: (delta: number) => void;
@@ -111,7 +107,6 @@ export function AgentSidebar({
   onSelectThread: (threadId: string) => void;
   onToggleProjectActions: (projectId: string) => void;
   onToggleProjectsCollapsed: () => void;
-  onToggleSearch: () => void;
   onToggleSessionsCollapsed: () => void;
   onToggleThreadActions: (threadId: string) => void;
   onToggleThreadPin: (thread: RuntimeThreadSummary) => void;
@@ -147,11 +142,15 @@ export function AgentSidebar({
             <span className="desktop-agent-command__label">{t('app.newChat')}</span>
           </Button>
         </ShortcutTooltip>
-        <ShortcutTooltip commandId="app.searchChats" label={t('sidebar.search')} placement="bottom">
-          <Button ref={searchTriggerRef} variant="ghost" className="desktop-agent-command"
-            aria-haspopup="dialog" aria-expanded={searchOpen} onClick={onToggleSearch}>
-            <Search className="desktop-agent-command__icon" size={16} aria-hidden="true" />
-            <span className="desktop-agent-command__label">{t('sidebar.search')}</span>
+        <ShortcutTooltip commandId="app.openDesign" label={t('feature.design.workspace')} placement="bottom">
+          <Button
+            variant="ghost"
+            className={`desktop-agent-command${activeView === 'design' ? ' is-active' : ''}`}
+            aria-current={activeView === 'design' ? 'page' : undefined}
+            onClick={onOpenDesign}
+          >
+            <AppNavigationIcon name="design" size={16} className="desktop-agent-command__icon" />
+            <span className="desktop-agent-command__label">{t('feature.design.workspace')}</span>
           </Button>
         </ShortcutTooltip>
         {assistantEntries}

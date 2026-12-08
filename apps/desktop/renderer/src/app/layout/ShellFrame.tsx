@@ -5,6 +5,7 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconButton } from '../../shared/ui/primitives.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { appRouteTopbarSlotId } from '../../shared/ui/AppRouteTopbarPortal.js';
+import type { SidebarContentTransition } from './useSidebarContentTransition.js';
 import { useDesktopWindowState } from './useDesktopWindowState.js';
 
 export function ShellFrame({
@@ -13,6 +14,7 @@ export function ShellFrame({
   rootRef,
   style,
   sidebarCollapsed = false,
+  sidebarTransition,
   onToggleSidebar,
   showSidebarToggle = true,
   navigation,
@@ -30,6 +32,7 @@ export function ShellFrame({
   rootRef?: Ref<HTMLDivElement>;
   style?: CSSProperties;
   sidebarCollapsed?: boolean;
+  sidebarTransition?: SidebarContentTransition;
   onToggleSidebar?: () => void;
   showSidebarToggle?: boolean;
   navigation?: ReactNode;
@@ -77,7 +80,7 @@ export function ShellFrame({
   const workspaceHeader = <div className="app-topbar__workspace">{workspaceToolbar}</div>;
 
   return (
-    <div ref={rootRef} className={rootClassName} style={style}>
+    <div ref={rootRef} className={rootClassName} style={style} data-sidebar-transition={sidebarTransition}>
       <header className="app-topbar">
         <div className="app-topbar__brand">
           <TitlebarNavigation

@@ -1,5 +1,5 @@
 import { ToastNotice } from '@setsuna-desktop/renderer-ui';
-import { Brush, MessagesSquare, PenTool } from 'lucide-react';
+import { Brush, MessagesSquare, SwatchBook } from 'lucide-react';
 import { useState } from 'react';
 import { useDesktopDataRoot } from '../../../app/providers/DesktopDataRootProvider.js';
 import { useDesignClient } from '../../../composition/design/design-client-context.js';
@@ -32,7 +32,7 @@ function StorageSettingsContent({ dataRoot }: { dataRoot?: string }) {
         icon={<MessagesSquare size={14} aria-hidden="true" />}
         disabled={!threadsReady || working} onClick={() => setDialog('history')} />
       <SettingsNavigationRow label={t('storage.cleanDesign')}
-        icon={<PenTool size={14} aria-hidden="true" />}
+        icon={<SwatchBook size={14} aria-hidden="true" />}
         disabled={working || !dataRoot || !design} onClick={() => setDialog('design')} />
       <SettingsNavigationRow label={t('storage.cachesAndLogs')}
         icon={<Brush size={14} aria-hidden="true" />}

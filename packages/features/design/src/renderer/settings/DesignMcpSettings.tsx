@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, Cpu, FileText, GitCompare, Image as ImageIcon, Layers, PenTool, Plus, Ruler } from 'lucide-react';
+import { ChevronDown, Copy, Cpu, FileText, GitCompare, Image as ImageIcon, Layers, Plus, Ruler, SwatchBook } from 'lucide-react';
 import { useContext, useEffect, useId, useState } from 'react';
 import type { RendererFeatureMessageKey, RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Switch, useToast } from '@setsuna-desktop/renderer-ui';
@@ -71,7 +71,7 @@ export function DesignMcpSettings({ bridge, copyText, translate: t }: Readonly<{
   return <>
     <section className="design-settings__mcp-card" aria-labelledby={serviceNameId}>
       <header className="design-settings__mcp-card-header">
-        <span className="design-settings__mcp-card-icon" aria-hidden="true"><PenTool size={20} /></span>
+        <span className="design-settings__mcp-card-icon" aria-hidden="true"><SwatchBook size={20} /></span>
         <div>
           <h2>
             <Button variant="ghost" size="small" className="design-settings__mcp-service-name" title={copyNameLabel} aria-label={copyNameLabel}

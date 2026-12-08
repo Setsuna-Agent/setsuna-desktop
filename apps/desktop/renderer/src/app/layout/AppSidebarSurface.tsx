@@ -1,5 +1,5 @@
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
-import type { PointerEvent as ReactPointerEvent, Ref } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { DesktopNavigationState } from '../controller/useDesktopNavigation.js';
 import { AgentSidebar } from '../sidebar/AgentSidebar.js';
 import { AssistantSidebarEntry } from '../../composition/assistants/AssistantSidebarEntry.js';
@@ -10,6 +10,7 @@ import type { PinnedProjectsState } from '../sidebar/usePinnedProjects.js';
 import type { MainView } from '../types.js';
 
 export function AppSidebarSurface({
+  visible,
   assistantEntry,
   threadMenu,
   pins,
@@ -21,16 +22,17 @@ export function AppSidebarSurface({
   globalThreads,
   navigation,
   projects,
-  searchTriggerRef,
   sidebarCollapsed,
   threadsByProjectId,
   width,
   maxWidth,
   minWidth,
+  onOpenDesign,
   onResizeStep,
   onResizeStart,
   onOpenThreadInNewWindow,
 }: {
+  visible?: boolean;
   assistantEntry: AssistantConversationEntry;
   threadMenu: ThreadMenuState;
   pins: PinnedThreadsState;
@@ -42,29 +44,31 @@ export function AppSidebarSurface({
   globalThreads: RuntimeThreadSummary[];
   navigation: DesktopNavigationState;
   projects: WorkspaceProject[];
-  searchTriggerRef: Ref<HTMLButtonElement>;
   sidebarCollapsed: boolean;
   threadsByProjectId: Map<string, RuntimeThreadSummary[]>;
   width: number;
   maxWidth: number;
   minWidth: number;
+  onOpenDesign: () => void;
   onResizeStep: (delta: number) => void;
   onResizeStart: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onOpenThreadInNewWindow: (threadId: string) => void;
 }) {
   const { pinnedThreadIds, pinnedThreads, togglePinnedThread } = pins;
   const { pinnedProjectIds, pinnedProjects, togglePinnedProject } = projectPins;
-  if (activeView !== 'chat') return null;
+  const shouldRender = visible ?? activeView === 'chat';
+  if (!shouldRender) return null;
+  const chatActive = activeView === 'chat';
 
   return (
     <AgentSidebar
       threadMenu={threadMenu}
-      activeProjectId={activeProjectId}
-      activeThreadId={activeThreadId}
+      activeProjectId={chatActive ? activeProjectId : null}
+      activeThreadId={chatActive ? activeThreadId : null}
       collapsed={sidebarCollapsed}
       runningThreadId={runningThreadId}
-      activeView="chat"
-      assistantEntries={<AssistantSidebarEntry activeThreadId={activeThreadId} entry={assistantEntry} />}
+      activeView={activeView === 'design' ? 'design' : 'chat'}
+      assistantEntries={<AssistantSidebarEntry activeThreadId={chatActive ? activeThreadId : null} entry={assistantEntry} />}
       collapsedProjectIds={navigation.collapsedProjectIds}
       forceExpandedProjectIds={navigation.forceExpandedProjectIds}
       globalThreads={globalThreads}
@@ -77,8 +81,6 @@ export function AppSidebarSurface({
       projectActionMenuId={navigation.projectActionMenuId}
       projects={projects}
       projectsCollapsed={navigation.projectsCollapsed}
-      searchOpen={navigation.sidebarSearchOpen}
-      searchTriggerRef={searchTriggerRef}
       sessionsCollapsed={navigation.sessionsCollapsed}
       threadActionMenuId={navigation.threadActionMenuId}
       threadsByProjectId={threadsByProjectId}
@@ -99,6 +101,7 @@ export function AppSidebarSurface({
       onCreateProjectThread={(projectId) => {
         navigation.startProjectThread(projectId);
       }}
+      onOpenDesign={onOpenDesign}
       onEditProject={navigation.editProject}
       onRemoveProject={(project) => {
         navigation.setProjectActionMenuId(null);
@@ -111,7 +114,6 @@ export function AppSidebarSurface({
       onSelectThread={(threadId) => void navigation.selectThread(threadId)}
       onToggleProjectActions={(projectId) => navigation.setProjectActionMenuId((current) => (current === projectId ? null : projectId))}
       onToggleProjectsCollapsed={() => navigation.setProjectsCollapsed((value) => !value)}
-      onToggleSearch={() => navigation.sidebarSearchOpen ? navigation.closeSidebarSearch() : navigation.openSidebarSearch()}
       onToggleSessionsCollapsed={() => navigation.setSessionsCollapsed((value) => !value)}
       onToggleThreadActions={(threadId) => navigation.setThreadActionMenuId((current) => (current === threadId ? null : threadId))}
       onOpenThreadInNewWindow={onOpenThreadInNewWindow}
