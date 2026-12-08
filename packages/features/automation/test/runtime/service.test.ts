@@ -162,7 +162,11 @@ describe('local scheduled conversations', () => {
     await Promise.all([f.service.tick(), f.service.tick(), f.service.tick()]);
     expect(f.host.startRun).toHaveBeenCalledTimes(1);
     expect(f.host.createExecutionThread).toHaveBeenCalledWith(expect.objectContaining({ id: task.id, projectId: 'iriya' }));
-    expect(f.host.startRun).toHaveBeenCalledWith(expect.stringMatching(/^execution_/u), expect.objectContaining({ input: f.draft.prompt, modelSelection: { providerId: 'provider', modelId: 'model' } }));
+    expect(f.host.startRun).toHaveBeenCalledWith(
+      expect.stringMatching(/^execution_/u),
+      expect.objectContaining({ input: f.draft.prompt, modelSelection: { providerId: 'provider', modelId: 'model' } }),
+      { id: task.id, title: task.title },
+    );
     const stored = JSON.parse(await readFile(path.join(f.host.dataDir, 'features', 'automation', 'tasks.json'), 'utf8'));
     expect(stored.tasks[0]).toMatchObject({ id: task.id, projectId: 'iriya', nextRunAt: '2026-09-30T00:20:00.000Z', runs: [{ status: 'running', turnId: expect.any(String) }] });
   });

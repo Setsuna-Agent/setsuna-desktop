@@ -62,7 +62,7 @@ import { RuntimeModelStreamEventPublisher } from './runtime-model-stream-event-p
 import { RuntimeSamplingContextBuilder } from './runtime-sampling-context-builder.js';
 import { createRuntimeThreadTitleGenerationHost } from './runtime-thread-title-generation-host.js';
 import { ThreadBusyError, ThreadNotArchivedError, TurnCancelledError } from './runtime-turn-errors.js';
-import { RuntimeTurnRunFactory, type RuntimeMailboxExecutionOptions } from './runtime-turn-run-factory.js';
+import { RuntimeTurnRunFactory, type RuntimeMailboxExecutionOptions, type RuntimeRegularTurnExecutionOptions } from './runtime-turn-run-factory.js';
 import { ThreadMutationAdmissions } from './thread-mutation-admissions.js';
 
 export type { AgentLoopOptions } from './agent-loop-options.js';
@@ -360,7 +360,7 @@ export class AgentLoop {
   }
 
   /** Busy threads persist input in the queue; admitted turns execute asynchronously. */
-  async startTurn(threadId: string, input: SendTurnInput, execution: { unattended?: boolean } = {}): Promise<StartTurnResponse> {
+  async startTurn(threadId: string, input: SendTurnInput, execution: Omit<RuntimeRegularTurnExecutionOptions, 'queuedInputId'> = {}): Promise<StartTurnResponse> {
     // Only trusted runtime callers can supply execution policy; it is never parsed from HTTP input.
     if (execution.unattended) return this.startPreparedTurn(threadId, 'regular', () => this.turnRuns.createRegular(threadId, input, execution));
     return this.withThreadMutation(threadId, async () => {

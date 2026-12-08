@@ -10,7 +10,6 @@ import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
 import { SidebarThreadHoverCard } from './SidebarThreadHoverCard.js';
 import { SidebarThreadTitle } from './SidebarThreadTitle.js';
 import { SidebarThreadWorktreeBadge } from './SidebarThreadWorktreeBadge.js';
-import { SidebarThreadAutomationBadge } from './SidebarThreadAutomationBadge.js';
 import { useSidebarThreadDrag } from './useSidebarThreadDrag.js';
 import type { SidebarReorder } from './useSidebarReorder.js';
 
@@ -146,6 +145,7 @@ export function SidebarThreadRow({
           className="desktop-agent-session__select"
           data-sidebar-thread-id={thread.id}
           aria-current={selected ? 'page' : undefined}
+          aria-description={thread.origin?.featureId === 'automation' ? t('feature.automation.title') : undefined}
           type="button"
           draggable
           onDragStart={(event) => {
@@ -158,7 +158,6 @@ export function SidebarThreadRow({
         >
           <SidebarThreadTitle hovered={hovered && !hoverDisabled} title={thread.title} />
           <SidebarThreadWorktreeBadge thread={thread} />
-          <SidebarThreadAutomationBadge thread={thread} />
         </Button>
         {meta}
         {selected ? (

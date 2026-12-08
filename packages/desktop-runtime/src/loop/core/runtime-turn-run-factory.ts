@@ -26,6 +26,11 @@ import {
 } from './runtime-thread-model.js';
 
 export type RuntimeTurnThinkingOptions = Pick<ModelRequest, 'thinking' | 'reasoningEffort'>;
+export type RuntimeRegularTurnExecutionOptions = {
+  queuedInputId?: string;
+  unattended?: boolean;
+  automationTask?: RuntimeMessage['automationTask'];
+};
 export type RuntimeMailboxExecutionOptions = Pick<SendTurnInput, 'thinking' | 'thinkingEffort'> & {
   unattended?: boolean;
   threadMessageTurn?: boolean;
@@ -34,6 +39,7 @@ export type RuntimeMailboxExecutionOptions = Pick<SendTurnInput, 'thinking' | 't
 export type RuntimeTurnExecutionOptions = {
   userInitiated?: boolean;
   unattended?: boolean;
+  automationTask?: RuntimeMessage['automationTask'];
   clientId?: string;
   includeUserMessageInModel?: boolean;
   inputKind?: RuntimeMessage['inputKind'];
@@ -106,7 +112,7 @@ export class RuntimeTurnRunFactory {
   async createRegular(
     threadId: string,
     input: SendTurnInput,
-    execution: { queuedInputId?: string; unattended?: boolean } = {},
+    execution: RuntimeRegularTurnExecutionOptions = {},
   ): Promise<{ turnId: string; done: Promise<void> }> {
     const text = input.input.trim();
     let attachments = this.options.normalizeAttachments(input.attachments);
@@ -138,6 +144,7 @@ export class RuntimeTurnRunFactory {
         clientId: input.clientId,
         queuedInputId: execution.queuedInputId,
         unattended: execution.unattended,
+        automationTask: execution.automationTask ? { ...execution.automationTask } : undefined,
         runtimeContextMessages: execution.unattended ? unattendedTurnContext(turnId, this.options.clock.now().toISOString()) : undefined,
         taskKind: 'regular',
       },

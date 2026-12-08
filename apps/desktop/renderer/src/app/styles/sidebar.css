@@ -48,7 +48,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--desktop-agent-row-gap);
-  padding: 8px var(--app-sidebar-row-gutter);
+  padding: 0 var(--app-sidebar-row-gutter) 8px;
   background: var(--app-sidebar-bg);
 }
 
@@ -137,7 +137,7 @@
 }
 
 .app-workbench:has(> .app-sidebar-navigation:not(:empty)) .desktop-agent-sidebar__body {
-  --sidebar-footer-fade: 16px;
+  --sidebar-footer-fade: 10px;
 
   /* Give the last row room to scroll completely above the fade. */
   padding-block-end: var(--sidebar-footer-fade);
@@ -351,7 +351,7 @@
 
 /* 纯标题行保留完整文字宽度；出现任一行尾图标时整组一次性内收。 */
 .desktop-agent-session:where(:hover, .is-menu-open, .is-running, [data-overlay-open], :has(:focus-visible, [data-overlay-open])),
-.desktop-agent-session:has(.desktop-agent-thread-worktree-badge, .desktop-agent-thread-origin-badge),
+.desktop-agent-session:has(.desktop-agent-thread-worktree-badge),
 .desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active {
   padding-inline-end: calc(var(--desktop-agent-row-action-inset) + var(--app-sidebar-icon-inset));
 }

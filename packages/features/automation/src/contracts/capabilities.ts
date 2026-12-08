@@ -15,7 +15,7 @@ export interface AutomationRuntimeHost {
   listProjects(): Promise<AutomationProject[]>;
   listModels(): Promise<AutomationModel[]>;
   defaultModel(threadId: string): Promise<RuntimeConfiguredModelReference | undefined>;
-  startRun(threadId: string, input: SendTurnInput): Promise<string>;
+  startRun(threadId: string, input: SendTurnInput, task: Pick<AutomationTask, 'id' | 'title'>): Promise<string>;
   runStatus(run: AutomationRun): Promise<Pick<AutomationRun, 'status' | 'error'>>;
 }
 
