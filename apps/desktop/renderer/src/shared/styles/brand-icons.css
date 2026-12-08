@@ -62,14 +62,16 @@
   font-size: 11px;
 }
 
-:root[data-theme='dark'] .brand-icon-mark.is-monochrome img {
-  filter: invert(1);
-}
+@scope (:root[data-theme='dark'], [data-ui-theme='dark']) to ([data-ui-theme]) {
+  .brand-icon-mark.is-monochrome img {
+    filter: invert(1);
+  }
 
-:root[data-theme='dark'] .brand-icon-mark img.is-light-variant {
-  display: none;
-}
+  .brand-icon-mark img.is-light-variant {
+    display: none;
+  }
 
-:root[data-theme='dark'] .brand-icon-mark img.is-dark-variant {
-  display: block;
+  .brand-icon-mark img.is-dark-variant {
+    display: block;
+  }
 }

@@ -2,7 +2,7 @@ import { Dialog as Primitive } from 'radix-ui';
 import { ChevronLeft, ChevronRight, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { IconButton } from './button.js';
-import { overlayContainer } from './portal.js';
+import { overlayContainer, useUiTheme } from './portal.js';
 import { useUiLabels } from './locale.js';
 import { cn } from './utils.js';
 import { Dropdown, type MenuProps } from './menu.js';
@@ -47,6 +47,7 @@ export function ImagePreview({ src = '', alt = '', className, previewMenu, onCon
 
 function ImageViewer({ images, index: initialIndex, onClose }: { images: PreviewImage[]; index: number; onClose(): void }) {
   const labels = useUiLabels();
+  const theme = useUiTheme();
   const [index, setIndex] = useState(initialIndex);
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -55,8 +56,8 @@ function ImageViewer({ images, index: initialIndex, onClose }: { images: Preview
   const changeImage = (next: number) => { setIndex(next); setScale(1); setRotation(0); };
   return <Primitive.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Primitive.Portal container={overlayContainer()}>
-      <Primitive.Overlay className="sd-image-viewer__overlay" />
-      <Primitive.Content className="sd-image-viewer" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); focus.current?.focus({ preventScroll: true }); }}
+      <Primitive.Overlay className="sd-image-viewer__overlay" data-ui-theme={theme} />
+      <Primitive.Content className="sd-image-viewer" data-ui-theme={theme} aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); focus.current?.focus({ preventScroll: true }); }}
         onKeyDown={(event) => {
           // Portalled menu keys still bubble through React; they must not switch the action's image.
           if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"]'))) return;

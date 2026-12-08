@@ -23,7 +23,7 @@ export function DesignPresetLibraryPreview({ source, colorScheme, documentRef, c
       </a>
     </nav>
     <div className="design-workspace__editor">
-      <DesignDocumentSurface libraryPreview={colorScheme} documentRef={libraryRef} expectedDocumentId={source.documentId}
+      <DesignDocumentSurface libraryPreview={colorScheme} colorScheme={colorScheme} documentRef={libraryRef} expectedDocumentId={source.documentId}
         client={client} visible={visible} watchDirectories={watchDirectories} onDocumentMissing={onClose} translate={t} />
     </div>
   </div>;

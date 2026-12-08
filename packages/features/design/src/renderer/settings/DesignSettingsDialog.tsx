@@ -117,7 +117,7 @@ function AppearanceSettings({ translate: t }: Translated) {
   const thumbnailsId = useId();
   const thumbnailsLabel = t('feature.design.settings.layerThumbnails');
   return <>
-    <PreviewChoices label={t('feature.design.settings.canvasTheme')} choices={designAppearances} value={settings.appearance}
+    <PreviewChoices label={t('feature.design.settings.editorTheme')} choices={designAppearances} value={settings.appearance}
       name={(appearance) => t(`feature.design.settings.theme.${appearance}`)} onChange={(appearance) => setSetting('appearance', appearance)}
       preview={(appearance) => <WorkspacePreview appearance={appearance} />} />
     <PreviewChoices label={t('feature.design.settings.toolbarPosition')} choices={designToolbarPositions} value={settings.toolbarPosition}

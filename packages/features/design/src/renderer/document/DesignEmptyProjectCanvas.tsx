@@ -11,7 +11,7 @@ export function DesignEmptyProjectCanvas({ toolbar, showEmptyState, translate: t
   return <div className="design-workspace__editing">
     {toolbar}
     <div className="design-editor__stage design-workspace__empty" role="region" aria-label={t('feature.design.canvas')}
-      data-design-background={settings.background} data-design-appearance={settings.appearance} data-design-grid={settings.grid}
+      data-design-background={settings.background} data-design-grid={settings.grid}
       style={{ '--design-grid-step': `${gridStep}px` } as CSSProperties}>
       {showEmptyState && <div className="design-workspace__empty-placeholder">
         <Frame size={24} strokeWidth={1.5} aria-hidden="true" />

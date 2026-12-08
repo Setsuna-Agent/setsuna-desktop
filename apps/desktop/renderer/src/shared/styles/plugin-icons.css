@@ -16,12 +16,14 @@
   display: none;
 }
 
-:root[data-theme='dark'] .desktop-plugin-icon__artwork.is-light-variant {
-  display: none;
-}
+@scope (:root[data-theme='dark'], [data-ui-theme='dark']) to ([data-ui-theme]) {
+  .desktop-plugin-icon__artwork.is-light-variant {
+    display: none;
+  }
 
-:root[data-theme='dark'] .desktop-plugin-icon__artwork.is-dark-variant {
-  display: block;
+  .desktop-plugin-icon__artwork.is-dark-variant {
+    display: block;
+  }
 }
 
 .desktop-skill-icon {

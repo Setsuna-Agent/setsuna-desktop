@@ -10,6 +10,7 @@ import { overlayContainer } from '../portal.js';
 export type ToastTone = 'error' | 'info' | 'success' | 'warning';
 export type ToastEntry = {
   durationMs: number | null; id: number; message: string; tone: ToastTone;
+  theme?: 'light' | 'dark';
   action?: { label: string; onClick(): void };
 };
 const icons = { error: AlertCircle, warning: AlertTriangle, success: CheckCircle2, info: Info };
@@ -44,6 +45,7 @@ function ToastItem({ entry, closeLabel, onDismiss }: { entry: ToastEntry; closeL
     };
   }, [entry.id, paused, onDismiss]);
   return <motion.div layout={!reduce} className={`sd-toast sd-toast--${entry.tone}`}
+    data-ui-theme={entry.theme}
     role={entry.tone === 'error' ? 'alert' : 'status'}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)}

@@ -4,6 +4,7 @@
   place-items: center;
   min-width: 0;
   min-height: 0;
+  background: var(--app-bg);
   color: var(--app-text-muted);
 }
 

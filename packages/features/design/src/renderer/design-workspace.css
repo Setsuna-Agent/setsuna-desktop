@@ -30,6 +30,11 @@
   pointer-events: none;
 }
 
+:is(.design-workspace[data-visible='false'], .design-workspace__editing[inert]) .design-canvas__toolbars {
+  /* Only visible toolbars should exclude their buttons from the native titlebar drag region. */
+  visibility: hidden;
+}
+
 .design-workspace__bar,
 .design-workspace__bar-fields,
 .design-workspace__library-header,
@@ -131,7 +136,7 @@
 
   .design-editor__body[data-toolbar-position='top'][data-layers] .design-canvas__toolbars {
     grid-template-columns: minmax(0, 1fr) var(--design-titlebar-actions-width);
-    column-gap: var(--design-titlebar-drag-width);
+    column-gap: var(--design-titlebar-tools-gap);
     padding-inline: var(--design-titlebar-tools-start) var(--design-titlebar-trailing-inset);
   }
 
