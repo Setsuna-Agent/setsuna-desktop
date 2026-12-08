@@ -145,6 +145,7 @@ async function cloneForkMessages(
 function cloneRuntimeMessage(message: RuntimeMessage, fileChangeRelocation?: ForkFileChangeRelocation): RuntimeMessage {
   return {
     ...message,
+    ...(message.automationTask ? { automationTask: { ...message.automationTask } } : {}),
     attachments: message.attachments?.map((attachment) => ({ ...attachment })),
     toolResultRef: message.toolResultRef ? { ...message.toolResultRef } : undefined,
     streamParts: message.streamParts?.map((part) => ({ ...part })),

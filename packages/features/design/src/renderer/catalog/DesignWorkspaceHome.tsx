@@ -29,7 +29,7 @@ const recentLimit = 5;
 const timeUnits = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]] as const;
 
 export function DesignWorkspaceHome({
-  client, scopeControls, createAction, files, fileRevision, showEmptyState, onOpen, onImportDrop, renderFileAction, visible, locale, translate: t,
+  client, scopeControls, createAction, files, fileRevision, showEmptyState, onOpen, onImportDrop, renderFileAction, renderHeader, visible, locale, translate: t,
 }: Readonly<{
   client: DesignClient;
   scopeControls: ReactNode;
@@ -42,6 +42,7 @@ export function DesignWorkspaceHome({
   onOpen(ref: DesignDocumentRef): void;
   onImportDrop(source: DesignImportSource): void;
   renderFileAction(file: DesignCatalogFile, section: DesignCatalogSection): ReactNode;
+  renderHeader?(content: ReactNode): ReactNode;
   translate: RendererTranslate;
 }>) {
   const [view, setView] = useDesignViewPreference('catalog');
@@ -67,6 +68,20 @@ export function DesignWorkspaceHome({
     return unit ? relativeTime.format(-Math.floor(seconds / unit[1]), unit[0]) : t('feature.design.catalog.justNow');
   }
 
+  const headerInTopbar = Boolean(visible && renderHeader);
+  const header = <header className={`design-workspace-home__header${headerInTopbar ? ' design-workspace-home__header--topbar' : ''}`}>
+    <h1 className="design-workspace-home__title">{t('feature.design.workspace')}</h1>
+    <div className="design-workspace-home__actions">
+      <SegmentedControl<typeof view> label={t('feature.design.catalog.view')} value={view} onChange={setView}
+        className="design-workspace-home__view" iconOnly options={[
+          { value: 'grid', label: t('feature.design.catalog.grid'), icon: <LayoutGrid size={14} /> },
+          { value: 'list', label: t('feature.design.catalog.list'), icon: <List size={14} /> },
+        ]} />
+      {scopeControls}
+      {createAction}
+    </div>
+  </header>;
+
   return <main ref={scroll} className="design-workspace-home" data-view={view}
     onDragOver={(event) => {
       // The file names in a native drag become readable only on drop.
@@ -85,19 +100,9 @@ export function DesignWorkspaceHome({
         break;
       }
     }}>
-    <div className="design-workspace-home__content" data-empty={showEmptyState ? '' : undefined}>
-      <header className="design-workspace-home__header">
-        <h1 className="design-workspace-home__title">{t('feature.design.workspace')}</h1>
-        <div className="design-workspace-home__actions">
-          <SegmentedControl<typeof view> label={t('feature.design.catalog.view')} value={view} onChange={setView}
-            className="design-workspace-home__view" iconOnly options={[
-              { value: 'grid', label: t('feature.design.catalog.grid'), icon: <LayoutGrid size={16} /> },
-              { value: 'list', label: t('feature.design.catalog.list'), icon: <List size={16} /> },
-            ]} />
-          {scopeControls}
-          {createAction}
-        </div>
-      </header>
+    {headerInTopbar ? renderHeader?.(header) : null}
+    <div className="design-workspace-home__content" data-empty={showEmptyState ? '' : undefined} data-topbar-header={headerInTopbar || undefined}>
+      {headerInTopbar ? null : header}
       {showEmptyState ? <DesignCatalogEmpty title={t('feature.design.noProjectDrafts')} /> : null}
       {sections.map(({ id, title, entries }) => entries.length > 0 ? (
         <section key={id} aria-label={title}>

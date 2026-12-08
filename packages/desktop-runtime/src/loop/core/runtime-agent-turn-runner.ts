@@ -120,6 +120,7 @@ export class RuntimeAgentTurnRunner {
       role: 'user',
       inputKind: taskKind === 'subagent' && !options.userInitiated ? 'subagent_task' : options.inputKind,
       promptSource: taskKind === 'subagent' && !options.userInitiated ? 'collaboration' : options.promptSource,
+      ...(options.automationTask ? { automationTask: { ...options.automationTask } } : {}),
       content: text,
       skillIds: selectedSkillIds.length ? selectedSkillIds : undefined,
       ...(inheritedSkillIds ? { inheritedSkillIds: [...inheritedSkillIds] } : {}),

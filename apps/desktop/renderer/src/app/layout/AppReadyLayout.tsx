@@ -27,7 +27,7 @@ import { collaborationFeature } from '@setsuna-desktop/feature-collaboration/con
 import type { SettingsPageLocation } from '../../features/settings/settings-types.js';
 import type { DesktopAppController } from '../controller/useDesktopAppController.js';
 import type { ConversationOverviewVisibility } from '../types.js';
-import { isConversationView, usesSplitWorkbench } from '../mainViews.js';
+import { isConversationView } from '../mainViews.js';
 import {
   browserShortcutTabId,
   useAppKeyboardShortcuts,
@@ -60,6 +60,7 @@ import { ThreadReferenceNavigation } from '../../features/chat/mentions/ThreadRe
 import { CollaborationAgentReferenceNavigation } from '../../features/chat/mentions/CollaborationAgentReference.js';
 import { ShellFrame } from './ShellFrame.js';
 import { useSecondaryRoutePrefetch } from './useSecondaryRoutePrefetch.js';
+import { useSidebarContentTransition, type SidebarContentGroup } from './useSidebarContentTransition.js';
 import {
   RendererOwnedSingleSlot,
 } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
@@ -74,14 +75,17 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     chatActions,
     clearCapabilitySelectionRequest,
     composerKey,
+    designCanvasOpen,
+    designHomeActive,
     designLocation,
-    designSources,
+    designProjects,
     draft,
     draftSkillReferences,
     draftSendIntent,
     retrievingQueuedInput,
     draftWorkspaceReferences,
     globalThreads,
+    hasPageSidebar,
     handleSidebarResizeStep,
     handleSidebarResizeStart,
     handleTerminalResizeStep,
@@ -124,14 +128,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     workspacePanels,
   } = controller;
   const designClient = useDesignClient();
-  const designProjects = useMemo(() => {
-    const projects = new Map(runtime.projects.map((project) => [project.id, project]));
-    for (const source of designSources) if (!projects.has(source.id)) projects.set(source.id, source);
-    if (activeWorkspace?.id && activeWorkspace.id === designLocation?.projectId && !projects.has(activeWorkspace.id)) {
-      projects.set(activeWorkspace.id, activeWorkspace);
-    }
-    return [...projects.values()];
-  }, [activeWorkspace, designLocation?.projectId, designSources, runtime.projects]);
   const { client, config, saveRuntimePreferences, selectConversationModel } = runtime;
   const designChat = useMemo(() => ({
     projects: designProjects, fileWorkspace: activeWorkspace, conversations: designClient?.conversations,
@@ -157,7 +153,11 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const [sidebarNavigationFooter, setSidebarNavigationFooter] = useState<HTMLDivElement | null>(null);
   const [automationSidebar, setAutomationSidebar] = useState<HTMLElement | null>(null);
   const { toggleWithTransition } = useThemeTransition();
-  const hasPageSidebar = usesSplitWorkbench(activeView);
+  const hasAgentSidebar = activeView === 'chat' || designHomeActive;
+  const sidebarContentGroup: SidebarContentGroup | null = hasAgentSidebar ? 'chat'
+    : activeView === 'pull-requests' || activeView === 'automation' || activeView === 'capabilities' || activeView === 'settings'
+      ? activeView : null;
+  const sidebarTransition = useSidebarContentTransition(sidebarContentGroup);
   const sidebarNavigationExpanded = activeView === 'settings' || (hasPageSidebar && !sidebarCollapsed);
   const currentThread = runtime.currentThread;
   const openSearchFile = useSidebarSearchFileNavigation({
@@ -183,7 +183,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     client: runtime.client,
     threadId: activeView === 'chat'
       ? navigation.threadActionMenuId ?? (toolbarMenuOpen ? currentThread?.id ?? null : null)
-      : null,
+      : hasAgentSidebar ? navigation.threadActionMenuId : null,
     onFork: navigation.forkThreadFromId,
     onDelete: navigation.deleteThread,
     onClose: () => navigation.setThreadActionMenuId(null),
@@ -554,6 +554,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       inspectorOpen={workspacePanelReservesLayout}
       style={shellStyle}
       sidebarCollapsed={sidebarCollapsed}
+      sidebarTransition={sidebarTransition}
       onToggleSidebar={handleToggleSidebar}
       showSidebarToggle={hasPageSidebar}
       sidebarNavigationRef={sidebarNavigationExpanded ? setSidebarNavigationFooter : undefined}
@@ -563,13 +564,16 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           onCreateApp={startPluginAppChat}
           onFocusComposer={() => setFocusComposerRequest((request) => request + 1)}
           activeView={activeView}
+          designCanvasOpen={designCanvasOpen}
           activeProjectId={activeProjectId}
           activeThreadId={currentThread?.id}
           selectedPluginViewKey={selectedPluginViewKey}
+          searchOpen={navigation.sidebarSearchOpen}
+          searchTriggerRef={searchTriggerRef}
           runtimeActivityTriggerRef={runtimeActivityTriggerRef}
           onToggleTheme={toggleWithTransition}
+          onToggleSearch={() => navigation.sidebarSearchOpen ? navigation.closeSidebarSearch() : navigation.openSidebarSearch()}
           onOpenChat={openChat}
-          onOpenDesign={openDesign}
           onOpenCapabilities={openCapabilities}
           onOpenPullRequests={openPullRequests}
           onOpenAutomation={openAutomation}
@@ -634,7 +638,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           }}
         />
       )}
-      onNewChat={activeView === 'chat' ? startNewChat : undefined}
+      onNewChat={hasAgentSidebar ? startNewChat : undefined}
       className={shellClassName}
       actions={(
         <RendererOwnedSingleSlot
@@ -662,6 +666,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             <AppSidebar elementRef={setAutomationSidebar} aria-hidden={sidebarCollapsed || undefined} />
           ) : (
             <AppSidebarSurface
+              visible={hasAgentSidebar}
               assistantEntry={assistantEntry}
               threadMenu={threadMenu}
               pins={pins}
@@ -674,12 +679,12 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
               globalThreads={globalThreads}
               navigation={navigation}
               projects={runtime.projects}
-              searchTriggerRef={searchTriggerRef}
               sidebarCollapsed={sidebarCollapsed}
               threadsByProjectId={threadsByProjectId}
               width={sidebarWidth}
               maxWidth={sidebarMaxWidth}
               minWidth={sidebarMinWidth}
+              onOpenDesign={openDesign}
               onResizeStep={handleSidebarResizeStep}
               onResizeStart={handleSidebarResizeStart}
             />

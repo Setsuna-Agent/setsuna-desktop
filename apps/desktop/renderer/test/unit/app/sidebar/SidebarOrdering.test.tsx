@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { createRef, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AgentSidebar } from '../../../../src/app/sidebar/AgentSidebar.js';
 import { SidebarOrderProvider, useSidebarOrder } from '../../../../src/app/sidebar/SidebarOrderProvider.js';
@@ -28,13 +28,14 @@ function fixture(overrides: Partial<ComponentProps<typeof AgentSidebar>> = {}) {
     pinnedThreads: [chat('p1'), chat('p2')], pinnedThreadIds: new Set(['p1', 'p2']),
     pinnedProjects: [], pinnedProjectIds: new Set(), onToggleProjectPin: noop,
     projects, projectActionMenuId: null, projectsCollapsed: false,
-    searchOpen: false, searchTriggerRef: createRef(), sessionsCollapsed: false, threadActionMenuId: null,
+    sessionsCollapsed: false, threadActionMenuId: null,
     threadsByProjectId: new Map([['a', projectChats], ['b', [chat('b1', 'b'), chat('b2', 'b')]]]),
     width: 240, minWidth: 180, maxWidth: 420,
     onArchiveThread: noop, onArchiveProject: noop, onCreateCurrentThread: noop, onCreateGlobalThread: noop,
-    onCreateProjectThread: noop, onEditProject: noop, onRemoveProject: noop, onResizeStep: noop,
+    onCreateProjectThread: noop, onOpenDesign: noop,
+    onEditProject: noop, onRemoveProject: noop, onResizeStep: noop,
     onResizeStart: noop, onCreateProject: noop, onToggleProjectCollapsed: noop, onSelectThread: noop,
-    onToggleProjectActions: noop, onToggleProjectsCollapsed: noop, onToggleSearch: noop,
+    onToggleProjectActions: noop, onToggleProjectsCollapsed: noop,
     onToggleSessionsCollapsed: noop, onToggleThreadActions: noop, onToggleThreadPin: noop,
     onOpenThreadInNewWindow: noop, onRenameThread: noop,
     threadMenu: { canFork: false, canCreateWorktree: false, apps: [], fork: async () => undefined,

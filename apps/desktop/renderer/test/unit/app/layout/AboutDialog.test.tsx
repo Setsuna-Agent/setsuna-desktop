@@ -38,8 +38,9 @@ it('opens app information from the sidebar navigation menu, handles external lin
       <CapabilitiesRefreshBoundary coordinator={coordinator}>
         <PluginManagementFeatureServiceBoundary service={service}>
           <AppNavigation footer={footer} activeView="chat" activeProjectId={null} selectedPluginViewKey={null}
-            runtimeActivityTriggerRef={createRef<HTMLButtonElement>()} onToggleTheme={noop}
-            onOpenChat={noop} onOpenDesign={noop} onOpenCapabilities={noop} onOpenPullRequests={noop}
+            searchOpen={false} searchTriggerRef={createRef<HTMLButtonElement>()}
+            runtimeActivityTriggerRef={createRef<HTMLButtonElement>()} onToggleTheme={noop} onToggleSearch={noop}
+            onOpenChat={noop} onOpenCapabilities={noop} onOpenPullRequests={noop}
             onOpenAutomation={noop} onOpenPluginView={noop} onRefreshPluginView={noop} onViewPlugin={noop}
             onCreateApp={async () => false} onFocusComposer={noop} onOpenRuntimeActivity={noop} onOpenSettings={noop} />
         </PluginManagementFeatureServiceBoundary>

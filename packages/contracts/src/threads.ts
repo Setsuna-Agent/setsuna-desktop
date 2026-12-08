@@ -46,6 +46,11 @@ export type * from './threads/message-page.js';
 export type { RuntimeMailboxDeliveryRecord } from './threads/mailbox.js';
 export * from './threads/skill-references.js';
 
+export type RuntimeAutomationTaskReference = {
+  id: string;
+  title: string;
+};
+
 export type RuntimeMessage = {
   id: string;
   clientId?: string;
@@ -57,6 +62,8 @@ export type RuntimeMessage = {
   inputKind?: RuntimeMessageInputKind;
   promptSource?: RuntimeMessagePromptSource;
   threadMessage?: RuntimeThreadMessageOrigin;
+  /** 自动化任务触发该轮执行时记录来源任务；任务改名或删除后仍保留历史标识。 */
+  automationTask?: RuntimeAutomationTaskReference;
   content: string;
   /** 超限工具结果的本地引用；content 只保留有界首尾摘要，可用 read_tool_result 分页恢复。 */
   toolResultRef?: RuntimeToolResultRef;

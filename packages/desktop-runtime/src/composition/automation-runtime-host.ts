@@ -59,8 +59,11 @@ export function createAutomationRuntimeHost(runtime: RuntimeContainer): Automati
       const selected = resolveRuntimeNextTurnModel(await runtime.configStore.getConfig(), thread);
       return selected ? { providerId: selected.binding.providerId, modelId: selected.binding.modelId } : undefined;
     },
-    async startRun(threadId, input) {
-      const response = await runtime.agentLoop.startTurn(threadId, input, { unattended: true });
+    async startRun(threadId, input, task) {
+      const response = await runtime.agentLoop.startTurn(threadId, input, {
+        unattended: true,
+        automationTask: { id: task.id, title: task.title },
+      });
       if (!response.turnId) throw new Error('Scheduled turn did not start.');
       return response.turnId;
     },

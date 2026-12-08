@@ -37,7 +37,7 @@ export function useChatComposerHistory({
     const browse = browseRef.current;
     if (!browse && event.key !== 'ArrowUp') return false;
     const entries = (currentThread?.messages ?? []).filter((message) => message.role === 'user'
-      && !message.promptSource && message.visibility !== 'model' && message.content.trim());
+      && !message.promptSource && !message.automationTask && message.visibility !== 'model' && message.content.trim());
     if (!entries.length && !browse) return false;
     // Re-resolve the selected message in the live window so prepended pages are
     // immediately reachable without shifting the user's current history position.

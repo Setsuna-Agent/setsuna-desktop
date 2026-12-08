@@ -183,7 +183,9 @@ describe('scheduled conversations through the runtime API', () => {
     expect(transcript.projectId).toBe(scope === 'project' ? project.id : undefined);
     const listing = scope === 'project' ? `/v1/threads?scope=project&projectId=${project.id}` : '/v1/threads?scope=global';
     expect((await harness.runtimeFetch(listing)).threads).toMatchObject([{ id: run.threadId, origin: transcript.origin }]);
-    expect(transcript.messages).toContainEqual(expect.objectContaining({ role: 'user', content: draft.prompt }));
+    expect(transcript.messages).toContainEqual(expect.objectContaining({
+      role: 'user', content: draft.prompt, automationTask: { id: task.id, title: task.title },
+    }));
     expect(transcript.messages).toContainEqual(expect.objectContaining({ role: 'assistant', status: 'complete' }));
 
     await harness.server.close();

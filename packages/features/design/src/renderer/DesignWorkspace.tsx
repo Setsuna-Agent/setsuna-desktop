@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { RenderDesignChat } from './agent/DesignChatBridge.js';
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -15,7 +16,8 @@ import { DesignDraftMenu } from './catalog/DesignDraftMenu.js';
 import { DesignMoveForm } from './catalog/DesignMoveForm.js';
 import { DesignProjectMenu, DesignScopeFields } from './catalog/DesignScopeFields.js';
 import { DesignWorkspaceHome, designFileParts, type DesignCatalogFile, type DesignCatalogSection } from './catalog/DesignWorkspaceHome.js';
-import { designHomeFilterForLocation, designHomeFilterForProjects, type DesignHomeFilter, type DesignWorkspaceLocation } from './catalog/design-workspace-location.js';
+import { designHomeFilterForLocation, designHomeFilterForProjects, resolveDesignCanvasLocation,
+  type DesignHomeFilter, type DesignWorkspaceLocation } from './catalog/design-workspace-location.js';
 import type { DesignClient } from './client.js';
 import { useDesignCatalog } from './catalog/use-design-catalog.js';
 import { designListingKey, useDesignDocumentLists, type WatchDesignRootDirectories } from './catalog/use-design-document-lists.js';
@@ -34,6 +36,7 @@ export type { DesignWorkspaceLocation } from './catalog/design-workspace-locatio
 export type DesignWorkspaceProps = Readonly<{
   client: DesignClient;
   renderChat?: RenderDesignChat;
+  renderHomeTopbar?(content: ReactNode): ReactNode;
   projects: readonly WorkspaceProject[];
   visible?: boolean;
   location: DesignWorkspaceLocation | null;
@@ -88,18 +91,12 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
   [filteredProjectId, filterRootId, selectedProjectIds]);
   const scopeFor = useCallback((ref: DesignScope) => catalogScopes.find(({ scope }) => ref.storageId !== undefined
     ? scope.storageId === ref.storageId : scope.projectId === ref.projectId && (!ref.rootId || ref.rootId === scope.rootId)), [catalogScopes]);
-  const current = location?.path ? scopeFor(location) : undefined;
-  const path = location?.path;
-  const projectCanvas = location?.projectCanvas;
-  const emptyProjectId = projectCanvas && !path ? location?.projectId : undefined;
-  const projectId = current?.scope.projectId;
-  const rootId = current?.scope.rootId;
-  const storageId = location?.storageId;
-  const documentRef = useMemo<DesignDocumentRef | null>(() => {
-    if (!path) return null;
-    if (storageId) return { storageId, path };
-    return projectId ? { projectId, rootId, path } : null;
-  }, [path, projectId, rootId, storageId]);
+  const canvas = useMemo(() => resolveDesignCanvasLocation(location, projects), [location, projects]);
+  const documentRef = canvas && 'path' in canvas ? canvas : null;
+  const emptyProjectId = canvas && !('path' in canvas) ? canvas.projectId : undefined;
+  const projectCanvas = canvas ? location?.projectCanvas : undefined;
+  const path = documentRef?.path;
+  const current = documentRef ? scopeFor(documentRef) : undefined;
   const draftProjectId = emptyProjectId ?? (projectCanvas && documentRef ? homeFilter?.projectId : undefined);
   const projectDraftRoots = useMemo(() => {
     if (!visible || !draftProjectId) return [];
@@ -438,7 +435,7 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
       onClose={closePresetPreview} translate={t} /> : null}
     {emptyProjectId ? <DesignEmptyProjectCanvas toolbar={toolbar} showEmptyState={projectDrafts?.length === 0} translate={t} /> : null}
     {!documentRef && !emptyProjectId && <DesignWorkspaceHome client={client} files={files} fileRevision={fileRevision} showEmptyState={showEmptyState}
-      onOpen={openListedDocument} renderFileAction={documentMenu} visible={visible} locale={props.locale} translate={t}
+      onOpen={openListedDocument} renderFileAction={documentMenu} renderHeader={props.renderHomeTopbar} visible={visible} locale={props.locale} translate={t}
       onImportDrop={(source) => createDocument.current?.openImport(source)}
       scopeControls={<DesignScopeFields projects={catalog} scope={homeFilter} onChange={onLocationChange} translate={t} />}
       createAction={<>{stopPreview}<DesignCreateDocument ref={createDocument} key={JSON.stringify(homeFilter)} projects={catalog}

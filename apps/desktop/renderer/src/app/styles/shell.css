@@ -1,5 +1,5 @@
 .app-shell {
-  --app-sidebar-navigation-height: 50px;
+  --app-sidebar-navigation-height: 38px;
   --app-sidebar-motion-duration: 220ms;
   --app-sidebar-motion-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
   --app-pane-edge-color: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 8%));
@@ -175,7 +175,6 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding-top: 4px;
   -webkit-app-region: drag;
 }
 
@@ -305,11 +304,35 @@ body.desktop-agent-sidebar-resizing .app-shell:has(> .app-workbench > .app-sideb
   background: var(--desktop-agent-control-hover-bg);
 }
 
+.desktop-agent-page--sidebar-collapsed .app-topbar {
+  --app-topbar-collapsed-divider-gap: 16px;
+}
+
 .desktop-agent-page--sidebar-collapsed .app-topbar__brand {
+  position: relative;
   gap: var(--app-topbar-item-gap);
-  padding-right: var(--app-topbar-navigation-divider-inset);
+  /* 减去图标内缩并补上 1px 分隔线宽度，让分隔线左右到图标/标题的视觉间距完全一致。 */
+  padding-right: calc(var(--app-topbar-collapsed-divider-gap) - var(--app-topbar-navigation-icon-inset) + 1px);
   border-right: 0;
   background: transparent;
+}
+
+.desktop-agent-page--sidebar-collapsed:not(.desktop-agent-page--workspace-focused) .app-topbar:has(
+  > .app-topbar__right > :is(.app-topbar__route-slot, .chat-toolbar-title):not(:empty)
+) > .app-topbar__brand::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  translate: 0 -50%;
+  background: var(--app-border);
+  pointer-events: none;
+}
+
+.desktop-agent-page--sidebar-collapsed .app-topbar__right {
+  --app-topbar-content-padding: var(--app-topbar-collapsed-divider-gap);
 }
 
 /* Fullscreen leaves the whole leading edge available to the navigation controls. */
@@ -442,6 +465,34 @@ body.desktop-agent-workspace-resizing .app-topbar {
   }
 }
 
+/* On macOS, PR detail topline owns the top drag strip when the sidebar is expanded and the titlebar right side is empty.
+   On Windows, caption buttons own the top-right titlebar corner, so PR detail stays below the titlebar aligned to the body gutter. */
+:root:not([data-desktop-platform='win32']) .app-shell:not(.desktop-agent-page--sidebar-collapsed):has(
+  > .app-workbench > .pr-workbench .pr-detail__topline
+):not(:has(
+  > .app-topbar > .app-topbar__right > :not(:is(.app-topbar__route-slot, .chat-toolbar-title, .app-topbar__actions):empty),
+  > .app-topbar > .app-topbar__workspace:not(:empty)
+)) {
+  > .app-topbar {
+    background: transparent;
+    pointer-events: none;
+    -webkit-app-region: no-drag;
+  }
+
+  > .app-topbar > :is(.app-topbar__brand, .app-window-controls) {
+    pointer-events: auto;
+  }
+
+  > .app-topbar > .app-topbar__brand {
+    -webkit-app-region: drag;
+  }
+
+  > .app-workbench > .pr-workbench {
+    --pr-detail-topline-top: var(--pr-detail-gutter, 20px);
+    margin-block-start: calc(-1 * var(--app-topbar-height));
+  }
+}
+
 .app-design-route-layer {
   display: contents;
 }
@@ -464,6 +515,11 @@ body.desktop-agent-workspace-resizing .app-topbar {
   min-height: 0;
   min-width: 0;
   background: var(--app-bg);
+}
+
+.app-shell--split-content > .app-workbench > .app-design-route-layer:not([inert]) > .app-design-route {
+  grid-column: 2;
+  grid-row: content / -1;
 }
 
 .app-design-route:has(> [data-design-workspace-surface='canvas']) {
@@ -595,6 +651,31 @@ body.desktop-agent-workspace-resizing .app-topbar {
   overflow: hidden;
   background: transparent;
   color: var(--app-sidebar-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-sidebar-transition='forward'] {
+    --app-sidebar-enter-x: 12px;
+  }
+
+  .app-shell[data-sidebar-transition='backward'] {
+    --app-sidebar-enter-x: -12px;
+  }
+
+  .app-shell[data-sidebar-transition='enter'] {
+    --app-sidebar-enter-y: 4px;
+  }
+
+  .app-shell[data-sidebar-transition] > .app-workbench > .app-sidebar-slot > .app-sidebar:not(:empty) {
+    animation: app-sidebar-content-enter 200ms var(--app-sidebar-motion-easing);
+  }
+}
+
+@keyframes app-sidebar-content-enter {
+  from {
+    opacity: 0;
+    translate: var(--app-sidebar-enter-x, 0px) var(--app-sidebar-enter-y, 0px);
+  }
 }
 
 .desktop-agent-sidebar__resize-handle,

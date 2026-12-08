@@ -1,7 +1,11 @@
-.design-workspace-home {
+.design-workspace-home,
+.design-workspace-home__header {
   --design-home-surface: light-dark(var(--app-surface-muted), #1a1c22);
   --design-home-border: light-dark(var(--app-border), #272a31);
   --design-home-muted: light-dark(var(--app-text-muted), #8a8f99);
+}
+
+.design-workspace-home {
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -11,10 +15,12 @@
 .design-workspace-home__content {
   box-sizing: border-box;
   display: grid;
-  gap: 36px;
-  max-width: 1440px;
-  margin-inline: auto;
-  padding: clamp(16px, 4cqi, 56px);
+  gap: 20px;
+  padding: 12px 20px 28px;
+}
+
+.design-workspace-home__content[data-topbar-header] {
+  padding-top: 8px;
 }
 
 .design-workspace-home__content[data-empty] {
@@ -22,40 +28,100 @@
   grid-template-rows: auto 1fr;
 }
 
+.design-workspace-home__content[data-empty][data-topbar-header] {
+  grid-template-rows: 1fr;
+}
+
 .design-workspace-home__header,
 .design-workspace-home__actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
 .design-workspace-home__header {
   flex-wrap: wrap;
   justify-content: space-between;
-  column-gap: 24px;
+  column-gap: 16px;
+}
+
+.design-workspace-home__header--topbar {
+  box-sizing: border-box;
+  container: design-catalog-header / inline-size;
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding-inline: 8px 12px;
+  -webkit-app-region: drag;
+}
+
+.desktop-agent-page--sidebar-collapsed .design-workspace-home__header--topbar {
+  padding-inline-start: 0;
+}
+
+:root[data-desktop-platform='win32'] .design-workspace-home__header--topbar {
+  padding-inline-end: 4px;
 }
 
 .design-workspace-home__actions {
   flex-wrap: wrap;
 }
 
+.design-workspace-home__header--topbar .design-workspace-home__actions {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  padding: 4px;
+  margin: -4px;
+  /* Keep every action reachable at high zoom and with long project names. */
+  overflow-x: auto;
+  -webkit-app-region: no-drag;
+}
+
+.design-workspace-home__header--topbar .design-workspace__scope {
+  flex: none;
+}
+
+@container design-catalog-header (width < 420px) {
+  .design-workspace-home__action-label {
+    display: none;
+  }
+}
+
 .design-workspace-home__title {
   min-width: 0;
   color: var(--app-text);
   margin: 0;
-  font-size: 28px;
+  font-size: 18px;
   font-weight: 600;
-  line-height: 34px;
+  line-height: 24px;
+}
+
+.design-workspace-home__header--topbar .design-workspace-home__title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .design-workspace-home__actions .design-workspace__scope .sd-select-field,
 .design-workspace-home__view.sd-segmented-control {
   box-sizing: border-box;
-  min-height: 38px;
+  min-height: 28px;
+  height: 28px;
   border: 1px solid var(--design-home-border);
-  border-radius: var(--app-radius-control);
+  border-radius: var(--app-radius-sm);
   background: var(--design-home-surface);
+}
+
+.design-workspace-home__actions .design-workspace__scope .sd-select-field {
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .design-workspace-home__actions .design-workspace__scope .sd-select-field:is(:focus-visible, .is-open, [data-overlay-open]) {
@@ -66,26 +132,31 @@
   display: grid;
   flex: none;
   place-items: center;
-  min-inline-size: 18px;
-  block-size: 18px;
+  min-inline-size: 16px;
+  block-size: 16px;
   padding-inline: 4px;
   border-radius: var(--app-radius-full);
   background: var(--app-accent-soft);
   color: var(--app-text);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1;
 }
 
 .design-workspace-home__view.sd-segmented-control {
   flex: none;
-  width: 76px;
-  padding: 3px;
+  width: 58px;
+  padding: 2px;
+}
+
+.design-workspace-home__view.sd-segmented-control > .sd-button {
+  min-height: 22px;
+  height: 22px;
 }
 
 .design-workspace-home__view.sd-segmented-control::before {
-  inset: 3px auto 3px 3px;
-  width: calc((100% - 6px) / 2);
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 2);
   background: light-dark(var(--app-segment-selected-bg), #2c2f37);
   box-shadow: none;
 }

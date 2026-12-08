@@ -1,7 +1,7 @@
 import { rendererPluginViewKey, shellSidebarPluginEntrySlot, type ShellSidebarPluginEntrySlotProps } from '@setsuna-desktop/renderer-contracts/shell';
 import { Popover, Switch } from '@setsuna-desktop/renderer-ui';
-import { Gauge, Keyboard, Moon, MoreHorizontal, Pin, Plus, Sun } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Gauge, Keyboard, Moon, MoreHorizontal, Pin, Plus, Search, Sun } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { usePluginManagementFeatureSnapshot } from '../../composition/PluginManagementFeatureBoundary.js';
 import { usePluginAppCatalog } from '../../kernel/declarative-plugin-ui/app-appearance/usePluginAppCatalog.js';
@@ -24,7 +24,8 @@ import { readStoredSidebarIds, useStoredSidebarIds } from '../sidebar/useStoredS
 import type { MainView } from '../types.js';
 import { AppNavigationIcon, type AppNavigationIconName } from './AppNavigationIcon.js';
 
-const DEFAULT_PINNED_ENTRIES = ['chat', 'pull-requests', 'automation', 'capabilities', 'theme', 'settings'];
+const ALWAYS_PINNED_ENTRY_ID = 'chat';
+const DEFAULT_PINNED_ENTRIES = [ALWAYS_PINNED_ENTRY_ID, 'pull-requests', 'capabilities', 'automation'];
 const NO_PLUGINS = [] as const;
 
 function shortcutBarRect(trigger: HTMLElement): DOMRect {
@@ -34,13 +35,16 @@ function shortcutBarRect(trigger: HTMLElement): DOMRect {
 export function AppNavigation({
   footer,
   activeView,
+  designCanvasOpen = activeView === 'design',
   activeProjectId,
   activeThreadId,
   selectedPluginViewKey,
+  searchOpen,
+  searchTriggerRef,
   runtimeActivityTriggerRef,
   onToggleTheme,
+  onToggleSearch,
   onOpenChat,
-  onOpenDesign,
   onOpenCapabilities,
   onOpenPullRequests,
   onOpenAutomation,
@@ -54,13 +58,16 @@ export function AppNavigation({
 }: {
   footer: HTMLDivElement | null;
   activeView: MainView;
+  designCanvasOpen?: boolean;
   activeProjectId: string | null;
   activeThreadId?: string;
   selectedPluginViewKey: string | null;
+  searchOpen: boolean;
+  searchTriggerRef: Ref<HTMLButtonElement>;
   runtimeActivityTriggerRef: RefObject<HTMLButtonElement>;
   onToggleTheme(event: { currentTarget: HTMLElement }): void;
+  onToggleSearch(): void;
   onOpenChat(): void;
-  onOpenDesign(): void;
   onOpenCapabilities(): void;
   onOpenPullRequests(): void;
   onOpenAutomation(): void;
@@ -78,10 +85,9 @@ export function AppNavigation({
   const toolbarTarget = floating.enabled && typeof document !== 'undefined' ? document.body : footer;
   // 快捷入口只跟随侧栏底栏或浮动面板，侧栏收起后不再占用窗口标题栏。
   const showNavigation = Boolean(toolbarTarget);
-  const designActive = activeView === 'design';
   const [defaultPins] = useState(() => {
     const hiddenEntries = readStoredSidebarIds('setsuna-hidden-navigation-entries');
-    return DEFAULT_PINNED_ENTRIES.filter((id) => !hiddenEntries.has(id));
+    return DEFAULT_PINNED_ENTRIES.filter((id) => id === ALWAYS_PINNED_ENTRY_ID || !hiddenEntries.has(id));
   });
   const { ids: pinnedEntries, toggle: togglePin } = useStoredSidebarIds('setsuna-pinned-navigation-entries', 'sidebar.navigationSaveFailed', defaultPins);
   const { plugins } = usePluginManagementFeatureSnapshot();
@@ -93,7 +99,7 @@ export function AppNavigation({
   const handingOffFocus = useRef(false);
   const focusMovedToolbar = useRef(false);
   const dark = useResolvedThemeMode() === 'dark';
-  useEffect(() => setOpen(false), [toolbarTarget, designActive]);
+  useEffect(() => setOpen(false), [toolbarTarget, designCanvasOpen]);
   useLayoutEffect(() => {
     if (!focusMovedToolbar.current) return;
     focusMovedToolbar.current = false;
@@ -117,19 +123,33 @@ export function AppNavigation({
     icon: <AppNavigationIcon name={id} />,
   });
   const home = route('chat', t('sidebar.chats'), 'app.openChat', onOpenChat);
-  const design = route('design', t('feature.design.workspace'), 'app.openDesign', onOpenDesign);
   const titlebarHome = { ...home, label: t('shortcuts.command.openChat') };
+  const searchLabel = t('sidebar.search');
   const renderTitlebarButton = ({ icon, label, commandId, onSelect }: typeof home) => (
     <ShortcutTooltip placement="bottom" commandId={commandId} label={label}>
       <IconButton label={label} title="" className="app-shell-icon-control" onClick={() => launch(onSelect)}>{icon}</IconButton>
     </ShortcutTooltip>
   );
+  const titlebarSearch = (
+    <ShortcutTooltip placement="bottom" commandId="app.searchChats" label={searchLabel}>
+      <IconButton
+        ref={searchTriggerRef}
+        label={searchLabel}
+        title=""
+        className="app-shell-icon-control"
+        aria-haspopup="dialog"
+        aria-expanded={searchOpen}
+        onClick={() => launch(onToggleSearch)}
+      >
+        <Search size={16} aria-hidden="true" />
+      </IconButton>
+    </ShortcutTooltip>
+  );
   const routes = [
     home,
-    design,
     route('pull-requests', 'Pull Request', 'app.openPullRequests', onOpenPullRequests),
-    route('automation', t('feature.automation.title'), 'app.openAutomation', onOpenAutomation),
     route('capabilities', t('sidebar.plugins'), 'app.openCapabilities', onOpenCapabilities),
+    route('automation', t('feature.automation.title'), 'app.openAutomation', onOpenAutomation),
   ];
   const actions: NavigationEntry[] = [
     { id: 'create-app', label: t('appCreation.title'), icon: <Plus size={16} />, dialog: true, onSelect: creation.show },
@@ -148,13 +168,16 @@ export function AppNavigation({
     return [{ id, label: app.name, current: activeView === 'plugin' && selectedPluginViewKey === viewKey,
       icon: <PresetAvatar avatar={app.avatar} color={app.avatarColor} />, onSelect: () => onOpenPluginView(viewKey) }];
   });
-  const pinnedShortcuts = [...routes, ...actions].filter(({ id }) => pinnedEntries.has(id)).concat(pinnedApps);
+  const pinnedShortcuts = [...routes, ...actions]
+    .filter(({ id }) => id === ALWAYS_PINNED_ENTRY_ID || pinnedEntries.has(id))
+    .concat(pinnedApps);
   const select = (entry: NavigationEntry, event: MouseEvent<HTMLButtonElement>) => {
     const run = () => entry.onSelect(event);
     if (entry.dialog) openDialog(run);
     else launch(run);
   };
   const renderPin = (id: string, name: string) => {
+    if (id === ALWAYS_PINNED_ENTRY_ID) return null;
     const pinned = pinnedEntries.has(id);
     const pinLabel = t('sidebar.pinNavigationEntry', { name });
     return <AppTooltip title={pinned ? t('sidebar.unpinNavigationEntry', { name }) : pinLabel} placement="right">
@@ -216,6 +239,7 @@ export function AppNavigation({
   );
   const toolbarProps = { menu: trigger, items: pinnedShortcuts.map((entry) => ({
     id: entry.id,
+    fixed: entry.id === ALWAYS_PINNED_ENTRY_ID,
     button: <NavigationButton entry={entry} iconOnly tooltipPlacement="top" onClick={(event) => select(entry, event)} />,
   })) };
   const toolbar = showNavigation ? (
@@ -225,13 +249,13 @@ export function AppNavigation({
     </SidebarOrderProvider>
   ) : null;
 
-  // 设计、设置和侧栏应用页需要明确的返回入口；快捷栏收起时也不能把 home 去掉。
-  const showTitlebarHome = activeView === 'settings' || designActive
-    || (activeView === 'plugin' && !showNavigation);
+  // 设计画布、设置和侧栏应用页需要明确的返回入口；快捷栏收起时也不能把 home 去掉。
+  const showTitlebarHome = activeView === 'settings' || designCanvasOpen
+    || (!showNavigation && (activeView === 'design' || activeView === 'plugin'));
 
   return <>
     {showTitlebarHome ? renderTitlebarButton(titlebarHome) : null}
-    {!designActive && showNavigation ? renderTitlebarButton(design) : null}
+    {!designCanvasOpen ? titlebarSearch : null}
     {toolbarTarget ? createPortal(toolbar, toolbarTarget) : null}
     <CreatePluginAppDialog creation={creation} />
     <SidebarUserDialog name={dialog} onClose={() => setDialog(null)} />

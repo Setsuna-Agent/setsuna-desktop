@@ -189,6 +189,20 @@ it('lists drafts across projects without waiting for a slow root and preserves t
   await waitFor(() => expect(onLocationChange).toHaveBeenLastCalledWith({ ...open, path: 'screens/final.design.json' }));
 });
 
+it('can open another draft when the restored draft root has been removed', async () => {
+  const client = testClient({ list: async ({ rootId }) => rootId === 'secondary' ? ['available.design.json'] : [] });
+  const onLocationChange = vi.fn<DesignWorkspaceProps['onLocationChange']>();
+  const homeFilter = { projectId: 'project' };
+  const view = render(<ToastProvider><DesignWorkspace client={client} projects={projects}
+    location={{ projectId: 'project', rootId: 'removed', path: 'old.design.json', homeFilter }}
+    onLocationChange={onLocationChange} watchDirectories={() => () => undefined} translate={(key) => key} /></ToastProvider>);
+
+  fireEvent.click(await view.findByRole('button', { name: 'Project / secondary / available.design.json' }));
+  await waitFor(() => expect(onLocationChange).toHaveBeenCalledExactlyOnceWith({
+    projectId: 'project', rootId: 'secondary', path: 'available.design.json', homeFilter,
+  }));
+});
+
 it('only declares a filtered catalog empty once possible draft locations have loaded', async () => {
   const linked = Promise.withResolvers<string[]>();
   const unrelated = Promise.withResolvers<string[]>();

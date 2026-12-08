@@ -49,10 +49,10 @@ function TaskRow({ entry, detail, disabled, scheduled, actions, translate: t, on
       disabled: !entry.canDelete, onClick: () => actions.onDelete(entry) },
   ] }}>
     <button type="button" className="assistant-task-row" title={`${entry.title}\n${detail}`} disabled={disabled} onClick={onClick}>
-      <Icon size={14} className="assistant-task-row__icon" aria-hidden="true" />
+      <Icon size={14} strokeWidth={1.75} className="assistant-task-row__icon" aria-hidden="true" />
       <span className="assistant-task-row__title">{entry.title}</span>
       {entry.pinned ? <Pin size={12} className="assistant-task-row__pin" aria-hidden="true" /> : null}
-      <ChevronRight size={12} className="assistant-task-row__open" aria-hidden="true" />
+      <ChevronRight size={13} className="assistant-task-row__open" aria-hidden="true" />
     </button>
   </Dropdown>;
 }

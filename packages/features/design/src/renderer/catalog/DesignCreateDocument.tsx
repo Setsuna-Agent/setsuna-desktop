@@ -43,6 +43,7 @@ export const DesignCreateDocument = forwardRef<DesignCreateDocumentHandle, Desig
   const projectIdField = useId();
   const errorId = useId();
   const toast = useToast();
+  const importLabel = t('feature.design.catalog.import');
   const newLabel = t('feature.design.newDocument');
   const source = draft?.source;
   const label = source ? t('feature.design.catalog.importDocument') : newLabel;
@@ -110,11 +111,14 @@ export const DesignCreateDocument = forwardRef<DesignCreateDocumentHandle, Desig
       const source = file && designImportSource(file);
       if (source) open(source);
     }} />
-    <Button size="large" icon={<Upload size={16} aria-hidden="true" />} onClick={() => input.current?.click()}>
-      {t('feature.design.catalog.import')}
+    <Button size="small" icon={<Upload size={14} aria-hidden="true" />} aria-label={importLabel} title={importLabel}
+      onClick={() => input.current?.click()}>
+      <span className="design-workspace-home__action-label">{importLabel}</span>
     </Button>
-    <Button variant="primary" size="large" icon={<Plus size={16} aria-hidden="true" />}
-      aria-haspopup="dialog" onClick={() => open()}>{newLabel}</Button>
+    <Button variant="primary" size="small" icon={<Plus size={14} aria-hidden="true" />}
+      aria-label={newLabel} title={newLabel} aria-haspopup="dialog" onClick={() => open()}>
+      <span className="design-workspace-home__action-label">{newLabel}</span>
+    </Button>
     <Dialog open={Boolean(draft)} title={label} width={420} onClose={close} dismissible={!pending} footer={<>
       <Button disabled={pending} onClick={close}>{t('feature.design.cancel')}</Button>
       <Button type="submit" variant="primary" form={formId} loading={pending} disabled={!name}>{label}</Button>

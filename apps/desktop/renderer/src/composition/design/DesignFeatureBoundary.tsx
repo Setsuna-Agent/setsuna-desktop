@@ -8,7 +8,7 @@ import { useDesignChat } from './DesignChatHost.js';
 import { watchDesignDirectories } from './design-assets.js';
 
 export {
-  designHomeFilterForLocation, designHomeFilterForProjects,
+  designHomeFilterForLocation, designHomeFilterForProjects, resolveDesignCanvasLocation,
   type DesignChatBinding, type DesignHomeFilter, type DesignWorkspaceLocation,
 } from '@setsuna-desktop/feature-design/renderer';
 

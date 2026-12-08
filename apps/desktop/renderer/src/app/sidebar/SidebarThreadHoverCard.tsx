@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ProjectIcon } from '../../shared/ui/ProjectIcon.js';
 import { SidebarHoverCard } from './SidebarHoverCard.js';
+import { SidebarThreadAutomationBadge } from './SidebarThreadAutomationBadge.js';
 import { SidebarThreadWorktreeBadge } from './SidebarThreadWorktreeBadge.js';
 
 export function SidebarThreadHoverCard({ children, disabled, project, thread }: {
@@ -37,7 +38,9 @@ function ThreadPreview({ project, thread }: { project?: WorkspaceProject; thread
     <>
       <div className="desktop-agent-thread-preview__heading">
         <span className="desktop-agent-thread-preview__title">
-          {thread.title}<SidebarThreadWorktreeBadge thread={thread} />
+          {thread.title}
+          <SidebarThreadWorktreeBadge thread={thread} />
+          <SidebarThreadAutomationBadge thread={thread} />
         </span>
         {Number.isFinite(seconds) ? (
           <time dateTime={thread.updatedAt} title={updatedAt.toLocaleString(locale)}>

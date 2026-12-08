@@ -1,32 +1,30 @@
 .assistant-info {
-  --assistant-info-text: #202631;
-  --assistant-info-icon: #7d8a9a;
-  --assistant-info-arrow: #a6afba;
   display: grid;
   min-width: 0;
-}
-
-:root[data-theme='dark'] .assistant-info {
-  --assistant-info-text: var(--app-text);
-  --assistant-info-icon: var(--app-text-muted);
-  --assistant-info-arrow: var(--app-text-subtle);
 }
 
 .assistant-info__identity {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 0 6px;
+  padding: 2px 8px;
+}
+
+.assistant-info:has(> .assistant-info__tasks) > .assistant-info__identity {
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--app-border) 75%, transparent);
 }
 
 .assistant-info__presence {
+  --assistant-connection-dot-size: 10px;
+  --assistant-connection-dot-surface: var(--app-surface);
   position: relative;
   display: inline-flex;
-  flex: 0 0 24px;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--app-radius-sm);
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
 }
 
 .assistant-info__presence:focus-visible {
@@ -35,8 +33,8 @@
 }
 
 .assistant-info__presence > .assistant-info__avatar {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   background: transparent;
 }
 
@@ -50,10 +48,11 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--assistant-info-text);
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
   line-height: 20px;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -61,16 +60,16 @@
 .assistant-info__tasks {
   display: grid;
   min-width: 0;
-  margin-top: 4px;
+  padding-top: 8px;
 }
 
 .assistant-info__tasks h3 {
   margin: 0;
-  padding: 8px 6px 4px;
-  color: var(--app-muted);
-  font-size: 12px;
+  padding: 2px 8px 6px;
+  color: var(--app-text-muted);
+  font-size: 11px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 16px;
 }
 
 .assistant-info__task-list {
@@ -83,23 +82,24 @@
 .assistant-task-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 30px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--app-radius-sm);
-  color: var(--assistant-info-text);
+  color: var(--app-text);
   background: transparent;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
 .assistant-task-row:is(:hover, :focus-visible, [data-overlay-open]) {
-  background: var(--desktop-agent-sidebar-hover-bg);
+  background: var(--desktop-agent-control-hover-bg);
 }
 
 .assistant-task-row:focus-visible {
@@ -107,33 +107,54 @@
   outline-offset: -2px;
 }
 
+.assistant-task-row__icon {
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+  transition: color 120ms ease;
+}
+
+.assistant-task-row:is(:hover, :focus-visible, [data-overlay-open]) .assistant-task-row__icon {
+  color: var(--app-text);
+}
+
 .assistant-task-row__title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 400;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.assistant-task-row__icon,
 .assistant-task-row__pin,
 .assistant-task-row__open {
   flex: 0 0 auto;
 }
 
-.assistant-task-row__icon,
 .assistant-task-row__pin {
-  color: var(--assistant-info-icon);
-}
-
-.assistant-task-row__icon {
-  margin-inline: 3px;
+  color: var(--app-text-subtle);
 }
 
 .assistant-task-row__open {
-  color: var(--assistant-info-arrow);
+  color: var(--app-text-muted);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.assistant-task-row:is(:hover, :focus-visible, [data-overlay-open]) .assistant-task-row__open {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-task-row,
+  .assistant-task-row__icon,
+  .assistant-task-row__open {
+    transition: none;
+  }
 }
 
 .assistant-reminder__details {

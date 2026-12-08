@@ -236,7 +236,7 @@ export class AutomationService {
       run.turnId = await this.host.startRun(threadId, {
         input: task.prompt, modelSelection: task.modelSelection,
         thinking: Boolean(task.thinkingEffort), thinkingEffort: task.thinkingEffort,
-      });
+      }, { id: task.id, title: task.title });
     } catch (error) {
       run.status = 'failed';
       run.error = (error instanceof Error ? error.message : String(error)).slice(0, 4_000);
