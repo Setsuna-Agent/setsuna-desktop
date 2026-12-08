@@ -413,7 +413,7 @@ describe('useSidePanelTransition', () => {
   it('keeps the panel mounted until a reversed closing transition settles', () => {
     vi.useFakeTimers();
     const view = renderHook(
-      ({ visible }) => useSidePanelTransition(visible),
+      ({ visible }) => useSidePanelTransition(visible, 'thread:A'),
       { initialProps: { visible: false } },
     );
 
@@ -667,6 +667,20 @@ it('opens a late browser request in its issuing conversation while the viewed dr
   view.rerender({ targetIdentity: 'thread:A' });
   expect(view.result.current.sidePanelSlot.panels.map(tab => tab.id)).toEqual(['original', 'issued']);
   expect(view.result.current.sidePanelSlot.active).toBe('issued');
+});
+
+it('keeps a collapsed browser in the background when returning from an expanded conversation', () => {
+  const { view } = renderTerminalWorkspace('thread:A', null);
+  act(() => view.result.current.openBrowserPanel('https://a.example', 'side', 'tab-a'));
+  act(() => view.result.current.toggleSidePanel());
+
+  view.rerender({ targetIdentity: 'thread:B' });
+  act(() => view.result.current.openBrowserPanel('https://b.example', 'side', 'tab-b'));
+  expect(view.result.current.browserPanelInstances.find(tab => tab.active)?.panel.id).toBe('tab-b');
+
+  view.rerender({ targetIdentity: 'thread:A' });
+  expect(view.result.current.sideActivePanel?.id).toBe('tab-a');
+  expect(view.result.current.browserPanelInstances.some(tab => tab.active)).toBe(false);
 });
 
 it('opens a delayed draft popup in its source workspace even when its owner is claimed or its opener is closed', () => {

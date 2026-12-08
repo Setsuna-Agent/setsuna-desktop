@@ -1,6 +1,6 @@
 # React 应用项目
 
-新建本地侧栏应用默认使用 `reactApp`。每个 contribution 指向自己的项目目录，宿主提供统一 React/Vite 底座、路由、默认依赖和 `@setsuna/app`。页面不进入宿主 React 树，仍在独立 origin 内运行。
+新建本地内置应用默认使用 `reactApp`。每个 contribution 指向自己的项目目录，宿主提供统一 React/Vite 底座、路由、默认依赖和 `@setsuna/app`。页面不进入宿主 React 树，仍在独立 origin 内运行。
 
 ## 文件与路由
 

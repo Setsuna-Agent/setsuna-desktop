@@ -7,7 +7,7 @@ description: "Create or update Setsuna plugins from chat, including Skills, MCP 
 
 This Skill belongs to Plugin Builder. This builder is built in; the capability page's “Create plugin in chat” action selects it in chat. Generate and install a complete Plugin Bundle through `configure_plugin`; do not ask the user to prepare an unpacked directory or write private runtime directories. Wait for the user to send a prefilled draft before acting.
 
-This builder creates agent capabilities and plugin configuration. Use App Builder for standalone sidebar apps, website entries, tables, forms, and dashboards; do not add a sidebar app merely to configure a plugin. Preserve existing IDs, stored state, and unrelated capabilities when updating.
+This builder creates agent capabilities and plugin configuration. Use Built-in App Builder for built-in apps such as website entries, tables, forms, and dashboards; do not add a built-in app merely to configure a plugin. Preserve existing IDs, stored state, and unrelated capabilities when updating.
 
 ## Choose the capability
 
@@ -15,7 +15,7 @@ This builder creates agent capabilities and plugin configuration. Use App Builde
 - For external services, use `mcpServers`; never embed API keys, fixed secrets, authentication headers, or credential-bearing URLs.
 - For local commands around the Agent lifecycle, use `hooks` and reference bundled scripts through `{{pluginRoot}}`.
 - For dynamic tools, lifecycle events, state, or structured user questions, use `extension`.
-- For plugin settings, use a host `tree` in `extension.rendererUi` at `renderer.capabilities.plugin.details`. The form appears in the owning Plugin details; omit `navigation` and do not create a sidebar app for configuration fields. API keys use `field.secret: true`. Read the [complete form example](references/plugin-settings.en-US.md) through `read_plugin_resource({pluginId:'plugin-builder',resourceId:'plugin-settings-guide'})` first.
+- For plugin settings, use a host `tree` in `extension.rendererUi` at `renderer.capabilities.plugin.details`. The form appears in the owning Plugin details; omit `navigation` and do not create a built-in app for configuration fields. API keys use `field.secret: true`. Read the [complete form example](references/plugin-settings.en-US.md) through `read_plugin_resource({pluginId:'plugin-builder',resourceId:'plugin-settings-guide'})` first.
 - For interactive cards after a tool runs, declare the card name, tool, and static sandbox preview in `extension.uiCards`, then return `plugin.ui-card@1` from the tool.
 - `tools` is display metadata and does not register executable tools; use `api.registerTool` in the extension.
 - `resources` declares Agent-readable resources and the HTML/CSS/JS files referenced by sandboxed pages.
@@ -101,7 +101,7 @@ Handler capabilities:
 - Event: `api.on(name, async (payload, context) => ...)`; the first argument is event data, not necessarily tool input.
 - UI Action: `api.onUiAction(id, async (input, context) => ...)`; form values are in `input.values`, page arguments in `input.payload`. Interactive `context.ui` is unavailable here.
 - Secrets: handlers use `await context.secrets.get(name)` to read their plugin's declared details credential as a string or `null`. The host encrypts form edits; `input.values` excludes secrets. Never put keys in state, source files, tool arguments or outputs, or ask users to provide real keys in chat.
-- State: `context.state.get(key, scope?)`, `set(key, value, scope?)`, `delete(key, scope?)`. Tool/Event default to `thread`; UI Action uses the contribution's `data.scope`. Explicitly use the matching `global`/`project`/`thread` scope when sharing sidebar state across entry points.
+- State: `context.state.get(key, scope?)`, `set(key, value, scope?)`, `delete(key, scope?)`. Tool/Event default to `thread`; UI Action uses the contribution's `data.scope`. Explicitly use the matching `global`/`project`/`thread` scope when sharing app state across entry points.
 - Network response: `{ ok, status, statusText, headers, body, text(), json() }`. `body` is UTF-8 text, not an object; do not use `response.body.current`.
 
 Declare only supported events with verified behavior. Do not add nonessential automatic synchronization just for completeness; incorrect events and unverified payload assumptions reduce reliability.

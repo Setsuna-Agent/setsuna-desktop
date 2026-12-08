@@ -1,5 +1,4 @@
 :root {
-  color-scheme: light;
   /* 渲染前默认值与外观设置中的系统字体和标准字重保持一致。 */
   --app-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
   --app-font-weight: 500;
@@ -10,6 +9,12 @@
   --app-page-scale-inverse: 1;
   --app-scaled-viewport-width: calc(100vw / var(--app-page-scale));
   --app-scaled-viewport-height: calc(var(--app-visual-viewport-height, 100dvh) / var(--app-page-scale));
+}
+
+/* 局部主题重新计算语义颜色，字体、缩放和布局尺寸继续从宿主继承。 */
+:root,
+:where([data-ui-theme]) {
+  color-scheme: light;
   /* 浅色主内容区保持白色；中性层次用于侧栏、局部表面和浮层。 */
   --app-bg: #ffffff;
   --app-window-bg: var(--app-bg);
@@ -33,7 +38,7 @@
   --app-text-secondary: var(--app-text-muted);
   --app-text-subtle: #6a6a6a;
   --app-muted: #919191;
-  --app-focus: rgba(0, 0, 0, 0.12);
+  --app-focus: var(--app-accent-light-focus, rgba(0, 0, 0, 0.12));
   --app-focus-ring: 0 0 0 3px var(--app-focus);
   --app-field-focus-border: color-mix(in srgb, var(--app-text) 50%, var(--app-surface));
   /* 非文本控件的 outline 焦点色；共享控件用实色 primary，内嵌文字与行操作用较轻的这一档。 */
@@ -62,9 +67,6 @@
   --app-menu-backdrop-filter: none;
   --app-menu-border: var(--app-border);
   --app-menu-shadow: var(--app-shadow-popover);
-  --app-menu-radius: var(--app-radius-container);
-  --app-menu-item-radius: var(--app-radius-sm);
-  --app-menu-item-height: 26px;
   --app-menu-highlight-bg: var(--desktop-agent-control-hover-bg);
   --app-tooltip-bg: #1b1b1b;
   --app-tooltip-text: #ffffff;
@@ -82,8 +84,8 @@
   --app-orange-hover: #fb923c;
   --app-orange-active: #ea580c;
   --app-orange-text: #ffffff;
-  --app-primary: #1b1b1b;
-  --app-primary-hover: #303030;
+  --app-primary: var(--app-accent-light, #1b1b1b);
+  --app-primary-hover: var(--app-accent-light-hover, #303030);
   --app-primary-text: #ffffff;
   --app-accent-subtle: color-mix(in srgb, var(--app-primary) 6%, var(--app-surface));
   --app-accent-soft: color-mix(in srgb, var(--app-primary) 10%, var(--app-surface));
@@ -101,7 +103,6 @@
   --app-segment-selected-shadow: var(--app-shadow-card), 0 0 0 1px color-mix(in srgb, var(--app-text) 6%, transparent);
   /* 等宽数字 chip（diff 统计、优先级徽章等），对齐参考站代码徽章风格。 */
   --app-mono-chip-bg: color-mix(in srgb, var(--app-text) 5%, transparent);
-  --app-mono-chip-radius: var(--app-radius-xs);
   --app-success: var(--app-green-active);
   --app-warning: var(--app-orange-active);
   /* Six vivid lanes share the app's icon palette in both themes. */
@@ -111,6 +112,9 @@
   --desktop-git-graph-orange: var(--sd-palette-orange);
   --desktop-git-graph-pink: var(--sd-palette-pink);
   --desktop-git-graph-red: var(--sd-palette-red);
+}
+
+:root {
   /* 按用途区分控件、容器与聊天表面圆角；普通表单字段使用 8px。 */
   --app-radius-control: 12px;
   --app-radius-container: 16px;
@@ -123,6 +127,13 @@
   /* 嵌入式内容分组：详情元数据、能力分组、Git 面板卡片等弱表面。 */
   --app-radius-group: var(--app-radius-container);
   --app-radius-full: 9999px;
+  --app-menu-radius: var(--app-radius-container);
+  --app-menu-item-radius: var(--app-radius-sm);
+  --app-menu-item-height: 26px;
+  --app-mono-chip-radius: var(--app-radius-xs);
+  --sd-radius-sm: var(--app-radius-sm);
+  --sd-radius-md: var(--app-radius-md);
+  --sd-radius-lg: var(--app-radius-lg);
   --app-ease-out: cubic-bezier(0.24, 1, 0.4, 1);
   --app-duration-fast: 125ms;
   /* 按钮、开关、列表行等可操作控件的统一禁用透明度；字段另有背景变化，不共用此值。 */
@@ -144,10 +155,6 @@
   --app-topbar-navigation-visual-gap: 20px;
   --app-topbar-navigation-control-size: 28px;
   --app-toolbar-control-radius: 8px;
-  /* 共用预设前景生成交互层，使顶部与侧栏的状态填充保持同一色调。 */
-  --app-toolbar-control-hover-bg: color-mix(in srgb, var(--app-sidebar-text) 6%, transparent);
-  --app-toolbar-control-active-bg: color-mix(in srgb, var(--app-sidebar-text) 10%, transparent);
-  --app-toolbar-tab-active-bg: var(--app-surface);
   --app-topbar-navigation-item-gap: calc(
     var(--app-topbar-navigation-visual-gap)
     - var(--app-topbar-navigation-control-size)
@@ -160,15 +167,11 @@
   --app-topbar-native-controls-inset: 82px;
   --desktop-workspace-toolbar-height: 42px;
   /* 右侧工作区面板（审查、变更、文件）共用的内部几何：一种分隔线、一种工具栏高度、一种搜索框。 */
-  --desktop-panel-divider: color-mix(in srgb, var(--app-border) 70%, transparent);
   --desktop-panel-toolbar-height: 36px;
   --desktop-panel-search-height: 28px;
   --desktop-panel-gutter: 12px;
   /* 列表行 hover/选中底色距容器左右边缘的内缩；审查、变更、文件三个面板的行都不贴边。 */
   --desktop-panel-row-inset: 6px;
-  /* 导航栏与内容画布保持同色，吸顶内容保留不透明底色，避免正文穿透。 */
-  --desktop-panel-nav-bg: var(--app-bg);
-  --app-titlebar-text: var(--app-sidebar-text-secondary);
   --app-titlebar-control-width: 0px;
   --app-sidebar-width: 248px;
   /* 侧栏内容与原生窗口控件共用 16px 边距，列表高亮向两侧各延伸一份行内边距。 */
@@ -182,6 +185,25 @@
   --app-bottom-panel-height: 260px;
   --app-control-height: 32px;
   --desktop-settings-nav-width: var(--app-sidebar-width);
+  --chat-message-radius: 18px;
+  --chat-content-max-width: 750px;
+  --chat-content-inline-padding: 28px;
+  --chat-prompt-inline-padding: 12px;
+  --chat-composer-bottom-inset: 12px;
+  --chat-message-footer-gap: 3px;
+  --chat-scrollbar-width: 6px;
+  --desktop-inline-icon-size: 18px;
+}
+
+:root,
+:where([data-ui-theme]) {
+  /* 共用预设前景生成交互层，使顶部与侧栏的状态填充保持同一色调。 */
+  --app-toolbar-control-hover-bg: color-mix(in srgb, var(--app-sidebar-text) 6%, transparent);
+  --app-toolbar-control-active-bg: color-mix(in srgb, var(--app-sidebar-text) 10%, transparent);
+  --app-toolbar-tab-active-bg: var(--app-surface);
+  --desktop-panel-divider: color-mix(in srgb, var(--app-border) 70%, transparent);
+  --desktop-panel-nav-bg: var(--app-bg);
+  --app-titlebar-text: var(--app-sidebar-text-secondary);
   --desktop-agent-panel-bg: var(--app-surface);
   --desktop-agent-main-bg: var(--app-bg);
   --desktop-agent-main-surface: var(--app-surface);
@@ -209,20 +231,12 @@
   --desktop-agent-button-hover-bg: var(--desktop-agent-control-hover-bg);
   /* 用户消息保留浅中性底色和紧凑圆角，独立于 Composer 的大圆角。 */
   --chat-message-user-bg: #f4f4f4;
-  --chat-message-radius: 18px;
   --chat-code-bg: var(--app-surface-subtle);
-  --chat-content-max-width: 750px;
-  --chat-content-inline-padding: 28px;
-  --chat-prompt-inline-padding: 12px;
-  --chat-composer-bottom-inset: 12px;
-  --chat-message-footer-gap: 3px;
-  --chat-scrollbar-width: 6px;
   --chat-scrollbar-thumb: #e4e4e5;
   --chat-scrollbar-thumb-hover: #585a5b;
-  --desktop-inline-icon-size: 18px;
   --chat-send-bg: var(--app-primary);
   --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: #000000;
+  --chat-send-bg-active: var(--app-accent-light-active, #000000);
   /* Scoped built-in Feature views consume this small semantic palette instead
      of depending on a light-only fallback or the host's component classes. */
   --sd-color-text: var(--app-text);
@@ -238,9 +252,6 @@
   --sd-color-success: var(--app-success);
   --sd-color-warning: var(--app-warning);
   --sd-focus-ring: var(--app-focus-ring);
-  --sd-radius-sm: var(--app-radius-sm);
-  --sd-radius-md: var(--app-radius-md);
-  --sd-radius-lg: var(--app-radius-lg);
   --sd-shadow-card: var(--app-shadow-card);
 }
 
@@ -289,7 +300,12 @@
   --app-page-scale-inverse: 0.8333333333;
 }
 
-:root[data-theme='dark'] {
+:where([data-ui-theme]) {
+  color: var(--app-text);
+}
+
+:root[data-theme='dark'],
+:where([data-ui-theme='dark']) {
   color-scheme: dark;
   --chat-prompt-shadow: var(--app-shadow-low);
   --app-bg: #1b1b1b;
@@ -314,7 +330,7 @@
   --app-text-secondary: var(--app-text-muted);
   --app-text-subtle: #919191;
   --app-muted: #525252;
-  --app-focus: rgba(255, 255, 255, 0.14);
+  --app-focus: var(--app-accent-dark-focus, rgba(255, 255, 255, 0.14));
   /* 暗色浮层用内侧亮边与阴影共同分层，避免仅加深底色。 */
   --app-shadow-low: 0 2px 4px rgb(0 0 0 / 25%), 0 4px 8px rgb(0 0 0 / 40%), inset 0 0 0 1px rgb(255 255 255 / 8%);
   --app-shadow-medium: 0 2px 4px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 50%), inset 0 0 0 1px rgb(255 255 255 / 12%);
@@ -333,9 +349,9 @@
   --app-find-match-text: #f5f5f5;
   --app-find-active-bg: #c2671c;
   --app-find-active-text: #ffffff;
-  --app-primary: #f1f1f1;
-  --app-primary-hover: #ffffff;
-  --app-primary-text: #111111;
+  --app-primary: var(--app-accent-dark, #f1f1f1);
+  --app-primary-hover: var(--app-accent-dark-hover, #ffffff);
+  --app-primary-text: var(--app-accent-text, #111111);
   --app-danger: #f87171;
   --app-danger-bg: rgba(248, 113, 113, 0.11);
   --app-info: #60a5fa;
@@ -364,17 +380,19 @@
   --chat-message-user-bg: #303030;
   --chat-scrollbar-thumb: #585a5b;
   --chat-scrollbar-thumb-hover: #8a8c8d;
-  --chat-send-bg-active: #e2e2e2;
+  --chat-send-bg-active: var(--app-accent-dark-active, #e2e2e2);
 }
 
-:root[data-theme='light'][data-sidebar-background-style='plain'] {
+:root[data-theme='light'][data-sidebar-background-style='plain'],
+:where(:root[data-sidebar-background-style='plain']) :where([data-ui-theme='light']) {
   --app-sidebar-bg: #ffffff;
   --app-shell-bg: #fafafa;
   --app-sidebar-text: #464646;
   --app-sidebar-text-secondary: #767676;
 }
 
-:root[data-theme='light'][data-sidebar-background-style='contrast'] {
+:root[data-theme='light'][data-sidebar-background-style='contrast'],
+:where(:root[data-sidebar-background-style='contrast']) :where([data-ui-theme='light']) {
   /* 浅灰蓝外框衬托近白侧栏，列表高亮保持轻盈的中性灰。 */
   --app-sidebar-bg: #fbfbfb;
   --app-shell-bg: #edf2f4;
@@ -383,171 +401,92 @@
   --desktop-agent-sidebar-hover-bg: #eeefef;
 }
 
-:root[data-theme='light'][data-sidebar-background-style='contrast']:has(.app-shell:not(.app-shell--window-focused)) {
+:root[data-theme='light'][data-sidebar-background-style='contrast']:has(.app-shell:not(.app-shell--window-focused)),
+:where(:root[data-sidebar-background-style='contrast']:has(.app-shell:not(.app-shell--window-focused))) :where([data-ui-theme='light']) {
   --app-sidebar-bg: #fcfcfc;
   --app-shell-bg: #f6f6f6;
 }
 
-:root[data-theme='dark'][data-sidebar-background-style='plain'] {
+:root[data-theme='dark'][data-sidebar-background-style='plain'],
+:where(:root[data-sidebar-background-style='plain']) :where([data-ui-theme='dark']) {
   --app-sidebar-bg: #232321;
   --app-shell-bg: #1f1f1d;
   --app-sidebar-text: #d0d0cc;
   --app-sidebar-text-secondary: #9c9b95;
 }
 
-:root[data-theme='dark'][data-sidebar-background-style='contrast'] {
+:root[data-theme='dark'][data-sidebar-background-style='contrast'],
+:where(:root[data-sidebar-background-style='contrast']) :where([data-ui-theme='dark']) {
   --app-sidebar-bg: #292927;
   --app-shell-bg: #232321;
   --app-sidebar-text: #d4d4d0;
   --app-sidebar-text-secondary: #a3a29c;
 }
 
-/* 强调色预设仅用于主要操作、链接、焦点环和显式强调。
-   彩色主题共用白色前景，避免逐色配置漏掉按钮、图标或开关圆点。 */
-:root[data-accent-color]:not([data-accent-color='neutral']) {
-  --app-primary-text: #ffffff;
+/* 强调色预设由应用选择。两套颜色都可继承，局部主题只取对应的一套。 */
+:root:where([data-accent-color]:not([data-accent-color='neutral'])) {
+  --app-accent-text: #ffffff;
+  --app-accent-light-hover: color-mix(in srgb, var(--app-accent-light) 92%, var(--app-accent-light-mix, #000000));
+  --app-accent-light-active: color-mix(in srgb, var(--app-accent-light) 84%, var(--app-accent-light-mix, #000000));
+  --app-accent-light-focus: color-mix(in srgb, var(--app-accent-light) 24%, transparent);
+  --app-accent-dark-hover: color-mix(in srgb, var(--app-accent-dark) 76%, #ffffff);
+  --app-accent-dark-active: color-mix(in srgb, var(--app-accent-dark) 52%, #ffffff);
+  --app-accent-dark-focus: color-mix(in srgb, var(--app-accent-dark) 28%, transparent);
 }
 
 :root[data-accent-color='blue'] {
-  --app-primary: #1677ff;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #000000);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #000000);
+  --app-accent-light: #1677ff;
+  --app-accent-dark: #60a5fa;
 }
 
 :root[data-accent-color='purple'] {
-  --app-primary: #8b3dff;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #000000);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #000000);
+  --app-accent-light: #8b3dff;
+  --app-accent-dark: #c084fc;
+  --app-accent-dark-hover: #d8b4fe;
+  --app-accent-dark-active: #e9d5ff;
+  --app-accent-dark-focus: rgb(192 132 252 / 28%);
 }
 
 :root[data-accent-color='pink'] {
-  --app-primary: #ff268d;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #000000);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #000000);
+  --app-accent-light: #ff268d;
+  --app-accent-dark: #ff4d9d;
 }
 
 :root[data-accent-color='red'] {
-  --app-primary: #ff3b30;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #000000);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #000000);
+  --app-accent-light: #ff3b30;
+  --app-accent-dark: #ff4d4f;
 }
 
 :root[data-accent-color='green'] {
-  --app-primary: #00c853;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #ffffff);
+  --app-accent-light: #00c853;
+  --app-accent-light-mix: #ffffff;
+  --app-accent-dark: var(--app-green);
+  --app-accent-dark-hover: var(--app-green-hover);
+  --app-accent-dark-active: var(--app-green-active);
 }
 
 :root[data-accent-color='orange'] {
-  --app-primary: #ff7a00;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #ffffff);
+  --app-accent-light: #ff7a00;
+  --app-accent-light-mix: #ffffff;
+  --app-accent-dark: var(--app-orange);
+  --app-accent-dark-hover: var(--app-orange-hover);
+  --app-accent-dark-active: var(--app-orange-active);
 }
 
 :root[data-accent-color='amber'] {
-  --app-primary: #ffb800;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #ffffff);
+  --app-accent-light: #ffb800;
+  --app-accent-light-mix: #ffffff;
+  --app-accent-dark: #ffc400;
 }
 
 :root[data-accent-color='teal'] {
-  --app-primary: #00bea3;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #ffffff);
+  --app-accent-light: #00bea3;
+  --app-accent-light-mix: #ffffff;
+  --app-accent-dark: #00c2a8;
 }
 
 :root[data-accent-color='cyan'] {
-  --app-primary: #00b5f5;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 92%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 24%, transparent);
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 84%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='blue'] {
-  --app-primary: #60a5fa;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='purple'] {
-  --app-primary: #c084fc;
-  --app-primary-hover: #d8b4fe;
-  --app-focus: rgb(192 132 252 / 28%);
-  --chat-send-bg-active: #e9d5ff;
-}
-
-:root[data-theme='dark'][data-accent-color='pink'] {
-  --app-primary: #ff4d9d;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='red'] {
-  --app-primary: #ff4d4f;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='green'] {
-  --app-primary: var(--app-green);
-  --app-primary-hover: var(--app-green-hover);
-  --app-focus: color-mix(in srgb, var(--app-green) 28%, transparent);
-  --chat-send-bg-active: var(--app-green-active);
-}
-
-:root[data-theme='dark'][data-accent-color='orange'] {
-  --app-primary: var(--app-orange);
-  --app-primary-hover: var(--app-orange-hover);
-  --app-focus: color-mix(in srgb, var(--app-orange) 28%, transparent);
-  --chat-send-bg-active: var(--app-orange-active);
-}
-
-:root[data-theme='dark'][data-accent-color='amber'] {
-  --app-primary: #ffc400;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='teal'] {
-  --app-primary: #00c2a8;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
-}
-
-:root[data-theme='dark'][data-accent-color='cyan'] {
-  --app-primary: #00b8e6;
-  --app-primary-hover: color-mix(in srgb, var(--app-primary) 76%, #ffffff);
-  --app-focus: color-mix(in srgb, var(--app-primary) 28%, transparent);
-  --chat-send-bg-active: color-mix(in srgb, var(--app-primary) 52%, #ffffff);
+  --app-accent-light: #00b5f5;
+  --app-accent-light-mix: #ffffff;
+  --app-accent-dark: #00b8e6;
 }

@@ -7,7 +7,7 @@ description: "通过对话创建或更新 Setsuna 插件，包括 Skill、MCP、
 
 本 Skill 属于内置的「插件构建器」。能力页“用对话创建插件”会在对话中选中该构建器。根据用户描述生成完整 Plugin Bundle，并通过 `configure_plugin` 安装；不要让用户准备解压目录，也不要写 runtime 私有目录。预填草稿后等用户发送再执行。
 
-本构建器负责 Agent 能力扩展和插件配置。独立侧栏应用、网页入口、表格、表单和看板使用「应用构建器」；不要为了配置插件另建侧栏应用。更新时保留原插件 ID、已有状态和无关能力。
+本构建器负责 Agent 能力扩展和插件配置。网页入口、表格、表单和看板等内置应用使用「内置应用构建器」；不要为了配置插件另建内置应用。更新时保留原插件 ID、已有状态和无关能力。
 
 ## 选择能力形式
 
@@ -15,7 +15,7 @@ description: "通过对话创建或更新 Setsuna 插件，包括 Skill、MCP、
 - 需要连接外部服务时，使用 manifest 的 `mcpServers`；不得写入 API key、固定密钥、认证 header 或带凭据 URL。
 - 需要在 Agent 生命周期前后运行本地命令时，使用 `hooks`，脚本路径通过 `{{pluginRoot}}` 引用。
 - 需要注册动态工具、订阅生命周期事件、保存状态或结构化询问用户时，使用 `extension`。
-- 需要插件配置字段时，使用 `extension.rendererUi` 的 `renderer.capabilities.plugin.details` 和宿主 `tree`，表单直接显示在该插件详情页；不声明 `navigation`，不为几个配置项另建侧栏应用。API Key 使用 `field.secret: true`。先用 `read_plugin_resource({pluginId:'plugin-builder',resourceId:'plugin-settings-guide'})` 读取[完整配置表单示例](references/plugin-settings.md)。
+- 需要插件配置字段时，使用 `extension.rendererUi` 的 `renderer.capabilities.plugin.details` 和宿主 `tree`，表单直接显示在该插件详情页；不声明 `navigation`，不为几个配置项另建内置应用。API Key 使用 `field.secret: true`。先用 `read_plugin_resource({pluginId:'plugin-builder',resourceId:'plugin-settings-guide'})` 读取[完整配置表单示例](references/plugin-settings.md)。
 - 需要在工具执行后把结果显示成自由交互卡片时，在 `extension.uiCards` 声明卡片名称、对应工具和静态沙箱预览，并让该工具返回 `plugin.ui-card@1`。
 - `tools` 只是展示元数据，不会注册可执行工具；动态工具必须由 extension 的 `api.registerTool` 注册。
 - `resources` 声明 Agent 可读资源以及沙箱页面引用的 HTML/CSS/JS 文件。
@@ -101,7 +101,7 @@ Handler 能力如下：
 - Event：`api.on(name, async (payload, context) => ...)`；事件输入是第一个参数，不要假设工具 input 形状。
 - UI Action：`api.onUiAction(id, async (input, context) => ...)`；表单在 `input.values`，沙箱页面参数在 `input.payload`。这里不提供交互式 `context.ui`。
 - 密钥：handler 用 `await context.secrets.get(name)` 读取本插件详情页声明的密钥，返回字符串或 `null`。宿主负责加密保存表单提交，`input.values` 不含密钥；不把密钥写入 state、源码、工具参数或输出，也不要求用户在聊天里提供真实密钥。
-- 状态方法：`context.state.get(key, scope?)`、`set(key, value, scope?)`、`delete(key, scope?)`。Tool/Event 默认 `thread`；UI Action 默认使用 contribution 的 `data.scope`。需要跨入口共享侧栏数据时显式使用与 manifest 一致的 `global`/`project`/`thread`。
+- 状态方法：`context.state.get(key, scope?)`、`set(key, value, scope?)`、`delete(key, scope?)`。Tool/Event 默认 `thread`；UI Action 默认使用 contribution 的 `data.scope`。需要跨入口共享应用数据时显式使用与 manifest 一致的 `global`/`project`/`thread`。
 - 网络响应：`{ ok, status, statusText, headers, body, text(), json() }`。`body` 是 UTF-8 字符串，不是对象；不要写 `response.body.current`。
 
 只声明实际存在并经过功能验证的事件。非核心的自动同步不要为了“看起来完整”而加入；错误事件名或未经验证的 payload 假设会降低一次生成成功率。

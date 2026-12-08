@@ -121,7 +121,7 @@ export async function readDesignMcpCanvas(
     return { content: JSON.stringify({ documentId, revision, scope: layerIds ? 'layers' : 'document', layerIds, ...page }) };
   }
   const { inspection, focusIds } = await inspectDesignLayers(
-    { ...view, resolvedProperties: true }, layerIds ?? document.rootIds, revision, read, !layerIds, selection, maxPageChars,
+    { ...view, signal, resolvedProperties: true }, layerIds ?? document.rootIds, revision, read, !layerIds, selection, maxPageChars,
   );
   signal.throwIfAborted();
   focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());

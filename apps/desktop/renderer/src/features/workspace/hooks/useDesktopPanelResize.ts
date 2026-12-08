@@ -9,7 +9,6 @@ import {
   type SetStateAction,
 } from 'react';
 
-type CssVariableName = string | readonly string[];
 type DesktopPanelResizeOptions = {
   bottomPanelVisible?: boolean;
   sidebarManuallyCollapsed?: boolean;
@@ -18,7 +17,6 @@ type DesktopPanelResizeOptions = {
   workspaceVisible?: boolean;
 };
 
-const SIDEBAR_WIDTH_VARIABLES = ['--app-sidebar-width', '--app-topbar-sidebar-width'] as const;
 const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 360;
 const SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
@@ -80,33 +78,30 @@ export function useDesktopPanelResize(
       return next;
     });
   }, [rememberWorkspaceWidth]);
-  const setShellVariables = useCallback(
-    (names: CssVariableName, value: string) => {
-      const shell = shellRef.current;
-      if (!shell) return;
-      const variableNames = Array.isArray(names) ? names : [names];
-      variableNames.forEach((name) => shell.style.setProperty(name, value));
+  const setShellVariable = useCallback(
+    (name: string, value: string) => {
+      shellRef.current?.style.setProperty(name, value);
     },
     [shellRef],
   );
   const stepResizeValue = useCallback(
-    (cssVariables: CssVariableName, clamp: (value: number) => number, setValue: Dispatch<SetStateAction<number>>, delta: number) => {
+    (cssVariable: string, clamp: (value: number) => number, setValue: Dispatch<SetStateAction<number>>, delta: number) => {
       setValue((current) => {
         const nextValue = clamp(current + delta);
-        setShellVariables(cssVariables, `${nextValue}px`);
+        setShellVariable(cssVariable, `${nextValue}px`);
         return nextValue;
       });
     },
-    [setShellVariables],
+    [setShellVariable],
   );
 
   const handleSidebarResizeStart = usePointerResize({
     bodyClassName: 'desktop-agent-sidebar-resizing',
     clamp: clampSidebarWidth,
-    cssVariables: SIDEBAR_WIDTH_VARIABLES,
+    cssVariable: '--app-sidebar-width',
     direction: 1,
     getPointerPosition: (event) => event.clientX,
-    setShellVariables,
+    setShellVariable,
     setValue: setSidebarWidth,
     value: sidebarWidth,
   });
@@ -159,13 +154,13 @@ export function useDesktopPanelResize(
   const handleWorkspaceResizeStart = usePointerResize({
     bodyClassName: 'desktop-agent-workspace-resizing',
     clamp: clampWorkspaceResize,
-    cssVariables: '--desktop-agent-workspace-width',
+    cssVariable: '--desktop-agent-workspace-width',
     direction: -1,
     getPointerPosition: (event) => event.clientX,
     onPreviewEnd: endWorkspacePreviewResize,
     onPreviewStart: beginWorkspacePreviewResize,
     onPreviewValue: updateWorkspacePreviewResize,
-    setShellVariables,
+    setShellVariable,
     setValue: setPreferredWorkspaceWidth,
     value: workspaceWidth,
   });
@@ -173,15 +168,15 @@ export function useDesktopPanelResize(
   const handleTerminalResizeStart = usePointerResize({
     bodyClassName: 'desktop-terminal-resizing',
     clamp: clampTerminalHeight,
-    cssVariables: '--app-bottom-panel-height',
+    cssVariable: '--app-bottom-panel-height',
     direction: -1,
     getPointerPosition: (event) => event.clientY,
-    setShellVariables,
+    setShellVariable,
     setValue: setTerminalHeight,
     value: terminalHeight,
   });
   const handleSidebarResizeStep = useCallback(
-    (delta: number) => stepResizeValue(SIDEBAR_WIDTH_VARIABLES, clampSidebarWidth, setSidebarWidth, delta),
+    (delta: number) => stepResizeValue('--app-sidebar-width', clampSidebarWidth, setSidebarWidth, delta),
     [stepResizeValue],
   );
   const handleWorkspaceResizeStep = useCallback(
@@ -198,8 +193,8 @@ export function useDesktopPanelResize(
     setWorkspaceRestoreWidth(workspaceMaximized ? null : workspaceWidth);
     endWorkspacePreviewResize();
     setWorkspaceWidth(nextValue);
-    setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
-  }, [clampWorkspaceWidth, endWorkspacePreviewResize, setShellVariables, workspaceMaximized, workspaceRestoreWidth, workspaceVisible, workspaceWidth]);
+    setShellVariable('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
+  }, [clampWorkspaceWidth, endWorkspacePreviewResize, setShellVariable, workspaceMaximized, workspaceRestoreWidth, workspaceVisible, workspaceWidth]);
   const fitWorkspaceForExpandedSidebar = useCallback(() => {
     const expandedLayout = {
       sidebarWidth,
@@ -212,11 +207,11 @@ export function useDesktopPanelResize(
     setWorkspaceWidth((current) => {
       const preferredWidth = workspacePreference.current.width ?? workspaceDefaultWidthForLayout({ ...expandedLayout, keepSidebarExpanded: true });
       const nextValue = Math.min(preferredWidth, maxExpandedWorkspaceWidth);
-      setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
+      setShellVariable('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
       if (nextValue === current) return current;
       return nextValue;
     });
-  }, [setShellVariables, shellRef, sidebarWidth, workspaceVisible]);
+  }, [setShellVariable, shellRef, sidebarWidth, workspaceVisible]);
   const handleTerminalResizeStep = useCallback(
     (delta: number) => stepResizeValue('--app-bottom-panel-height', clampTerminalHeight, setTerminalHeight, delta),
     [clampTerminalHeight, stepResizeValue],
@@ -234,19 +229,19 @@ export function useDesktopPanelResize(
         setWorkspaceWidth((current) => {
           // Only an explicit maximize command may hide the conversation.
           if (workspaceMaximized) {
-            setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(availableWidth, workspaceVisible));
+            setShellVariable('--desktop-agent-workspace-width', workspaceWidthCssValue(availableWidth, workspaceVisible));
             return current;
           }
           // Window constraints affect the rendered width, not the user's split preference.
           const preferredWidth = workspacePreference.current.width ?? defaultWorkspaceWidth();
           const nextValue = clampWorkspaceWidth(preferredWidth);
-          setShellVariables('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
+          setShellVariable('--desktop-agent-workspace-width', workspaceWidthCssValue(nextValue, workspaceVisible));
           if (nextValue === current) return current;
           return nextValue;
         });
         setTerminalHeight((current) => {
           const nextValue = clampTerminalHeight(current);
-          setShellVariables('--app-bottom-panel-height', terminalHeightCssValue(nextValue, bottomPanelVisible));
+          setShellVariable('--app-bottom-panel-height', terminalHeightCssValue(nextValue, bottomPanelVisible));
           if (nextValue === current) return current;
           return nextValue;
         });
@@ -262,7 +257,7 @@ export function useDesktopPanelResize(
       window.removeEventListener('resize', syncResponsiveBounds);
       observer?.disconnect();
     };
-  }, [bottomPanelVisible, clampTerminalHeight, clampWorkspaceWidth, defaultWorkspaceWidth, setShellVariables, shellRef, workspaceMaximized, workspaceVisible]);
+  }, [bottomPanelVisible, clampTerminalHeight, clampWorkspaceWidth, defaultWorkspaceWidth, setShellVariable, shellRef, workspaceMaximized, workspaceVisible]);
 
   const terminalMaxHeight = clampTerminalHeight(TERMINAL_MAX_HEIGHT);
   const workspaceMaxWidth = clampWorkspaceResize(Number.POSITIVE_INFINITY);
@@ -301,25 +296,25 @@ export function useDesktopPanelResize(
 function usePointerResize({
   bodyClassName,
   clamp,
-  cssVariables,
+  cssVariable,
   direction,
   getPointerPosition,
   onPreviewEnd,
   onPreviewStart,
   onPreviewValue,
-  setShellVariables,
+  setShellVariable,
   setValue,
   value,
 }: {
   bodyClassName: string;
   clamp: (value: number) => number;
-  cssVariables: CssVariableName;
+  cssVariable: string;
   direction: 1 | -1;
   getPointerPosition: (event: PointerEvent | ReactPointerEvent<HTMLButtonElement>) => number;
   onPreviewEnd?: (value: number) => void;
   onPreviewStart?: (value: number) => void;
   onPreviewValue?: (value: number) => void;
-  setShellVariables: (names: CssVariableName, value: string) => void;
+  setShellVariable: (name: string, value: string) => void;
   setValue: Dispatch<SetStateAction<number>>;
   value: number;
 }) {
@@ -339,7 +334,7 @@ function usePointerResize({
 
       onPreviewStart?.(startValue);
       const applyResizeFrame = () => {
-        setShellVariables(cssVariables, `${nextValue}px`);
+        setShellVariable(cssVariable, `${nextValue}px`);
         onPreviewValue?.(nextValue);
       };
       const handlePointerMove = (moveEvent: PointerEvent) => {
@@ -372,7 +367,7 @@ function usePointerResize({
       window.addEventListener('pointerup', handlePointerEnd);
       window.addEventListener('pointercancel', handlePointerEnd);
     },
-    [bodyClassName, clamp, cssVariables, direction, getPointerPosition, onPreviewEnd, onPreviewStart, onPreviewValue, setShellVariables, setValue, value],
+    [bodyClassName, clamp, cssVariable, direction, getPointerPosition, onPreviewEnd, onPreviewStart, onPreviewValue, setShellVariable, setValue, value],
   );
 }
 

@@ -132,7 +132,7 @@ Layout 只组合已经定义清楚的状态和 callback，不在 render 中发�
 - `SidebarThreadHoverCard.tsx`：展示完整标题、项目名与最近更新时间，只使用列表 summary 和父级项目名称，不额外加载消息。
 - `SidebarProjectHoverCard.tsx`：展示项目名、侧栏对话数量和绑定目录，提供编辑项目入口；鼠标可移入卡片操作。
 - `useThreadGroups.ts`：按时间/状态分组的纯投影。
-- `SidebarSearchOverlay.tsx`：统一搜索入口，按全部、操作、对话、文件和文本分栏；操作目录复用 settings contribution 与侧栏应用名称，文件和文本可切换项目，文本支持多个文件后缀。文件侧栏工具栏的搜索按钮直接打开当前项目的文本分栏。
+- `SidebarSearchOverlay.tsx`：统一搜索入口，按全部、操作、对话、文件和文本分栏；操作目录复用 settings contribution 与内置应用名称，文件和文本可切换项目，文本支持多个文件后缀。文件侧栏工具栏的搜索按钮直接打开当前项目的文本分栏。
 - `SidebarUserMenu.tsx` / `SidebarFloatingMenu.tsx`：入口菜单。
 
 侧栏顶部命令、项目与设置入口共享 `sidebar.css` 的前导中心和文字起点变量。macOS 下前导中心使用页面缩放倒数锁定到原生关闭按钮的视觉圆心，避免 CSS zoom 改变后图标横向漂移。

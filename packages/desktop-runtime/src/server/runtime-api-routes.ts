@@ -30,7 +30,7 @@ export async function handleRuntimeApiRequest(
   if (request.method !== 'GET') return false;
   if (url.pathname === '/v1/runtime-api') {
     sendJson(response, 200, {
-      description: 'Trusted sidebar apps and extension handlers can call /v1 backend routes with {path, method, body}. These examples are not an allowlist. Local plugin import requires the native directory picker; conversation deletion requires desktop coordination via DELETE /v1/threads/:id. Responses are {ok, status, data}. Binary data is {mimeType, base64}. Runtime tokens stay in the host.',
+      description: 'Trusted built-in apps and extension handlers can call /v1 backend routes with {path, method, body}. These examples are not an allowlist. Local plugin import requires the native directory picker; conversation deletion requires desktop coordination via DELETE /v1/threads/:id. Responses are {ok, status, data}. Binary data is {mimeType, base64}. Runtime tokens stay in the host.',
       coreExamples: CORE_EXAMPLES,
       featureOperations: runtime.featureRoutes.describe().filter(({ path }) => path !== installLocalPlugin.path && !isDesignPackageTransferPath(path)),
     });

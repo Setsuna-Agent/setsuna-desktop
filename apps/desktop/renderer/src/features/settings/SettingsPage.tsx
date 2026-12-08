@@ -66,6 +66,10 @@ const settingsSectionGroups = [
     id: 'system',
     labelKey: 'settings.group.system',
   },
+  {
+    id: 'features',
+    labelKey: 'settings.group.features',
+  },
 ] satisfies readonly SettingsSidebarGroup[];
 
 export function SettingsPage({
@@ -230,9 +234,9 @@ export function SettingsSidebar({
   onSelectSection: (section: SettingsSectionId) => void;
 }) {
   const { t } = useI18n();
-  const { byGroup, ungrouped } = partitionSettingsPages(pages);
+  const byGroup = partitionSettingsPages(pages);
   return (
-    <AppSidebar as="nav" className="desktop-settings-sidebar chat-user-settings__nav">
+    <AppSidebar as="nav" className="app-sidebar--list desktop-settings-sidebar chat-user-settings__nav">
       <div className="chat-user-settings__title">{t('settings.title')}</div>
       <div className="chat-user-settings__tabs">
         {settingsSectionGroups.map((group) => {
@@ -246,41 +250,23 @@ export function SettingsSidebar({
               className="chat-user-settings__tab-group"
               role="group"
             >
-              <div id={titleId} className="chat-user-settings__tab-group-title">
+              <div id={titleId} className="app-sidebar__group-heading">
                 {t(group.labelKey)}
               </div>
-              {groupPages.map((page) => (
-                <SettingsPageButton
-                  key={page.entryId}
-                  active={activeSection === page.metadata.sectionId}
-                  page={page}
-                  translate={t}
-                  onSelect={() => onSelectSection(page.metadata.sectionId)}
-                />
-              ))}
+              <div className="app-sidebar__list">
+                {groupPages.map((page) => (
+                  <SettingsPageButton
+                    key={page.entryId}
+                    active={activeSection === page.metadata.sectionId}
+                    page={page}
+                    translate={t}
+                    onSelect={() => onSelectSection(page.metadata.sectionId)}
+                  />
+                ))}
+              </div>
             </div>
           );
         })}
-        {ungrouped.length ? (
-          <div
-            aria-labelledby="settings-sidebar-group-features"
-            className="chat-user-settings__tab-group"
-            role="group"
-          >
-            <div id="settings-sidebar-group-features" className="chat-user-settings__tab-group-title">
-              {t('settings.group.features')}
-            </div>
-            {ungrouped.map((page) => (
-              <SettingsPageButton
-                key={page.entryId}
-                active={activeSection === page.metadata.sectionId}
-                page={page}
-                translate={t}
-                onSelect={() => onSelectSection(page.metadata.sectionId)}
-              />
-            ))}
-          </div>
-        ) : null}
       </div>
     </AppSidebar>
   );
@@ -299,9 +285,10 @@ function SettingsPageButton({
 }>) {
   const Icon = page.metadata.icon ?? Box;
   return (
-    <Button variant="ghost" className={active ? 'is-active' : ''} type="button" onClick={onSelect}>
-      <Icon size={14} />
-      <span>{translateSettingsKey(translate, page.metadata.titleKey)}</span>
+    <Button variant="ghost" className={`app-sidebar__item${active ? ' is-active' : ''}`} type="button"
+      aria-current={active ? 'page' : undefined} onClick={onSelect}>
+      <Icon className="app-sidebar__item-icon" size={16} aria-hidden="true" />
+      <span className="app-sidebar__item-label">{translateSettingsKey(translate, page.metadata.titleKey)}</span>
     </Button>
   );
 }
@@ -309,20 +296,15 @@ function SettingsPageButton({
 function partitionSettingsPages(pages: readonly SettingsPageEntryDescriptor[]) {
   const knownGroups = new Set(settingsSectionGroups.map((group) => group.id));
   const byGroup = new Map<string, SettingsPageEntryDescriptor[]>();
-  const ungrouped: SettingsPageEntryDescriptor[] = [];
   for (const page of pages) {
-    const groupId = page.metadata.navigationGroupId;
-    if (!groupId || !knownGroups.has(groupId)) {
-      ungrouped.push(page);
-      continue;
-    }
+    const requested = page.metadata.navigationGroupId;
+    const groupId = requested && knownGroups.has(requested) ? requested : 'features';
     const group = byGroup.get(groupId) ?? [];
     group.push(page);
     byGroup.set(groupId, group);
   }
   for (const group of byGroup.values()) group.sort(compareSettingsPages);
-  ungrouped.sort(compareSettingsPages);
-  return { byGroup, ungrouped };
+  return byGroup;
 }
 
 function compareSettingsPages(left: SettingsPageEntryDescriptor, right: SettingsPageEntryDescriptor): number {

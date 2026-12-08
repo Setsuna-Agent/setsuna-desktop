@@ -7,7 +7,7 @@ import { designDocumentFileName, designFileKey } from '../contracts/index.js';
 import type { DesignLibraryColorScheme } from '../contracts/design-library-presets.js';
 import { isFeatureOperationCancelled } from '@setsuna-desktop/feature-core/operation';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { ConfirmDialog, IconButton, useToast } from '@setsuna-desktop/renderer-ui';
+import { ConfirmDialog, IconButton, UiThemeContext, useToast, useUiTheme } from '@setsuna-desktop/renderer-ui';
 import type { CreateDesignDocumentInput, DesignDocumentListEntry, DesignDocumentRef,
   DesignPackageDestination, DesignWorkspace as DesignScope } from '../contracts/index.js';
 import { DesignCreateDocument, type DesignCreateDocumentHandle } from './catalog/DesignCreateDocument.js';
@@ -19,6 +19,7 @@ import { DesignWorkspaceHome, designFileParts, type DesignCatalogFile, type Desi
 import { designHomeFilterForLocation, designHomeFilterForProjects, resolveDesignCanvasLocation,
   type DesignHomeFilter, type DesignWorkspaceLocation } from './catalog/design-workspace-location.js';
 import type { DesignClient } from './client.js';
+import { useDesignEditorTheme } from './context/design-canvas-settings.js';
 import { useDesignCatalog } from './catalog/use-design-catalog.js';
 import { designListingKey, useDesignDocumentLists, type WatchDesignRootDirectories } from './catalog/use-design-document-lists.js';
 import { useDesignProjectDrafts } from './catalog/use-design-project-drafts.js';
@@ -55,7 +56,20 @@ type DocumentActionRequest = Readonly<{
 const emptyEntries: readonly DesignDocumentListEntry[] = [];
 
 export default function DesignWorkspace(props: DesignWorkspaceProps) {
-  const { client, location, onLocationChange, onBusyChange, projects, visible = true, watchDirectories, translate: t } = props;
+  const { location, projects, visible = true } = props;
+  const canvas = useMemo(() => resolveDesignCanvasLocation(location, projects), [location, projects]);
+  const editorTheme = useDesignEditorTheme();
+  const theme = canvas ? editorTheme : undefined;
+  return <UiThemeContext.Provider value={theme}>
+    <div className="design-workspace" data-visible={visible} data-design-workspace-surface={canvas ? 'canvas' : 'catalog'} data-ui-theme={theme}>
+      <DesignWorkspaceContent {...props} canvas={canvas} />
+    </div>
+  </UiThemeContext.Provider>;
+}
+
+function DesignWorkspaceContent(props: DesignWorkspaceProps & { canvas: ReturnType<typeof resolveDesignCanvasLocation> }) {
+  const { canvas, client, location, onLocationChange, onBusyChange, projects, visible = true, watchDirectories, translate: t } = props;
+  const editorTheme = useUiTheme();
   const latestWorkspace = useRef({ location, visible });
   latestWorkspace.current = { location, visible };
   const resolvingSource = useRef<AbortController>();
@@ -91,7 +105,6 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
   [filteredProjectId, filterRootId, selectedProjectIds]);
   const scopeFor = useCallback((ref: DesignScope) => catalogScopes.find(({ scope }) => ref.storageId !== undefined
     ? scope.storageId === ref.storageId : scope.projectId === ref.projectId && (!ref.rootId || ref.rootId === scope.rootId)), [catalogScopes]);
-  const canvas = useMemo(() => resolveDesignCanvasLocation(location, projects), [location, projects]);
   const documentRef = canvas && 'path' in canvas ? canvas : null;
   const emptyProjectId = canvas && !('path' in canvas) ? canvas.projectId : undefined;
   const projectCanvas = canvas ? location?.projectCanvas : undefined;
@@ -418,7 +431,7 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
   </nav> : null;
   const openDocuments = new Map(busyDocuments);
   if (documentRef && activeDocumentKey && !openDocuments.has(activeDocumentKey)) openDocuments.set(activeDocumentKey, documentRef);
-  return <div className="design-workspace" data-visible={visible} data-design-workspace-surface={documentRef || emptyProjectId ? 'canvas' : 'catalog'}>
+  return <>
     {[...openDocuments].map(([key, ref]) => {
       const current = key === activeDocumentKey;
       const selected = current && !preview;
@@ -430,7 +443,7 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
           if (latestDocument.current.key === key && latestWorkspace.current.visible) setPresetPreview({ ownerKey: key, source });
         } : undefined} onDocumentBusy={setDocumentBusy} onDocumentFileAction={finishDocumentFileAction} />;
     })}
-    {preview && documentRef ? <DesignPresetLibraryPreview source={preview} colorScheme={props.colorScheme ?? 'light'}
+    {preview && documentRef ? <DesignPresetLibraryPreview source={preview} colorScheme={editorTheme ?? props.colorScheme ?? 'light'}
       documentRef={documentRef} client={client} visible={visible} watchDirectories={watchDirectories}
       onClose={closePresetPreview} translate={t} /> : null}
     {emptyProjectId ? <DesignEmptyProjectCanvas toolbar={toolbar} showEmptyState={projectDrafts?.length === 0} translate={t} /> : null}
@@ -441,7 +454,7 @@ export default function DesignWorkspace(props: DesignWorkspaceProps) {
       createAction={<>{stopPreview}<DesignCreateDocument ref={createDocument} key={JSON.stringify(homeFilter)} projects={catalog}
         defaultProjectId={homeFilter?.projectId} chooseDirectory={chooseDirectory} fonts={client.fonts}
         onCreate={create} onImportPackage={importFromDisk ? importPackage : undefined} translate={t} /></>} />}
-  </div>;
+  </>;
 }
 
 function documentLocation(ref: DesignDocumentRef, homeFilter: DesignHomeFilter | null, projectCanvas?: true): DesignWorkspaceLocation {

@@ -11,7 +11,7 @@ export function designLayerEntry(view: DesignCommandContext, id: string) {
   return { id, parentId, name: name?.slice(0, 120), kind, bounds: paintBounds };
 }
 
-export async function inspectDesignLayers(view: DesignCommandContext & { resolvedProperties?: boolean }, ids: readonly string[], revision: string, args: Record<string, unknown>, documentScope: boolean, selection: readonly string[], reportBudget?: number) {
+export async function inspectDesignLayers(view: DesignCommandContext & { resolvedProperties?: boolean; signal?: AbortSignal }, ids: readonly string[], revision: string, args: Record<string, unknown>, documentScope: boolean, selection: readonly string[], reportBudget?: number) {
   const { mode, offset, maxDepth, limit } = args;
   const filtered = hasDesignLayerFilter(args);
   if (args.scope !== undefined && args.scope !== 'selection' && args.scope !== 'document') throw new Error('Choose selection or document scope.');
@@ -23,12 +23,12 @@ export async function inspectDesignLayers(view: DesignCommandContext & { resolve
     if (filtered || maxDepth !== undefined) throw new Error('Use layers or index mode to filter layers or limit depth.');
     if (mode === 'audit') {
       const { auditDesignBoard, designAuditPage } = await import('./design-board-audit.js');
-      const report = auditDesignBoard(view, ids, revision, args.checks, args.includeExpectedOverlaps === true);
+      const report = await auditDesignBoard(view, ids, revision, args.checks, args.includeExpectedOverlaps === true);
       return { inspection: designAuditPage(report, start, reportBudget, limit), focusIds: ids };
     }
     const { designLayoutReport, maxLayoutPageLayers } = await import('./design-layout-report.js');
     const pageSize = Math.min(limit ?? maxLayoutPageLayers, maxLayoutPageLayers);
-    const inspection = designLayoutReport(view, ids, revision, start, args.includeExpectedOverlaps === true, args.checks, pageSize, reportBudget);
+    const inspection = await designLayoutReport(view, ids, revision, start, args.includeExpectedOverlaps === true, args.checks, pageSize, reportBudget);
     return { inspection, focusIds: ids };
   }
   if (mode !== undefined && mode !== 'layers' && mode !== 'index') throw new Error('Unknown inspection mode.');

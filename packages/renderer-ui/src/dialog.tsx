@@ -2,7 +2,7 @@
 import { Dialog as Primitive } from 'radix-ui';
 import { X } from 'lucide-react';
 import { useRef, type ClipboardEventHandler, type ComponentPropsWithoutRef, type ReactNode } from 'react';
-import { overlayContainer } from './portal.js';
+import { overlayContainer, useUiTheme } from './portal.js';
 import { IconButton } from './button.js';
 import { useUiLabels } from './locale.js';
 import { cn } from './utils.js';
@@ -26,6 +26,7 @@ export type DialogProps = {
 export function Dialog({ open = true, title, description, headerActions, children, footer, className, width = 640, closeLabel, dismissible = true, showClose = true,
   onClose, onCloseAutoFocus, onEscapeKeyDown, onPaste, 'aria-label': label }: DialogProps) {
   const labels = useUiLabels();
+  const theme = useUiTheme();
   const closeText = closeLabel ?? labels.close;
   const contentRef = useRef<HTMLElement | null>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -36,7 +37,7 @@ export function Dialog({ open = true, title, description, headerActions, childre
   const heading = <Primitive.Title asChild><div className="sd-dialog__title">{title ?? label ?? closeText}</div></Primitive.Title>;
   return <Primitive.Root open={open} onOpenChange={(next) => { if (!next && dismissible) onClose(); }}>
     <Primitive.Portal container={overlayContainer()}>
-      <Primitive.Overlay className="sd-dialog-overlay" />
+      <Primitive.Overlay className="sd-dialog-overlay" data-ui-theme={theme} />
       <Primitive.Content asChild aria-modal="true" aria-label={label} {...(!description ? { 'aria-describedby': undefined } : {})}
         onOpenAutoFocus={(event) => {
           // Explicit field autoFocus is already respected by Radix; otherwise focus the surface.
@@ -55,7 +56,7 @@ export function Dialog({ open = true, title, description, headerActions, childre
           // Dismissing feedback must not discard the form that reported the failure.
           if (!dismissible || (target instanceof Element && target.closest('[data-toast-region]'))) event.preventDefault();
         }}>
-        <section ref={contentRef} className={cn('sd-dialog', className)} style={{ width }} onPaste={onPaste}>
+        <section ref={contentRef} data-ui-theme={theme} className={cn('sd-dialog', className)} style={{ width }} onPaste={onPaste}>
           <header className={cn('sd-dialog__header', !title && 'sd-visually-hidden')}>
             {headerActions ? <div className="sd-dialog__header-row">
               {heading}<div className="sd-dialog__header-actions">{headerActions}</div>

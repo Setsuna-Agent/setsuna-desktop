@@ -60,7 +60,7 @@ import { ThreadReferenceNavigation } from '../../features/chat/mentions/ThreadRe
 import { CollaborationAgentReferenceNavigation } from '../../features/chat/mentions/CollaborationAgentReference.js';
 import { ShellFrame } from './ShellFrame.js';
 import { useSecondaryRoutePrefetch } from './useSecondaryRoutePrefetch.js';
-import { useSidebarContentTransition, type SidebarContentGroup } from './useSidebarContentTransition.js';
+import type { SidebarLocation } from './useSidebarContentTransition.js';
 import {
   RendererOwnedSingleSlot,
 } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
@@ -153,11 +153,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const [sidebarNavigationFooter, setSidebarNavigationFooter] = useState<HTMLDivElement | null>(null);
   const [automationSidebar, setAutomationSidebar] = useState<HTMLElement | null>(null);
   const { toggleWithTransition } = useThemeTransition();
-  const hasAgentSidebar = activeView === 'chat' || designHomeActive;
-  const sidebarContentGroup: SidebarContentGroup | null = hasAgentSidebar ? 'chat'
-    : activeView === 'pull-requests' || activeView === 'automation' || activeView === 'capabilities' || activeView === 'settings'
-      ? activeView : null;
-  const sidebarTransition = useSidebarContentTransition(sidebarContentGroup);
+  const sidebarLocation: SidebarLocation = activeView === 'design'
+    ? (designHomeActive ? 'chat' : 'design-canvas')
+    : (activeView === 'plugin' ? null : activeView);
+  const hasAgentSidebar = sidebarLocation === 'chat';
   const sidebarNavigationExpanded = activeView === 'settings' || (hasPageSidebar && !sidebarCollapsed);
   const currentThread = runtime.currentThread;
   const openSearchFile = useSidebarSearchFileNavigation({
@@ -554,7 +553,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       inspectorOpen={workspacePanelReservesLayout}
       style={shellStyle}
       sidebarCollapsed={sidebarCollapsed}
-      sidebarTransition={sidebarTransition}
+      sidebarLocation={sidebarLocation}
       onToggleSidebar={handleToggleSidebar}
       showSidebarToggle={hasPageSidebar}
       sidebarNavigationRef={sidebarNavigationExpanded ? setSidebarNavigationFooter : undefined}

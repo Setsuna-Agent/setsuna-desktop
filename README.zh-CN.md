@@ -63,10 +63,10 @@
   <a href="assets/readme/plugins.png"><img src="assets/readme/plugins.png" alt="发现和管理插件" width="960"></a>
 </p>
 
-### 应用构建
+### 内置应用构建器
 
 <p align="center">
-  <a href="assets/readme/app-builder.png"><img src="assets/readme/app-builder.png" alt="从模板或想法创建侧边栏应用" width="960"></a>
+  <a href="assets/readme/app-builder.png"><img src="assets/readme/app-builder.png" alt="从模板或想法创建内置应用" width="960"></a>
 </p>
 
 ## 下载

@@ -19,7 +19,7 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
     }
     const previous = latest.current;
     const sameSnapshot = previous?.document === view.document && previous.projected === view.projected
-      && previous.scene === view.scene && previous.resources === view.resources && previous.selection === view.selection && previous.name === view.name;
+      && previous.scene === view.scene && previous.loadImage === view.loadImage && previous.resources === view.resources && previous.selection === view.selection && previous.name === view.name;
     // A cursor belongs to this visible projection and cannot be reused after reopening the draft.
     latest.current = { ...view, revision: sameSnapshot ? previous.revision : crypto.randomUUID() };
   }, [bridge, visible, view]);

@@ -128,6 +128,15 @@ export function useDesignCanvasSettings() {
   return { settings, setSetting, toggleSetting, setGridSpacing };
 }
 
+function getEditorTheme() {
+  const { appearance } = getSnapshot();
+  return appearance === 'system' ? undefined : appearance;
+}
+
+export function useDesignEditorTheme() {
+  return useSyncExternalStore(subscribe, getEditorTheme, () => undefined);
+}
+
 export function useDesignShortcuts(shortcuts: DesignShortcutOverrides) {
   const platform = designShortcutPlatform();
   return useMemo(() => createDesignShortcuts(shortcuts, platform), [platform, shortcuts]);

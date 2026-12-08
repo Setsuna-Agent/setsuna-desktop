@@ -2,9 +2,9 @@ import { designLayerShaderPaths, type DesignDocument, type DesignNode } from '..
 import { designFrameMask } from '../../contracts/design-references.js';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { CaptureDesignWebImages, DesignWebImages, DesignWebLayer } from '../canvas/use-design-web-previews.js';
-import { directionOfRotation, intersectBounds, readDesignRect, toLocal, transformedLocalBounds, unionBounds, type Bounds } from '../design-geometry.js';
+import { intersectBounds, readDesignRect, transformedLocalBounds, unionBounds, type Bounds } from '../design-geometry.js';
 import { designLayerImagePaths, type LoadDesignImage } from '../design-images.js';
-import type { DesignLayerBox, DesignScene } from '../design-layout.js';
+import { designLayerBoxInFrame, type DesignLayerBox, type DesignScene } from '../design-layout.js';
 import { designFills, designStrokeBounds, designStrokeOutset, visibleDesignStrokes } from '../design-paint.js';
 import type { DesignFontRequest } from '../text/design-font-loader.js';
 import { collectDesignFontRequests } from '../text/design-text-font-requests.js';
@@ -107,7 +107,7 @@ function visitDesignExportPaint({ document, scene, ids }: DesignExportSelection,
   function visit(id: string, clip?: Bounds | null, artboard?: DesignLayerBox) {
     const node = document.nodes[id];
     if (!scene[id].visible || clip === null || (artboard && node.opacity === 0)) return;
-    const box = artboard ? boxInArtboard(node, scene[id], artboard) : scene[id];
+    const box = artboard ? designLayerBoxInFrame(node, scene[id], artboard) : scene[id];
     apply(node, box, id, clip);
     if (node.kind === 'frame') {
       let childClip = node.clip === false ? clip : clip ? intersectBounds(clip, box.paintBounds) : box.paintBounds;
@@ -116,7 +116,7 @@ function visitDesignExportPaint({ document, scene, ids }: DesignExportSelection,
         childClip = node.clip === false && childClip ? unionBounds([childClip, box.paintBounds]) : box.paintBounds;
       }
       const mask = designFrameMask(document, node);
-      const maskBounds = mask && (artboard ? boxInArtboard(mask.node, scene[mask.id], artboard) : scene[mask.id]).paintBounds;
+      const maskBounds = mask && (artboard ? designLayerBoxInFrame(mask.node, scene[mask.id], artboard) : scene[mask.id]).paintBounds;
       const maskedClip = maskBounds && childClip !== null
         ? childClip ? intersectBounds(childClip, maskBounds) : maskBounds : childClip;
       node.childIds.forEach((child) => { if (child !== mask?.id) visit(child, maskedClip, artboard); });
@@ -126,16 +126,6 @@ function visitDesignExportPaint({ document, scene, ids }: DesignExportSelection,
     const board = artboardClip ? scene[id] : undefined;
     visit(id, board && artboardClip?.(board), board);
   }
-}
-
-function boxInArtboard(node: DesignNode, box: DesignLayerBox, artboard: DesignLayerBox): DesignLayerBox {
-  // Capture strips the artboard's rotation and reflections before clipping.
-  const { x, y } = toLocal(artboard, { x: box.absoluteX, y: box.absoluteY });
-  const pose = { absoluteX: x, absoluteY: y, angle: (box.angle - artboard.angle) * directionOfRotation(artboard),
-    scaleX: box.scaleX * artboard.scaleX, scaleY: box.scaleY * artboard.scaleY };
-  const { width, height } = box;
-  const arrow = node.kind === 'vector' ? designArrowInkBounds(node, width, height) : undefined;
-  return { ...box, ...pose, paintBounds: transformedLocalBounds(arrow ?? { x: 0, y: 0, width, height }, pose) };
 }
 
 function samplesOwnContent(node: DesignNode): boolean {
@@ -153,7 +143,7 @@ export function designExportBounds(selection: DesignExportSelection): Bounds | u
   return unionBounds(bounds);
 }
 
-function paintedBounds(node: DesignNode, box: DesignLayerBox): Bounds {
+export function paintedBounds(node: DesignNode, box: DesignLayerBox): Bounds {
   const shadow = node.shadow?.hidden || node.shadow?.opacity === 0 ? undefined : node.shadow;
   const arrowInk = node.kind === 'vector' ? designArrowInkBounds(node, box.width, box.height) : undefined;
   const outside = arrowInk ? 0 : visibleDesignStrokes(node).reduce((outset, stroke) => {

@@ -1,3 +1,11 @@
+import { createContext, useContext } from 'react';
+
+/** Portalled controls retain their owner's palette even when mounted under the document body. */
+export const UiThemeContext = createContext<'light' | 'dark' | undefined>(undefined);
+export function useUiTheme() {
+  return useContext(UiThemeContext);
+}
+
 /** Floating coordinates are viewport pixels; cancel body zoom at the portal root,
  * then scale the control inside the positioning wrapper to preserve UI density. */
 export function overlayContainer(): HTMLElement | undefined {

@@ -17,7 +17,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { overlayContainer } from './portal.js';
+import { overlayContainer, useUiTheme } from './portal.js';
 
 type SelectOption = {
   disabled: boolean;
@@ -74,6 +74,7 @@ export function SelectField({
   value,
   valueContent,
 }: SelectFieldProps) {
+  const theme = useUiTheme();
   const { entries, options } = useMemo(() => {
     const entries = selectEntries(children);
     return { entries, options: entries.flatMap((entry) => 'options' in entry ? entry.options : [entry]) };
@@ -126,7 +127,7 @@ export function SelectField({
         </Primitive.Trigger>
         <Primitive.Portal container={overlayContainer()}>
           {/* Radix coordinates the nested modal's pointer, scroll and focus scopes. */}
-          <Primitive.Content className={`sd-menu-surface sd-select-menu${menuClassName ? ` ${menuClassName}` : ''}`}
+          <Primitive.Content data-ui-theme={theme} className={`sd-menu-surface sd-select-menu${menuClassName ? ` ${menuClassName}` : ''}`}
             position="popper" side="bottom" align={menuAlign} sideOffset={6} collisionPadding={8}
             aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}
             style={{ ...style, '--sd-select-menu-min-width': `${menuMinWidth ?? 160}px` } as CSSProperties}

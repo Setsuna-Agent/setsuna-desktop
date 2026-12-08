@@ -173,7 +173,7 @@ it('lets a trusted projectless application read and mutate real backend data, an
     });
     expect(state.data.projects).toEqual(projects.data.projects);
     expect(JSON.stringify(state)).not.toContain(harness.token);
-    await expect(call({ path: '/v1/projects' }, 'forged.page')).rejects.toThrow(/sidebar application/u);
+    await expect(call({ path: '/v1/projects' }, 'forged.page')).rejects.toThrow(/installed built-in app/u);
     const missing = await call({ path: '/v1/threads/missing' });
     expect(missing).toMatchObject({ status: 404, ok: false });
     const remove = { path: `/v1/threads/${second.data.id}`, method: 'DELETE' };

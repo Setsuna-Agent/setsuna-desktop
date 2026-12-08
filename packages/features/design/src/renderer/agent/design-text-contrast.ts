@@ -1,8 +1,9 @@
 import { splitDesignColor } from '../../contracts/design-color.js';
-import type { DesignNode, DesignText } from '../../contracts/document.js';
-import { containsBounds, type Bounds } from '../design-geometry.js';
-import { designFills, layerCornerRadius } from '../design-paint.js';
+import type { DesignNode, DesignText, DesignTextRun } from '../../contracts/document.js';
+import { containsBounds, intersectBounds, type Bounds } from '../design-geometry.js';
+import { designFills, layerCornerRadius, visibleDesignStrokes } from '../design-paint.js';
 import type { DesignLayerBox } from '../design-layout.js';
+import { paintedBounds } from '../export/design-export-scene.js';
 import { designTextSegments } from '../text/design-rich-text.js';
 import type { designAuditSiblings } from './design-audit-siblings.js';
 import type { DesignReportView } from './design-layout-report.js';
@@ -80,32 +81,69 @@ function background(view: DesignReportView, id: string, bounds: Bounds, behind: 
 }
 
 function channels(color: string) {
-  return [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16) / 255);
+  return [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16));
 }
 
-function luminance(channels: number[]) {
-  const [r, g, b] = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+function linearChannel(byte: number) {
+  const value = byte / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
-// undefined means the backdrop or paint needs visual review; null means all measured runs pass.
-export function checkDesignTextContrast(view: DesignReportView, id: string, node: DesignText, bounds: Bounds, behind: ReturnType<typeof designAuditSiblings>) {
-  const backdrop = background(view, id, bounds, behind);
+const linearBytes = Array.from({ length: 256 }, (_, byte) => linearChannel(byte));
+
+export function designLuminance(r: number, g: number, b: number) {
+  return 0.2126 * (linearBytes[r] ?? linearChannel(r)) + 0.7152 * (linearBytes[g] ?? linearChannel(g))
+    + 0.0722 * (linearBytes[b] ?? linearChannel(b));
+}
+
+export function designContrastRatio(ink: number, background: number) {
+  return (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+}
+
+export function minimumTextContrast(node: DesignText, run?: DesignTextRun) {
+  const size = run?.fontSize ?? node.fontSize;
+  const bold = (run?.fontWeight ?? node.fontWeight ?? 400) >= 700;
+  return size >= 24 || (bold && size >= 56 / 3) ? 3 : 4.5;
+}
+
+function textCoverage({ projected, scene }: DesignReportView, id: string, bounds: Bounds, siblings: ReturnType<typeof designAuditSiblings>) {
+  const branch: string[] = [];
+  let overlaps = false;
+  for (let layer: string | null = id; layer; layer = scene[layer].parentId) branch.push(layer);
+  for (const layer of branch.reverse()) {
+    const above = siblings(layer, bounds, 'above');
+    if (above.some(({ id }) => opaqueInteriorColor(projected.nodes[id], scene[id], bounds))) return 'covered';
+    if (above.length) overlaps = true;
+    const node = projected.nodes[layer];
+    const box = scene[layer];
+    // A frame's outline can paint over its children, even when a sibling provides their backdrop.
+    if (node.kind === 'frame' && visibleDesignStrokes(node).length
+      && (box.angle || !interiorCovers(node, box, bounds)) && intersectBounds(paintedBounds(node, box), bounds)) overlaps = true;
+    // Paint within a translucent ancestor cannot by itself prove the text is fully covered.
+    if ((node.opacity ?? 1) < 1) break;
+  }
+  return overlaps ? 'overlap' : 'clear';
+}
+
+// undefined needs sampling or review. null means there is no visible contrast failure.
+export function checkDesignTextContrast(view: DesignReportView, id: string, node: DesignText, bounds: Bounds, siblings: ReturnType<typeof designAuditSiblings>) {
+  const coverage = textCoverage(view, id, bounds, siblings);
+  if (coverage === 'covered') return null;
+  if (coverage === 'overlap' || visibleDesignStrokes(node).length) return;
+  const backdrop = background(view, id, bounds, siblings);
   const base = simplePaint(node);
   if (!backdrop) return;
   const bg = channels(backdrop);
-  const light = luminance(bg);
+  const light = designLuminance(bg[0], bg[1], bg[2]);
   let worst: { ratio: number; minimum: number } | null = null;
   for (const { text, run } of designTextSegments(node.text, node.runs)) {
     if (!text.trim()) continue;
     const paint = run?.color ? { color: run.color, alpha: splitDesignColor(run.color).opacity } : base;
     if (!paint) return;
     const alpha = paint.alpha * (node.opacity ?? 1);
-    const ink = luminance(channels(paint.color).map((value, i) => value * alpha + bg[i] * (1 - alpha)));
-    const ratio = (Math.max(ink, light) + 0.05) / (Math.min(ink, light) + 0.05);
-    const size = run?.fontSize ?? node.fontSize;
-    const bold = (run?.fontWeight ?? node.fontWeight ?? 400) >= 700;
-    const minimum = size >= 24 || (bold && size >= 56 / 3) ? 3 : 4.5;
+    const [r, g, b] = channels(paint.color).map((value, i) => value * alpha + bg[i] * (1 - alpha));
+    const ratio = designContrastRatio(designLuminance(r, g, b), light);
+    const minimum = minimumTextContrast(node, run);
     if (ratio < minimum && (!worst || ratio / minimum < worst.ratio / worst.minimum)) worst = { ratio, minimum };
   }
   return worst && { ...worst, ratio: Number(worst.ratio.toFixed(3)) };

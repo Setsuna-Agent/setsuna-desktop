@@ -1,17 +1,17 @@
 ---
 name: create-plugin-in-chat
-description: "Create or update Setsuna sidebar apps from chat, including website entries, React apps, tables, forms, and charts. Generate a complete app bundle and call configure_plugin."
+description: "Create or update Setsuna built-in apps from chat, including website entries, React apps, tables, forms, and charts. Generate a complete app bundle and call configure_plugin."
 ---
 
-# Create apps in chat
+# Create built-in apps in chat
 
-This Skill belongs to App Builder and creates or updates sidebar apps. The sidebar “+” starts a projectless chat with this builder; shortcuts prefill a draft and wait for the user to send it. Creating a sidebar app does not require a project. Preserve an existing app's plugin ID, page ID, and stored data when updating.
+This Skill belongs to Built-in App Builder. In the footer’s More actions menu, choose Create a built-in app, then pick a template or Describe my idea. This opens a new chat without a project and fills the draft with the builder reference and request. Wait for the user to send it. Preserve an existing app's plugin ID, page ID, and stored data when updating.
 
 Use Plugin Builder for standalone Skills, MCP servers, Hooks, tools, or conversation cards. Add backend capabilities here only when the requested app needs them. Apps still use Plugin Bundles as their installation format.
 
 ## UI design resources
 
-Read these resources only when creating or changing a local React or HTML/CSS/JS app UI. For a sidebar entry opening an existing website, configure `webpage.url` directly, skipping design resources, page generation and iframe embedding checks. Default to Setsuna's compact desktop style. Explicit user choices for branding, layout, or style take precedence; preserve an existing app's design when updating it.
+Read these resources only when creating or changing a local React or HTML/CSS/JS app UI. For a built-in app that opens an existing website, configure `webpage.url` directly, skipping design resources, page generation and iframe embedding checks. Default to Setsuna's compact desktop style. Explicit user choices for branding, layout, or style take precedence; preserve an existing app's design when updating it.
 
 - Read the [design guidelines](references/ui-design.en-US.md) with `read_plugin_resource({pluginId:'app-builder',resourceId:'ui-design'})` and the [base CSS](assets/ui-base.css) with `resourceId:'ui-base'`. If unavailable, find `read_plugin_resource` through `search_tools` first.
 - Read the relevant [table, form, and ECharts patterns](references/ui-patterns.en-US.md) through `resourceId:'ui-patterns'`; adopt only the parts the app needs. Host-rendered `tree` pages already use system components and do not need copied CSS.
@@ -47,7 +47,7 @@ State methods are `context.state.get(key, scope?)`, `set(key, value, scope?)`, a
 
 ### Open an existing website
 
-For a website sidebar entry, configure a schema v2 contribution with `webpage`. Do not generate an iframe, replica, or proxy. Submit this complete `configure_plugin` input directly, adapting IDs, labels and the URL to the request:
+For a built-in app that opens a website, configure a schema v2 contribution with `webpage`. Do not generate an iframe, replica, or proxy. Submit this complete `configure_plugin` input directly, adapting IDs, labels and the URL to the request:
 
 ```json
 {
@@ -75,11 +75,11 @@ For a website sidebar entry, configure a schema v2 contribution with `webpage`. 
 }
 ```
 
-Choose exactly one of `tree`, `document`, `webpage`, or `reactApp`. Webpage mode requires `ui` and an HTTP(S) URL, with no document resources, state binding, or UI actions. Clicking the sidebar opens the native browser page with existing login, downloads, and browser settings. Remote websites receive no `setsunaUI` bridge. Default to `reactApp` for new local apps; both `reactApp` and `document` support Setsuna backend access.
+Choose exactly one of `tree`, `document`, `webpage`, or `reactApp`. Webpage mode requires `ui` and an HTTP(S) URL, with no document resources, state binding, or UI actions. Opening the app loads the page in the native browser with existing login, downloads, and browser settings. Remote websites receive no `setsunaUI` bridge. Default to `reactApp` for new local apps; both `reactApp` and `document` support Setsuna backend access.
 
 ### Reuse Setsuna backend data
 
-Trusted sidebar apps can access `/v1/` backend APIs, including saved projects, conversations across projects, message history, tool execution records, feature operations and settings. Local plugin import at `/v1/features/plugin-management/install-local` is main-process-only and requires the native directory picker. Do not guess environment variables, read private runtime files, claim the project list is unavailable, or ask users to recreate their existing projects.
+Trusted built-in apps can access `/v1/` backend APIs, including saved projects, conversations across projects, message history, tool execution records, feature operations and settings. Local plugin import at `/v1/features/plugin-management/install-local` is main-process-only and requires the native directory picker. Do not guess environment variables, read private runtime files, claim the project list is unavailable, or ask users to recreate their existing projects.
 
 1. Before authoring, inspect `read_runtime_api({path:'/v1/runtime-api'})`, then read the real data: `/v1/projects` or `/v1/threads?scope=all&includeArchived=true`. Reuse actual project and thread IDs.
 2. Pages call `window.setsunaUI.runtime.request({path,method?,body?})`; tool/event/UI action handlers call `context.runtime.request(...)`. Both return `{ok,status,data}` with parsed JSON in `data`. Check `ok` first. GET is the default; POST/PUT/PATCH/DELETE/HEAD and JSON request bodies are supported.
@@ -96,16 +96,16 @@ if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(res
 renderConversations(response.data.threads);
 ```
 
-Each request/response is bounded to 8 MiB with a 120-second timeout; paginate large records. SSE streams use the incremental event API instead. Conversation cards and static previews cannot call the backend; use a sidebar application for persistent live data and operations.
+Each request/response is bounded to 8 MiB with a 120-second timeout; paginate large records. SSE streams use the incremental event API instead. Conversation cards and static previews cannot call the backend; use a built-in app for persistent live data and operations.
 
 Renderer UI v2 supports these controlled slots:
 
-- `renderer.capabilities.plugin.details`: configuration forms embedded in the owning Plugin details, including ordinary fields, selects and host-managed secrets. No sidebar entry is needed. A secrets-only form needs neither `data` nor the `state` capability.
-- `renderer.plugin.page`: standalone page, with a sidebar entry generated from `navigation.label`.
+- `renderer.capabilities.plugin.details`: configuration forms embedded in the owning Plugin details, including ordinary fields, selects and host-managed secrets. The form needs no separate app entry. A secrets-only form needs neither `data` nor the `state` capability.
+- `renderer.plugin.page`: standalone page, listed under Built-in apps using `navigation.label`.
 - `renderer.settings.page.extensions`: allowed extension settings sections, currently targeting `general` or `about`.
 - `renderer.chat.composer.status`: compact composer status using only `stack`, `text`, `badge`, `notice`, and `button`.
 
-A `tree` page supports `stack`, `text`, `badge`, `notice`, `field`, `select`, `number`, `boolean`, and `button`. Dynamic text and form defaults use `{ "path": "summary.label", "fallback": "Not run yet" }`, resolved only against the state object at the contribution's `data.stateKey`. `data.scope` must be `global`, `project`, or `thread`. Sidebar entries remain visible; the host displays a notice when context is missing. Settings data must use `global`; chat status may use `global` or `thread`.
+A `tree` page supports `stack`, `text`, `badge`, `notice`, `field`, `select`, `number`, `boolean`, and `button`. Dynamic text and form defaults use `{ "path": "summary.label", "fallback": "Not run yet" }`, resolved only against the state object at the contribution's `data.stateKey`. `data.scope` must be `global`, `project`, or `thread`. Entries stay visible when a project or conversation is missing, and the host displays a notice. Settings data must use `global`; chat status may use `global` or `thread`.
 
 Place `stateKey` and `scope` inside the contribution's `data` object, not at the contribution root.
 
@@ -165,7 +165,7 @@ Default to `reactApp` for new standalone apps. Read `react-app-guide`, prepare a
 
 ### Compatible HTML standalone pages
 
-Keep `document` in the `renderer.plugin.page` contribution when maintaining an existing HTML/CSS/JS app. The entry appears below Plugins in the left sidebar. The app fills the main area without a host title, description, card border, or width limit. Submit HTML/CSS/JS as Bundle text files and declare them in `resources`:
+Keep `document` in the `renderer.plugin.page` contribution when maintaining an existing HTML/CSS/JS app. The entry appears under Built-in apps in More actions and can be pinned to the footer. The app fills the main area without a host title, description, card border, or width limit. Submit HTML/CSS/JS as Bundle text files and declare them in `resources`:
 
 ```json
 {

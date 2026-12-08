@@ -68,7 +68,7 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
       const searchDraft = args.scope === 'document' || (args.scope === undefined && hasDesignLayerFilter(args));
       const fallback = searchDraft ? view.document.rootIds : selection ?? (args.scope === 'selection' ? [] : view.document.rootIds);
       const ids = targets(view, undefined, args.ids ?? fallback, args.maxDepth !== undefined);
-      const { inspection, focusIds } = await inspectDesignLayers(view, ids, snapshot.revision, args,
+      const { inspection, focusIds } = await inspectDesignLayers({ ...view, signal }, ids, snapshot.revision, args,
         searchDraft || (!roots && args.scope !== 'selection'), selection ?? []);
       signal.throwIfAborted();
       showTargets(view, focusIds);
@@ -106,7 +106,7 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
         (await import('./design-edit-preflight.js')).checkInstanceWebLayers(view, plan.edits);
       }
       const layout = args.dryRun === true
-        ? (await import('./design-edit-preflight.js')).inspectPlannedLayout(view, commandRoots, snapshot.revision, plan) : undefined;
+        ? await (await import('./design-edit-preflight.js')).inspectPlannedLayout(view, commandRoots, snapshot.revision, plan) : undefined;
       if (args.dryRun !== true && plan.edits.length) {
         signal.throwIfAborted();
         const deleting = args.action === 'delete';

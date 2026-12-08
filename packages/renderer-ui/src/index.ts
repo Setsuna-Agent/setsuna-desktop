@@ -27,6 +27,7 @@ export { MessageBubble } from './message.js';
 export { SelectField, useHoverPreview, type SelectFieldProps } from './select.js';
 export { MultiSelectField, type MultiSelectFieldProps, type MultiSelectOption } from './multi-select/multi-select.js';
 export { UiProvider } from './locale.js';
+export { UiThemeContext, useUiTheme } from './portal.js';
 export { ToastStack, type ToastEntry, type ToastTone } from './toast/stack.js';
 export { ToastProvider, ToastNotice, useToast, enqueueToast, type ToastApi, type ToastOptions } from './toast/provider.js';
 export { Slider } from './slider.js';

@@ -44,22 +44,21 @@ function Entry({ service, activeThreadId, entry }: EntryProps & { service: Assis
   }, [service]);
 
   if (!snapshot) return null;
-  const busy = entry.opening || deletion.busy;
   return <div className="desktop-agent-sidebar__assistants" role="group" aria-label={t('feature.assistants.title')}>
     {assistant ? <ShortcutTooltip commandId="app.openAssistant" label={`${assistant.name} · ${connectionLabel}`} placement="bottom">
-      <AssistantContextMenu translate={t} disabled={busy} onEdit={() => setEditing(true)} onDelete={() => void deletion.remove(assistant.id)}>
-        <Button variant="ghost" className={`desktop-agent-command ${active ? 'is-active' : ''}`} type="button" disabled={busy}
+      <AssistantContextMenu translate={t} disabled={entry.opening || deletion.busy} onEdit={() => setEditing(true)} onDelete={() => void deletion.remove(assistant.id)}>
+        <Button variant="ghost" className={`app-sidebar__item ${active ? 'is-active' : ''}`} type="button" disabled={deletion.busy}
           aria-current={active || undefined} aria-description={connectionLabel} onClick={() => void entry.open(assistant.id)}>
-          <span className="desktop-agent-command__assistant-avatar">
+          <span className="desktop-agent-assistant-avatar">
             <AssistantAvatar assistant={assistant} size="menu" />
             <AssistantConnectionDot state={connectionState} />
           </span>
-          <span className="desktop-agent-command__label">{assistant.name}</span>
+          <span className="app-sidebar__item-label">{assistant.name}</span>
         </Button>
       </AssistantContextMenu>
-    </ShortcutTooltip> : <Button variant="ghost" className="desktop-agent-command" type="button" onClick={() => setEditing(true)}>
-      <UserRoundPlus className="desktop-agent-command__icon" size={16} aria-hidden="true" />
-      <span className="desktop-agent-command__label">{t('feature.assistants.create')}</span>
+    </ShortcutTooltip> : <Button variant="ghost" className="app-sidebar__item" type="button" onClick={() => setEditing(true)}>
+      <UserRoundPlus className="app-sidebar__item-icon" size={16} aria-hidden="true" />
+      <span className="app-sidebar__item-label">{t('feature.assistants.create')}</span>
     </Button>}
     <ToastNotice message={error} />
     {editing ? <AssistantEditor key={assistant?.id ?? 'new'} assistant={assistant} snapshot={snapshot} service={service} ui={assistantsHostUi} translate={t}

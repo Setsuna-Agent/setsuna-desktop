@@ -9,9 +9,29 @@ export function hasEmptyComposerBreak(element: HTMLElement): boolean {
   return !element.textContent && element.getElementsByTagName('br').length === 1 && !element.querySelector('[data-slot-key]');
 }
 
+/** Find the end of the editable line, skipping empty text nodes left by native edits. */
+function composerLineEnd(element: HTMLElement): ChildNode | null {
+  let tail = element.lastChild;
+  while (tail) {
+    if (tail.nodeType === Node.TEXT_NODE && !tail.nodeValue) tail = tail.previousSibling;
+    else if (tail.nodeName === 'DIV' || tail.nodeName === 'P') tail = tail.lastChild;
+    else break;
+  }
+  return tail;
+}
+
+/** A terminal BR holds Chromium's caret on the last line, outside the authored text. */
+export function ensureComposerCaretLine(element: HTMLElement): void {
+  const tail = composerLineEnd(element);
+  if (tail?.nodeType === Node.TEXT_NODE && tail.nodeValue?.endsWith('\n')) {
+    tail.after(element.ownerDocument.createElement('br'));
+  }
+}
+
 export function readComposerDocument(element: HTMLElement, references: Map<string, ComposerSlot>): ComposerSlot[] {
   if (hasEmptyComposerBreak(element)) return [];
   const slots: ComposerSlot[] = [];
+  const lineEnd = composerLineEnd(element);
   const text = (value: string) => {
     if (!value) return;
     const previous = slots.at(-1);
@@ -23,7 +43,10 @@ export function readComposerDocument(element: HTMLElement, references: Map<strin
     if (!(node instanceof HTMLElement)) return;
     const reference = references.get(node.dataset.slotKey ?? '');
     if (reference) { slots.push(reference); return; }
-    if (node.tagName === 'BR') { text('\n'); return; }
+    if (node.tagName === 'BR') {
+      if (node !== lineEnd) text('\n');
+      return;
+    }
     if (['DIV', 'P'].includes(node.tagName) && slots.length && !slotText(slots.at(-1)!).endsWith('\n')) text('\n');
     node.childNodes.forEach(visit);
   };
@@ -37,6 +60,8 @@ export function composerRange(element: HTMLElement, position: 'start' | 'end' | 
   if (position === 'cursor' && current && element.contains(current.commonAncestorContainer)) return current.cloneRange();
   const range = element.ownerDocument.createRange();
   range.selectNodeContents(element);
+  const lineEnd = composerLineEnd(element);
+  if (lineEnd instanceof HTMLBRElement) range.setEndBefore(lineEnd);
   range.collapse(position === 'start');
   return range;
 }
@@ -85,19 +110,21 @@ function isComposerSelectionAtBoundary(element: HTMLElement, boundary: 'start' |
   if (!selection?.isCollapsed || !selection.rangeCount) return false;
   const range = selection.getRangeAt(0);
   if (!element.contains(range.startContainer)) return false;
+  const lineEnd = composerLineEnd(element);
+  const hasContent = (node: Node) => !(node === lineEnd && node instanceof HTMLBRElement) && hasComposerContent(node);
   let node: Node | null = range.startContainer;
   const start = boundary === 'start';
   if (node.nodeType === Node.TEXT_NODE) {
     if (range.startOffset !== (start ? 0 : node.textContent?.length ?? 0)) return false;
   } else if (Array.from(node.childNodes)
-    .slice(start ? 0 : range.startOffset, start ? range.startOffset : undefined).some(hasComposerContent)) {
+    .slice(start ? 0 : range.startOffset, start ? range.startOffset : undefined).some(hasContent)) {
     return false;
   }
   // Empty block siblings still represent lines before/after the caret in contenteditable.
   while (node && node !== element) {
     let sibling = start ? node.previousSibling : node.nextSibling;
     while (sibling) {
-      if (hasComposerContent(sibling)) return false;
+      if (hasContent(sibling)) return false;
       sibling = start ? sibling.previousSibling : sibling.nextSibling;
     }
     node = node.parentNode;

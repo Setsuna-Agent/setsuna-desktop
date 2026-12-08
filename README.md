@@ -63,10 +63,10 @@ Create editable designs with AI, then select layers on the canvas to refine thei
   <a href="assets/readme/plugins.png"><img src="assets/readme/plugins.png" alt="Discover and manage plugins" width="960"></a>
 </p>
 
-### App builder
+### Built-in App Builder
 
 <p align="center">
-  <a href="assets/readme/app-builder.png"><img src="assets/readme/app-builder.png" alt="Create a sidebar app from a template or an idea" width="960"></a>
+  <a href="assets/readme/app-builder.png"><img src="assets/readme/app-builder.png" alt="Create a built-in app from a template or an idea" width="960"></a>
 </p>
 
 ## Download

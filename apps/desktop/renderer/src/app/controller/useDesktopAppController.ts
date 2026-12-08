@@ -392,7 +392,6 @@ export function useDesktopAppController() {
   const shellSidebarState = resolveShellSidebarState(activeView, sidebarCollapsed, designHomeActive);
   const shellStyle = {
     '--app-sidebar-width': shellSidebarState.reservesLayout ? `${sidebarWidth}px` : '0px',
-    '--app-topbar-sidebar-width': shellSidebarState.reservesLayout ? `${sidebarWidth}px` : '0px',
     '--desktop-agent-sidebar-visual-width': `${sidebarWidth}px`,
     '--desktop-settings-nav-width': `${sidebarWidth}px`,
     '--desktop-agent-workspace-width': workspacePanelReservesLayout ? `${workspaceLayoutWidth}px` : '0px',

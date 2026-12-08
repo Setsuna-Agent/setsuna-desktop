@@ -28,7 +28,6 @@ export type PluginUiSurface = Readonly<{
   toolName?: string;
   preview?: RuntimePluginUiCardPreview;
   renderMode: 'host' | 'sandbox' | 'webpage';
-  sidebarEntry?: boolean;
 }>;
 
 export function installedPluginCatalogId(plugin: RuntimePluginSummary): string {
@@ -125,7 +124,6 @@ export function pluginUiSurfaces(
       ...(contribution.navigation?.label ? { title: contribution.navigation.label } : {}),
       description: contribution.id,
       renderMode: contribution.webpage ? 'webpage' : contribution.document || contribution.reactApp ? 'sandbox' : 'host',
-      ...(contribution.slot === 'renderer.plugin.page' ? { sidebarEntry: true } : {}),
     };
   });
   return [...cards, ...contributions];

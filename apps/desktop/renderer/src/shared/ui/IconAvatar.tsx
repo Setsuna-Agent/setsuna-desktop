@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { iconColorCssValue, type IconColor } from './icon-colors.js';
 import '../styles/icon-avatar.css';
 
-/** Shared color-and-glyph surface for Plugins and sidebar app avatars. */
+/** Shared color-and-glyph surface for Plugins and built-in app avatars. */
 export function IconAvatar({ Icon, color, className, variant = 'menu' }: Readonly<{
   Icon: LucideIcon;
   color: IconColor;

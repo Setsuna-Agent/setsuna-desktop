@@ -196,9 +196,9 @@ function LayerFields({ id, node, projectedNode, box, parent, parentBox, preview,
       onClick={() => { void onSave({ ...node, flipY: !node.flipY }); }}><FlipVertical2 size={14} /></IconButton>
   </div>;
   return <>
-    {contentLayer ? <Disclosure className="design-inspector__section design-inspector__context"
-      title={<h3>{t('feature.design.layerContext')}</h3>} defaultOpen={Boolean(node.context)}>
-      <InspectorTextArea aria-label={t('feature.design.layerContext')} value={node.context ?? ''} rows={3}
+    {contentLayer && node.context?.trim() ? <Disclosure className="design-inspector__section design-inspector__context"
+      title={<h3>{t('feature.design.layerNote')}</h3>} defaultOpen>
+      <InspectorTextArea aria-label={t('feature.design.layerNote')} value={node.context} rows={3}
         maxLength={maxDesignContextLength} readOnly={disabled}
         onSave={(value) => onSave({ ...node, context: value.trim() ? value : undefined })} />
     </Disclosure> : null}

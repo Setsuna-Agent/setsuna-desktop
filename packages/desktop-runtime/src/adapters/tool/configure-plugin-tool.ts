@@ -56,7 +56,7 @@ function rendererUiSchema(language?: RuntimeInterfaceLanguage): Record<string, u
     additionalProperties: false,
     description: [
       text('Renderer UI v2 supports Plugin details configuration forms and standalone pages.', 'Renderer UI v2 支持插件详情配置表单和独立页面。'),
-      text('webpage opens an existing HTTP(S) website directly in the native browser from a sidebar entry. Use webpage.url for website shortcuts; no iframe or HTML/CSS/JS resources are needed.', 'webpage 从侧栏入口直接在原生浏览器中打开已有 HTTP(S) 网站。网站快捷入口使用 webpage.url，无需 iframe 或 HTML/CSS/JS 资源。'),
+      text('webpage opens an existing HTTP(S) website in the native browser from the built-in app’s entry. Use webpage.url for website shortcuts; no iframe or HTML/CSS/JS resources are needed.', 'webpage 从内置应用入口直接在原生浏览器中打开已有 HTTP(S) 网站。网站快捷入口使用 webpage.url，无需 iframe 或 HTML/CSS/JS 资源。'),
       text('For new local apps, reactApp declares an independent React/Vite project with root, entry, optional routes and actionIds. Submit multi-file TSX and package.json; approved install/update prepares default React/Router/Lucide packages, @setsuna/app components/styles and additional browser-compatible registry packages. Normal opens read compiled cache. Package scripts and custom build configurations do not run.', '新建本地应用使用 reactApp 声明独立 React/Vite 项目：root、entry、可选 routes 和 actionIds。提交多文件 TSX 和 package.json；获批安装/更新时准备默认 React/Router/Lucide 包、@setsuna/app 组件/样式及其他浏览器兼容 registry 包，普通打开读取构建缓存，不运行包脚本或自定义构建配置。'),
       text('tree is a bounded host-rendered UI.', "tree 是由宿主渲染的受限 UI。"),
       text('document preserves existing HTML/CSS/JS full-page applications on their own origin.', 'document 保持现有独立来源的 HTML/CSS/JS 全页应用兼容。'),
@@ -93,7 +93,7 @@ function rendererUiSchema(language?: RuntimeInterfaceLanguage): Record<string, u
           description: [
             text('renderer.plugin.page requires navigation.', "renderer.plugin.page 需要 navigation。"),
             text('renderer.settings.page.extensions requires target general or about.', "renderer.settings.page.extensions 的 target 必须为 general 或 about。"),
-            text('For plugin configuration, use renderer.capabilities.plugin.details with a tree, fields and a save button. This embeds a form in that plugin’s details without a sidebar entry; do not declare navigation or create a standalone app unless requested.', '插件配置使用 renderer.capabilities.plugin.details，提供 tree、字段和保存按钮，直接嵌入所属插件详情页。无需侧栏入口，不声明 navigation；仅在用户要求独立应用时创建独立页面。'),
+            text('For plugin configuration, use renderer.capabilities.plugin.details with a tree, fields and a save button. This embeds a form in that plugin’s details without a separate app entry; do not declare navigation or create a built-in app unless requested.', '插件配置使用 renderer.capabilities.plugin.details，提供 tree、字段和保存按钮，直接嵌入所属插件详情页。配置表单无需应用入口和 navigation；用户要求内置应用时才创建独立页面。'),
             text('Settings and Plugin details data must use global scope.', "设置及插件详情数据必须使用 global scope。"),
             text('Put stateKey and scope inside data, never at this contribution root.', "stateKey 和 scope 应放在 data 内，不要放在 contribution 根层级。"),
           ].join(' '),
@@ -196,7 +196,7 @@ export function configurePluginDefinition(language?: RuntimeInterfaceLanguage): 
   const text = runtimeText(language);
   return {
     name: CONFIGURE_PLUGIN_TOOL,
-    description: text('Create or update a managed local Setsuna Plugin Bundle from a complete manifest and UTF-8 text files. For a sidebar website shortcut, use rendererUi contribution webpage.url to open the native browser directly. Prefer files[].sourcePath for files already written in the workspace; do not resend or XML/HTML-encode their contents. Requires user approval.', '用完整清单及 UTF-8 文本文件创建或更新受管理的本地 Setsuna 插件包。侧栏网站入口使用 rendererUi contribution 的 webpage.url，直接在原生浏览器中打开。已写入工作区的文件优先通过 files[].sourcePath 引用，不要重复发送源码或做 XML/HTML 转义。需要用户审批。'),
+    description: text('Create or update a managed local Setsuna Plugin Bundle from a complete manifest and UTF-8 text files. For a built-in app that opens a website, use rendererUi contribution webpage.url to open the native browser directly. Prefer files[].sourcePath for files already written in the workspace; do not resend or XML/HTML-encode their contents. Requires user approval.', '用完整清单及 UTF-8 文本文件创建或更新受管理的本地 Setsuna 插件包。网站类型的内置应用使用 rendererUi contribution 的 webpage.url，直接在原生浏览器中打开。已写入工作区的文件优先通过 files[].sourcePath 引用，不要重复发送源码或做 XML/HTML 转义。需要用户审批。'),
     inputSchema: {
       type: 'object',
       additionalProperties: false,

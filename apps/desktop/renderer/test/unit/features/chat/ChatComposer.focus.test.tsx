@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { DesktopRuntimeClient, RuntimeThread } from '@setsuna-desktop/contracts';
+import { Popover } from '@setsuna-desktop/renderer-ui';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -49,6 +50,24 @@ it('does not reclaim focus when the user moves elsewhere during submission', asy
   await userEvent.click(elsewhere);
   await act(async () => complete(true));
   expect(document.activeElement).toBe(elsewhere);
+});
+
+it('keeps keyboard focus in an open popover when the selected conversation mounts', async () => {
+  function ConversationPicker() {
+    const [showChat, setShowChat] = useState(false);
+    return <>
+      <Popover contentLabel="Navigation" content={<button onClick={() => setShowChat(true)}>Conversation</button>}>
+        <button>More</button>
+      </Popover>
+      {showChat ? <Harness send={async () => true} sideConversation placeholder="Conversation input" /> : null}
+    </>;
+  }
+  const user = userEvent.setup();
+  render(<ConversationPicker />);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(screen.getByRole('button', { name: 'Conversation' }));
+  expect(screen.getByRole('textbox', { name: 'Conversation input' })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Conversation' }));
 });
 
 it('only focuses the side composer on reveal and leaves main focus alone when a hidden send finishes', async () => {

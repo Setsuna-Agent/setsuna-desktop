@@ -58,14 +58,13 @@ button {
 }
 
 .desktop-agent-project:focus-visible,
-.desktop-agent-command:focus-visible,
+.app-sidebar__item:focus-visible,
 .chat-sidebar-user__trigger:focus-visible,
 .chat-file-review-panel__tab-button:focus-visible,
 .chat-file-review-panel__tab-close:focus-visible,
 .chat-file-review-panel__heading-action:focus-visible,
 .chat-file-review-panel__close:focus-visible,
 .sd-page-back:focus-visible,
-.chat-user-settings__tabs button:focus-visible,
 .chat-user-settings__option-button:focus-visible,
 .app-window-controls button:focus-visible {
   outline: 0;

@@ -1,6 +1,6 @@
 # Setsuna 应用界面规范
 
-这是生成侧栏应用的默认设计基准。用户明确指定的风格优先；已有应用只改请求涉及的部分。样式来自宿主 `shared/styles/tokens.css` 和 `renderer-ui/styles/{controls,table}.css`，以下资源已经适配沙箱，无需寻找宿主源码或导入 React 组件。
+这是生成内置应用的默认设计基准。用户明确指定的风格优先；已有应用只改请求涉及的部分。样式来自宿主 `shared/styles/tokens.css` 和 `renderer-ui/styles/{controls,table}.css`，以下资源已经适配沙箱，无需寻找宿主源码或导入 React 组件。
 
 ## 结构与尺度
 

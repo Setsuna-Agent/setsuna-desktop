@@ -3,7 +3,7 @@ import type { DesignDocument, DesignFrame, DesignLayout, DesignNode, DesignQuad,
 import { designFrameMask } from '../contracts/design-references.js';
 
 import { designProjectedSourceId } from './components/design-components.js';
-import { intersectBounds, layerTransform, transformedBounds, transformedLocalBounds, type Bounds, type DesignTransform } from './design-geometry.js';
+import { directionOfRotation, intersectBounds, layerTransform, toLocal, transformedBounds, transformedLocalBounds, type Bounds, type DesignTransform } from './design-geometry.js';
 import { designArrowInkBounds } from './vectors/design-vector.js';
 
 export type DesignLayerBox = Bounds & DesignTransform & Readonly<{
@@ -172,4 +172,14 @@ function setSize(tree: Node, model: DesignNode, parent: DesignFrame | undefined,
   }
   if (axis === 'width') tree.setWidth(model.width);
   else if (model.kind !== 'text') tree.setHeight(model.height);
+}
+
+export function designLayerBoxInFrame(node: DesignNode, box: DesignLayerBox, frame: DesignLayerBox): DesignLayerBox {
+  // Measure along the frame’s axes, including any inherited rotation and reflections.
+  const { x, y } = toLocal(frame, { x: box.absoluteX, y: box.absoluteY });
+  const pose = { absoluteX: x, absoluteY: y, angle: (box.angle - frame.angle) * directionOfRotation(frame),
+    scaleX: box.scaleX * frame.scaleX, scaleY: box.scaleY * frame.scaleY };
+  const { width, height } = box;
+  const arrow = node.kind === 'vector' ? designArrowInkBounds(node, width, height) : undefined;
+  return { ...box, ...pose, paintBounds: transformedLocalBounds(arrow ?? { x: 0, y: 0, width, height }, pose) };
 }

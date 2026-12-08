@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 const plugin: RuntimePluginSummary = {
-  id: 'app-builder', name: '应用构建器', installedAt: '',
+  id: 'app-builder', name: '内置应用构建器', installedAt: '',
   skills: [], mcpServers: [], hooks: [], hookCount: 0, resources: [],
 };
 
@@ -29,7 +29,7 @@ const contribution: RuntimePluginUiContribution = {
 };
 function Entries({ onCreateApp, onFocusComposer }: { onCreateApp: CreatePluginAppChat; onFocusComposer(): void }) {
   const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
-  return <><button type="button" onClick={creation.show}>创建应用</button>
+  return <><button type="button" onClick={creation.show}>创建内置应用</button>
     <CreatePluginAppDialog creation={creation} />
     <DeclarativePluginSidebarEntry active={false} contribution={contribution} entryId="table" missingContext={null}
       plugin={{ ...plugin, id: 'editable-table' }} service={{} as PluginManagementRendererService}
@@ -54,7 +54,7 @@ function setup(installed = true, openIntroduction = true) {
       </form>
     </PluginManagementFeatureServiceBoundary>
   </CapabilitiesRefreshBoundary></ToastProvider>);
-  const opener = screen.getByRole('button', { name: '创建应用' });
+  const opener = screen.getByRole('button', { name: '创建内置应用' });
   opener.focus();
   if (openIntroduction) fireEvent.click(opener);
   return { onCreateApp, refreshInstalled, installMarketplace, refresh, onFocusComposer, onSubmit, opener };
@@ -64,7 +64,7 @@ it('opens modification from the app context menu with its identity and builder, 
   const user = userEvent.setup();
   const { onCreateApp, onFocusComposer, onSubmit } = setup(true, false);
   fireEvent.contextMenu(screen.getByRole('button', { name: '我的表格' }));
-  await user.click(await screen.findByRole('menuitem', { name: '修改插件' }));
+  await user.click(await screen.findByRole('menuitem', { name: '修改内置应用' }));
   await waitFor(() => expect(onCreateApp).toHaveBeenCalledOnce());
   const [builder, prompt] = onCreateApp.mock.calls[0] as unknown as Parameters<CreatePluginAppChat>;
   expect(builder.id).toBe('app-builder');

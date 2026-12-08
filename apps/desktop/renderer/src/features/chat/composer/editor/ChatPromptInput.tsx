@@ -3,7 +3,7 @@ import { Button } from '@setsuna-desktop/renderer-ui';
 import { createPortal } from 'react-dom';
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '../../../../shared/i18n/I18nProvider.js';
-import { applyComposerRange, composerFragment, composerRange, composerRangeAtTextOffset, extendCommandRange, hasEmptyComposerBreak, readComposerDocument, slotText } from './composerDocument.js';
+import { applyComposerRange, composerFragment, composerRange, composerRangeAtTextOffset, ensureComposerCaretLine, extendCommandRange, hasEmptyComposerBreak, readComposerDocument, slotText } from './composerDocument.js';
 import { ChatSubmitIcon } from './ChatSubmitIcon.js';
 import { useComposerCaretScroll } from './useComposerCaretScroll.js';
 import type { ComposerEditor, ComposerSlot } from './types.js';
@@ -41,6 +41,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
   const synchronize = useCallback(() => {
     const element = elementRef.current;
     if (!element) return;
+    if (!composing.current) ensureComposerCaretLine(element);
     const slots = readComposerDocument(element, references.current);
     const text = slots.map(slotText).join('');
     setEmpty(!text.trim());
@@ -146,7 +147,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
       else {
         if (last && !/\s$/u.test(slotText(last))) fragment.prepend(' ');
         fragment.append(' ');
-        element.append(fragment);
+        composerRange(element, 'end').insertNode(fragment);
       }
       synchronize();
     },

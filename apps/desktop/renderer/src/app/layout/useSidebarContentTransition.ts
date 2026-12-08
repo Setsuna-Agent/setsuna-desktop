@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useState } from 'react';
 import { orderSidebarItems, parseSidebarOrders, SIDEBAR_ORDER_STORAGE_KEY } from '../sidebar/sidebarOrder.js';
 
-export type SidebarContentGroup = 'chat' | 'pull-requests' | 'automation' | 'capabilities' | 'settings';
-export type SidebarContentTransition = 'forward' | 'backward' | 'enter';
+type SidebarContentGroup = 'chat' | 'pull-requests' | 'automation' | 'capabilities' | 'settings';
+export type SidebarLocation = SidebarContentGroup | 'design-canvas' | null;
+type SidebarTransition = 'forward' | 'backward' | 'enter' | 'resize';
 
 const MOVABLE_SIDEBAR_ORDER: readonly { id: Exclude<SidebarContentGroup, 'chat'> }[] = [
   { id: 'pull-requests' },
@@ -22,24 +23,23 @@ function readSidebarOrder(): readonly SidebarContentGroup[] {
   }
 }
 
-/** Track sidebar section switches synchronously so the incoming sidebar mounts with its transition direction. */
-export function useSidebarContentTransition(group: SidebarContentGroup | null): SidebarContentTransition | undefined {
-  const previous = useRef<{ group: SidebarContentGroup | null; transition: SidebarContentTransition | undefined }>({
-    group,
-    transition: undefined,
-  });
-  if (previous.current.group !== group) {
-    const from = previous.current.group;
-    let transition: SidebarContentTransition | undefined;
-    if (group) {
-      if (!from) {
-        transition = 'enter';
-      } else {
-        const order = readSidebarOrder();
-        transition = order.indexOf(group) >= order.indexOf(from) ? 'forward' : 'backward';
-      }
-    }
-    previous.current = { group, transition };
+function sidebarTransition(from: SidebarLocation, to: SidebarLocation): SidebarTransition | undefined {
+  if (!to || from === 'design-canvas' || to === 'design-canvas') return undefined;
+  if (!from) return 'enter';
+  const order = readSidebarOrder();
+  return order.indexOf(to) >= order.indexOf(from) ? 'forward' : 'backward';
+}
+
+/** Only a collapse or expansion within the same sidebar should animate its width. */
+export function useSidebarContentTransition(location: SidebarLocation, collapsed: boolean) {
+  const [state, setState] = useState<{
+    location: SidebarLocation;
+    collapsed: boolean;
+    transition?: SidebarTransition;
+  }>({ location, collapsed });
+  if (state.location !== location || state.collapsed !== collapsed) {
+    const transition = state.location === location ? 'resize' : sidebarTransition(state.location, location);
+    setState({ location, collapsed, transition });
   }
-  return previous.current.transition;
+  return state.transition;
 }

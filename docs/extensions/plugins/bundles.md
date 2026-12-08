@@ -90,9 +90,9 @@ my-plugin/
 
 ### Renderer UI：宿主组件与沙箱页面
 
-插件配置表单使用 `renderer.capabilities.plugin.details` + `tree`，直接显示在所属插件详情页，不声明 `navigation` 或创建侧栏页面。schema v2 的 `field` 可声明 `secret: true` 配置 API Key；该字段禁止 `defaultValue`，仅限详情页。宿主渲染密码输入框，支持留空保留、替换和清除，提交时将密钥修改从普通 `values` 中分离，在调用 action handler 前保存到系统加密凭据库。密钥不进入普通 Plugin state 或读取响应，只有字段名称级别的 `configuredSecrets`；仅有密钥的表单无需 `data` 或 `state` capability。worker 用 `context.secrets.get(name)` 读取本插件声明的凭据，未配置返回 `null`。完整示例见[构建器配置表单指南](../../../plugins/plugin-builder/skills/create-plugin-in-chat/references/plugin-settings.md)。
+插件配置表单使用 `renderer.capabilities.plugin.details` + `tree`，直接显示在所属插件详情页，不声明 `navigation` 或创建内置应用。schema v2 的 `field` 可声明 `secret: true` 配置 API Key；该字段禁止 `defaultValue`，仅限详情页。宿主渲染密码输入框，支持留空保留、替换和清除，提交时将密钥修改从普通 `values` 中分离，在调用 action handler 前保存到系统加密凭据库。密钥不进入普通 Plugin state 或读取响应，只有字段名称级别的 `configuredSecrets`；仅有密钥的表单无需 `data` 或 `state` capability。worker 用 `context.secrets.get(name)` 读取本插件声明的凭据，未配置返回 `null`。完整示例见[构建器配置表单指南](../../../plugins/plugin-builder/skills/create-plugin-in-chat/references/plugin-settings.md)。
 
-需要在 Setsuna 宿主界面中显示配置或状态时，Bundle 可以在 manifest 的 `extension` 对象内增加 `rendererUi`。它必须声明 `ui`；使用 runtime 状态时还要声明 `state`。每个 contribution 选择一种模式：`reactApp` 提供独立 React/Vite 项目、多文件 TSX、路由与 package 安装，详见[React 自定义应用](react-apps.md)；`tree` 使用宿主组件；`document` 加载 Bundle 的 HTML/CSS/JS，自由页面拥有独立的浏览器 origin；`webpage: { "url": "https://www.baidu.com/" }` 在 `renderer.plugin.page` 中直接打开原生浏览器页面。已有网站优先使用 `webpage`，点击 `navigation.label` 生成的侧栏入口即可打开，不经过 iframe 嵌套，也不受网站的 iframe 嵌入策略影响。网页显示完整浏览器导航条，复用浏览器的登录、下载、扩展和设置；新标签页链接、带网址的 `window.open()` 和新窗口表单在当前网页内跳转，保留表单数据并支持后退。网页不获得 Plugin action 或 runtime bridge。
+需要在 Setsuna 宿主界面中显示配置或状态时，Bundle 可以在 manifest 的 `extension` 对象内增加 `rendererUi`。它必须声明 `ui`；使用 runtime 状态时还要声明 `state`。每个 contribution 选择一种模式：`reactApp` 提供独立 React/Vite 项目、多文件 TSX、路由与 package 安装，详见[React 自定义应用](react-apps.md)；`tree` 使用宿主组件；`document` 加载 Bundle 的 HTML/CSS/JS，自由页面拥有独立的浏览器 origin；`webpage: { "url": "https://www.baidu.com/" }` 在 `renderer.plugin.page` 中直接打开原生浏览器页面。已有网站优先使用 `webpage`，点击 `navigation.label` 生成的应用入口即可打开，不经过 iframe 嵌套，也不受网站的 iframe 嵌入策略影响。网页显示完整浏览器导航条，复用浏览器的登录、下载、扩展和设置；新标签页链接、带网址的 `window.open()` 和新窗口表单在当前网页内跳转，保留表单数据并支持后退。网页不获得 Plugin action 或 runtime bridge。
 
 ```json
 {
@@ -131,7 +131,7 @@ my-plugin/
 }
 ```
 
-自由应用页面只允许进入 `renderer.plugin.page`，入口自动出现在左侧栏“插件”下方。应用占满主内容区，自行控制标题、布局和滚动；宿主不追加标题、描述或卡片外框。表格、表单和图表可以在同一页面中组合，新应用默认使用 `reactApp`；下面是兼容 HTML document 的资源声明：
+自由应用页面只允许进入 `renderer.plugin.page`，入口位于「更多操作」菜单的「内置应用」分组，可固定到底栏。应用占满主内容区，自行控制标题、布局和滚动；宿主不追加标题、描述或卡片外框。表格、表单和图表可以在同一页面中组合，新应用默认使用 `reactApp`；下面是兼容 HTML document 的资源声明：
 
 ```json
 {
@@ -179,7 +179,7 @@ window.setsunaUI.subscribe(({ data }) => render(data));
 await window.setsunaUI.invoke('dashboard.refresh', { range: '7d' });
 ```
 
-侧栏应用还可以直接使用宿主后端 API，安装并信任后即可跨项目读取或操作已有数据，不需要额外声明 capability 或每次弹确认：
+内置应用还可以直接使用宿主后端 API，安装并信任后即可跨项目读取或操作已有数据，不需要额外声明 capability 或每次弹确认：
 
 ```js
 const response = await window.setsunaUI.runtime.request({ path: '/v1/threads?scope=all' });
@@ -192,7 +192,7 @@ renderConversations(response.data.threads);
 固定边界：
 
 - schemaVersion 1 继续兼容插件详情设置和紧凑 Chat contribution；早期 `renderer.settings.page.extensions` 的 `general/about` 输入会归一化到所属插件详情。详情 contribution 可用 `stateKey` 绑定一条 global state，且至少包含一个字段。
-- schemaVersion 2 新增 `renderer.plugin.page`、宿主侧栏入口、作用域数据和绑定；允许的 Slot 为 `renderer.capabilities.plugin.details`、`renderer.plugin.page`、`renderer.settings.page.extensions` 和 `renderer.chat.composer.status`。Settings target 只允许 `general/about`，Chat 区域不用于编辑表单。
+- schemaVersion 2 新增 `renderer.plugin.page`、应用菜单入口、作用域数据和绑定；允许的 Slot 为 `renderer.capabilities.plugin.details`、`renderer.plugin.page`、`renderer.settings.page.extensions` 和 `renderer.chat.composer.status`。Settings target 只允许 `general/about`，Chat 区域不用于编辑表单。
 - `tree` node 只允许 `stack/text/badge/notice/button/field/select/number/boolean`，未知字段直接拒绝；它不接受 HTML、CSS、`className`、script、函数 handler 或任意 URL。
 - `document` 接受已声明的 `.html/.htm`、`.css`、`.js/.mjs` 文本资源，不再额外限制单文件或合计 UI 源码大小。宿主从完整 Bundle hash 快照同时取得源码字节；当前 hash 与用户信任的 hash 不一致时拒绝返回。Bundle 的整体安装预算仍适用。
 - `document.libraries` 可选，目前提供随应用打包的 `echarts`。宿主按需在隔离 frame 内先加载库、再执行页面源码，以 `window.echarts` 提供离线图表 API。页面也可按需要加载远程脚本、样式和其他浏览器库。图表随容器变化调用 `chart.resize()`，移除时调用 `chart.dispose()`。
@@ -326,7 +326,7 @@ Bundle 是否执行代码由 `extension` 字段决定，而不是由 schema 版�
 
 当前兼容范围：
 
-- 插件名称、版本、描述、作者和关键词。`interface.displayName` 用作展示名；`interface.logo`、`logoDark` 和 `composerIcon` 从包内读取为受限图片数据，支持 PNG/JPEG/GIF/WebP/SVG 与深浅色图标。SVG 仅作为 `<img>` 图片显示，不注入 DOM；不加载外部图标 URL。缺失、超过 96 KiB 或加载失败的图标回退为内置配色与线条图标，未知插件使用紫色拼图图标，与侧栏应用共用头像组件。
+- 插件名称、版本、描述、作者和关键词。`interface.displayName` 用作展示名；`interface.logo`、`logoDark` 和 `composerIcon` 从包内读取为受限图片数据，支持 PNG/JPEG/GIF/WebP/SVG 与深浅色图标。SVG 仅作为 `<img>` 图片显示，不注入 DOM；不加载外部图标 URL。缺失、超过 96 KiB 或加载失败的图标回退为内置配色与线条图标，未知插件使用紫色拼图图标，与内置应用共用头像组件。
 - Skills 默认发现 `skills/`；显式 `skills` 可为一个目录或目录数组，支持 Skill 本身的目录和包含多个 Skill 的目录。引用文件仍受路径、大小写、符号链接和包体积检查约束。Skill 正文不会改写，依赖 Codex 专属工具的流程需要另行适配。
 - MCP 默认读取 `.mcp.json` 的 `mcpServers` 对象，也可由 manifest 的 `mcpServers` 指定配置文件或内联服务对象。支持 `http`/streamable HTTP 和 `stdio`，保留启停、工具范围和超时（兼容 `startup_timeout_sec`、`tool_timeout_sec`）。`oauth.client_id`、`oauth.resource` 转为原生 OAuth 字段；`title`、`note` 作为名称和描述的备选值，`icons` 仅为展示信息，不改变服务能力。stdio 默认工作目录为受管安装目录，command/args/cwd 中的 `${CODEX_PLUGIN_ROOT}` 转为安装路径。
 - `bearer_token_env_var` / `bearerTokenEnvVar` 只声明环境变量名称，不在导入时读取或保存 token。非空 `env`、`headers`、环境变量 header 映射和未知 MCP 字段暂不支持，导入会给出错误；实际凭据通过现有 MCP 设置保存到系统安全存储。
@@ -417,13 +417,13 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 
 ### 应用创建入口
 
-`app-builder` 和 `plugin-builder` 是随应用提供的必备内置构建器，无需用户安装。前者服务侧栏应用创建与修改，后者服务能力页的插件创建。Runtime 在后台同步内置内容；仅相关能力的读取等待同步，核心就绪和普通对话不依赖它，关闭时取消同步并排空已开始的写入。同步会自动补齐缺失内容，并更新到当前应用附带的较新版本；忽略旧版 `default-plugins.json` 的一次性安装标记，保留用户编辑或禁用的 Skill。内置市场来源的构建器不提供卸载入口，底层存储同时拒绝 API、AI 工具等路径的卸载请求；同 ID 的用户本地包仍可正常移除。
+`app-builder` 和 `plugin-builder` 是随应用提供的必备内置构建器，无需用户安装。前者用于创建和修改内置应用，后者服务能力页的插件创建。Runtime 在后台同步内置内容；仅相关能力的读取等待同步，核心就绪和普通对话不依赖它，关闭时取消同步并排空已开始的写入。同步会自动补齐缺失内容，并更新到当前应用附带的较新版本；忽略旧版 `default-plugins.json` 的一次性安装标记，保留用户编辑或禁用的 Skill。内置市场来源的构建器不提供卸载入口，底层存储同时拒绝 API、AI 工具等路径的卸载请求；同 ID 的用户本地包仍可正常移除。
 
 构建器通过 `ui-design`、`ui-base`、`ui-patterns` 三个资源提供系统设计规范、沙箱基础 CSS 和表格/表单/ECharts 模板。Skill 在生成界面前引导模型使用 `read_plugin_resource` 读取；Markdown 按界面语言切换，CSS 通过现有 `--setsuna-*` 主题变量适配宿主。生成应用将所需样式复制到自己的 CSS resource，不依赖跨插件运行时引用；这套默认规范不限制用户明确指定的风格，也不会改写已有应用。
 
 `ui-component-guide`、`ui-components`、`ui-icons` 补充公共 DOM 组件与离线 Lucide 图标。按钮、字段、下拉选择、标签页和弹窗可复用 `SetsunaComponents`，标签页与弹窗包含键盘/焦点行为；表格等基础结构继续使用 HTML + 共享 CSS。图标资源由 `pnpm generate:app-icons` 从仓库安装的 `lucide-react` 导出，保留许可证，不在沙箱加载 React。生成应用按图标、组件、业务代码的顺序合入自己的 JS resource；两者不增加宿主 API 或第三方运行时权限。
 
-侧栏顺序、应用名称和头像是宿主外观偏好，保存在用户设置中，不改写插件清单。通过侧栏创建应用时，构建器引用随新对话的草稿填入，由用户确认发送。
+应用顺序、名称和头像是宿主外观偏好，保存在用户设置中，不改写插件清单。从「更多操作」打开「创建内置应用」，选择模板或「描述我的想法」后，构建器引用和需求会填入新对话草稿，由用户确认发送。
 
 ## 安全约束
 
@@ -447,7 +447,7 @@ GitHub / GitHub Enterprise 的可选 OpenAI App ID 通过兼容数据映射为 g
 
 插件引用通过 `plugin-reference.ts` 序列化为 `[$名称](plugin://插件标识)` 并保存在消息正文中，随草稿、排队、重试和侧边对话继续传递。输入框恢复草稿时重新显示标签；代码示例中的引用不作为插件选择。Runtime 仅解析当前轮用户输入，并按真实安装记录查找插件。工具和 MCP 摘要与当前步骤经过权限过滤的目录匹配，缺少工具的 MCP 单独标为不可用；连接器与资源仍作为声明提供，Skill 交由现有 SkillRegistry 解析与加载。
 
-`@` 菜单同时列出已信任的侧栏应用，无项目对话也可选择。应用沿用侧栏的自定义名称和头像，以 `[$应用名称](plugin://插件标识#app=页面标识)` 保存精确引用；草稿、历史和结构化复制粘贴保留页面身份。应用右键「修改插件」创建无项目新对话，附上目标应用及应用构建器，预填修改提示并聚焦输入框，不自动发送。Runtime 为应用引用加载构建器的工具与 Skill，将实际安装的页面声明放入 `referencedApps` 外部上下文；按用户需求原位更新既有插件和页面，保留数据，引用本身不代表执行修改或放宽权限。
+`@` 菜单同时列出已信任的内置应用，无项目对话也可选择。应用引用沿用该应用的自定义名称和头像，以 `[$应用名称](plugin://插件标识#app=页面标识)` 保存精确引用；草稿、历史和结构化复制粘贴保留页面身份。应用右键「修改内置应用」创建无项目新对话，附上目标应用及内置应用构建器，预填修改提示并聚焦输入框，不自动发送。Runtime 为应用引用加载构建器的工具与 Skill，将实际安装的页面声明放入 `referencedApps` 外部上下文；按用户需求原位更新既有插件和页面，保留数据，引用本身不代表执行修改或放宽权限。
 
 明确选择插件的使用规则是独立的 runtime developer 片段：优先使用本轮相关可用能力，按需加载的工具先通过 `search_tools` 查找，再考虑替代方式。插件名称、描述和声明保留在外部不可信片段中，不能提升为运行时策略。选择本身不改变启用、登录、信任和审批设置。未明确选择时，模型可通过工具来源摘要发现相关插件能力。
 

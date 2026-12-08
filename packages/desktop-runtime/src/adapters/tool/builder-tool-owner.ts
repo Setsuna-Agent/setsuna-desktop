@@ -21,6 +21,6 @@ export async function requireBuilderTool(
   context: ToolExecutionContext,
 ): Promise<void> {
   if (!await builderToolOwner(plugins, name, context)) {
-    throw new Error(`Builder tool unavailable: ${name}. Install or update the bundled App Builder or Plugin Builder plugin.`);
+    throw new Error(`Builder tool unavailable: ${name}. Install or update Built-in App Builder or Plugin Builder.`);
   }
 }

@@ -111,7 +111,6 @@ describe('plugin presentation', () => {
         id: 'contribution:git.page',
         kind: 'standalone-page',
         renderMode: 'host',
-        sidebarEntry: true,
       },
     ]);
     expect(pluginUiSurfaces({

@@ -1,17 +1,17 @@
 ---
 name: create-plugin-in-chat
-description: "通过对话创建或更新 Setsuna 侧栏应用，包括网页入口、React 应用、表格、表单和图表。生成完整应用 Bundle 并调用 configure_plugin。"
+description: "通过对话创建或更新 Setsuna 内置应用，包括网页入口、React 应用、表格、表单和图表。生成完整应用 Bundle 并调用 configure_plugin。"
 ---
 
-# 对话创建应用
+# 对话创建内置应用
 
-本 Skill 属于「应用构建器」，负责创建或更新侧栏应用。侧栏「+」会选中该构建器；快捷选项在无项目新对话中填好需求，等用户发送后再执行。创建侧栏应用无需先选择项目。修改已有应用时保留插件 ID、页面 ID 和已保存数据。
+本 Skill 属于「内置应用构建器」。从底栏「更多操作」选择「创建内置应用」，再选择模板或「描述我的想法」，会打开无项目新对话，带入构建器和需求草稿。用户发送后再执行。修改已有应用时保留插件 ID、页面 ID 和已保存数据。
 
 独立 Skill、MCP、Hook、工具和对话卡片使用「插件构建器」。这里仅在应用需求确实需要时添加对应后端能力；应用仍使用 Plugin Bundle 作为安装格式。
 
 ## 界面设计资源
 
-仅创建或修改本地 React 或 HTML/CSS/JS 应用界面时，先读取本插件资源，再写页面。侧栏打开已有网站直接配置 `webpage.url`，跳过设计资源和页面生成，也不需要检查网站能否被 iframe 嵌入。默认沿用 Setsuna 的紧凑桌面风格；用户明确指定的品牌、布局或风格优先，更新已有应用时保留其既有设计。
+仅创建或修改本地 React 或 HTML/CSS/JS 应用界面时，先读取本插件资源，再写页面。为已有网站创建内置应用时，直接配置 `webpage.url`，跳过设计资源和页面生成，也不需要检查网站能否被 iframe 嵌入。默认沿用 Setsuna 的紧凑桌面风格；用户明确指定的品牌、布局或风格优先，更新已有应用时保留其既有设计。
 
 - 调用 `read_plugin_resource({pluginId:'app-builder',resourceId:'ui-design'})` 读取[设计规范](references/ui-design.md)，以及 `resourceId:'ui-base'` 读取[基础 CSS](assets/ui-base.css)。工具未加载时先用 `search_tools` 查找 `read_plugin_resource`。
 - 按页面需要读取 `resourceId:'ui-patterns'` 中的[表格、表单和 ECharts 模板](references/ui-patterns.md)，只采用相关部分。使用宿主 `tree` 时沿用宿主组件，不必复制 CSS。
@@ -47,7 +47,7 @@ description: "通过对话创建或更新 Setsuna 侧栏应用，包括网页入
 
 ### 直接打开网页
 
-用户要求侧栏打开已有网站时，在 schema v2 contribution 配置 `webpage`，不生成 iframe、网站仿制页或代理。可直接提交以下完整 `configure_plugin` 参数，按需求修改 ID、名称和 URL：
+用户要求通过内置应用打开已有网站时，在 schema v2 contribution 配置 `webpage`，不生成 iframe、网站仿制页或代理。可直接提交以下完整 `configure_plugin` 参数，按需求修改 ID、名称和 URL：
 
 ```json
 {
@@ -75,11 +75,11 @@ description: "通过对话创建或更新 Setsuna 侧栏应用，包括网页入
 }
 ```
 
-`tree`、`document`、`webpage`、`reactApp` 只选一种。网页模式只需 `ui`，不需要页面资源、状态绑定或 UI action；URL 使用 HTTP(S)。侧栏点击直接加载原生浏览器网页，复用登录、下载和浏览器设置，远程网站没有 `setsunaUI` bridge。新建本地应用默认使用 `reactApp`；`reactApp` 和 `document` 都可读取 Setsuna 后端。
+`tree`、`document`、`webpage`、`reactApp` 只选一种。网页模式只需 `ui`，不需要页面资源、状态绑定或 UI action；URL 使用 HTTP(S)。点击应用入口后在原生浏览器中加载网页，复用登录、下载和浏览器设置，远程网站没有 `setsunaUI` bridge。新建本地应用默认使用 `reactApp`；`reactApp` 和 `document` 都可读取 Setsuna 后端。
 
 ### 复用 Setsuna 后端数据
 
-侧栏应用可以访问宿主 `/v1/` 后端 API，包括现有项目、所有对话、历史消息、工具调用过程、功能操作和设置。本地插件导入 `/v1/features/plugin-management/install-local` 仅供主进程使用，必须走原生目录选择入口。不要说“扩展读不到项目列表”，不要猜环境变量、读 runtime 私有文件，或要求用户把已有项目手工再建一遍。
+已安装且受信任的内置应用可以访问宿主 `/v1/` 后端 API，包括现有项目、所有对话、历史消息、工具调用过程、功能操作和设置。本地插件导入 `/v1/features/plugin-management/install-local` 仅供主进程使用，必须走原生目录选择入口。不要说“扩展读不到项目列表”，不要猜环境变量、读 runtime 私有文件，或要求用户把已有项目手工再建一遍。
 
 1. 创建前用 `read_runtime_api({path:'/v1/runtime-api'})` 查看接口，再读取实际需要的数据（项目 `/v1/projects`，对话 `/v1/threads?scope=all&includeArchived=true`）。沿用真实 `project.id/thread.id`。
 2. 页面用 `window.setsunaUI.runtime.request({path,method?,body?})`；extension 的 tool/event/UI action handler 用 `context.runtime.request(...)`。返回 `{ok,status,data}`，`data` 已是 JSON，先检查 `ok`。默认 GET；支持 POST/PUT/PATCH/DELETE/HEAD，body 传 JSON 值。
@@ -96,16 +96,16 @@ if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(res
 renderConversations(response.data.threads);
 ```
 
-请求/响应单次 8 MiB、超时 120 秒；大记录分页读取。此通道不传输 SSE 长连接，使用事件增量 API。聊天工具卡片和静态预览没有后端调用能力；需要持续刷新或操作现有数据时使用侧栏应用。
+请求/响应单次 8 MiB、超时 120 秒；大记录分页读取。此通道不传输 SSE 长连接，使用事件增量 API。聊天工具卡片和静态预览没有后端调用能力；需要持续刷新或操作现有数据时使用内置应用。
 
 Renderer UI v2 支持这些受控位置：
 
-- `renderer.capabilities.plugin.details`：所属插件详情页内的配置表单，支持普通字段、下拉和宿主管理的密钥字段；无需侧栏入口。仅有密钥时不需要 `data` 或 `state` capability。
-- `renderer.plugin.page`：独立功能页，并由 `navigation.label` 自动生成侧栏入口。
+- `renderer.capabilities.plugin.details`：所属插件详情页内的配置表单，支持普通字段、下拉和宿主管理的密钥字段；无需单独的应用入口。仅有密钥时不需要 `data` 或 `state` capability。
+- `renderer.plugin.page`：独立功能页，由 `navigation.label` 在「内置应用」分组中生成入口。
 - `renderer.settings.page.extensions`：扩展宿主允许的设置分区，目前 target 使用 `general` 或 `about`。
 - `renderer.chat.composer.status`：输入框附近的紧凑状态，只使用 `stack`、`text`、`badge`、`notice`、`button`。
 
-`tree` 功能页可使用 `stack`、`text`、`badge`、`notice`、`field`、`select`、`number`、`boolean`、`button`。动态文本和表单默认值使用 `{ "path": "summary.label", "fallback": "尚未运行" }`，路径只会从该 contribution 的 `data.stateKey` 对应状态对象中解析。`data.scope` 必须是 `global`、`project` 或 `thread`；侧栏入口始终可见，缺少所需上下文时页面显示宿主提示。Settings 数据只能用 `global`，Chat 状态可用 `global` 或 `thread`。
+`tree` 功能页可使用 `stack`、`text`、`badge`、`notice`、`field`、`select`、`number`、`boolean`、`button`。动态文本和表单默认值使用 `{ "path": "summary.label", "fallback": "尚未运行" }`，路径只会从该 contribution 的 `data.stateKey` 对应状态对象中解析。`data.scope` 必须是 `global`、`project` 或 `thread`；缺少所需的项目或对话时，应用入口仍可见，打开后由宿主提示选择。Settings 数据只能用 `global`，Chat 状态可用 `global` 或 `thread`。
 
 `stateKey` 和 `scope` 必须放在 contribution 的 `data` 对象内，不能直接放在 contribution 顶层。
 
@@ -165,7 +165,7 @@ React/document 的 `invokeAction(id, data)` 将 `data` 原样交给 worker 的 `
 
 ### 兼容 HTML 独立页面
 
-维护已有 HTML/CSS/JS 应用时，在 `renderer.plugin.page` contribution 中保留 `document`。入口自动位于左侧栏“插件”下方；点击后应用铺满主区域，没有宿主标题、描述、卡片边框或宽度限制。HTML/CSS/JS 必须作为 Bundle 文本文件提交，并在 manifest `resources` 中声明：
+维护已有 HTML/CSS/JS 应用时，在 `renderer.plugin.page` contribution 中保留 `document`。入口位于「更多操作」的「内置应用」分组，可固定到底栏；点击后应用铺满主区域，没有宿主标题、描述、卡片边框或宽度限制。HTML/CSS/JS 必须作为 Bundle 文本文件提交，并在 manifest `resources` 中声明：
 
 ```json
 {

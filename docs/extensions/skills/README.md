@@ -4,7 +4,7 @@
 
 例如，你希望每次交接时都能从对话里提取已完成的工作和待办。
 
-1. 在侧栏打开「插件」，选择「Skills → 创建 → 用对话创建技能」。
+1. 在底栏打开「插件」，选择「Skills → 创建 → 用对话创建技能」。
 2. 告诉助手：「创建一个叫『交接笔记』的 Skill，ID 用 `handoff-notes`。当我要求交接时，从当前对话提取已完成事项和待办。待办只写对话中提到的负责人，没有提到就留空。」
 3. 如果对话提示审批，核对名称和创建操作后确认。保存后回到「Skills → 个人」，打开「交接笔记」，检查正文和启用状态。在要交接的对话里输入 `$`，选中这个 Skill，再发送「整理本次交接」。对照原对话检查事项和负责人。
 
@@ -16,7 +16,7 @@
 
 `display-in-chat` 的组件签名来自 renderer 实际注册的 OpenUI library；升级依赖或调整组件范围后运行 `pnpm generate:openui-catalog`。示例和签名生成到两种语言的 Skill 正文中，Agent 可通过现有 `read_skill` 分块加载，不需要扩大工作区外的文件读取权限。普通回合只注入 Skill 目录元信息。
 
-应用创建与插件创建由两个内置构建器分别提供：`app-builder` 负责侧栏应用，`plugin-builder` 负责 Skill、MCP、Hook、工具与插件配置。两者随应用提供，无需用户安装，源码分别位于 `plugins/{app-builder,plugin-builder}/skills/create-plugin-in-chat/`。应用 Skill 保留 `app-builder.create-plugin-in-chat` 这一既有 ID，以保留用户的编辑和启用设置；插件 Skill 使用独立的 `plugin-builder.create-plugin-in-chat`。
+应用创建与插件创建由两个内置构建器分别提供：`app-builder` 负责内置应用的创建与修改，`plugin-builder` 负责 Skill、MCP、Hook、工具与插件配置。两者随应用提供，无需用户安装，源码分别位于 `plugins/{app-builder,plugin-builder}/skills/create-plugin-in-chat/`。应用 Skill 保留 `app-builder.create-plugin-in-chat` 这一既有 ID，以保留用户的编辑和启用设置；插件 Skill 使用独立的 `plugin-builder.create-plugin-in-chat`。
 
 ## 内置内容的语言
 

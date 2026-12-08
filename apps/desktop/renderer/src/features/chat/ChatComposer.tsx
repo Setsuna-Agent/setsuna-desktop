@@ -95,6 +95,8 @@ export function applyChatComposerFocusRequest(
   onConsumed?: (requestId: number) => void,
 ): void {
   if ((!focusOnReveal && focusRequest === 0) || !editor) return;
+  // A conversation can mount behind an open popover that still owns keyboard focus.
+  if (focusRequest === 0 && document.activeElement?.closest('[role="dialog"][data-state="open"]')) return;
   editor.focus?.({ cursor: 'end', preventScroll: true });
   if (focusRequest !== 0) onConsumed?.(focusRequest);
 }
