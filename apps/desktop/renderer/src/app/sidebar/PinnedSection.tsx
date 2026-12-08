@@ -49,7 +49,7 @@ export function PinnedSection({ projects, pinnedProjects, threads, projectListPr
 
   return (
     <section className="desktop-agent-sidebar__group" aria-label={t('sidebar.pinned')}>
-      <div className="desktop-agent-sidebar__section-head">
+      <div className="app-sidebar__group-heading">
         <Button variant="ghost"
           className="desktop-agent-sidebar__section-title-button"
           type="button"

@@ -2,10 +2,12 @@
 
 import { parseRuntimePluginUiManifest, type RuntimePluginSummary } from '@setsuna-desktop/contracts';
 import { composeRendererMessages, type RendererOwnedSlotRenderer } from '@setsuna-desktop/feature-core/renderer';
+import { automationRendererFeature } from '@setsuna-desktop/feature-automation/renderer';
 import type { PluginManagementRendererService, PluginManagementSnapshot } from '@setsuna-desktop/feature-plugin-management/contracts';
 import { runtimeActivityRendererFeature } from '@setsuna-desktop/feature-runtime-activity/renderer';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { createRef, type ComponentProps } from 'react';
+import userEvent from '@testing-library/user-event';
+import { createRef, useState, type ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppNavigation } from '../../../../src/app/layout/AppNavigation.js';
 import { parseSidebarOrders, SIDEBAR_ORDER_STORAGE_KEY } from '../../../../src/app/sidebar/sidebarOrder.js';
@@ -17,7 +19,7 @@ import { hostMessages } from '../../../../src/shared/i18n/messages.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
 
 const noop = () => undefined;
-const messageCatalog = composeRendererMessages(hostMessages, [{ module: runtimeActivityRendererFeature }]);
+const messageCatalog = composeRendererMessages(hostMessages, [{ module: automationRendererFeature }, { module: runtimeActivityRendererFeature }]);
 const coordinator = { refresh: async () => undefined, refreshAll: async () => undefined, register: () => noop };
 
 afterEach(() => {
@@ -26,24 +28,31 @@ afterEach(() => {
 });
 
 function mountNavigation(footer: HTMLDivElement | null, {
-  activeView = 'chat', designCanvasOpen, onOpenChat = noop, onOpenPullRequests = noop, onOpenPluginView = noop, plugins = [], slots,
-}: Partial<Pick<ComponentProps<typeof AppNavigation>, 'activeView' | 'designCanvasOpen' | 'onOpenChat' | 'onOpenPullRequests' | 'onOpenPluginView'>> & {
+  activeView = 'chat', designCanvasOpen, onOpenChat = noop, onOpenSettings = noop, onToggleTheme = noop, onOpenPluginView = noop, plugins = [], slots,
+}: Partial<Pick<ComponentProps<typeof AppNavigation>, 'activeView' | 'designCanvasOpen' | 'onOpenChat' | 'onOpenSettings' | 'onToggleTheme' | 'onOpenPluginView'>> & {
   plugins?: RuntimePluginSummary[];
   slots?: RendererOwnedSlotRenderer;
 } = {}) {
   const snapshot: PluginManagementSnapshot = { plugins, catalogRevision: '', extensions: [], marketplace: [], marketplaceErrors: [] };
   const service = { getSnapshot: () => snapshot, subscribe: () => noop } as unknown as PluginManagementRendererService;
+  const searchTriggerRef = createRef<HTMLButtonElement>();
+  const runtimeActivityTriggerRef = createRef<HTMLButtonElement>();
+  function Navigation() {
+    const [view, setView] = useState(activeView);
+    return <AppNavigation footer={footer} activeView={view} designCanvasOpen={designCanvasOpen} activeProjectId={null} selectedPluginViewKey={null}
+      searchOpen={false} searchTriggerRef={searchTriggerRef} runtimeActivityTriggerRef={runtimeActivityTriggerRef}
+      onToggleTheme={onToggleTheme} onToggleSearch={noop}
+      onOpenChat={() => { setView('chat'); onOpenChat(); }} onOpenCapabilities={() => setView('capabilities')}
+      onOpenPullRequests={() => setView('pull-requests')} onOpenAutomation={() => setView('automation')}
+      onOpenPluginView={onOpenPluginView} onRefreshPluginView={noop} onViewPlugin={noop}
+      onCreateApp={async () => false} onFocusComposer={noop} onOpenRuntimeActivity={noop} onOpenSettings={onOpenSettings} />;
+  }
   return render(
     <RendererPluginTestHost slots={slots}>
       <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}>
         <CapabilitiesRefreshBoundary coordinator={coordinator}>
           <PluginManagementFeatureServiceBoundary service={service}>
-            <AppNavigation footer={footer} activeView={activeView} designCanvasOpen={designCanvasOpen} activeProjectId={null} selectedPluginViewKey={null}
-              searchOpen={false} searchTriggerRef={createRef<HTMLButtonElement>()}
-              runtimeActivityTriggerRef={createRef<HTMLButtonElement>()} onToggleTheme={noop} onToggleSearch={noop}
-              onOpenChat={onOpenChat} onOpenCapabilities={noop} onOpenPullRequests={onOpenPullRequests}
-              onOpenAutomation={noop} onOpenPluginView={onOpenPluginView} onRefreshPluginView={noop} onViewPlugin={noop}
-              onCreateApp={async () => false} onFocusComposer={noop} onOpenRuntimeActivity={noop} onOpenSettings={noop} />
+            <Navigation />
           </PluginManagementFeatureServiceBoundary>
         </CapabilitiesRefreshBoundary>
       </I18nProvider>
@@ -58,81 +67,71 @@ it('returns to chat directly from the design catalog with the sidebar collapsed'
   expect(onOpenChat).toHaveBeenCalledOnce();
 });
 
-it('honors legacy hidden shortcuts and saves pin changes without launching the action', () => {
-  const onOpenPullRequests = vi.fn();
+it('switches between all four destinations from a single open menu until dismissed', async () => {
   const footer = document.createElement('div');
   document.body.append(footer);
-  localStorage.setItem('setsuna-hidden-navigation-entries', JSON.stringify(['pull-requests', 'automation']));
-  const mount = () => mountNavigation(footer, { onOpenPullRequests });
-  const openMenu = () => fireEvent.click(within(footer).getByRole('button', { name: '更多操作' }));
-  const togglePin = () => fireEvent.click(screen.getByRole('button', { name: '固定「Pull Request」到底栏' }));
   try {
-    const first = mount();
-    openMenu();
-    togglePin();
-    expect(onOpenPullRequests).not.toHaveBeenCalled();
-    expect(JSON.parse(localStorage.getItem('setsuna-pinned-navigation-entries')!)).toEqual([
-      'pull-requests', 'chat', 'capabilities',
-    ]);
-    first.unmount();
-
-    mount();
-    fireEvent.click(within(footer).getByRole('button', { name: 'Pull Request' }));
-    expect(onOpenPullRequests).toHaveBeenCalledOnce();
-
-    openMenu();
-    togglePin();
-    expect(within(footer).queryByRole('button', { name: 'Pull Request' })).toBeNull();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pull Request' }));
-    expect(onOpenPullRequests).toHaveBeenCalledTimes(2);
+    mountNavigation(footer);
+    const user = userEvent.setup();
+    await user.click(within(footer).getByRole('button', { name: '更多操作' }));
+    const menu = () => within(screen.getByRole('dialog', { name: '更多操作' }));
+    const destination = (name: string) => menu().getByRole('button', { name });
+    await user.click(destination('PR'));
+    expect(menu().getByRole('button', { current: 'page' })).toBe(destination('PR'));
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(menu().getByRole('button', { current: 'page' })).toBe(destination('插件'));
+    for (const name of ['自动化', '对话']) {
+      await user.click(destination(name));
+      expect(menu().getByRole('button', { current: 'page' })).toBe(destination(name));
+    }
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: '更多操作' })).toBeNull();
   } finally {
     cleanup();
     footer.remove();
   }
 });
 
-it('saves a position at the top without covering window controls and allows docking from the floating menu', () => {
-  const storageKey = 'setsuna-floating-sidebar-navigation';
+it('restores core destinations from old preferences and persists pins only for optional shortcuts', () => {
+  const onOpenSettings = vi.fn();
+  const onToggleTheme = vi.fn();
   const footer = document.createElement('div');
-  const shell = document.createElement('div');
-  shell.className = 'app-shell';
-  const titlebar = document.createElement('header');
-  titlebar.className = 'app-topbar';
-  const controls = document.createElement('div');
-  controls.className = 'app-window-controls';
-  titlebar.append(controls);
-  shell.append(titlebar);
-  document.body.append(shell, footer);
-  const getRect = HTMLElement.prototype.getBoundingClientRect;
-  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this === titlebar) return new DOMRect(0, 0, 416, 42);
-    if (this === controls) return new DOMRect(368, 0, 48, 42);
-    if (this.classList.contains('app-floating-sidebar-navigation-layer')) return new DOMRect(8, 4, 400, 338);
-    if (this.classList.contains('app-floating-sidebar-navigation')) return new DOMRect(8, 306, 200, 36);
-    return getRect.call(this);
-  });
-  const more = () => screen.getByRole('button', { name: '更多操作' });
-  const toggle = () => fireEvent.click(screen.getByRole('switch', { name: '悬浮底栏' }));
+  document.body.append(footer);
+  localStorage.setItem('setsuna-floating-sidebar-navigation', JSON.stringify({ enabled: true }));
+  localStorage.setItem('setsuna-hidden-navigation-entries', JSON.stringify(['pull-requests', 'capabilities', 'automation']));
+  localStorage.setItem('setsuna-pinned-navigation-entries', JSON.stringify(['create-app', 'theme']));
+  const mount = () => mountNavigation(footer, { onOpenSettings, onToggleTheme });
+  const dock = within(footer);
+  const openMenu = () => {
+    fireEvent.click(dock.getByRole('button', { name: '更多操作' }));
+    return within(screen.getByRole('dialog', { name: '更多操作' }));
+  };
   try {
-    const docked = mountNavigation(footer);
-    fireEvent.click(within(footer).getByRole('button', { name: '更多操作' }));
-    toggle();
-    const handle = screen.getByRole('button', { name: '移动悬浮底栏' });
-    vi.spyOn(handle, 'setPointerCapture').mockImplementation(() => undefined);
-    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 18, clientY: 316 });
-    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 900, clientY: 10 });
-    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 900, clientY: 10 });
-    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({ enabled: true, position: { x: 0.8, y: 0 } });
-    docked.unmount();
+    const first = mount();
+    const menu = openMenu();
+    for (const name of ['对话', 'PR', '插件', '自动化']) {
+      expect(dock.getByRole('button', { name })).toBeTruthy();
+      expect(menu.queryByRole('button', { name: `固定「${name}」到底栏` })).toBeNull();
+    }
+    for (const name of ['创建内置应用', '切换到深色模式']) {
+      expect(menu.getByRole('button', { name })).toBeTruthy();
+      expect(menu.queryByRole('button', { name: `固定「${name}」到底栏` })).toBeNull();
+      expect(dock.queryByRole('button', { name })).toBeNull();
+    }
+    fireEvent.click(menu.getByRole('button', { name: '固定「打开设置」到底栏' }));
+    expect(onOpenSettings).not.toHaveBeenCalled();
+    fireEvent.click(menu.getByRole('button', { name: '切换到深色模式' }));
+    expect(onToggleTheme).toHaveBeenCalledOnce();
+    first.unmount();
 
-    mountNavigation(footer);
-    fireEvent.click(more());
-    toggle();
-    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({ enabled: false, position: { x: 0.8, y: 0 } });
+    mount();
+    fireEvent.click(dock.getByRole('button', { name: '打开设置' }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    fireEvent.click(openMenu().getByRole('button', { name: '固定「打开设置」到底栏' }));
+    expect(dock.queryByRole('button', { name: '打开设置' })).toBeNull();
   } finally {
     cleanup();
-    bounds.mockRestore();
-    shell.remove();
     footer.remove();
   }
 });
@@ -154,7 +153,7 @@ it('keeps chat pinned first and saves a mixed shortcut order on drop after resta
   // Even if stored pins omit chat or place another entry before it, chat stays pinned first.
   const pins = JSON.stringify(['pull-requests', appId]);
   localStorage.setItem('setsuna-pinned-navigation-entries', pins);
-  localStorage.setItem(SIDEBAR_ORDER_STORAGE_KEY, JSON.stringify({ 'navigation-shortcuts': ['pull-requests', 'chat', appId] }));
+  localStorage.setItem(SIDEBAR_ORDER_STORAGE_KEY, JSON.stringify({ 'navigation-shortcuts': ['pull-requests', 'chat', appId, 'capabilities', 'automation'] }));
   const mount = () => mountNavigation(footer, { plugins: [plugin], slots, onOpenPluginView });
   const withinFooter = within(footer);
   const saved = () => parseSidebarOrders(localStorage.getItem(SIDEBAR_ORDER_STORAGE_KEY))['navigation-shortcuts'];
@@ -178,19 +177,17 @@ it('keeps chat pinned first and saves a mixed shortcut order on drop after resta
   };
   try {
     const first = mount();
-    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Pull Request', 'Notes']);
-    fireEvent.click(withinFooter.getByRole('button', { name: '更多操作' }));
-    expect(screen.queryByRole('button', { name: '固定「对话」到底栏' })).toBeNull();
-    moveBefore('Notes', 'Pull Request');
-    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Notes', 'Pull Request']);
+    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'PR', 'Notes']);
+    moveBefore('Notes', 'PR');
+    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Notes', 'PR']);
     expect(onOpenPluginView).not.toHaveBeenCalled();
     first.unmount();
 
     const expanded = mount();
-    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Notes', 'Pull Request']);
-    moveBefore('Pull Request', 'Notes');
-    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Pull Request', 'Notes']);
-    expect(saved()?.filter((id) => id !== 'chat')).toEqual(['pull-requests', appId]);
+    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'Notes', 'PR']);
+    moveBefore('PR', 'Notes');
+    expect(footerLabels().slice(0, 3)).toEqual(['对话', 'PR', 'Notes']);
+    expect(saved()?.filter((id) => id !== 'chat')).toEqual(['pull-requests', appId, 'capabilities', 'automation']);
     expect(localStorage.getItem('setsuna-pinned-navigation-entries')).toBe(pins);
     expanded.unmount();
 

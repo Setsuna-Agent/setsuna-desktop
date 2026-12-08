@@ -7,10 +7,9 @@ import { useSidebarOrder } from './SidebarOrderProvider.js';
 import { useSidebarReorder } from './useSidebarReorder.js';
 
 // One shortcut with its insets and both scroll arrows.
-export function SidebarNavigationFooter({ items, menu, dragHandle }: {
+export function SidebarNavigationFooter({ items, menu }: {
   items: readonly { id: string; fixed?: boolean; button: ReactNode }[];
   menu: ReactNode;
-  dragHandle?: ReactNode;
 }) {
   const { t } = useI18n();
   const fixedItems = items.filter((item) => item.fixed);
@@ -77,7 +76,6 @@ export function SidebarNavigationFooter({ items, menu, dragHandle }: {
   };
 
   return <nav className="app-navigation__shortcuts" aria-label={t('sidebar.switchApps')}>
-    {dragHandle}
     <div className="app-navigation__pinned-rail" ref={railRef}
       onDragOverCapture={(event) => {
         if (!reorder.dragging || !edges.overflow || !viewportRef.current) return;

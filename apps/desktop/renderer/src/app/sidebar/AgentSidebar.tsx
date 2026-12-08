@@ -129,7 +129,7 @@ export function AgentSidebar({
 
   const sidebar = (
     <AppSidebar
-      className="desktop-agent-sidebar"
+      className="app-sidebar--list desktop-agent-sidebar"
       aria-hidden={collapsed || undefined}
       data-navigation-hint={navigationHint || undefined}
       data-menu-open={menuOpen || undefined}
@@ -137,20 +137,20 @@ export function AgentSidebar({
     >
       <div className="desktop-agent-sidebar__top-actions">
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')} placement="bottom">
-          <Button variant="ghost" className="desktop-agent-command" onClick={onCreateCurrentThread}>
-            <SquarePen className="desktop-agent-command__icon" size={16} aria-hidden="true" />
-            <span className="desktop-agent-command__label">{t('app.newChat')}</span>
+          <Button variant="ghost" className="app-sidebar__item" onClick={onCreateCurrentThread}>
+            <SquarePen className="app-sidebar__item-icon" size={16} aria-hidden="true" />
+            <span className="app-sidebar__item-label">{t('app.newChat')}</span>
           </Button>
         </ShortcutTooltip>
         <ShortcutTooltip commandId="app.openDesign" label={t('feature.design.workspace')} placement="bottom">
           <Button
             variant="ghost"
-            className={`desktop-agent-command${activeView === 'design' ? ' is-active' : ''}`}
+            className={`app-sidebar__item${activeView === 'design' ? ' is-active' : ''}`}
             aria-current={activeView === 'design' ? 'page' : undefined}
             onClick={onOpenDesign}
           >
-            <AppNavigationIcon name="design" size={16} className="desktop-agent-command__icon" />
-            <span className="desktop-agent-command__label">{t('feature.design.workspace')}</span>
+            <AppNavigationIcon name="design" size={16} className="app-sidebar__item-icon" />
+            <span className="app-sidebar__item-label">{t('feature.design.workspace')}</span>
           </Button>
         </ShortcutTooltip>
         {assistantEntries}
@@ -217,7 +217,7 @@ function ProjectSection({ projects, listProps, projectsCollapsed, showEmpty, onC
   const { t } = useI18n();
   return (
     <section className="desktop-agent-sidebar__group">
-      <div className="desktop-agent-sidebar__section-head">
+      <div className="app-sidebar__group-heading">
         <Button variant="ghost" className="desktop-agent-sidebar__section-title-button" type="button" aria-expanded={!projectsCollapsed} onClick={onToggleProjectsCollapsed}>
           <span>{t('sidebar.projects')}</span>
           <ChevronDown className={`desktop-agent-sidebar__section-toggle ${projectsCollapsed ? 'is-collapsed' : ''}`} size={13} />
@@ -285,7 +285,7 @@ function GlobalThreadSection({
 
   return (
     <section className="desktop-agent-sidebar__group">
-      <div className="desktop-agent-sidebar__section-head">
+      <div className="app-sidebar__group-heading">
         <Button variant="ghost"
           className="desktop-agent-sidebar__section-title-button"
           type="button"
