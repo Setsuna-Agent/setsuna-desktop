@@ -44,6 +44,21 @@ it('supports multiline comments with modifier-Enter submission without sending I
   expect(submit).toHaveBeenCalledExactlyOnceWith('你好\n');
 });
 
+it('continues a draft on its last blank line without saving the browser caret break', () => {
+  const editor = createRef<ComposerEditor>();
+  const submit = vi.fn();
+  render(<ChatPromptInput ref={editor} onSubmit={submit} />);
+  const input = screen.getByRole('textbox');
+  // Chromium leaves the final line wrapper when its last character is deleted.
+  input.innerHTML = '第一行<div>第二行</div><div><br></div>';
+  fireEvent.input(input, { inputType: 'deleteContentBackward' });
+  expect(editor.current?.getValue().value).toBe('第一行\n第二行\n');
+
+  act(() => editor.current?.insert([createTextSlot('续写')], 'end'));
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(submit).toHaveBeenCalledExactlyOnceWith('第一行\n第二行\n续写');
+});
+
 it('submits an empty draft with Enter only when attachments make it sendable', () => {
   const submit = vi.fn();
   const { rerender } = render(<ChatPromptInput onSubmit={submit} />);
