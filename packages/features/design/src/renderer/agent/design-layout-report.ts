@@ -9,10 +9,11 @@ import { layoutRichDesignText } from '../text/design-rich-text.js';
 import type { DesignCommandContext } from './design-command.js';
 import { designAuditSiblings } from './design-audit-siblings.js';
 import { checkDesignTextContrast, opaqueInteriorColor } from './design-text-contrast.js';
-import { boundsAreClipped, layoutTolerance as tolerance } from './design-clipping-groups.js';
+import { boundsAreClipped } from './design-clipping-groups.js';
+import { layoutTolerance as tolerance } from './design-overflow-measurements.js';
 
 export const maxLayoutPageLayers = 32;
-export type DesignReportView = Pick<DesignCommandContext, 'projected' | 'scene'>;
+export type DesignReportView = Pick<DesignCommandContext, 'projected' | 'scene' | 'loadImage'> & { signal?: AbortSignal };
 
 export function designLayerPath({ scene, projected }: DesignReportView, roots: ReadonlySet<string>, id: string) {
   const path = [];
@@ -39,7 +40,7 @@ function textOverflow(node: DesignText, box: DesignLayerBox) {
   }
 }
 
-export function designLayoutReport(view: DesignReportView, roots: readonly string[], revision: string, offset: number,
+export async function designLayoutReport(view: DesignReportView, roots: readonly string[], revision: string, offset: number,
   includeExpectedOverlaps: boolean, requestedChecks: unknown, limit = maxLayoutPageLayers, reportBudget?: number) {
   if (requestedChecks !== undefined && (!Array.isArray(requestedChecks) || !requestedChecks.length || requestedChecks.some((check) => !designLayoutChecks.includes(check)))) {
     throw new Error('checks must contain one or more of: ' + designLayoutChecks.join(', '));
@@ -76,6 +77,7 @@ export function designLayoutReport(view: DesignReportView, roots: readonly strin
   let checked = 0;
   let chars = 0;
   for (const id of page) {
+    view.signal?.throwIfAborted();
     const previousFindings = findings.length;
     const previousUnverified = unverifiedContrast.length;
     const node = projected.nodes[id];
@@ -143,7 +145,11 @@ export function designLayoutReport(view: DesignReportView, roots: readonly strin
         if (reason) findings.push({ kind: 'textOverflow' as const, id, reason });
       }
       if (checks.has('lowContrast') && box.visibleBounds) {
-        const contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind);
+        let contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind);
+        if (contrast === undefined) {
+          const { sampleDesignTextContrast } = await import('./design-sampled-contrast.js');
+          contrast = await sampleDesignTextContrast(view, id, node, box.visibleBounds);
+        }
         if (contrast === undefined) unverifiedContrast.push(id);
         else if (contrast) findings.push({ kind: 'lowContrast' as const, id, ...contrast });
       }

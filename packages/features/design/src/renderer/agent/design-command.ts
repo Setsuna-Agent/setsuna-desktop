@@ -9,10 +9,11 @@ import { changeDesignVariant } from '../components/design-library.js';
 import { designResourceNode, type DesignLibraryResources } from '../components/design-library-resources.js';
 import { detachDesignInstance, withDesignInstanceContent } from '../components/design-components.js';
 import { defaultDesignAutoLayout, restackDesignLayers } from '../context/design-layer-commands.js';
+import type { LoadDesignImage } from '../design-images.js';
 import type { DesignScene } from '../design-layout.js';
 import { isClosedDesignShape } from '../vectors/design-shape-outline.js';
 
-export type DesignCommandContext = { layoutEngine: Yoga; document: DesignDocument; projected: DesignDocument; scene: DesignScene; resources: DesignLibraryResources };
+export type DesignCommandContext = { layoutEngine: Yoga; document: DesignDocument; projected: DesignDocument; scene: DesignScene; resources: DesignLibraryResources; loadImage?: LoadDesignImage };
 type CommandResult = { edits: DesignEdit[]; ids: readonly string[] };
 const alignments: Alignment[] = ['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY'];
 const structure = new Set(['kind', 'childIds', 'instanceOf', 'contentOverrides', 'maskId', 'group', 'component', 'componentSet', 'componentSlot', 'layout']);

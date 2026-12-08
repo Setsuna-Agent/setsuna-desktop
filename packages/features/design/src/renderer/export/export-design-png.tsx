@@ -15,6 +15,17 @@ const maxPngEdge = 32_767;
 const maxPngPixels = 16_000_000;
 type PngRaster = Readonly<{ width: number; height: number; scale: number }>;
 
+export function readDesignPixels(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages, pixelRatio: number): Uint8ClampedArray {
+  const bitmap = renderDesignBitmap(selection, bounds, images, { pixelRatio });
+  try {
+    const context = bitmap.getContext('2d');
+    if (!context) throw new Error('The design pixels could not be read.');
+    return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+  } finally {
+    bitmap.width = bitmap.height = 0;
+  }
+}
+
 export function renderDesignPng(
   selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages, pixelRatio: number, sources?: DesignShaderSources,
 ): string {

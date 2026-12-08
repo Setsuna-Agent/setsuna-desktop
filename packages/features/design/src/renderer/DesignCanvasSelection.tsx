@@ -63,8 +63,13 @@ export function DesignCanvasSelection({ projected, scene, ids, placements, scale
 
 export function DimensionTag({ width, height, scale, label = `${Math.round(width)} × ${Math.round(height)}` }:
   Readonly<{ width: number; height: number; scale: number; label?: string }>) {
+  return <DimensionLabel x={width / 2} y={height + 8 / scale} label={label} scale={scale} />;
+}
+
+export function DimensionLabel({ x, y, scale, label, align = 'center' }:
+  Readonly<{ x: number; y: number; scale: number; label: string; align?: 'left' | 'center' }>) {
   const size = (label.length * 7 + 12) / scale;
-  return <Group x={(width - size) / 2} y={height + 8 / scale} listening={false}>
+  return <Group x={align === 'left' ? x : x - size / 2} y={y} listening={false}>
     <Rect width={size} height={19 / scale} cornerRadius={5 / scale} fill={designSelectionLabelColor} />
     <Text text={label} width={size} height={19 / scale} align="center" verticalAlign="middle" fill="#fff"
       fontFamily={designTextFont} fontSize={11 / scale} />

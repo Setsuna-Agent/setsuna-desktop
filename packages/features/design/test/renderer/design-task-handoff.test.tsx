@@ -526,11 +526,12 @@ it('updates nested targets, diagnoses the selected board and atomically binds it
     styles: { ink: { name: 'Ink', kind: 'color', color: '#303030' }, space: { name: 'Spacing', kind: 'number', value: 12 } },
     nodes: {
       board: { kind: 'frame', name: 'Overview', x: 0, y: 0, width: 340, height: 220, fills: [{ color: '#ffffff' }], strokes: [{ color: '#000000', width: 1 }],
-        childIds: ['group', 'badge', 'caption', 'overlap', 'covered', 'cover', 'footer', 'strip'] },
+        childIds: ['group', 'badge', 'caption', 'overlapBase', 'overlap', 'covered', 'cover', 'footer', 'strip'] },
       badge: { ...rect, x: 15, y: 83, width: 110, height: 40, fills: [{ color: '#ffffff' }] },
       covered: { ...text, x: 175, y: 90 }, cover: { ...rect, x: 170, y: 85, width: 100, height: 40, fills: [{ color: '#ffffff' }] },
       group: { kind: 'frame', group: true, x: 0, y: 0, width: 100, height: 50, childIds: ['swatch', 'other'] },
-      swatch: rect, other: { ...rect, x: 50 }, caption: { ...text, name: 'Caption layer' }, overlap: { ...text, x: 25 }, footer: { ...text, x: 320, y: 215 },
+      swatch: rect, other: { ...rect, x: 50 }, caption: { ...text, name: 'Caption layer' },
+      overlapBase: { ...text, y: 135 }, overlap: { ...text, x: 25, y: 135 }, footer: { ...text, x: 320, y: 215 },
       strip: { kind: 'frame', x: 0, y: 165, width: 170, height: 30, childIds: [],
         layout: { direction: 'horizontal', padding: 0, gap: 4, align: 'start' } },
       outside: { ...rect, x: 400 },
@@ -552,7 +553,7 @@ it('updates nested targets, diagnoses the selected board and atomically binds it
     JSON.parse((await tasks.execute('batch', name, args, signal)).content);
   await act(async () => {
     const report = await call('design_inspect', { mode: 'layout' });
-    expect(report.total).toBe(11);
+    expect(report.total).toBe(12);
     const scoped = await call('design_inspect', { ids: [] });
     expect(scoped.scope).toBe('selection');
     expect(scoped.boards).toBeUndefined();
@@ -569,7 +570,7 @@ it('updates nested targets, diagnoses the selected board and atomically binds it
     expect(report.findings.map((row: { kind: string }) => row.kind)).not.toContain('possibleOverlap');
     const overlaps = await call('design_inspect', { mode: 'layout', checks: ['possibleOverlap'], includeExpectedOverlaps: true });
     expect(overlaps.findings).toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: 'possibleOverlap', id: 'overlap', peers: ['caption'] }),
+      expect.objectContaining({ kind: 'possibleOverlap', id: 'overlap', peers: ['overlapBase'] }),
       expect.objectContaining({ kind: 'expectedOverlap', id: 'caption', peers: ['badge'] }),
     ]));
     const selectionEdit = await call('design_edit', { action: 'update', revision: report.revision, fields: { context: 'Selected' } });

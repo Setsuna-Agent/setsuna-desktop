@@ -39,7 +39,7 @@
 
 需要检查整板时用 `audit`，需要看某一段的实际外观时给预览传 `rect`。在摆放相邻文字前测量文本，修改后用版本差异复核影响范围。
 
-整板验稿使用 `design_inspect({ids:[boardId],mode:"audit"})`。一次检查所有可见图层，返回 `checked`、`issueCount`、按类别计数的 `summary` 及带图层 ID 和路径的 `issues`。超出传输预算时只对问题明细分页。侧边工具条的「检查布局」使用同一报告，点击条目会选中并缩放到图层。报告区分裁切、仅超出父框、裁切待复核及对比度无法判定。同一裁切边界的报告提供定位用的 `id`、范围内的 `clipperId`、受影响层数 `affectedCount` 和最多四个样例 ID（`examples`）。独立的内层裁切、文字自身溢出分别计数。`mode:"layout"` 保留逐层明细。
+整板验稿使用 `design_inspect({ids:[boardId],mode:"audit"})`。一次检查所有可见图层，返回 `checked`、`issueCount`、按类别计数的 `summary` 及带图层 ID 和路径的 `issues`。超出传输预算时只对问题明细分页。侧边工具条的「检查布局」使用同一报告，点击条目会选中并缩放到图层。报告区分裁切、仅超出父框、裁切待复核及对比度无法判定。同一裁切边界的报告提供定位用的 `id`、范围内的 `clipperId`、受影响层数 `affectedCount` 和最多四个样例 ID（`examples`）。越界项的 `overflow` 按边给出超出距离（设计像素）与画布坐标系下的起止点。点击条目时画布显示标尺，同一边有多层越界时取最大距离。独立的内层裁切、文字自身溢出分别计数。`mode:"layout"` 保留逐层明细。
 
 设计聊天中的 `design_inspect` 在 `index`、`layers` 模式下可组合精确名称、`namePrefix`、直接父层 `parentId` 和画布矩形 `rect:{x,y,width,height}`。匹配条件同时生效，区域按解算后的画布边界相交判断。用 `scope:"document",maxDepth:0` 并省略 `ids` 可枚举顶层。分页时沿用相同条件和版本，将 `nextOffset` 作为下一页的 `offset`。可用 `minY` 和 `maxY` 匹配上沿坐标，前者含下界，后者不含上界。将同一组条件传给 `design_edit` 的 `where` 即可一次更新或删除匹配层。显式 `ids` 限定分支，缺省时查询绑定范围。跨选区的一次性更新或删除使用明确的分支 ID 和 `retarget:true`；连续切换编辑目标可用 `design_view` 选择分支。
 
@@ -51,7 +51,7 @@
 
 任意选区下的 `design_inspect({ids:[],mode:"index"})` 同时返回根图层数量、画板数量和前 64 个画板。较早的稿件可能没有 `lastSaved`。下一次成功保存图层编辑后，该位置随稿件持久化，撤销或重做也会恢复对应的位置。空选区的图层列表用历史图标标记最近保存的画板和区块。
 
-`design_inspect({mode:"layout"})` 默认检查越界、文字裁切或溢出、低对比度，以及被不透明同级矩形或画框完全盖住的文字。越界项包含图层名与选区内的层级路径。对比度按普通文字 4.5:1、大字 3:1 检查，无法确定背景色时列入 `unverifiedContrast`。使用 `checks:["outOfBounds","textOverflow","lowContrast"]` 可只检查指定项目。需要排查模糊的相交时，在 `checks` 中加入 `possibleOverlap`，传入 `includeExpectedOverlaps:true` 可同时查看文字、图标与底板的预期叠层。每类相交每层最多列出 4 个对象并给出总数。每页检查 32 层，使用返回的 `revision` 和 `nextOffset` 翻页。
+`design_inspect({mode:"layout"})` 默认检查越界、文字裁切或溢出、低对比度，以及被不透明同级矩形或画框完全盖住的文字。越界项包含图层名与选区内的层级路径。对比度按普通文字 4.5:1、大字 3:1 检查，遇到叠层、圆角、图片或渐变等无法直接算出背景色的情况，会按字形覆盖处的实际像素取样，报告低于对应阈值的最差结果。能确认被不透明图层完全遮住的文字跳过对比度检查。缺失图片、背景透明或无法可靠取样时列入 `unverifiedContrast`。使用 `checks:["outOfBounds","textOverflow","lowContrast"]` 可只检查指定项目。需要排查模糊的相交时，在 `checks` 中加入 `possibleOverlap`，传入 `includeExpectedOverlaps:true` 可同时查看文字、图标与底板的预期叠层。每类相交每层最多列出 4 个对象并给出总数。每页检查 32 层，使用返回的 `revision` 和 `nextOffset` 翻页。
 
 ## 命令范围与撤销
 

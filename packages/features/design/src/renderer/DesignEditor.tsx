@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
 import type { Yoga } from 'yoga-layout/load';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import type { DesignContentOverride, DesignDocument, DesignEdit, DesignNode, DesignScript, DesignStyle } from '../contracts/index.js';
@@ -90,7 +90,6 @@ type OpenToolPanel = Readonly<
 const directions: Record<string, Point> = {
   ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
 };
-const DesignBoardAudit = lazy(() => import('./agent/DesignBoardAudit.js'));
 const drawingPaint = { color: designDefaultColor };
 const initialDrawingInks: Readonly<Record<DrawingInkTool, DrawingInk>> = {
   pen: { paint: drawingPaint, width: defaultDrawingWidths.pen },
@@ -322,6 +321,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     selectLayers([owner]);
     setTool('select');
     setFitRequest([id]);
+    return owner;
   }
 
   function toggleCanvasAdjustment(kind: 'crop' | 'layout' | 'path') {
@@ -746,10 +746,6 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     selectedCollection={variableCollectionKey ?? document.documentId} onSelectCollection={setVariableCollectionKey} onCommit={commitEdits}
     onPreviewStyle={previewStyle}
     onOpenLibrary={onOpenLibrary} translate={t} />
-    : toolPanel?.kind === 'audit' ? <Suspense fallback={null}>
-      <DesignBoardAudit projected={projected} scene={scene} revision={revision} start={board?.kind === 'frame' ? boardId : undefined} translate={t}
-        onLocate={locateLayer} />
-    </Suspense>
     : toolPanel?.kind === 'library' ? <DesignLibraryPanel document={document} documentRef={documentRef} client={client} sources={canvasDocument.styles}
       componentPreviews={{ projected, resources, layoutEngine, loadImage }}
       components={components.library} componentDrag={componentDrag} revision={revision} colorScheme={colorScheme} watchDirectories={watchAssetDirectories}
@@ -771,7 +767,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     const selection = { ...projectOutput(), ids: orderDesignBranches(projected, ids), networkAccess };
     return prepareDesignExportSelection(selection, t, rect);
   }
-  const designView = { document, projected, resources, scene, layoutEngine, prepareFonts: fontCatalog?.prepareFonts,
+  const designView = { document, projected, resources, scene, layoutEngine, loadImage, prepareFonts: fontCatalog?.prepareFonts,
     preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds) => exportActions.preview(projectExport(ids, network, rect), signal, rect) };
   const mcp = useDesignMcpCanvas(visible, { ...designView, name: documentRef.path.split('/').at(-1)!, selection: selectedIds });
   const bridge = !libraryPreview && (renderChat || chatActivity) && client.tasks ? <DesignChatBridge client={client.tasks}
@@ -832,6 +828,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
         drawing={{ enabled: drawingMode, ink: drawingInk, disabled: importingAsset || busy,
           revision: snapshot.drawingRevision, onToggle: toggleDrawingMode, onChangeInk: changeDrawingInk, onCommit: saveFreehandStroke }}
         libraryPreview={Boolean(libraryPreview)} toolbarActions={toolbarActions} selectionActions={selectionActions}
+        audit={{ start: board?.kind === 'frame' ? boardId : undefined, locate: locateLayer }}
         toolPanels={{ active: visible ? toolPanel?.kind : undefined, content: toolPanelContent, onOpenChange: changeToolPanel }}
         annotationSelection={{ id: annotation?.id, preview: annotationPreview, onSelect: selectAnnotation }} onSelect={selectLayers}
         beginPick={chatPicks.beginPick} translate={t} onEditText={(nodeId, text) => {

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
+import { forwardRef, lazy, Suspense, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import type Konva from 'konva';
 import { Ellipse, Group, Layer, Line, Path, Rect, Shape, Stage } from 'react-konva';
@@ -9,6 +9,8 @@ import type { DesignAnnotation, DesignAnnotationUpdate } from '../contracts/desi
 import type { DesignDocument, DesignEdit, DesignNode, DesignText } from '../contracts/index.js';
 import { clearDesignChangedBindings } from '../contracts/design-variables.js';
 import type { DesignAgentFocus } from './agent/design-agent-focus.js';
+import { DesignAuditRulers } from './agent/DesignAuditRulers.js';
+import type { DesignOverflowMeasurement } from './agent/design-overflow-measurements.js';
 import { DesignAnnotations } from './annotations/DesignAnnotations.js';
 import { designAnnotationPoint, designAnnotationVisualBounds, isDesignAnnotationTool } from './annotations/design-annotation-placement.js';
 import { useDesignAnnotations } from './annotations/use-design-annotations.js';
@@ -37,7 +39,7 @@ import { DesignRasterInvalidationContext, useDesignNavigationRaster } from './ca
 import { projectDesignComponents } from './components/design-components.js';
 import type { DesignLibraryResources } from './components/design-library-resources.js';
 import { dropDesignLayer, isFlowChild, planDesignLayerUpdate, previewDesignCanvasDrop, selectedBranches, transformDesignLayer, type LayerPlacement } from './design-canvas-edits.js';
-import { containsBounds, intersectBounds, toWorld, toWorldVector, unionBounds, unreflect, type Bounds, type Point } from './design-geometry.js';
+import { boundsBetween, containsBounds, intersectBounds, toWorld, toWorldVector, unionBounds, unreflect, type Bounds, type Point } from './design-geometry.js';
 import type { LoadDesignImage } from './design-images.js';
 import { designDrawingPlacement } from './design-insertion.js';
 import type { DesignFieldUpdates, InspectorCanvasPreview } from './inspector/design-inspector-edit.js';
@@ -62,6 +64,7 @@ const fitPadding = 32;
 const minScale = 0.02;
 const maxScale = 8;
 const initialViewport: CanvasViewport = { x: 68, y: 68, scale: 1 };
+const DesignBoardAudit = lazy(() => import('./agent/DesignBoardAudit.js'));
 const marqueeFill = colorWithOpacity(designSelectionColor, 0.13);
 
 export type DesignCanvasHandle = Readonly<{
@@ -119,6 +122,7 @@ type DesignCanvasProps = Readonly<{
   shortcuts: DesignShortcuts;
   onContextMenu(target: DesignLayerMenuTarget): void;
   onToolChange(tool: DesignTool): void;
+  audit: { start?: string; locate(id: string): string | undefined };
   toolPanels: DesignToolPanels;
   selectionActions?: DesignToolSelectionActions;
   libraryPreview?: boolean;
@@ -136,7 +140,7 @@ type DesignCanvasProps = Readonly<{
 export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(function DesignCanvas({
   document, projected, resources, scene, layoutEngine, revision, layerDrag, componentDrag, onLayerDrop, onComponentDrop,
   selectedIds, agentFocus, externalFocus, scriptResults, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
-  onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
+  onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, audit, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
   settings, shortcuts, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
 }, ref) {
   const surface = useRef<HTMLDivElement>(null);
@@ -155,6 +159,20 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const [hoveredLayerId, setHoveredLayerId] = useState<string>();
   const [paintPreview, setPaintPreview] = useState<DesignPaintPreview>();
   const [fieldDrafts, setFieldDrafts] = useState<ReadonlyMap<string, DesignFieldUpdates>>(() => new Map());
+  const [auditFocus, setAuditFocus] = useState<{ owner: string; revision: string; scene: DesignScene; rulers: readonly DesignOverflowMeasurement[] }>();
+  if (auditFocus && (toolPanels.active !== 'audit' || auditFocus.revision !== revision || auditFocus.scene !== scene || selectedIds.length !== 1 || selectedIds[0] !== auditFocus.owner)) {
+    setAuditFocus(undefined);
+  }
+  const canvasPanels = useMemo(() => {
+    if (toolPanels.active !== 'audit') return toolPanels;
+    return { ...toolPanels, content: <Suspense fallback={null}>
+      <DesignBoardAudit projected={projected} scene={scene} revision={revision} start={audit.start} loadImage={loadImage}
+        translate={t} onClear={() => setAuditFocus(undefined)} onLocate={(id, rulers) => {
+          const owner = audit.locate(id);
+          setAuditFocus(owner && rulers?.length ? { owner, revision, scene, rulers } : undefined);
+        }} />
+    </Suspense> };
+  }, [audit, loadImage, projected, revision, scene, t, toolPanels]);
   const lastFit = useRef<typeof fitRequest>();
   const { scale } = viewport;
   const blocked = interaction !== 'edit';
@@ -422,9 +440,10 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     if (!ids.every((id) => scene[id])) return;
     lastFit.current = fitRequest;
     const area = readWorkArea(workArea.current, size);
-    const bounds = sceneBounds(scene, ids, fitRequest ? undefined : visibleAnnotations);
+    const selected = sceneBounds(scene, ids, fitRequest ? undefined : visibleAnnotations);
+    const bounds = selected && auditFocus ? unionBounds([selected, ...auditFocus.rulers.map(({ from, to }) => boundsBetween(from, to))]) : selected;
     setViewport((current) => fittedViewport(bounds, area, current));
-  }, [canFit, document.rootIds, drawingMode.enabled, fitRequest, scene, size, tool, visibleAnnotations]);
+  }, [auditFocus, canFit, document.rootIds, drawingMode.enabled, fitRequest, scene, size, tool, visibleAnnotations]);
 
   function fit(selection: boolean) {
     const area = readWorkArea(workArea.current, size);
@@ -458,7 +477,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     '--design-web-toolbar-gap': `${designWebToolbarGap}px`,
   } as CSSProperties}>
     <div className="design-canvas__toolbars">
-      {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool} toolPanels={toolPanels}
+      {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool}
+        toolPanels={canvasPanels}
         position={settings.toolbarPosition} shortcuts={shortcuts} selectionActions={selectionActions}
         annotations={{ visible: annotations.visible, toggle: () => {
           annotations.setVisible(!annotations.visible);
@@ -480,7 +500,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
       onChange={drawingMode.onChangeInk} translate={t} /> : null}
     <div className="design-editor__stage" ref={surface} role="region" tabIndex={0} aria-label={t('feature.design.canvas')}
       data-tool={controls.space ? 'hand' : tool} data-panning={controls.panning} data-cropping={Boolean(croppingId)}
-      data-design-background={settings.background} data-design-appearance={settings.appearance} data-design-grid={settings.grid}
+      data-design-background={settings.background} data-design-grid={settings.grid}
       style={{
         '--design-grid-step': `${gridStep}px`,
         '--design-grid-x': `${viewport.x % gridStep}px`,
@@ -620,6 +640,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
                 placements={placements} scale={scale} handles={tool === 'select' && !web.live && !controls.space && !controls.panning
                   && !straightPathId && !blocked && !croppingId && !layoutAdjustmentId && !gradientEdit} /> : null}
             </> : null}
+            {auditFocus && showSelectionOverlays && !preview && <DesignAuditRulers rulers={auditFocus.rulers} scale={scale} />}
             {layoutAdjustmentId && !dropPreview && !controls.space && !controls.panning && !preview?.marquee && !preview?.placements
               ? <DesignCanvasLayoutHandles id={layoutAdjustmentId} document={displayedDocument} scene={displayedScene} scale={scale}
                 disabled={blocked} preview={liveLayout && shownLayout ? { ...liveLayout, layout: shownLayout } : undefined} /> : null}

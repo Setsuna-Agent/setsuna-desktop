@@ -33,7 +33,7 @@ export function checkInstanceWebLayers(view: DesignCommandContext, edits: readon
   }
 }
 
-export function inspectPlannedLayout(view: DesignCommandContext, roots: ReadonlySet<string> | undefined, revision: string,
+export async function inspectPlannedLayout(view: DesignCommandContext, roots: ReadonlySet<string> | undefined, revision: string,
   plan: { edits: readonly DesignEdit[]; ids: readonly string[] }) {
   const document = applyDesignEdits(view.document, plan.edits);
   const projected = projectDesignComponents(document, view.resources);
@@ -42,7 +42,7 @@ export function inspectPlannedLayout(view: DesignCommandContext, roots: Readonly
   const targets = new Set(plan.ids.filter((id) => Object.hasOwn(scene, id)));
   // Ungrouping or duplicating a selected root can produce new siblings inside the trial's scope.
   const scope = roots ? selectedBranches([...new Set([...roots, ...targets])].filter((id) => Object.hasOwn(scene, id)), scene) : projected.rootIds;
-  const audit = auditDesignBoard(candidate, scope, revision, ['outOfBounds', 'textOverflow', 'fillInHug']);
+  const audit = await auditDesignBoard(candidate, scope, revision, ['outOfBounds', 'textOverflow', 'fillInHug']);
   const { checked, issues, summary, issueCount } = designAuditPage(audit, 0, 85_000);
   const layers: TrialLayer[] = [];
   let layerCount = 0;
