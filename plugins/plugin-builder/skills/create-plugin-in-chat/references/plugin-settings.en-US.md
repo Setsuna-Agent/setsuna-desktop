@@ -1,6 +1,6 @@
 # Plugin details configuration forms
 
-For plugin configuration, put a host `tree` in `renderer.capabilities.plugin.details`. Each plugin supports one details form. No sidebar entry, React project, page resources, CSS or `navigation` is needed.
+For plugin configuration, put a host `tree` in `renderer.capabilities.plugin.details`. Each plugin supports one details form. No separate app entry, React project, page resources, CSS or `navigation` is needed.
 
 ## One API key field
 

@@ -1,6 +1,6 @@
 # 插件详情配置表单
 
-用户只需要配置插件时，将 `tree` 放在 `renderer.capabilities.plugin.details`，不创建侧栏应用。每个插件只能有一个详情表单。沿用宿主控件，无需 React 项目、页面资源、CSS 或 `navigation`。
+用户只需要配置插件时，将 `tree` 放在 `renderer.capabilities.plugin.details`，无需创建内置应用。每个插件只能有一个详情表单。沿用宿主控件，无需 React 项目、页面资源、CSS 或 `navigation`。
 
 ## 一个 API Key 字段
 

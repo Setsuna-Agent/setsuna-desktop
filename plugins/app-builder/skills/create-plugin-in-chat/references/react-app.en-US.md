@@ -1,6 +1,6 @@
 # React app projects
 
-Default to `reactApp` for new local sidebar apps. Each contribution points to its own project; the host supplies a shared React/Vite base, routing, default dependencies and `@setsuna/app`. The page runs in its own origin.
+Default to `reactApp` for new local built-in apps. Each contribution points to its own project; the host supplies a shared React/Vite base, routing, default dependencies and `@setsuna/app`. The page runs in its own origin.
 
 ## Files and routes
 

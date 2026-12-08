@@ -3,7 +3,7 @@
   "id": "plugin-builder",
   "name": "插件构建器",
   "icon": "plugin-builder",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "通过对话创建或更新 Skill、MCP、Hook、可执行工具、对话卡片和插件配置。",
   "publisher": "Setsuna",
   "tags": ["插件", "创作"],

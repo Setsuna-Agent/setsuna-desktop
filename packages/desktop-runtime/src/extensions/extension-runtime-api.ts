@@ -16,7 +16,7 @@ export async function requestPluginRuntimeApi(
   if (!plugin?.extension?.capabilities.includes('ui')) throw new Error('Plugin application is not installed.');
   const contribution = plugin.extension.rendererUi?.contributions.find((item) => item.id === input.contributionId);
   if (contribution?.slot !== 'renderer.plugin.page' || (!contribution.document && !contribution.reactApp)) {
-    throw new Error('Runtime API access requires an installed sidebar application.');
+    throw new Error('Runtime API access requires an installed built-in app.');
   }
   // Identity is bound by the renderer host. Recheck the installed hash on every
   // request so a page left open cannot retain access after trust is revoked.

@@ -1,4 +1,4 @@
 interface:
-  display_name: "对话创建应用"
-  short_description: "通过对话创建或更新 Setsuna 侧栏应用"
-  default_prompt: "Use $create-plugin-in-chat to create or update the Setsuna sidebar app I describe, preserving existing app identity and data."
+  display_name: "对话创建内置应用"
+  short_description: "通过对话创建或更新 Setsuna 内置应用"
+  default_prompt: "Use $create-plugin-in-chat to create or update the Setsuna built-in app I describe, preserving existing app identity and data."

@@ -1,6 +1,6 @@
 # React 自定义应用
 
-自定义侧栏应用继续是 Plugin Bundle，通过 `renderer.plugin.page` contribution 的 `reactApp` 指向独立前端项目。通用底座负责 React 挂载、Vite 编译、HashRouter、默认依赖、组件和主题样式；业务页面、组件、hook、CSS 和 package.json 由应用自己维护。作者示例及 SDK API 见[应用构建器指南](../../../plugins/app-builder/skills/create-plugin-in-chat/references/react-app.md)。
+内置应用使用 Plugin Bundle 分发，通过 `renderer.plugin.page` contribution 的 `reactApp` 指向独立前端项目。通用底座负责 React 挂载、Vite 编译、HashRouter、默认依赖、组件和主题样式；业务页面、组件、hook、CSS 和 package.json 由应用自己维护。作者示例及 SDK API 见[内置应用构建器指南](../../../plugins/app-builder/skills/create-plugin-in-chat/references/react-app.md)。
 
 ## 清单
 

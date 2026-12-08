@@ -1,6 +1,6 @@
 # Setsuna app UI guidelines
 
-Use this as the default for generated sidebar apps. Explicit user styling takes precedence; preserve unrelated design when updating an app. These resources adapt the host's `shared/styles/tokens.css` and `renderer-ui/styles/{controls,table}.css` for the sandbox. Do not seek host source files or import React components.
+Use this as the default for generated built-in apps. Explicit user styling takes precedence; preserve unrelated design when updating an app. These resources adapt the host's `shared/styles/tokens.css` and `renderer-ui/styles/{controls,table}.css` for the sandbox. Do not seek host source files or import React components.
 
 ## Structure and scale
 

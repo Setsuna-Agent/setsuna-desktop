@@ -51,11 +51,15 @@ describe('bundled content localization', () => {
       });
     }
     const skillId = 'app-builder.create-plugin-in-chat';
-    expect(await skills.getSkill(skillId)).toMatchObject({ kind: 'plugin', enabled: true });
-    expect((await skills.resolvePromptContext([skillId])).selectedInjections[0].content).toContain('创建侧栏应用无需先选择项目');
+    const skillDir = path.join(catalogRoot, 'app-builder/skills/create-plugin-in-chat');
+    const chinese = await skills.getSkill(skillId);
+    expect(chinese).toMatchObject({
+      kind: 'plugin', enabled: true, sourceContent: await readFile(path.join(skillDir, 'SKILL.md'), 'utf8'),
+    });
+    expect((await skills.resolvePromptContext([skillId])).selectedInjections[0]).toMatchObject({ id: skillId, content: chinese?.content });
     await language('en-US');
     const english = await skills.getSkill(skillId);
-    expect(english?.content).toContain('Creating a sidebar app does not require a project.');
+    expect(english?.sourceContent).toBe(await readFile(path.join(skillDir, 'SKILL.en-US.md'), 'utf8'));
     expect(english?.name).not.toMatch(han);
     expect(await skills.getSkill('plugin-builder.create-plugin-in-chat')).toMatchObject({
       name: 'Create Plugin in Chat', content: expect.stringContaining('This Skill belongs to Plugin Builder.'),

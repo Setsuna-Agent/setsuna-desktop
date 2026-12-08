@@ -2,7 +2,7 @@
 
 Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命周期、保存隔离状态，并通过受控 UI 与用户交互。v1 是 Setsuna 原生协议，不直接兼容任意第三方扩展源码。
 
-可执行扩展属于 Plugin Bundle v2。它与 Skill、MCP、命令 Hook 和资源共用安装事务；extension 入口只在独立 Node worker 中加载，不进入 runtime 或主 Renderer。自由页面/卡片脚本由独立 web origin 隔离，侧栏 `webpage` 使用现有原生浏览器。
+可执行扩展属于 Plugin Bundle v2。它与 Skill、MCP、命令 Hook 和资源共用安装事务；extension 入口只在独立 Node worker 中加载，不进入 runtime 或主 Renderer。自由页面/卡片脚本由独立 web origin 隔离，内置应用的 `webpage` 使用现有原生浏览器。
 
 ## 内置 Setsuna 工具
 
@@ -192,7 +192,7 @@ Plugin 详情 contribution 若声明 `stateKey`，host 会从同名 global state
 
 ### 宿主后端 API
 
-已信任的扩展 handler 始终提供 `ctx.runtime.request({ path, method?, body? })`。已安装的侧栏 document 页面提供相同的 `window.setsunaUI.runtime.request(...)`。两者均返回 `{ ok, status, data }`，`data` 是已解析的 JSON；非 JSON 资源返回文本或 `{ mimeType, base64 }`。4xx/5xx 保留原状态和错误数据，传输错误或无权限才 reject。
+已信任的扩展 handler 始终提供 `ctx.runtime.request({ path, method?, body? })`。已安装内置应用的 document 页面提供相同的 `window.setsunaUI.runtime.request(...)`。两者均返回 `{ ok, status, data }`，`data` 是已解析的 JSON；非 JSON 资源返回文本或 `{ mimeType, base64 }`。4xx/5xx 保留原状态和错误数据，传输错误或无权限才 reject。
 
 自由页面的 `window.alert/confirm/prompt` 接入主进程弹窗通道，保留同步返回值。页面使用独立 `setsuna-plugin-ui://` origin，支持普通浏览器网络、存储、worker、嵌套 frame 和 HTTP(S) 表单提交；没有额外 iframe sandbox 或 CSP 禁用开关。页面不能访问宿主 DOM、preload 或 runtime token。弹窗使用随机、可撤销的专用地址，只能请求当前所属窗口的弹窗。重命名只更新弹窗标题，保留文档与未保存输入；页面卸载、窗口关闭或 renderer 退出撤销会话并取消待处理弹窗。复杂表单仍使用页面内 `SetsunaComponents.dialog`。
 
@@ -204,7 +204,7 @@ Plugin 详情 contribution 若声明 `stateKey`，host 会从同名 global state
 - 本地插件导入 `/v1/features/plugin-management/install-local` 是主进程专用入口，应用桥禁止调用，继续通过原生目录选择器导入。`DELETE /v1/threads/:id` 通过已认证的 native bridge 进入与桌面 IPC 共用的删除队列，检查所有窗口（含子对话）的未保存修改和文件操作，并按需确认；取消返回 `{ok:false,status:409,data:{cancelled:true}}`。主进程不可用时拒绝删除，不回退到直接请求。应用桥禁止使用 `thread/delete` RPC 绕过此流程。
 - 安装并信任应用即授权这些 API，不需要新增 manifest capability、网络 origin 或逐次确认。原有路由的数据校验、业务约束和事件发布仍然生效。
 - 先读 `GET /v1/runtime-api` 获取常用核心接口示例及实时注册的 Feature operation 路径。Agent 也可用只读工具 `read_runtime_api` 查询同一后端。
-- Agent 的 `read_runtime_api` 不开放宿主文件路由：`/v1/projects/:id/...`、`/v1/workspace/...` 和附件读取必须改用当前工具权限约束下的文件工具。项目列表、对话和历史查询仍可用；已信任侧栏应用的 API 权限不受这条 Agent 工具边界影响。读取结果可能嵌入来源不明的 MCP、网页或历史工具内容，因此统一设置 `containsExternalContext`，由现有记忆策略处理。
+- Agent 的 `read_runtime_api` 不开放宿主文件路由：`/v1/projects/:id/...`、`/v1/workspace/...` 和附件读取必须改用当前工具权限约束下的文件工具。项目列表、对话和历史查询仍可用；已信任内置应用的 API 权限不受这条 Agent 工具边界影响。读取结果可能嵌入来源不明的 MCP、网页或历史工具内容，因此统一设置 `containsExternalContext`，由现有记忆策略处理。
 - `GET /v1/threads/:threadId/messages?limit=50&before=...` 读取消息页；`GET /v1/threads/:threadId/event-history?sinceSeq=0&limit=100` 读取含工具输入、输出、状态的事件页，返回 `nextSinceSeq/hasMore/latestSeq`，可继续翻页或轮询增量。
 - 截断工具输出使用 `GET /v1/threads/:threadId/tool-results/:resultId?offset=0&limit=32000`，返回 `content/nextOffset/totalBytes`，偏移以 UTF-8 字节计。
 - `path` 是本机后端的相对路径。认证由宿主注入；应用不接触端口或 token，不能把此通道重定向到外部站点、`/internal/` 或递归调用桥本身。SSE 长连接不通过此请求通道传输，事件使用上述增量接口。

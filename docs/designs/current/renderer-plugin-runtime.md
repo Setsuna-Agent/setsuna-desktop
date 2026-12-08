@@ -408,13 +408,13 @@ type RendererSlotInspection = Readonly<{
 
 tree UI action 只能引用 manifest 中声明的 action ID，由 host 携带当前 `contributionId` 转成受控 operation。Sandbox document/reactApp 还必须在自身 `actionIds` 中列出该 action，桥接 payload 经过有界 JSON 校验。Runtime 必须按当前 contribution 精确校验 Slot、字段、action 和 state scope，不能把复用同一 action ID 的其他 contribution 权限合并进来。tree schema 不能携带函数、事件脚本、URL handler、style 字符串或 raw markup；document/card 源码只能进入下述隔离 frame。
 
-自由 UI document/card 通过按需注册的 `setsuna-plugin-ui://<storage-origin>/<document-id>/index.html` 加载。主进程只在内存中提供当前窗口注册的文档，不暴露文件路径；卸载、关闭或 renderer 崩溃撤销文档地址。同一 Plugin 页面/卡片保持稳定存储 origin，文档地址和 MessagePort 授权每次独立。页面支持标准浏览器网络、存储、资源、worker、嵌套 frame、媒体和 HTTP(S) 表单，不设置额外 CSP 或 iframe sandbox 禁用规则。浏览器同源策略隔离宿主 DOM，页面没有 preload/Node；随机文档身份建立私有 MessagePort，导航离开撤销 bridge，保留 action allowlist、有界 JSON 与消息频率限制。`webpage.url` 的侧栏入口直接复用 Browser Feature 原生网页，不提供 Plugin/runtime bridge。独立页面源码仍来自完整可信 Bundle hash 快照，卡片由 runtime 校验真实 Plugin 来源。
+自由 UI document/card 通过按需注册的 `setsuna-plugin-ui://<storage-origin>/<document-id>/index.html` 加载。主进程只在内存中提供当前窗口注册的文档，不暴露文件路径；卸载、关闭或 renderer 崩溃撤销文档地址。同一 Plugin 页面/卡片保持稳定存储 origin，文档地址和 MessagePort 授权每次独立。页面支持标准浏览器网络、存储、资源、worker、嵌套 frame、媒体和 HTTP(S) 表单，不设置额外 CSP 或 iframe sandbox 禁用规则。浏览器同源策略隔离宿主 DOM，页面没有 preload/Node；随机文档身份建立私有 MessagePort，导航离开撤销 bridge，保留 action allowlist、有界 JSON 与消息频率限制。`webpage.url` 的应用入口直接复用 Browser Feature 原生网页，不提供 Plugin/runtime bridge。独立页面源码仍来自完整可信 Bundle hash 快照，卡片由 runtime 校验真实 Plugin 来源。
 
 `apps/desktop/main/src/window/plugin-ui-permissions.ts` 在首次创建文档时同步安装该 session 的权限检查与请求处理器。摄像头、麦克风、位置、通知和剪贴板读写必须经过原生「允许此次」审批；授权绑定当前窗口、确切文档与直接 iframe，不按共享存储 origin 扩散。替换文档的导航、卸载、关闭或 renderer 崩溃撤销授权并取消待审批请求。同文档导航保留授权，未知权限、远程响应页、worker、嵌套或无法唯一定位的 frame 默认拒绝。宿主主 frame 的复制和全屏操作仍可使用，处理器不会恢复 Electron 的默认自动授权行为。权限初始化按需执行，不进入桌面启动就绪链路。
 
 网页 contribution 自己声明并提供 `workspacePanelSlot` 子插槽，以稳定的页面 ID 作为 Browser outlet 的 `instanceKey`；它不继承聊天路由的插槽所有权，也不依赖当前 project/thread。移除网页 contribution 时，其 Browser 实例和本机 tab 注册随页面一起释放。
 
-侧栏独立应用由宿主保留访问过的页面实例，页面贡献的注册身份仍受 Slot 生命周期控制；导航切换不会撤销同一个文档的 bridge 或本机 tab。宿主的按需挂载、上下文、可见性、右键刷新和释放规则见 [App Layout](../../desktop/renderer/app-and-runtime-state.md#layout)。
+内置应用由宿主保留访问过的页面实例，页面贡献的注册身份仍受 Slot 生命周期控制；导航切换不会撤销同一个文档的 bridge 或本机 tab。宿主的按需挂载、上下文、可见性、右键刷新和释放规则见 [App Layout](../../desktop/renderer/app-and-runtime-state.md#layout)。
 
 ## 样式与主题规则
 

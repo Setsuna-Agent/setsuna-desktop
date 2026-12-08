@@ -21,7 +21,7 @@ export function useSandboxedRuntimeRequests(
     if (signal.aborted) return;
     void (async () => {
       try {
-        if (!request) throw new Error('Runtime API is available only to installed sidebar applications.');
+        if (!request) throw new Error('Runtime API is available only to installed built-in apps.');
         const result = await request(parseRuntimeApiRequest(input), signal);
         if (!signal.aborted) post({ type: 'runtime-result', requestId, ok: true, result });
       } catch (error) {

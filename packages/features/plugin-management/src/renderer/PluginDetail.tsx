@@ -407,7 +407,6 @@ function pluginUiSurfaceBadges(
 ): string[] {
   return [
     translate(UI_SURFACE_LABEL_KEYS[surface.kind]),
-    ...(surface.sidebarEntry ? [translate('feature.pluginManagement.interface.sidebarEntry')] : []),
     ...(surface.kind === 'chat-card' ? [
       translate(surface.preview
         ? 'feature.pluginManagement.interface.previewAvailable'

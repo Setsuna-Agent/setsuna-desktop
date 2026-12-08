@@ -55,7 +55,7 @@ export function DeclarativePluginSidebarEntry({ active, contribution, entryId, m
           }} menu={{ items: [
             { key: 'refresh', label: t('pluginUi.refreshApp'), icon: <RefreshCw size={14} />, onClick: onRefresh },
             { key: 'edit', label: t('pluginUi.editApp'), icon: <Pencil size={14} />, onClick: () => setEditing(true) },
-            { key: 'modify-plugin', label: t('pluginUi.modifyPlugin'), icon: <SquarePen size={14} />,
+            { key: 'modify-app', label: t('pluginUi.modifyApp'), icon: <SquarePen size={14} />,
               onClick: () => {
                 // The destination composer owns focus after this menu closes.
                 handingOffFocus.current = true;
