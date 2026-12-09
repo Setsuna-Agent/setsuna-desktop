@@ -1,10 +1,13 @@
 import type { ProviderConfigState } from '@setsuna-desktop/contracts';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
-import type { ComponentProps } from 'react';
+import { PageSessionProvider, SettingsPageNavigationProvider } from '@setsuna-desktop/renderer-ui';
+import { useState, type ComponentProps } from 'react';
 import type { ModelProviderCatalog, ModelProviderSettingsInput, ModelProviderSettingsState } from '../../src/contracts/index.js';
 import type { ModelProviderClient } from '../../src/renderer/client.js';
 import { modelProviderMessages } from '../../src/renderer/messages.js';
+import { ModelProviderSettingsView } from '../../src/renderer/ModelProviderSettingsView.js';
+import type { ModelProviderRendererStateService } from '../../src/renderer/service.js';
 
 export function modelFixture(id: string, name: string, enabled = false): ProviderConfigState['models'][number] {
   return {
@@ -127,8 +130,23 @@ export const translate = ((key: string, params?: Record<string, unknown>) => {
     : template;
 }) as RendererTranslate;
 
+const testHost = { BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null };
+
+export function ModelProviderTestPage({ service, initialProviderId }: {
+  service: ModelProviderRendererStateService;
+  initialProviderId?: string;
+}) {
+  const [path, navigate] = useState<readonly string[]>(() => initialProviderId ? [initialProviderId] : []);
+  return (
+    <PageSessionProvider>
+      <SettingsPageNavigationProvider value={{ path, navigate }}>
+        <ModelProviderSettingsView host={testHost} service={service} translate={translate} ui={testUi} />
+      </SettingsPageNavigationProvider>
+    </PageSessionProvider>
+  );
+}
+
 export const testUi = {
-  ActionMenu: ({ items, onSelect }: ComponentProps<SettingsViewUi['ActionMenu']>) => <div>{items.map((item) => <button key={item.id} disabled={item.disabled} onClick={() => onSelect(item.id)}>{item.label}</button>)}</div>,
   Button: ({ children, icon: _icon, variant: _variant, ...props }: ComponentProps<SettingsViewUi['Button']>) => (
     <button type="button" {...props}>{children}</button>
   ),
@@ -139,11 +157,26 @@ export const testUi = {
     <section role="dialog"><header>{title}{subtitle}</header>{children}<footer>{footer}</footer></section>
   ),
   EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
+  Group: ({ action, children, title }: ComponentProps<SettingsViewUi['Group']>) => (
+    <div>{title}{action}{children}</div>
+  ),
   IconButton: ({ children, label, variant: _variant, ...props }: ComponentProps<SettingsViewUi['IconButton']>) => (
     <button {...props} aria-label={label} type="button">{children}</button>
   ),
+  NavigationRow: ({ icon, label, ...props }: ComponentProps<SettingsViewUi['NavigationRow']>) => (
+    <button type="button" {...props}>{icon}{label}</button>
+  ),
   PageHeading: ({ action, description, title }: ComponentProps<SettingsViewUi['PageHeading']>) => (
     <header><h1>{title}</h1><p>{description}</p>{action}</header>
+  ),
+  PageLayout: ({ action, children, parent, title }: ComponentProps<SettingsViewUi['PageLayout']>) => (
+    <>
+      {parent ? <button type="button" onClick={parent.onBack}>{parent.label}</button> : null}
+      <h1>{title}</h1>{action}{children}
+    </>
+  ),
+  Row: ({ children, description, icon, label }: ComponentProps<SettingsViewUi['Row']>) => (
+    <div>{icon}{label}{description}{children}</div>
   ),
   Section: ({ children, featureId: _featureId, ...props }: ComponentProps<SettingsViewUi['Section']>) => (
     <section {...props}>{children}</section>
@@ -156,5 +189,8 @@ export const testUi = {
   TextArea: (props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...props} />,
   Toast: ({ message, tone }: ComponentProps<SettingsViewUi['Toast']>) => (
     <div data-tone={tone} role={tone === 'error' ? 'alert' : 'status'}>{message}</div>
+  ),
+  Toggle: ({ checked, label, disabled, onChange }: ComponentProps<SettingsViewUi['Toggle']>) => (
+    <label>{label}<input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /></label>
   ),
 } as unknown as SettingsViewUi;

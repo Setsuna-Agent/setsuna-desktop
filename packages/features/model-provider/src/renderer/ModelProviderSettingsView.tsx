@@ -10,13 +10,13 @@ import type {
   SettingsViewUi,
 } from '@setsuna-desktop/renderer-contracts/settings';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { usePageSessionState } from '@setsuna-desktop/renderer-ui';
+import { useSettingsPageNavigation } from '@setsuna-desktop/renderer-ui';
 import type { ModelProviderCatalog } from '../contracts/index.js';
 import type { ModelProviderRendererHost } from './capabilities.js';
 import { useModelProviderSnapshot } from './context.js';
 import { copyProvider } from './provider-copy.js';
 import { ProviderEditor } from './ProviderEditor.js';
-import { ProviderRail } from './ProviderRail.js';
+import { ProviderList } from './ProviderList.js';
 import {
   attachInferredCatalogProviders,
   createProvider,
@@ -36,6 +36,7 @@ export function ModelProviderSettingsView({
   translate: RendererTranslate;
   ui: SettingsViewUi;
 }>) {
+  const { path: [selectedProviderId], navigate } = useSettingsPageNavigation();
   const snapshot = useModelProviderSnapshot(service);
   const catalog = snapshot.catalog ?? EMPTY_CATALOG;
   const providers = useMemo(() => (
@@ -44,25 +45,24 @@ export function ModelProviderSettingsView({
       : []
   ), [snapshot.catalog, snapshot.state]);
   const activeProviderId = snapshot.state?.activeProviderId;
-  const [selectedProviderId, setSelectedProviderId] = usePageSessionState<string | undefined>('settings:model-provider:selected', undefined);
   const [apiKeys, setApiKeys] = useState<Record<string, string>>(() => service.draftApiKeys());
   const [operationError, setOperationError] = useState('');
   const [discoveringProviderId, setDiscoveringProviderId] = useState<string>();
-  const discoveryRevisionRef = useRef(0);
+  const discoveryRequest = useRef<AbortController>();
   const providersRef = useRef(providers);
   const apiKeysRef = useRef(apiKeys);
   providersRef.current = providers;
   apiKeysRef.current = apiKeys;
 
   useEffect(() => {
-    if (!providers.length) {
-      setSelectedProviderId(undefined);
-      return;
-    }
-    if (!selectedProviderId || !providers.some((provider) => provider.id === selectedProviderId)) {
-      setSelectedProviderId(activeProviderId ?? providers[0]?.id);
-    }
-  }, [activeProviderId, providers, selectedProviderId, setSelectedProviderId]);
+    setOperationError('');
+    setDiscoveringProviderId(undefined);
+    return () => {
+      // Sync belongs to the open provider detail. Closing it also discards late responses.
+      discoveryRequest.current?.abort();
+      discoveryRequest.current = undefined;
+    };
+  }, [selectedProviderId]);
 
   useEffect(() => () => service.flushScheduledSave(), [service]);
 
@@ -92,25 +92,26 @@ export function ModelProviderSettingsView({
   };
   const addProvider = () => {
     const provider = createProvider(catalog);
-    const nextProviders = [...providers, provider];
-    setSelectedProviderId(provider.id);
-    stageProviders(nextProviders, apiKeys, activeProviderId ?? provider.id);
+    stageProviders([...providers, provider], apiKeys, activeProviderId ?? provider.id);
+    navigate([provider.id]);
   };
   const removeProvider = () => {
     if (!selectedProvider || providers.length <= 1) return;
     const next = providers.filter((provider) => provider.id !== selectedProvider.id);
     const nextSelectedId = next[0]?.id;
-    setSelectedProviderId(nextSelectedId);
     const nextActiveProviderId = activeProviderId === selectedProvider.id
       ? next.find((provider) => provider.enabled)?.id ?? nextSelectedId
       : activeProviderId;
     const nextApiKeys = Object.fromEntries(Object.entries(apiKeys).filter(([id]) => id !== selectedProvider.id));
     setApiKeys(nextApiKeys);
     stageProviders(next, nextApiKeys, nextActiveProviderId);
+    navigate([]);
   };
   const discoverModels = async (): Promise<RuntimeAvailableModel[] | undefined> => {
     if (!selectedProvider) return undefined;
-    const revision = ++discoveryRevisionRef.current;
+    discoveryRequest.current?.abort();
+    const request = new AbortController();
+    discoveryRequest.current = request;
     const input = {
       providerId: selectedProvider.id,
       catalogProviderId: selectedProvider.catalogProviderId ?? null,
@@ -121,103 +122,93 @@ export function ModelProviderSettingsView({
       apiKey: apiKeys[selectedProvider.id] || undefined,
       ...(!apiKeys[selectedProvider.id]?.trim() && !selectedProvider.apiKeySet ? { clearApiKey: true } : {}),
     } satisfies ProviderConfigDiscoveryInput;
+    const isCurrent = () => {
+      const currentProvider = providersRef.current.find((provider) => provider.id === input.providerId);
+      return !request.signal.aborted && currentProvider
+        && matchesDiscoveryInput(currentProvider, apiKeysRef.current[currentProvider.id], input);
+    };
     setOperationError('');
     setDiscoveringProviderId(selectedProvider.id);
     try {
-      const result = await service.discover(input);
-      const currentProvider = providersRef.current.find((provider) => provider.id === input.providerId);
-      if (
-        revision !== discoveryRevisionRef.current
-        || !currentProvider
-        || !matchesDiscoveryInput(currentProvider, apiKeysRef.current[currentProvider.id], input)
-      ) return undefined;
-      return result.models;
+      const result = await service.discover(input, { signal: request.signal });
+      return isCurrent() ? result.models : undefined;
     } catch (error) {
-      const currentProvider = providersRef.current.find((provider) => provider.id === input.providerId);
-      if (
-        revision !== discoveryRevisionRef.current
-        || !currentProvider
-        || !matchesDiscoveryInput(currentProvider, apiKeysRef.current[currentProvider.id], input)
-      ) return undefined;
-      setOperationError(translate('feature.modelProvider.discoveryFailed', { message: errorMessage(error) }));
+      if (isCurrent()) setOperationError(translate('feature.modelProvider.discoveryFailed', { message: errorMessage(error) }));
       return undefined;
     } finally {
-      if (revision === discoveryRevisionRef.current) setDiscoveringProviderId(undefined);
+      if (discoveryRequest.current === request) {
+        discoveryRequest.current = undefined;
+        setDiscoveringProviderId(undefined);
+      }
     }
   };
 
+  const initialStatus = !snapshot.state && (snapshot.loading ? translate('feature.modelProvider.loading') : snapshot.error);
   return (
     <ui.Section className="model-provider-settings" featureId="model-provider">
       {operationError ? <ui.Toast message={operationError} tone="error" /> : null}
       {snapshot.catalogError ? (
         <ui.Toast message={translate('feature.modelProvider.catalogRefreshFailed', { message: snapshot.catalogError })} tone="error" />
       ) : null}
-      {snapshot.loading && !snapshot.state ? (
-        <ui.EmptyState title={translate('feature.modelProvider.loading')} />
-      ) : snapshot.error && !snapshot.state ? (
-        <ui.EmptyState title={snapshot.error} />
+      {initialStatus ? (
+        <ui.PageLayout title={translate('feature.modelProvider.title')}>
+          <ui.EmptyState title={initialStatus} />
+        </ui.PageLayout>
+      ) : selectedProvider ? (
+        <ProviderEditor
+          key={selectedProvider.id}
+          apiKey={apiKeys[selectedProvider.id] ?? ''}
+          canDelete={providers.length > 1}
+          catalog={catalog}
+          discovering={discoveringProviderId === selectedProvider.id}
+          refreshingCatalog={snapshot.refreshingCatalogProviderId === selectedCatalogProviderId}
+          host={host}
+          provider={selectedProvider}
+          proxyServers={snapshot.proxyServers}
+          translate={translate}
+          ui={ui}
+          onBack={() => navigate([])}
+          onApiKeyChange={(value) => {
+            const nextApiKeys = { ...apiKeys, [selectedProvider.id]: value };
+            setApiKeys(nextApiKeys);
+            stageProviders(providers, nextApiKeys);
+          }}
+          onClearApiKey={() => {
+            const nextApiKeys = { ...apiKeys, [selectedProvider.id]: '' };
+            setApiKeys(nextApiKeys);
+            stageProviders(providers.map((provider) => provider.id === selectedProvider.id
+              ? { ...provider, apiKeySet: false, apiKeyPreview: '' }
+              : provider), nextApiKeys);
+          }}
+          onChange={replaceProvider}
+          onCopyApiKey={() => service.copyApiKey({
+            providerId: selectedProvider.id,
+            apiKey: apiKeys[selectedProvider.id],
+          })}
+          onDuplicate={() => {
+            const copy = copyProvider(selectedProvider, translate('feature.modelProvider.copyName', { name: selectedProvider.name }));
+            stageProviders([...providers, copy]);
+            navigate([copy.id]);
+          }}
+          onDelete={removeProvider}
+          onDiscover={discoverModels}
+          onTestConnection={async (input, signal) => { await service.discover(input, { signal }); }}
+          onRefreshCatalog={() => {
+            if (selectedCatalogProviderId) void service.refreshCatalog({
+              catalogProviderId: selectedCatalogProviderId, providerId: selectedProvider.id, force: true,
+            });
+          }}
+        />
       ) : (
-        <div className="model-provider-settings__layout">
-          <ProviderRail
-            host={host}
-            providers={providers}
-            selectedProviderId={selectedProviderId}
-            translate={translate}
-            ui={ui}
-            onAdd={addProvider}
-            onReorder={stageProviders}
-            onSelect={setSelectedProviderId}
-          />
-          {selectedProvider ? (
-            <ProviderEditor
-              key={selectedProvider.id}
-              apiKey={apiKeys[selectedProvider.id] ?? ''}
-              canDelete={providers.length > 1}
-              catalog={catalog}
-              discovering={discoveringProviderId === selectedProvider.id}
-              refreshingCatalog={snapshot.refreshingCatalogProviderId === selectedCatalogProviderId}
-              host={host}
-              provider={selectedProvider}
-              proxyServers={snapshot.proxyServers}
-              translate={translate}
-              ui={ui}
-              onApiKeyChange={(value) => {
-                const nextApiKeys = { ...apiKeys, [selectedProvider.id]: value };
-                setApiKeys(nextApiKeys);
-                stageProviders(providers, nextApiKeys);
-              }}
-              onClearApiKey={() => {
-                const nextApiKeys = { ...apiKeys, [selectedProvider.id]: '' };
-                setApiKeys(nextApiKeys);
-                stageProviders(providers.map((provider) => provider.id === selectedProvider.id
-                  ? { ...provider, apiKeySet: false, apiKeyPreview: '' }
-                  : provider), nextApiKeys);
-              }}
-              onChange={replaceProvider}
-              onCopyApiKey={() => service.copyApiKey({
-                providerId: selectedProvider.id,
-                apiKey: apiKeys[selectedProvider.id],
-              })}
-              onDuplicate={() => {
-                const copy = copyProvider(selectedProvider, translate('feature.modelProvider.copyName', { name: selectedProvider.name }));
-                stageProviders([...providers, copy]);
-                setSelectedProviderId(copy.id);
-              }}
-              onDelete={removeProvider}
-              onDiscover={discoverModels}
-              onTestConnection={async (input, signal) => { await service.discover(input, { signal }); }}
-              onRefreshCatalog={() => {
-                if (selectedCatalogProviderId) void service.refreshCatalog({
-                  catalogProviderId: selectedCatalogProviderId, providerId: selectedProvider.id, force: true,
-                });
-              }}
-            />
-          ) : (
-            <div className="model-provider-settings__editor">
-              <ui.EmptyState title={translate('feature.modelProvider.empty')} />
-            </div>
-          )}
-        </div>
+        <ProviderList
+          host={host}
+          providers={providers}
+          translate={translate}
+          ui={ui}
+          onAdd={addProvider}
+          onReorder={stageProviders}
+          onSelect={(providerId) => navigate([providerId])}
+        />
       )}
     </ui.Section>
   );

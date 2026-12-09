@@ -5,9 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelProviderSettingsInput, ModelProviderSettingsState } from '../../src/contracts/index.js';
 import type { ModelProviderClient } from '../../src/renderer/client.js';
-import { ModelProviderSettingsView } from '../../src/renderer/ModelProviderSettingsView.js';
 import { ModelProviderRendererStateService } from '../../src/renderer/service.js';
-import { clientFixture, deferred, stateFromInput, testUi, translate } from './settings-test-support.js';
+import { ModelProviderTestPage, clientFixture, deferred, stateFromInput } from './settings-test-support.js';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -21,14 +20,7 @@ describe('model provider API keys', () => {
     const copyApiKey = vi.fn<ModelProviderClient['copyApiKey']>().mockResolvedValue({ ok: true });
     const service = new ModelProviderRendererStateService({ ...client, copyApiKey }, null);
     service.start();
-    const view = render(
-      <ModelProviderSettingsView
-        host={{ BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null }}
-        service={service}
-        translate={translate}
-        ui={testUi}
-      />,
-    );
+    const view = render(<ModelProviderTestPage service={service} initialProviderId="provider-1" />);
     try {
       const input = await screen.findByPlaceholderText('留空以保留现有密钥');
       await user.click(screen.getByRole('button', { name: '复制 API Key' }));
@@ -62,14 +54,7 @@ describe('model provider API keys', () => {
     });
     const service = new ModelProviderRendererStateService(clientFixture(save), null);
     service.start();
-    render(
-      <ModelProviderSettingsView
-        host={{ BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null }}
-        service={service}
-        translate={translate}
-        ui={testUi}
-      />,
-    );
+    render(<ModelProviderTestPage service={service} initialProviderId="provider-1" />);
 
     const apiKey = await screen.findByLabelText('API Key');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -102,14 +87,7 @@ describe('model provider API keys', () => {
     const discover = vi.fn<ModelProviderClient['discover']>().mockResolvedValue({ models: [{ id: 'local', name: 'Local' }] });
     const service = new ModelProviderRendererStateService({ ...client, discover }, null);
     service.start();
-    const view = render(
-      <ModelProviderSettingsView
-        host={{ BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null }}
-        service={service}
-        translate={translate}
-        ui={testUi}
-      />,
-    );
+    const view = render(<ModelProviderTestPage service={service} initialProviderId="provider-1" />);
     await screen.findByPlaceholderText('留空以保留现有密钥');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(screen.getByRole('button', { name: '清除 API Key' }));

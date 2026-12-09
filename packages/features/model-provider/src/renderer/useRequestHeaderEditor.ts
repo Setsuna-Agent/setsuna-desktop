@@ -29,6 +29,15 @@ export function useRequestHeaderEditor(
     setDraft(current);
   }
 
+  const commitRows = (rows: RequestHeaderRow[], nextHeaders: ProviderRequestHeaders, previous: ProviderRequestHeaders | undefined) => {
+    const changed = JSON.stringify(nextHeaders) !== JSON.stringify(previous);
+    setDraft({
+      source, rows, invalid: false, edited: true,
+      pendingSource: changed ? headerSource(catalogProviderId, nextHeaders) : undefined,
+    });
+    if (changed) onChange(nextHeaders);
+  };
+
   const updateRows = (rows: RequestHeaderRow[]) => {
     let nextHeaders: ProviderRequestHeaders;
     try {
@@ -37,15 +46,12 @@ export function useRequestHeaderEditor(
       setDraft({ source, rows, invalid: true, edited: true });
       return;
     }
-    const changed = JSON.stringify(nextHeaders) !== JSON.stringify(headers);
-    setDraft({
-      source, rows, invalid: false, edited: true,
-      pendingSource: changed ? headerSource(catalogProviderId, nextHeaders) : undefined,
-    });
-    if (changed) onChange(nextHeaders);
+    commitRows(rows, nextHeaders, headers);
   };
 
   return {
+    headers,
+    source,
     rows: current.rows,
     invalid: current.invalid,
     canRestore: requestHeaders !== undefined || current.edited,
@@ -60,6 +66,10 @@ export function useRequestHeaderEditor(
     remove(id: string) {
       const rows = current.rows.filter((row) => row.id !== id);
       updateRows(rows.length ? rows : [createRequestHeaderRow()]);
+    },
+    replace(nextHeaders: ProviderRequestHeaders) {
+      // Applying JSON explicitly chooses an override, even when it matches today's preset.
+      commitRows(requestHeaderRows(nextHeaders), nextHeaders, requestHeaders);
     },
     restore() {
       setDraft({ ...initialDraft(source, defaults), pendingSource: headerSource(catalogProviderId, undefined) });

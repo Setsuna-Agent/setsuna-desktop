@@ -1,13 +1,10 @@
-import { Button as UiButton, Switch } from '@setsuna-desktop/renderer-ui';
 import type {
   DesktopNetworkProxyServerState,
   RuntimeAvailableModel,
-  ProviderConfigState } from '@setsuna-desktop/contracts';
-import type { RendererTranslate,
-} from '@setsuna-desktop/feature-core/renderer';
-import type {
-  SettingsViewUi,
-} from '@setsuna-desktop/renderer-contracts/settings';
+  ProviderConfigState,
+} from '@setsuna-desktop/contracts';
+import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
+import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
 import { Copy, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import type { ModelProviderCatalog } from '../contracts/index.js';
@@ -16,7 +13,6 @@ import type { ModelProviderRendererHost } from './capabilities.js';
 import { ProviderConnection } from './ProviderConnection.js';
 import { ProviderModelList } from './ProviderModelList.js';
 import { catalogPlanForConfig, catalogProviderForConfig } from './provider-catalog.js';
-import { protocolLabel } from './ProviderRail.js';
 import type { ProviderConnectionTester } from './useProviderConnectionTest.js';
 
 export function ProviderEditor({
@@ -28,6 +24,7 @@ export function ProviderEditor({
   refreshingCatalog,
   host,
   onApiKeyChange,
+  onBack,
   onClearApiKey,
   onCopyApiKey,
   onChange,
@@ -48,6 +45,7 @@ export function ProviderEditor({
   refreshingCatalog: boolean;
   host: ModelProviderRendererHost;
   onApiKeyChange(value: string): void;
+  onBack(): void;
   onClearApiKey(): void;
   onCopyApiKey(): Promise<void>;
   onChange(provider: ProviderConfigState): void;
@@ -64,78 +62,64 @@ export function ProviderEditor({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const BrandIcon = host.BrandIcon;
   const BrandIconPicker = host.BrandIconPicker;
-  const Dialog = ui.Dialog;
+  const name = provider.name || provider.id;
   const catalogProvider = catalogProviderForConfig(provider, catalog);
-  const catalogPlan = catalogProvider
-    ? catalogPlanForConfig(provider, catalogProvider)
-    : undefined;
+  const catalogPlan = catalogPlanForConfig(provider, catalogProvider);
   return (
-    <div className="model-provider-settings__editor">
-      <header className="model-provider-settings__editor-head">
-        <div className={`model-provider-settings__editor-title${provider.enabled ? '' : ' is-disabled'}`}>
-          <UiButton variant="ghost"
-            aria-label={translate('feature.modelProvider.configureProviderIcon', { name: provider.name || provider.id })}
-            className="model-provider-settings__provider-icon-trigger"
-            title={translate('feature.modelProvider.configureProviderIcon', { name: provider.name || provider.id })}
-            type="button"
-            onClick={() => setIconPickerOpen(true)}
-          >
-            <BrandIcon provider={provider} size="large" />
-            <span aria-hidden="true"><Pencil size={8} /></span>
-          </UiButton>
-          <span>
-            <strong title={provider.name || provider.id}>{provider.name || provider.id}</strong>
-            <small>{protocolLabel(provider.provider)} · {translate('feature.modelProvider.modelCount', { count: provider.models.length })}</small>
-          </span>
+    <ui.PageLayout
+      title={name}
+      parent={{ label: translate('feature.modelProvider.title'), onBack }}
+      scrollId={`model-provider:${provider.id}`}
+      action={(
+        <div className="model-provider-settings__provider-actions">
+          <ui.IconButton label={translate('feature.modelProvider.duplicate')} disabled={!onDuplicate} onClick={onDuplicate}>
+            <Copy aria-hidden="true" size={14} />
+          </ui.IconButton>
+          <ui.IconButton label={translate('feature.modelProvider.deleteProvider')} variant="danger" disabled={!canDelete}
+            onClick={() => setDeleteDialogOpen(true)}>
+            <Trash2 aria-hidden="true" size={14} />
+          </ui.IconButton>
         </div>
-        <div className="model-provider-settings__editor-actions">
-          <label className="model-provider-settings__enabled">
-            <span>{translate('feature.modelProvider.enabled')}</span>
-            <Switch
-              label={translate('feature.modelProvider.enabled')}
-              checked={provider.enabled}
-              onCheckedChange={(enabled) => onChange({ ...provider, enabled })}
-            />
-          </label>
-          <ui.ActionMenu label={translate('feature.modelProvider.actions')} items={[
-            { id: 'copy', label: translate('feature.modelProvider.duplicate'), icon: <Copy size={14} />, disabled: !onDuplicate },
-            { id: 'delete', label: translate('feature.modelProvider.deleteProvider'), icon: <Trash2 size={14} />, danger: true, disabled: !canDelete },
-          ]} onSelect={(id) => {
-            if (id === 'copy') onDuplicate?.();
-            if (id === 'delete') setDeleteDialogOpen(true);
-          }} />
-        </div>
-      </header>
-      <div className="model-provider-settings__editor-body">
-        <div className="model-provider-settings__editor-content">
-          <ProviderConnection
-            BrandIcon={BrandIcon}
-            apiKey={apiKey}
-            catalog={catalog}
-            provider={provider}
-            proxyServers={proxyServers}
-            translate={translate}
-            ui={ui}
-            onApiKeyChange={onApiKeyChange}
-            onClearApiKey={onClearApiKey}
-            onCopyApiKey={onCopyApiKey}
-            onChange={onChange}
-            onTestConnection={onTestConnection}
-          />
-          <ProviderModelList
-            catalogPlan={catalogPlan}
-            discovering={discovering}
-            refreshingCatalog={refreshingCatalog}
-            host={host}
-            provider={provider}
-            translate={translate}
-            ui={ui}
-            onChange={onChange}
-            onDiscover={onDiscover}
-            onRefreshCatalog={onRefreshCatalog}
-          />
-        </div>
-      </div>
+      )}
+    >
+      <ui.Section>
+        <ProviderConnection
+          BrandIcon={BrandIcon}
+          apiKey={apiKey}
+          catalog={catalog}
+          provider={provider}
+          providerIcon={(
+            <ui.IconButton
+              className="model-provider-settings__provider-icon-trigger"
+              label={translate('feature.modelProvider.configureProviderIcon', { name })}
+              onClick={() => setIconPickerOpen(true)}
+            >
+              <BrandIcon provider={provider} size="compact" />
+              <span aria-hidden="true"><Pencil size={7} /></span>
+            </ui.IconButton>
+          )}
+          proxyServers={proxyServers}
+          translate={translate}
+          ui={ui}
+          onApiKeyChange={onApiKeyChange}
+          onClearApiKey={onClearApiKey}
+          onCopyApiKey={onCopyApiKey}
+          onChange={onChange}
+          onTestConnection={onTestConnection}
+        />
+        <ProviderModelList
+          catalogPlan={catalogPlan}
+          discovering={discovering}
+          refreshingCatalog={refreshingCatalog}
+          host={host}
+          provider={provider}
+          translate={translate}
+          ui={ui}
+          onChange={onChange}
+          onDiscover={onDiscover}
+          onRefreshCatalog={onRefreshCatalog}
+        />
+      </ui.Section>
       {iconPickerOpen ? (
         <BrandIconPicker
           icon={provider.icon}
@@ -148,7 +132,7 @@ export function ProviderEditor({
         />
       ) : null}
       {deleteDialogOpen ? (
-        <Dialog
+        <ui.Dialog
           className="model-provider-settings__confirmation-dialog"
           closeLabel={translate('feature.modelProvider.close')}
           footer={(
@@ -168,15 +152,15 @@ export function ProviderEditor({
             </>
           )}
           size="small"
-          title={translate('feature.modelProvider.deleteTitle', { name: provider.name || provider.id })}
+          title={translate('feature.modelProvider.deleteTitle', { name })}
           titleIcon={<TriangleAlert size={16} />}
           onClose={() => setDeleteDialogOpen(false)}
         >
           <p className="model-provider-settings__delete-confirm-copy">
             {translate('feature.modelProvider.deleteDescription', { count: provider.models.length })}
           </p>
-        </Dialog>
+        </ui.Dialog>
       ) : null}
-    </div>
+    </ui.PageLayout>
   );
 }
