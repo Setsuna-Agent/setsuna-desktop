@@ -1,5 +1,5 @@
-import { IconButton } from '@setsuna-desktop/renderer-ui';
-import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
+import { CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { BrowserTranslate } from '../messages.js';
 import type { BrowserFindState } from './useBrowserFind.js';
@@ -33,6 +33,6 @@ export function BrowserFindBar({ find, translate }: { find: BrowserFindState; tr
     </span>
     <IconButton label={translate('feature.browser.find.previous')} disabled={!find.result?.total} onClick={() => find.move(false)}><ArrowUp size={14} /></IconButton>
     <IconButton label={translate('feature.browser.find.next')} disabled={!find.result?.total} onClick={() => find.move(true)}><ArrowDown size={14} /></IconButton>
-    <IconButton label={translate('feature.browser.find.close')} onClick={() => find.close()}><X size={14} /></IconButton>
+    <IconButton label={translate('feature.browser.find.close')} onClick={() => find.close()}><CloseIcon size={14} /></IconButton>
   </section>;
 }

@@ -1,5 +1,5 @@
-import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
-import { Crosshair, Eye, EyeOff, List, Send, Trash2, X } from 'lucide-react';
+import { Button, CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Crosshair, Eye, EyeOff, List, Send, Trash2 } from 'lucide-react';
 import type { BrowserTranslate } from '../messages.js';
 import type { useBrowserAnnotations } from './useBrowserAnnotations.js';
 
@@ -26,6 +26,6 @@ export function BrowserAnnotationDock({ state, translate: t }: {
       aria-label={t('feature.browser.annotation.send')} title={t('feature.browser.annotation.send')}
       disabled={!state.canSend} onClick={() => void state.send()}>{!state.sending ? <Send size={14} /> : null}</Button>
     <IconButton className="browser-annotation-dock__button" label={t('feature.browser.annotation.close')}
-      disabled={state.sending} onClick={state.close}><X size={15} /></IconButton>
+      disabled={state.sending} onClick={state.close}><CloseIcon size={15} /></IconButton>
   </div>;
 }

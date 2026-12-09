@@ -1,5 +1,5 @@
-import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
-import { Trash2, X } from 'lucide-react';
+import { Button, CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Trash2 } from 'lucide-react';
 import type { RefObject } from 'react';
 import { BROWSER_ANNOTATION_COMMENT_LIMIT, type BrowserDesktopBridge } from '../../contracts/index.js';
 import type { BrowserTranslate } from '../messages.js';
@@ -33,7 +33,7 @@ export function BrowserAnnotationPanel({ state, translate: t, bridge, tabId, hid
           <span className="browser-annotation-number">{number}</span>
           <code title={state.target.selector}>{state.target.selector}</code>
           <IconButton className="browser-annotation-editor__close" label={t('feature.browser.annotation.cancel')}
-            disabled={state.sending} onClick={state.discard}><X size={14} /></IconButton>
+            disabled={state.sending} onClick={state.discard}><CloseIcon size={14} /></IconButton>
         </div>
         <textarea key={state.target.id} autoFocus rows={3} value={state.comment} disabled={state.sending}
           maxLength={BROWSER_ANNOTATION_COMMENT_LIMIT} aria-label={t('feature.browser.annotation.comment')}

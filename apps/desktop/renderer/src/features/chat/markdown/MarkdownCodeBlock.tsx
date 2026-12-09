@@ -1,5 +1,4 @@
-import { Button, IconSwap, MermaidDiagram } from '@setsuna-desktop/renderer-ui';
-import { Check, Copy } from 'lucide-react';
+import { Button, CopyFeedbackIcon, MermaidDiagram } from '@setsuna-desktop/renderer-ui';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CodeFileView } from '../../../shared/code/PierreCode.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
@@ -128,11 +127,7 @@ function CodeCopyButton({ code }: { code: string }) {
       aria-label={copied ? t('chat.markdown.codeCopied') : t('chat.markdown.copyCode')}
       onClick={() => void copyCode()}
     >
-      <IconSwap swapKey={copied ? 'copied' : 'copy'}>
-        {copied
-          ? <Check aria-hidden="true" className="chat-code-highlighter__copy-icon" size={14} />
-          : <Copy aria-hidden="true" className="chat-code-highlighter__copy-icon" size={14} />}
-      </IconSwap>
+      <CopyFeedbackIcon copied={copied} className="chat-code-highlighter__copy-icon" size={14} />
       <span className="chat-code-highlighter__copy-label">
         {copied ? t('chat.markdown.copied') : t('chat.markdown.copy')}
       </span>

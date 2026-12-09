@@ -1,4 +1,4 @@
-import { Button } from '@setsuna-desktop/renderer-ui';
+import { Button, playIconFeedback } from '@setsuna-desktop/renderer-ui';
 import {
   BROWSER_HOME_URL,
   BROWSER_WEB_STORE_URL,
@@ -167,6 +167,7 @@ export function BrowserPanel({
 }) {
   const panelRef = useBrowserBackgroundViewport(hidden);
   const annotationSurfaceRef = useRef<HTMLDivElement>(null);
+  const bookmarkIcon = useRef<SVGSVGElement>(null);
   const browserContentRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<BrowserWebviewElement | null>(null);
   const menuButtonRef = useRef<HTMLElement>(null);
@@ -344,7 +345,8 @@ export function BrowserPanel({
       title: tab.title || browserHostLabel(tab.url, translate),
       url: tab.url,
     });
-    if (!saved) notify('warning', translate('feature.browser.settings.failed'));
+    if (saved) playIconFeedback(bookmarkIcon.current, 'bookmark');
+    else notify('warning', translate('feature.browser.settings.failed'));
   };
 
   const navigateHistory = (direction: 'back' | 'forward') => {
@@ -504,7 +506,7 @@ export function BrowserPanel({
             type="button"
             onClick={toggleActivePageBookmark}
           >
-            <BrowserFavoritesIcon aria-hidden="true" fill={activePageBookmarked ? 'currentColor' : 'none'} size={13} />
+            <BrowserFavoritesIcon key={tab.url} ref={bookmarkIcon} aria-hidden="true" fill={activePageBookmarked ? 'currentColor' : 'none'} size={13} />
           </Button>
           <Button variant="ghost" type="button" className={`desktop-browser-navigation__button${annotations.open ? ' is-active' : ''}`}
             aria-label={translate('feature.browser.annotation.label')} title={translate('feature.browser.annotation.label')}

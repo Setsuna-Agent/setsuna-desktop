@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { CloseIcon } from '@setsuna-desktop/renderer-ui';
 import type { ReactElement } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ContextMenu } from '../../shared/ui/ContextMenu.js';
@@ -24,7 +24,7 @@ export function PanelTabContextMenu({ children, panel, panels, disabled, onClose
   return <ContextMenu trigger={['contextMenu']} disabled={disabled || index < 0} onOpenChange={onOpenChange}
     onContextMenu={(event) => event.stopPropagation()}
     menu={{ items: actions.map(([key, panelIds]) => ({
-      key, label: t(key), icon: <X size={14} />, disabled: panelIds.length === 0,
+      key, label: t(key), icon: <CloseIcon size={14} />, disabled: panelIds.length === 0,
       onClick: () => onClosePanels(panelIds),
     })) }}>
     {children}

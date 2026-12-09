@@ -1,5 +1,5 @@
-import { IconButton } from '@setsuna-desktop/renderer-ui';
-import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
+import { CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useI18n } from '../i18n/I18nProvider.js';
 
@@ -65,7 +65,7 @@ export function ContentFindBar({
         <Search size={14} aria-hidden="true" />
         <input ref={inputRef} value={query} placeholder={placeholder} aria-label={placeholder}
           autoComplete="off" spellCheck={false} onChange={(event) => onQueryChange(event.target.value)} />
-        <IconButton label={t('common.close')} onClick={close}><X size={14} /></IconButton>
+        <IconButton label={t('common.close')} onClick={close}><CloseIcon size={14} /></IconButton>
       </div>
       <div className="content-find__results-row">
         <IconButton label={t('contentFind.previous')} disabled={!total} onClick={() => onMove(-1)}><ArrowUp size={15} /></IconButton>

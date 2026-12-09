@@ -1,9 +1,9 @@
-import { Check, Copy, Download, ExternalLink, FolderOpen, Maximize2, Minimize2 } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Maximize2, Minimize2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, IconButton } from '../button.js';
 import { Dialog } from '../dialog.js';
 import { FileIcon } from '../file-icon.js';
-import { IconSwap } from '../icons/icon-swap.js';
+import { CopyFeedbackIcon } from '../icons/action-icons.js';
 import { Tooltip } from '../popover.js';
 
 export type ExportPreviewAction = 'save' | 'copy' | 'open' | 'reveal';
@@ -39,7 +39,7 @@ export function ExportPreviewDialog({ labels, fileName, image, busy, copied, onA
         {labels.saveAs}
       </Button>
       {labels.copy ? <Button variant="primary" disabled={Boolean(busy)} loading={busy === 'copy'} onClick={() => onAction('copy')}>
-        <IconSwap swapKey={copied ? 'copied' : 'copy'}>{copied ? <Check size={16} /> : <Copy size={16} />}</IconSwap>
+        <CopyFeedbackIcon copied={copied} size={16} />
         {copied ? labels.copied : labels.copy}
       </Button> : null}
     </> : undefined}>

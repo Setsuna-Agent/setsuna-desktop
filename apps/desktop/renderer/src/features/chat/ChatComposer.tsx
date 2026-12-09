@@ -795,7 +795,7 @@ export function ChatComposer({
         loading={Boolean(activeTurnId)}
         layout={messenger ? 'inline' : 'stacked'}
         leadingAction={messenger ? <ChatComposerCommandButton iconSize={18}
-          active={commandController.forcedSlashMenuOpen} disabled={submitting || queuedTurnEdit.retrieving}
+          active={commandController.slashMenuOpen} disabled={submitting || queuedTurnEdit.retrieving}
           onOpen={openSlashMenu} /> : undefined}
         placeholder={placeholder ?? t(messenger ? 'chat.composer.messagePlaceholder'
           : commandController.canMentionProjectDesigns ? 'chat.composer.projectDesignPlaceholder'
@@ -823,7 +823,7 @@ export function ChatComposer({
         ) : (
           <ChatComposerFooter
             commandControl={{
-              active: commandController.forcedSlashMenuOpen,
+              active: commandController.slashMenuOpen,
               disabled: queuedTurnEdit.retrieving,
               onOpen: openSlashMenu,
             }}

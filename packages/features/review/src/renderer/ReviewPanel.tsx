@@ -1,5 +1,5 @@
 import { reviewProjectPreferenceIdentity } from './model/reviewBaseRefPreference.js';
-import { FileTreeToggle, LineWrapToggle, TextField, Button, Dropdown, type MenuProps } from '@setsuna-desktop/renderer-ui';
+import { FileTreeToggle, LineWrapToggle, RefreshIcon, TextField, Button, Dropdown, type MenuProps } from '@setsuna-desktop/renderer-ui';
 
 import type { RuntimeReviewFinding, WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { DesktopWorkspaceApp } from '@setsuna-desktop/feature-workspace-apps/contracts';
@@ -10,7 +10,6 @@ import {
   ChevronsUpDown,
   Columns2,
   GitBranch,
-  RefreshCw,
   Rows2,
   Search,
 } from 'lucide-react';
@@ -445,7 +444,7 @@ export function DesktopReviewPanel({
                   variant="ghost"
                   onClick={handleReviewRefresh}
                 >
-                  <RefreshCw className="desktop-review-panel__refresh-icon" size={14} />
+                  <RefreshIcon size={14} />
                 </IconButton>
               </ActionTooltip>
               {hasReviewFiles ? (

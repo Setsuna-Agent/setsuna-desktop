@@ -1,6 +1,5 @@
 import type { SettingsMarkdownDocumentProps } from '@setsuna-desktop/renderer-contracts/settings';
-import { Button, DocumentMarkdown, IconButton } from '@setsuna-desktop/renderer-ui';
-import { Check, Copy } from 'lucide-react';
+import { Button, CopyFeedbackIcon, DocumentMarkdown, IconButton } from '@setsuna-desktop/renderer-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '../../app/providers/ToastProvider.js';
 import { copyTextToClipboard } from '../lib/clipboard.js';
@@ -51,7 +50,7 @@ function DocumentCopyButton({ content, labels }: {
   };
 
   return <IconButton label={copied ? labels.copied : labels.copy} onClick={() => void copy()}>
-    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+    <CopyFeedbackIcon copied={copied} size={14} />
   </IconButton>;
 }
 

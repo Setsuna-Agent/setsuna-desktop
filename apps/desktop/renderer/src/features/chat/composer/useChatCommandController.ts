@@ -181,10 +181,11 @@ export function useChatCommandController({
 
   const toggleSlashMenu = useCallback(() => {
     setActiveSlashIndex(0);
-    setDismissedSlashDraft('');
-    setForcedSlashMenuOpen((open) => !open);
+    // A typed / or $ can also open the palette. Closing it must dismiss that draft.
+    setDismissedSlashDraft(state.slashMenuOpen ? draft : '');
+    setForcedSlashMenuOpen(!state.slashMenuOpen);
     setFocused(true);
-  }, []);
+  }, [draft, state.slashMenuOpen]);
 
   const handleMentionKeyDown = useCallback((
     event: ReactKeyboardEvent,

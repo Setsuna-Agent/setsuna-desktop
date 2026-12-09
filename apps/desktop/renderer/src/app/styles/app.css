@@ -3,6 +3,7 @@
 @import "./shell.css";
 @import "./conversation-content.css";
 @import "./navigation.css";
+@import "./navigation-icons.css";
 
 .app-blank-surface {
   width: 100%;

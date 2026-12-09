@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconButton } from '@setsuna-desktop/renderer-ui';
-import { Check, Copy } from 'lucide-react';
+import { CopyFeedbackIcon, IconButton } from '@setsuna-desktop/renderer-ui';
 import { errorText, usePrText, usePullRequestsHost } from './context.js';
 
 export function GitHubCliLoginCommand({ command }: { command: string }) {
@@ -17,5 +16,9 @@ export function GitHubCliLoginCommand({ command }: { command: string }) {
       timer.current = setTimeout(() => setCopied(false), 1800);
     } catch (error) { host.notifyError(t('copyFailed', { error: errorText(error) })); }
   };
-  return <div className="pr-cli-setup"><code>{command}</code><IconButton size="small" label={t(copied ? 'copied' : 'copyLoginCommand')} onClick={() => void copy()}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconButton></div>;
+  return <div className="pr-cli-setup"><code>{command}</code>
+    <IconButton size="small" label={t(copied ? 'copied' : 'copyLoginCommand')} onClick={() => void copy()}>
+      <CopyFeedbackIcon copied={copied} size={14} />
+    </IconButton>
+  </div>;
 }

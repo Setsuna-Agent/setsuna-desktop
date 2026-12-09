@@ -1,7 +1,7 @@
-import { GripHorizontal, X } from 'lucide-react';
+import { GripHorizontal } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type PointerEvent } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { IconButton, Popover } from '@setsuna-desktop/renderer-ui';
+import { CloseIcon, IconButton, Popover } from '@setsuna-desktop/renderer-ui';
 import type { Bounds, Point } from '../design-geometry.js';
 import { adjustDesignToolWindow, constrainDesignToolWindow, designToolWindowEdges, type DesignToolWindowGrip } from './design-tool-window-bounds.js';
 import './design-tool-window.css';
@@ -108,7 +108,7 @@ export function DesignToolWindow({ kind, open, content, translate: t, ...popover
           <GripHorizontal size={16} aria-hidden="true" />
         </div>
         <IconButton className="design-tool-window__close" size="small" label={t('feature.design.close')}
-          onClick={() => popover.onOpenChange?.(false)}><X size={15} /></IconButton>
+          onClick={() => popover.onOpenChange?.(false)}><CloseIcon size={15} /></IconButton>
       </header>
       {designToolWindowEdges.map((edge) => <span key={edge} className="design-tool-window__edge" data-edge={edge} aria-hidden="true"
         onPointerDown={(event) => begin(event, edge)} {...pointerHandlers} />)}

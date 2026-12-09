@@ -1,5 +1,5 @@
-import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
-import { Globe2, KeyRound, Trash2, UserRound, X } from 'lucide-react';
+import { Button, CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Globe2, KeyRound, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { BrowserDesktopBridge } from '../../contracts/index.js';
 import type { BrowserNotify } from '../types.js';
@@ -51,7 +51,7 @@ export function BrowserPasswords(props: {
           <Globe2 size={12} aria-hidden="true" /><span>{site}</span>
         </span>}
         <IconButton className="browser-passwords__close" label={t('feature.browser.password.close')}
-          disabled={busy} onClick={passwords.dismiss}><X size={14} /></IconButton>
+          disabled={busy} onClick={passwords.dismiss}><CloseIcon size={14} /></IconButton>
       </div>
       {prompt ? <>
         <dl className="browser-passwords__fields">

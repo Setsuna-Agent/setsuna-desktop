@@ -1,4 +1,4 @@
-import { IconButton } from '@setsuna-desktop/renderer-ui';
+import { CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
 import type {
   DesktopRuntimeClient,
   RuntimeConfigState,
@@ -12,7 +12,7 @@ import {
   CollaborationFeatureAgentInfo,
   useCollaborationFeatureState,
 } from '../../composition/CollaborationFeatureBoundary.js';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { BrandIconMark } from '../../shared/branding/BrandIconMark.js';
@@ -156,7 +156,7 @@ function SubagentHeader({
             label={t('feature.collaboration.panel.close')}
             onClick={onClose}
           >
-            <X size={14} aria-hidden="true" />
+            <CloseIcon size={14} />
           </IconButton>
         </div>
       </div>

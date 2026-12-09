@@ -228,6 +228,11 @@ ${designViewerZoomStyles}
 
 #close-variables { inline-size: 24px; block-size: 24px; border-radius: 6px; }
 
+@media (prefers-reduced-motion: no-preference) {
+  #close-variables > svg { transition: rotate 160ms ease-out; }
+  #close-variables:enabled:is(:hover, :focus-visible) > svg { rotate: 90deg; }
+}
+
 .preview-variable-collections {
   display: flex;
   min-inline-size: 0;

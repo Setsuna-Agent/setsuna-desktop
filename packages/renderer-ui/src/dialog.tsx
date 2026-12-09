@@ -1,6 +1,6 @@
 // beUI's center-modal surface, with Radix owning focus and dismissal.
 import { Dialog as Primitive } from 'radix-ui';
-import { X } from 'lucide-react';
+import { CloseIcon } from './icons/action-icons.js';
 import { useRef, type ClipboardEventHandler, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { overlayContainer, useUiTheme } from './portal.js';
 import { IconButton } from './button.js';
@@ -63,7 +63,7 @@ export function Dialog({ open = true, title, description, headerActions, childre
             </div> : heading}
             {description ? <Primitive.Description asChild><div className="sd-dialog__description">{description}</div></Primitive.Description> : null}
           </header>
-          {showClose ? <Primitive.Close asChild><IconButton className="sd-dialog__close" label={closeText} disabled={!dismissible}><X size={16} /></IconButton></Primitive.Close> : null}
+          {showClose ? <Primitive.Close asChild><IconButton className="sd-dialog__close" label={closeText} disabled={!dismissible}><CloseIcon size={16} /></IconButton></Primitive.Close> : null}
           <div className="sd-dialog__body">{children}</div>
           {footer ? <footer className="sd-dialog__footer">{footer}</footer> : null}
         </section>

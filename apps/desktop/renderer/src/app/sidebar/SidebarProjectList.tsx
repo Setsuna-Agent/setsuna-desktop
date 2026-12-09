@@ -1,6 +1,6 @@
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
-import { Button, useConfirm, useNativeDragPreview } from '@setsuna-desktop/renderer-ui';
-import { Archive, MoreHorizontal, Pin, Settings, SquarePen, Trash2 } from 'lucide-react';
+import { Button, NewChatIcon, useConfirm, useNativeDragPreview } from '@setsuna-desktop/renderer-ui';
+import { Archive, MoreHorizontal, Pin, Settings, Trash2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -301,7 +301,7 @@ function ProjectActionMenu({
         title={t('sidebar.newChat')}
         onClick={() => onCreateProjectThread(project.id)}
       >
-        <SquarePen size={14} aria-hidden="true" />
+        <NewChatIcon size={14} />
       </Button>
     </span>
   );
