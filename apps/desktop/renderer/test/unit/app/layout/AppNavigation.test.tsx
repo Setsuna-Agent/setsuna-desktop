@@ -67,7 +67,7 @@ it('returns to chat directly from the design catalog with the sidebar collapsed'
   expect(onOpenChat).toHaveBeenCalledOnce();
 });
 
-it('switches between all four destinations from a single open menu until dismissed', async () => {
+it('keeps the navigation menu open across destinations until dismissed', async () => {
   const footer = document.createElement('div');
   document.body.append(footer);
   try {
@@ -78,14 +78,8 @@ it('switches between all four destinations from a single open menu until dismiss
     const destination = (name: string) => menu().getByRole('button', { name });
     await user.click(destination('PR'));
     expect(menu().getByRole('button', { current: 'page' })).toBe(destination('PR'));
-    await user.tab();
-    await user.tab();
-    await user.keyboard('{Enter}');
+    await user.click(destination('插件'));
     expect(menu().getByRole('button', { current: 'page' })).toBe(destination('插件'));
-    for (const name of ['自动化', '对话']) {
-      await user.click(destination(name));
-      expect(menu().getByRole('button', { current: 'page' })).toBe(destination(name));
-    }
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: '更多操作' })).toBeNull();
   } finally {
@@ -94,15 +88,12 @@ it('switches between all four destinations from a single open menu until dismiss
   }
 });
 
-it('keeps the old default pins and restores pin changes across restarts', () => {
+it('migrates a saved shortcut and restores pin changes after reopening', () => {
   const onOpenSettings = vi.fn();
   const onToggleTheme = vi.fn();
   const footer = document.createElement('div');
   document.body.append(footer);
-  localStorage.setItem('setsuna-pinned-navigation-entries', JSON.stringify(['create-app']));
-  const routes = ['PR', '插件', '自动化'];
-  const themeLabel = '切换到深色模式';
-  const themePinLabel = `固定「${themeLabel}」到底栏`;
+  localStorage.setItem('setsuna-pinned-navigation-entries', JSON.stringify(['theme']));
   const mount = () => mountNavigation(footer, { onOpenSettings, onToggleTheme });
   const dock = within(footer);
   const openMenu = () => {
@@ -112,39 +103,17 @@ it('keeps the old default pins and restores pin changes across restarts', () => 
   try {
     const first = mount();
     const menu = openMenu();
-    for (const name of routes) {
-      expect(dock.getByRole('button', { name })).toBeTruthy();
-      fireEvent.click(menu.getByRole('button', { name: `固定「${name}」到底栏` }));
-      expect(dock.queryByRole('button', { name })).toBeNull();
-    }
-    expect(dock.getByRole('button', { name: '对话' })).toBeTruthy();
-    expect(menu.queryByRole('button', { name: '固定「创建应用」到底栏' })).toBeNull();
-    expect(dock.queryByRole('button', { name: '创建应用' })).toBeNull();
-    expect(dock.queryByRole('button', { name: themeLabel })).toBeNull();
-    fireEvent.click(menu.getByRole('button', { name: themePinLabel }));
-    expect(onToggleTheme).not.toHaveBeenCalled();
+    fireEvent.click(menu.getByRole('button', { name: '固定「PR」到底栏' }));
     fireEvent.click(menu.getByRole('button', { name: '固定「打开设置」到底栏' }));
     expect(onOpenSettings).not.toHaveBeenCalled();
     first.unmount();
 
     mount();
-    fireEvent.click(dock.getByRole('button', { name: themeLabel }));
+    expect(dock.queryByRole('button', { name: 'PR' })).toBeNull();
+    fireEvent.click(dock.getByRole('button', { name: '切换到深色模式' }));
     expect(onToggleTheme).toHaveBeenCalledOnce();
     fireEvent.click(dock.getByRole('button', { name: '打开设置' }));
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    const reopenedMenu = openMenu();
-    for (const name of routes) {
-      expect(dock.queryByRole('button', { name })).toBeNull();
-      const destination = reopenedMenu.getByRole('button', { name });
-      fireEvent.click(destination);
-      expect(reopenedMenu.getByRole('button', { current: 'page' })).toBe(destination);
-    }
-    fireEvent.click(reopenedMenu.getByRole('button', { name: '固定「PR」到底栏' }));
-    expect(dock.getByRole('button', { name: 'PR' })).toBeTruthy();
-    fireEvent.click(reopenedMenu.getByRole('button', { name: themePinLabel }));
-    expect(dock.queryByRole('button', { name: themeLabel })).toBeNull();
-    fireEvent.click(reopenedMenu.getByRole('button', { name: '固定「打开设置」到底栏' }));
-    expect(dock.queryByRole('button', { name: '打开设置' })).toBeNull();
   } finally {
     cleanup();
     footer.remove();

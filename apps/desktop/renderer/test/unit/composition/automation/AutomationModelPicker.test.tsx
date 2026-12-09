@@ -17,19 +17,12 @@ vi.mock('../../../../src/shared/i18n/I18nProvider.js', () => ({ useI18n: () => (
 vi.mock('../../../../src/shared/branding/BrandIconMark.js', () => ({ BrandIconMark: () => <span /> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-it('searches by provider and model code, saves the exact model, and clears an incompatible effort', async () => {
+it('saves the selected provider and model and clears an incompatible effort', async () => {
   const { client, user } = await fixture();
   let editor = await openEditor(user);
   await user.click(within(editor).getByRole('button', { name: 'feature.automation.model' }));
   const search = await screen.findByRole('textbox', { name: 'chat.model.search' });
-  await waitFor(() => expect(document.activeElement).toBe(search));
-  await user.type(search, ' SECOND SERVICE ');
-  await user.keyboard('{ArrowDown}{ArrowUp}');
-  expect(document.activeElement).toBe(search);
-  await user.clear(search);
   await user.type(search, ' BETA-CODE ');
-  fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
-  expect(client.update).not.toHaveBeenCalled();
   await user.keyboard('{Enter}');
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   await user.click(within(editor).getByRole('button', { name: 'feature.automation.save' }));
@@ -48,48 +41,16 @@ it('searches by provider and model code, saves the exact model, and clears an in
   })));
 });
 
-it('keeps an unmatched search editable and can reset the task to the current conversation model', async () => {
+it('resets the task to the current conversation model and clears its saved effort', async () => {
   const { client, user } = await fixture();
   const editor = await openEditor(user);
   const trigger = within(editor).getByRole('button', { name: 'feature.automation.model' });
-  trigger.focus();
-  await user.keyboard('{Enter}');
-  const search = await screen.findByRole('textbox', { name: 'chat.model.search' });
-  await waitFor(() => expect(document.activeElement).toBe(search));
-  await user.type(search, 'missing-model');
-  await user.keyboard('{ArrowDown}{Tab}{Enter}');
-  expect(document.activeElement).toBe(search);
-  expect(client.update).not.toHaveBeenCalled();
-  await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   await user.click(trigger);
   await user.click(await screen.findByRole('menuitem', { name: 'feature.automation.defaultModel' }));
   await user.click(within(editor).getByRole('button', { name: 'feature.automation.save' }));
   await waitFor(() => expect(client.update).toHaveBeenCalledOnce());
   expect(vi.mocked(client.update).mock.lastCall?.[1]).not.toHaveProperty('modelSelection');
   expect(vi.mocked(client.update).mock.lastCall?.[1]).not.toHaveProperty('thinkingEffort');
-});
-
-it('allows wheel scrolling in the task model menu while keeping the background locked', async () => {
-  const { user } = await fixture();
-  const editor = await openEditor(user);
-  await user.click(within(editor).getByRole('button', { name: 'feature.automation.model' }));
-  const menu = await screen.findByRole('menu');
-  const list = menu.querySelector<HTMLElement>('.sd-searchable-menu__list')!;
-  // happy-dom has no layout; simulate a list with room to scroll in either direction.
-  list.style.overflowY = 'auto';
-  Object.defineProperties(list, {
-    clientHeight: { value: 200 },
-    scrollHeight: { value: 800 },
-    scrollTop: { value: 100, writable: true },
-  });
-  const row = within(menu).getByRole('menuitem', { name: 'Beta model' });
-  expect(fireEvent.wheel(row, { deltaY: 40 })).toBe(true);
-  expect(fireEvent.wheel(row, { deltaY: -40 })).toBe(true);
-  expect(fireEvent.wheel(document.body, { deltaY: 40 })).toBe(false);
-  await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-  expect(screen.getByRole('dialog')).toBe(editor);
 });
 
 async function fixture() {

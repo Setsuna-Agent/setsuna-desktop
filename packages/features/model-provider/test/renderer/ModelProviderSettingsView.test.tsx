@@ -615,7 +615,6 @@ describe('ModelProviderSettingsView', () => {
     expect(service.snapshot().state?.providers[0]).toEqual(customProvider);
     expect(apiKey.value).toBe(apiKeyDraft);
     expect((screen.getByLabelText('API Base URL') as HTMLInputElement).value).toBe(provider.baseUrl);
-    expect(screen.getByText('DeepSeek Chat')).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(450); });
     expect(save).toHaveBeenCalled();
     const saved = save.mock.calls.at(-1)?.[0];

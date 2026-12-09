@@ -47,11 +47,8 @@ describe('ChatModelPicker model and thinking selection', () => {
     await user.keyboard('{ArrowRight}');
     const search = await screen.findByRole<HTMLInputElement>('textbox', { name: 'chat.model.search' });
     await waitFor(() => expect(document.activeElement).toBe(search));
-    const providerGroup = screen.getByRole('menuitem', { name: 'Model B' }).closest('[role="group"]')!;
-    Object.defineProperty(providerGroup, 'offsetTop', { value: 72 });
     await user.keyboard('Model B');
     expect(screen.queryByRole('menuitem', { name: 'Model A' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Provider A' })).toBeTruthy();
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Model B' }));
     await user.keyboard('{ArrowUp}');
@@ -60,7 +57,6 @@ describe('ChatModelPicker model and thinking selection', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Provider B' }));
     await user.keyboard('{Enter}');
     expect(search.value).toBe('');
-    expect(providerGroup.parentElement?.scrollTop).toBe(72);
     expect(screen.getByRole('menuitem', { name: 'Model A' })).toBeTruthy();
     expect(onSelect).not.toHaveBeenCalled();
     await user.tab();

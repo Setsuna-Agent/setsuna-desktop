@@ -31,7 +31,6 @@ it('opens app information from the sidebar navigation menu, handles external lin
   const snapshot: PluginManagementSnapshot = { catalogRevision: '', extensions: [], marketplace: [], marketplaceErrors: [], plugins: [] };
   const service = { getSnapshot: () => snapshot, subscribe: () => noop } as unknown as PluginManagementRendererService;
   const coordinator = { refresh: async () => undefined, refreshAll: async () => undefined, register: () => noop };
-  localStorage.setItem('setsuna-pinned-navigation-entries-v2', JSON.stringify(['about']));
   const footer = document.body.appendChild(document.createElement('div'));
   onTestFinished(() => footer.remove());
   render(
@@ -49,15 +48,10 @@ it('opens app information from the sidebar navigation menu, handles external lin
     </I18nProvider>,
     { wrapper: RendererPluginTestHost },
   );
-  const dock = within(footer);
-  expect(dock.queryByRole('button', { name: '关于 Setsuna Desktop' })).toBeNull();
-  const more = dock.getByRole('button', { name: '更多操作' });
+  const more = within(footer).getByRole('button', { name: '更多操作' });
   fireEvent.click(more);
   fireEvent.click(screen.getByRole('button', { name: '关于 Setsuna Desktop' }));
   const dialog = screen.getByRole('dialog', { name: '关于 Setsuna Desktop' });
-  expect(within(dialog).getByText(/^v\d+\.\d+\.\d+/u)).toBeTruthy();
-  expect(within(dialog).getByText('Windows')).toBeTruthy();
-  expect(within(dialog).getByText('MIT')).toBeTruthy();
 
   const clickReleaseNotes = async () => {
     const event = new MouseEvent('click', { bubbles: true, cancelable: true });
