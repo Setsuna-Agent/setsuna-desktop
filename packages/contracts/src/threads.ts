@@ -722,11 +722,16 @@ export type ThreadList = {
   threads: RuntimeThreadSummary[];
 };
 
-export type CreateThreadInput = {
+export type CreateThreadWorkspaceInput = {
+  /** Use the project directory or create a worktree from its current checkout. */
+  workspaceMode?: 'local' | 'worktree';
+  /** Reuse a worktree returned by the owning project's list. Exclusive with workspaceMode. */
+  existingWorktreeId?: string;
+};
+
+export type CreateThreadInput = CreateThreadWorkspaceInput & {
   title?: string;
   projectId?: string;
-  /** Create the new chat in the project directory, or in a fresh local worktree. */
-  workspaceMode?: 'local' | 'worktree';
   forkedFromId?: string;
   parentThreadId?: string;
   memoryMode?: RuntimeThreadMemoryMode;

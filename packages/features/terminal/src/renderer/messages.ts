@@ -6,6 +6,7 @@ export const terminalMessages = defineRendererMessageBundle({
   messages: {
     'zh-CN': {
       'feature.terminal.actions.title': '操作',
+      'feature.terminal.actions.empty': '暂无操作',
       'feature.terminal.actions.add': '添加操作',
       'feature.terminal.actions.edit': '编辑操作',
       'feature.terminal.actions.delete': '删除操作',
@@ -14,7 +15,6 @@ export const terminalMessages = defineRendererMessageBundle({
       'feature.terminal.actions.name': '名称',
       'feature.terminal.actions.command': '要运行的命令',
       'feature.terminal.actions.save': '保存',
-      'feature.terminal.actions.environments': '环境',
       'feature.terminal.actions.environmentSettings': '环境设置',
       'feature.terminal.actions.openTerminal': '打开终端',
       'feature.terminal.actions.script': '操作脚本',
@@ -66,6 +66,7 @@ export const terminalMessages = defineRendererMessageBundle({
     },
     'en-US': {
       'feature.terminal.actions.title': 'Actions',
+      'feature.terminal.actions.empty': 'No actions yet',
       'feature.terminal.actions.add': 'Add action',
       'feature.terminal.actions.edit': 'Edit action',
       'feature.terminal.actions.delete': 'Delete action',
@@ -74,7 +75,6 @@ export const terminalMessages = defineRendererMessageBundle({
       'feature.terminal.actions.name': 'Name',
       'feature.terminal.actions.command': 'Command',
       'feature.terminal.actions.save': 'Save',
-      'feature.terminal.actions.environments': 'Environments',
       'feature.terminal.actions.environmentSettings': 'Environment settings',
       'feature.terminal.actions.openTerminal': 'Open terminal',
       'feature.terminal.actions.script': 'Action script',

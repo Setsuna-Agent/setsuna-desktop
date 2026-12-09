@@ -1,20 +1,18 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { TerminalAction } from '../../contracts/index.js';
 
-export type TerminalActionProject = Readonly<{ id: string; name: string; iconNode?: ReactNode }>;
+export type TerminalActionProject = Readonly<{ id: string; name: string }>;
 export type TerminalActionsHost = Readonly<{
-  projects: readonly TerminalActionProject[];
   platform: string;
   runAction?: (action: TerminalAction) => Promise<void>;
   openTerminal?: () => void;
-  openSettings(): void;
+  openSettings(projectId: string): void;
 }>;
 type EditorSelection = { project: TerminalActionProject; draft?: TerminalAction };
 type TerminalActionsContextValue = TerminalActionsHost & {
   selection: EditorSelection | null;
   openProjectSettings(project: TerminalActionProject, draft?: TerminalAction): void;
-  selectProject(project: TerminalActionProject | null): void;
-  consumeDraft(): void;
+  consumeDraft(projectId: string): void;
 };
 const TerminalActionsContext = createContext<TerminalActionsContextValue | null>(null);
 
@@ -22,16 +20,13 @@ export function TerminalActionsHostProvider({ host, children }: { host: Terminal
   const [selection, setSelection] = useState<EditorSelection | null>(null);
   const openProjectSettings = useCallback((project: TerminalActionProject, draft?: TerminalAction) => {
     setSelection({ project, draft });
-    host.openSettings();
+    host.openSettings(project.id);
   }, [host.openSettings]);
-  const selectProject = useCallback((project: TerminalActionProject | null) => {
-    setSelection(project ? { project } : null);
+  const consumeDraft = useCallback((projectId: string) => {
+    setSelection((current) => current?.project.id === projectId && current.draft ? { project: current.project } : current);
   }, []);
-  const consumeDraft = useCallback(() => {
-    setSelection((current) => current?.draft ? { project: current.project } : current);
-  }, []);
-  const value = useMemo(() => ({ ...host, selection, openProjectSettings, selectProject, consumeDraft }),
-    [host, selection, openProjectSettings, selectProject, consumeDraft]);
+  const value = useMemo(() => ({ ...host, selection, openProjectSettings, consumeDraft }),
+    [host, selection, openProjectSettings, consumeDraft]);
   return <TerminalActionsContext.Provider value={value}>{children}</TerminalActionsContext.Provider>;
 }
 

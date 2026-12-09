@@ -82,6 +82,7 @@ import { RuntimeEventWriter } from '../loop/lifecycle/runtime-event-writer.js';
 import { systemClock } from '../ports/clock.js';
 import type { DesktopNativeBridge } from '../ports/secret-store.js';
 import { EventCoordinatedThreadStore } from './event-coordinated-thread-store.js';
+import { WorktreeMaintenance } from './worktree-maintenance.js';
 
 export type RuntimeFactoryOptions = {
   runtimeApi?: RuntimeApi;
@@ -184,7 +185,10 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     ripgrepPath: options.ripgrepPath,
     requireBundledRipgrep: options.requireBundledRipgrep,
   });
-  const workspaceFork: WorkspaceFork = new GitWorkspaceFork(path.join(runtimeDataDir, 'worktrees'));
+  const workspaceFork: WorkspaceFork = new GitWorkspaceFork(path.join(runtimeDataDir, 'worktrees'), async () => {
+    const { projects } = await workspaceProjects.listProjects({ includeArchived: true });
+    return projects.map(({ id }) => id);
+  });
   const relocateDesignChats = createDesignConversationRelocation(threadStore, (threadId, origin, projectId) =>
     eventWriter.append(threadId, { id: ids.id('event'), threadId, createdAt: clock.now().toISOString(),
       type: 'thread.updated', payload: { origin, projectId } }));
@@ -382,5 +386,6 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     workspaceProjects,
     workspaceSearchEngine,
     workspaceFork,
+    worktreeMaintenance: new WorktreeMaintenance(),
   };
 }

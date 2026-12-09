@@ -32,6 +32,7 @@ import {
   isRuntimeMessageAttachment,
   optionalNumber,
   readBody,
+  responseCloseSignal,
   sendJson,
   threadScope,
 } from './http-utils.js';
@@ -62,7 +63,7 @@ export async function handleRuntimeThreadRequest(
 
   if (request.method === 'POST' && url.pathname === '/v1/threads') {
     const input = await readBody<CreateThreadInput>(request, {});
-    const thread = await createRuntimeThread(runtime, input);
+    const thread = await createRuntimeThread(runtime, input, responseCloseSignal(response));
     sendJson(response, 201, await runtimeThreadResponse(runtime, thread));
     return true;
   }
@@ -71,7 +72,7 @@ export async function handleRuntimeThreadRequest(
   const forkMatch = url.pathname.match(/^\/v1\/threads\/([^/]+)\/fork$/u);
   if (forkMatch && request.method === 'POST') {
     const thread = await forkRuntimeThread(
-      runtime, decodeRuntimeId(forkMatch[1], 'Thread id'), await readBody<ForkThreadInput>(request),
+      runtime, decodeRuntimeId(forkMatch[1], 'Thread id'), await readBody<ForkThreadInput>(request), responseCloseSignal(response),
     );
     sendJson(response, 201, await runtimeThreadResponse(runtime, thread));
     return true;

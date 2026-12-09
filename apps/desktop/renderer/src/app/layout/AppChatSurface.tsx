@@ -48,6 +48,8 @@ export function AppChatSurface({
   const [workspaceFileContextTarget, setWorkspaceFileContextTarget] = useState<WorkspaceFileContextTarget | null>(null);
   const [fileRevealRequest, setFileRevealRequest] = useState<WorkspaceFileRevealRequest | null>(null);
   const activeWorkspace = workspace.context.activeWorkspace;
+  const worktreeRoot = activeWorkspace && activeWorkspace.id === conversation.currentThread?.workspaceId
+    ? activeWorkspace.gitRoot : undefined;
   const showInFiles = useCallback(async (filePath: string) => {
     if (!activeWorkspace) return;
     const reference = resolveWorkspaceFileReference(activeWorkspace, filePath);
@@ -101,7 +103,7 @@ export function AppChatSurface({
                 locationSelection={conversation.starterLocationSelection}
                 {...conversation.starterProjectSelection}
               >
-                <ReviewFeatureConversationGitControls
+                {typeof conversation.starterLocationSelection?.value !== 'object' ? <ReviewFeatureConversationGitControls
                   key={conversation.activeWorkspace?.id ?? 'global'}
                   variant="compact"
                   activeProject={conversation.activeWorkspace}
@@ -109,12 +111,13 @@ export function AppChatSurface({
                   reviewLoading={workspace.context.reviewLoading}
                   reviewState={workspace.context.reviewState}
                   onReviewRefresh={workspace.actions.onReviewRefresh}
-                />
+                /> : null}
               </ChatStarterWorkspace>
             )}
             reviewControls={(
               <ReviewFeatureConversationGitControls
-                activeProject={workspace.context.activeWorkspace}
+                activeProject={activeWorkspace}
+                worktreeRoot={worktreeRoot}
                 reviewError={workspace.context.reviewError}
                 reviewLoading={workspace.context.reviewLoading}
                 reviewState={workspace.context.reviewState}

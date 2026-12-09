@@ -38,7 +38,8 @@ export class RuntimeMaintenanceGate {
     const readiness = this.runtime.agentLoop.prepareDataMigration(
       Math.max(0, this.requests.count - 1)
         + this.runtime.automationToolHost.pendingMutationCount()
-        + this.runtime.assistantToolHost.pendingMutationCount(),
+        + this.runtime.assistantToolHost.pendingMutationCount()
+        + this.runtime.worktreeMaintenance.pendingCount(),
     );
     if (!readiness.ready) {
       sendJson(response, 200, readiness);

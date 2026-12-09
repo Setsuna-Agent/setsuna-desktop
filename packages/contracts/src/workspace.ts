@@ -75,6 +75,23 @@ export type WorkspaceProjectList = {
   projects: WorkspaceProject[];
 };
 
+export type WorkspaceWorktree = {
+  id: string;
+  /** The directory the project's conversations will use, which may be below the Git root. */
+  path: string;
+  gitRoot: string;
+  head: string;
+  branch?: string;
+  canRemove: boolean;
+  /** Only app-created worktrees have a managed creation timestamp. */
+  createdAt?: string;
+};
+
+export const WORKTREE_SETUP_COMMAND_MAX_LENGTH = 8192;
+
+export type WorkspaceWorktreeSetup = { command: string };
+export type WorkspaceWorktreeSetupUpdate = WorkspaceWorktreeSetup & { previousCommand: string };
+
 export type AddWorkspaceProjectInput = {
   path?: string;
   name?: string;

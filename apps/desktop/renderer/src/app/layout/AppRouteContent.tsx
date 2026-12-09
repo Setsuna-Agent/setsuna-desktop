@@ -1,10 +1,11 @@
 import type { WorkspaceDraftReference } from '../../features/chat/session/chatDraftReferences.js';
 import type {
-  CreateThreadInput,
+  CreateThreadWorkspaceInput,
   ForkThreadInput,
   RuntimeConfiguredModelReference,
   RuntimeSkillReference,
   WorkspaceProject,
+  WorkspaceWorktree,
 } from '@setsuna-desktop/contracts';
 import type { ReviewTarget } from '@setsuna-desktop/feature-review/contracts';
 import type {
@@ -30,12 +31,13 @@ import { ChatRouteAdapter } from './ChatRouteAdapter.js';
 import { SettingsRouteAdapter } from './SettingsRouteAdapter.js';
 import { AutomationRouteAdapter } from '../../composition/automation/AutomationFeatureBoundary.js';
 import { AssistantConversationAdapter, AssistantWorkConversationAdapter } from '../../composition/assistants/AssistantsFeatureBoundary.js';
-import type { ChatStarterProjectSelection } from '../../features/chat/conversation/ChatStarterWorkspace.js';
+import type { ChatStarterLocationDraft, ChatStarterProjectSelection } from '../../features/chat/conversation/ChatStarterWorkspace.js';
 
 export type AppRouteContentProps = Readonly<{
   onSelectConversation?(threadId: string, view: MainView): Promise<boolean>;
   renderAutomationSidebar?(sidebar: ReactNode): ReactNode;
   starterProjectSelection: ChatStarterProjectSelection;
+  starterLocationDraft: ChatStarterLocationDraft;
   activeProject?: WorkspaceProject;
   activeWorkspace?: WorkspaceProject;
   fileWorkspace?: WorkspaceProject;
@@ -57,13 +59,14 @@ export type AppRouteContentProps = Readonly<{
   selectedCapabilitiesPluginId: string | null;
   settingsLocation: SettingsPageLocation;
   onSettingsNavigate(location: SettingsPageLocation): void;
+  onChatInWorktree?(projectId: string, worktree: WorkspaceWorktree): Promise<void>;
   setActiveView: Dispatch<SetStateAction<MainView>>;
   setDraft: SetChatComposerDraft;
   capabilitySelectionRequest: ChatCapabilitySelectionRequest | null;
   startCurrentThreadReview: (
     target: ReviewTarget,
     modelSelection?: RuntimeConfiguredModelReference,
-    workspaceMode?: CreateThreadInput['workspaceMode'],
+    workspace?: CreateThreadWorkspaceInput,
   ) => Promise<unknown>;
   workspacePanels: DesktopWorkspacePanelsState;
   onSelectSkillForChat(skillId: string): void;

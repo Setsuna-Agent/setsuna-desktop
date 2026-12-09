@@ -8,7 +8,9 @@ import type { ReactNode, RefObject } from 'react';
 import { useI18n } from '../shared/i18n/I18nProvider.js';
 
 export type { TerminalWorkspacePanelHost };
-export { TerminalActionsHostProvider, type TerminalActionsHost } from '@setsuna-desktop/feature-terminal/renderer';
+export {
+  TerminalActionsHostProvider, TerminalProjectActionSettings, useTerminalActionsHost, type TerminalActionsHost,
+} from '@setsuna-desktop/feature-terminal/renderer';
 
 export function TerminalFeatureActions({ projectId, projectName, menuAnchorRef }: {
   projectId: string;

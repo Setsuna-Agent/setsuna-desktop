@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { parsePluginMentions, pluginMentionText, type DesktopRuntimeClient, type RuntimeThread, type WorkspaceProject } from '@setsuna-desktop/contracts';
+import { parsePluginMentions, pluginMentionText, type DesktopRuntimeClient, type RuntimeThread, type WorkspaceProject, type WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { browserTabMentionText } from '@setsuna-desktop/feature-browser/contracts';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { useDesktopNavigation } from '../../../../src/app/controller/useDesktopN
 import { RuntimeClientError } from '../../../../src/services/runtime-client/runtimeClientErrors.js';
 import type { MainView } from '../../../../src/app/types.js';
 import { chatComposerTargetIdentity, useChatComposerSession } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
+import { useChatStarterLocation } from '../../../../src/features/chat/hooks/useChatStarterLocation.js';
 import { useChatTurnActions } from '../../../../src/features/chat/hooks/useChatTurnActions.js';
 import { desktopWorkspaceBrowserPanelInstances, useDesktopWorkspacePanelSession } from '../../../../src/features/workspace/hooks/useDesktopWorkspacePanelSession.js';
 import { addPanelToSlotState, createBrowserPanel } from '../../../../src/features/workspace/model.js';
@@ -50,7 +51,11 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
       }, reloadThreads,
       setActiveTurnId, setCurrentThread, setDraft: composer.setDraft, setError: vi.fn(), terminalTurnIdsRef,
     });
-    return { navigation, activeView, currentThread, activeProjectId, newThreadDraftId, composer, actions, setCurrentThread };
+    const starter = useChatStarterLocation({
+      identity: composer.composerKey, draftLocation: composer.starterLocation, canCreateWorktree: Boolean(activeProjectId),
+      hasThread: Boolean(currentThread), onSend: actions.sendInput,
+    });
+    return { navigation, activeView, currentThread, activeProjectId, newThreadDraftId, composer, actions, starter, setCurrentThread };
   });
   return { ...hook, getThread, createThread, sendTurn, reloadThreads, confirmDiscardProjectFile };
 }
@@ -129,6 +134,33 @@ it('creates the app conversation only on send, using the project and location se
   expect(result.current.composer.draft).toBe('Original project input');
   await act(() => result.current.navigation.startGlobalThread());
   expect(result.current.composer.draft).toBe('Original projectless input');
+});
+
+it('opens an isolated home draft for a worktree and binds the conversation when the first message is sent', async () => {
+  const { result, createThread, sendTurn } = setupAutomationNavigation(null, 'project');
+  const worktree: WorkspaceWorktree = {
+    id: 'worktree_checkout', branch: 'feature', gitRoot: '/checkouts/feature', path: '/checkouts/feature', head: 'abc123', canRemove: true,
+  };
+  act(() => result.current.composer.setDraft('Keep the original project draft'));
+  await act(() => result.current.navigation.changeView('settings'));
+  await act(() => result.current.navigation.startProjectThread('project', () =>
+    result.current.composer.initializeNewThreadDraft('project', '', worktree)));
+  const worktreeDraftId = result.current.newThreadDraftId;
+  expect(result.current.activeView).toBe('chat');
+  expect(result.current.currentThread).toBeNull();
+  expect(result.current.composer.draft).toBe('');
+  expect(result.current.starter.selection.value).toBe(worktree);
+  expect(createThread).not.toHaveBeenCalled();
+
+  act(() => result.current.composer.setDraft('Use the selected checkout'));
+  await act(() => result.current.navigation.startProjectThread('project'));
+  expect(result.current.composer.draft).toBe('Keep the original project draft');
+  expect(result.current.starter.selection.value).toBe('local');
+  await act(() => result.current.navigation.startProjectThread('project', worktreeDraftId));
+  await act(async () => expect(await result.current.starter.sendInput()).toBe(true));
+
+  expect(createThread).toHaveBeenCalledExactlyOnceWith({ projectId: 'project', existingWorktreeId: worktree.id });
+  expect(sendTurn).toHaveBeenCalledExactlyOnceWith('created', expect.objectContaining({ input: 'Use the selected checkout' }));
 });
 
 it('ignores a pending app draft navigation after another conversation is selected', async () => {

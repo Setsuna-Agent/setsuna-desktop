@@ -1,7 +1,7 @@
 import { ToastNotice, TextField, Button, Popover } from '@setsuna-desktop/renderer-ui';
 
-import type { WorkspaceProject } from '@setsuna-desktop/contracts';
-import { Check, GitBranch, Plus, Search } from 'lucide-react';
+import { workspacePathName, type WorkspaceProject } from '@setsuna-desktop/contracts';
+import { Check, GitBranch, Plus, Search, Split } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DesktopReviewBridge,
@@ -20,6 +20,7 @@ export function ConversationGitControls({
   reviewError,
   reviewLoading,
   reviewState,
+  worktreeRoot: boundWorktreeRoot,
   onReviewRefresh,
 }: {
   activeProject?: WorkspaceProject;
@@ -27,6 +28,7 @@ export function ConversationGitControls({
   reviewError: string | null;
   reviewLoading: boolean;
   reviewState: DesktopReviewState | null;
+  worktreeRoot?: string;
   onReviewRefresh?: () => void | Promise<void>;
 }) {
   const { bridge, translate: t } = useReviewRendererHost();
@@ -42,7 +44,7 @@ export function ConversationGitControls({
   const projectStateKey = activeProject ? `${activeProject.id}:${workspaceRoot}` : '';
   const hasGit = Boolean(reviewState?.isGitRepository);
   const branchLocked = reviewState?.isWorktree === true;
-  const currentBranch = branchLocked ? 'HEAD' : reviewState?.currentBranch || 'HEAD';
+  const currentBranch = reviewState?.currentBranch || 'HEAD';
   const currentBranchLabel = reviewLoading
     ? t('feature.review.git.loading')
     : reviewState
@@ -68,7 +70,22 @@ export function ConversationGitControls({
     setError(null);
   }, [branchRequests, projectStateKey]);
 
-  if (!workspaceRoot || (reviewState && !reviewState.isGitRepository)) return null;
+  if (!workspaceRoot) return null;
+
+  const worktreeRoot = boundWorktreeRoot ??
+    (branchLocked && reviewState?.workspaceRoot === workspaceRoot ? reviewState.gitRoot : null);
+  if (variant === 'overview' && worktreeRoot) {
+    return (
+      <div className="chat-conversation-overview-panel__row chat-conversation-overview-panel__row--static chat-conversation-git__overview-row">
+        <span className="chat-conversation-overview-panel__icon"><Split size={14} aria-hidden="true" /></span>
+        <span className="chat-conversation-overview-panel__label">{t('feature.review.git.worktree')}</span>
+        <span className="chat-conversation-overview-panel__meta" title={worktreeRoot}>
+          <span className="chat-conversation-git__value">{workspacePathName(worktreeRoot)}</span>
+        </span>
+      </div>
+    );
+  }
+  if (reviewState && !reviewState.isGitRepository) return null;
 
   const closeBranchCreate = () => {
     setCreatingBranch(false);
@@ -158,19 +175,19 @@ export function ConversationGitControls({
           type="button"
           className={variant === 'compact'
             ? 'sd-picker-trigger'
-            : 'chat-conversation-overview-panel__row chat-conversation-git__branch-row'}
+            : 'chat-conversation-overview-panel__row chat-conversation-git__overview-row'}
           disabled={branchLocked || !hasGit || reviewLoading || Boolean(busyAction)}
           aria-label={`${t('feature.review.git.branch')}: ${currentBranchLabel}`}
           title={reviewState ? currentBranch : reviewError ?? undefined}
         >
           {variant === 'compact' ? <>
             <GitBranch size={14} aria-hidden="true" />
-            <span className="chat-conversation-git__branch-name">{currentBranchLabel}</span>
+            <span className="chat-conversation-git__value">{currentBranchLabel}</span>
           </> : <>
             <span className="chat-conversation-overview-panel__icon"><GitBranch size={14} /></span>
             <span className="chat-conversation-overview-panel__label">{t('feature.review.git.branch')}</span>
             <span className="chat-conversation-overview-panel__meta">
-              <span className="chat-conversation-git__branch-name">{currentBranchLabel}</span>
+              <span className="chat-conversation-git__value">{currentBranchLabel}</span>
             </span>
           </>}
         </Button>

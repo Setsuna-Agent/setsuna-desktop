@@ -56,7 +56,13 @@ import type {
   WorkspaceEntrySearchOptions,
   WorkspaceStatus,
   WorkspaceStatusQuery,
+  WorkspaceWorktree,
+  WorkspaceWorktreeSetup,
+  WorkspaceWorktreeSetupUpdate,
 } from './workspace.js';
+import type {
+  WorkspaceWorktreeArchive, WorkspaceWorktreeEnvironment, WorkspaceWorktreeSettings, WorkspaceWorktreeSettingsState, WorktreeSettingState,
+} from './workspace/worktree-settings.js';
 
 export type RuntimeHealth = {
   ok: true;
@@ -124,6 +130,17 @@ export type DesktopRuntimeClient = {
   getConfig(): Promise<RuntimeConfigState>;
   saveConfig(input: RuntimeConfigInput): Promise<RuntimeConfigState>;
   listProjects(): Promise<WorkspaceProjectList>;
+  listProjectWorktrees(projectId: string): Promise<WorkspaceWorktree[]>;
+  createProjectWorktree(projectId: string): Promise<{ id: string }>;
+  removeProjectWorktree(projectId: string, worktreeId: string): Promise<void>;
+  listProjectWorktreeArchives(projectId: string): Promise<WorkspaceWorktreeArchive[]>;
+  restoreProjectWorktree(projectId: string, worktreeId: string): Promise<void>;
+  getProjectWorktreeSettings(projectId: string): Promise<WorkspaceWorktreeSettingsState>;
+  saveProjectWorktreeSettings(projectId: string, input: WorktreeSettingState<WorkspaceWorktreeSettings>): Promise<WorkspaceWorktreeSettingsState>;
+  getProjectWorktreeEnvironment(projectId: string): Promise<WorktreeSettingState<WorkspaceWorktreeEnvironment>>;
+  saveProjectWorktreeEnvironment(projectId: string, input: WorktreeSettingState<WorkspaceWorktreeEnvironment>): Promise<WorktreeSettingState<WorkspaceWorktreeEnvironment>>;
+  getProjectWorktreeSetup(projectId: string): Promise<WorkspaceWorktreeSetup>;
+  setProjectWorktreeSetup(projectId: string, input: WorkspaceWorktreeSetupUpdate): Promise<WorkspaceWorktreeSetup>;
   listUnavailableProjectRootIds(projectId: string): Promise<string[]>;
   addProject(input: AddWorkspaceProjectInput): Promise<WorkspaceProject>;
   updateProject(projectId: string, input: UpdateWorkspaceProjectInput): Promise<WorkspaceProject>;

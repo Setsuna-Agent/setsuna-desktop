@@ -34,7 +34,7 @@ import { compatToolDefinitions } from './pc-local-tool-compat-definitions.js';
 import { shellPermissionBlockReason } from './pc-local-tool-shell-policy.js';
 import { shellResultMetadata } from './pc-local-tool-shell-output.js';
 import { gitInspectDefinition, inspectGit } from './pc-local-tool-git-inspect.js';
-import { resolveReadablePath } from './pc-local-tool-paths.js';
+import { realPathIfExists, resolveReadablePath } from './pc-local-tool-paths.js';
 import { canonicalFilesystemRoots, pathWithinRoot } from '../../../security/workspace-path-policy.js';
 import * as pcTools from './pc-local-tools.js';
 
@@ -453,6 +453,12 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
         projectState.turnFileStates.delete(`${context.threadId}\0${context.turnId}`);
       }
     }));
+  }
+
+  hasRunningShellInDirectory(directory: string): boolean {
+    // Shells from other conversations can also use this checkout as their working directory.
+    return [...this.shellProcessStore.sessions.values()].some(({ closed, cwd }) =>
+      !closed && pathWithinRoot(realPathIfExists(cwd), directory));
   }
 
   async listBackgroundShellProcesses(threadId: string): Promise<RuntimeBackgroundShellProcess[]> {

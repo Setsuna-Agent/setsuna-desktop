@@ -63,7 +63,7 @@ function Harness({ client, project, runAction }: {
   const [draft, setDraft] = useState('');
   return <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}><ToastProvider>
     <RendererPluginTestHost slots={slots}>
-      <TerminalActionsHostProvider host={{ projects: project ? [project] : [], platform: 'darwin', runAction, openSettings: noop }}>
+      <TerminalActionsHostProvider host={{ platform: 'darwin', runAction, openSettings: noop }}>
         <AppTopbarActions activeView="chat" bottomPanelVisible={false} sidePanelVisible={false}
           conversationOverviewVisible={visible} onToggleConversationOverview={() => setVisibility(visible ? 'hidden' : 'shown')}
           onToggleBottomTerminal={noop} onToggleSidePanel={noop} />

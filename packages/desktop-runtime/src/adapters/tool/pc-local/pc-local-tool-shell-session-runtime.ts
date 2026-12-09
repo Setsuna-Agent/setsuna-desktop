@@ -1,4 +1,3 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import {
   accessSync,
   existsSync,
@@ -11,6 +10,7 @@ import path from 'node:path';
 import { parseRipgrepCommand, runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
 import type { SandboxExecutionPlan } from '../../../ports/sandbox-execution-plan.js';
 import type { ShellSandboxProvider } from '../../../ports/shell-sandbox-provider.js';
+import { killChildProcess } from '../../../utils/child-process-tree.js';
 import {
   MAX_SHELL_BUFFER_CHARS,
   MAX_SHELL_PROGRESS_CHARS,
@@ -35,6 +35,8 @@ import {
   sleep,
   truncateMiddle,
 } from './pc-local-tool-utils.js';
+
+export { killChildProcess, windowsProcessTreeKillArgs } from '../../../utils/child-process-tree.js';
 
 export async function createShellSessionTempDirectory(
   sandboxPlan: SandboxExecutionPlan,
@@ -473,51 +475,6 @@ export function terminateShellSession(
     );
     session.killTimer.unref?.();
   }
-}
-
-export function killChildProcess(child: ChildProcess, childSignal: NodeJS.Signals): void {
-  if (process.platform === 'win32' && child.pid) {
-    try {
-      const args = windowsProcessTreeKillArgs(child.pid, childSignal);
-      const killer = spawn('taskkill', args, {
-        shell: false,
-        stdio: 'ignore',
-        windowsHide: true,
-      });
-      killer.on('error', () => {
-        try {
-          child.kill(childSignal);
-        } catch {
-          // 进程可能已经退出。
-        }
-      });
-      return;
-    } catch {
-      // 回退到直接终止包装进程。
-    }
-  }
-  try {
-    if (process.platform !== 'win32' && child.pid) {
-      process.kill(-child.pid, childSignal);
-      return;
-    }
-  } catch {
-    // 回退到下方逻辑，终止直接子进程。
-  }
-  try {
-    child.kill(childSignal);
-  } catch {
-    // 进程可能已经退出。
-  }
-}
-
-export function windowsProcessTreeKillArgs(
-  pid: number,
-  _childSignal: NodeJS.Signals,
-): string[] {
-  // Windows has no graceful POSIX signal for a whole process tree. Without
-  // /f, cmd.exe can exit first and leave its long-running children orphaned.
-  return ['/pid', String(pid), '/t', '/f'];
 }
 
 function boundedProgressText(value: string): string {

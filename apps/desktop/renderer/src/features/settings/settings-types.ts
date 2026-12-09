@@ -5,6 +5,7 @@ export type CoreSettingsSectionId =
   | 'shortcuts'
   | 'personalization'
   | 'taskModels'
+  | 'worktrees'
   | 'archives'
   | 'storage'
   | 'runtime'

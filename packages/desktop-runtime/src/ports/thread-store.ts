@@ -31,7 +31,7 @@ export type ThreadStorePatch = Omit<ThreadPatch, 'modelSelection'> & {
   modelBinding?: RuntimeThreadModelBinding;
 };
 
-export type ThreadStoreCreateInput = Omit<CreateThreadInput, 'workspaceMode'> & {
+export type ThreadStoreCreateInput = Omit<CreateThreadInput, 'workspaceMode' | 'existingWorktreeId'> & {
   workspaceId?: string;
   kind?: NonNullable<RuntimeThreadSummary['kind']>;
   featureId?: string;

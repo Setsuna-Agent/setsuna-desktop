@@ -2,6 +2,7 @@ import type { ForkThreadInput, RuntimeMessage, RuntimeThread } from '@setsuna-de
 import type { CreatedWorkspaceFork } from '../../ports/workspace-fork.js';
 import type { RuntimeContainer } from '../runtime-factory.js';
 import { RuntimeUseCaseError } from './errors.js';
+import { assertProjectStillBound, requireWorktreeProject, scheduleWorktreeCleanup } from './workspace-worktrees.js';
 import { copyRuntimeMessagesToThread } from './thread-copy.js';
 import type { ForkFileChangeRelocation } from './thread-fork-file-changes.js';
 import { runtimeMessagesThroughMessage } from './thread-fork-history.js';
@@ -11,6 +12,7 @@ export async function forkRuntimeThread(
   runtime: RuntimeContainer,
   threadId: string,
   input: ForkThreadInput,
+  signal?: AbortSignal,
 ): Promise<RuntimeThread> {
   if (!input || typeof input.messageId !== 'string' || !input.messageId.trim()
     || (input.target !== 'workspace' && input.target !== 'worktree')) {
@@ -27,18 +29,25 @@ export async function forkRuntimeThread(
     let fileChangeRelocation: ForkFileChangeRelocation | undefined;
     try {
       if (input.target === 'worktree') {
+        const owner = source.projectId ? await requireWorktreeProject(runtime, source.projectId) : undefined;
         const environment = await runtime.environmentResolver.resolve({
           projectId: source.projectId, workspaceId: source.workspaceId, threadId, threadCreatedAt: source.createdAt,
         });
         if (!environment.repository) throw new RuntimeUseCaseError('invalid_request', 'A Git workspace is required to create a worktree.');
-        const { project } = await runtime.workspaceProjects.getStatus(source.workspaceId ?? source.projectId);
+        const project = source.workspaceId || !owner
+          ? (await runtime.workspaceProjects.getStatus(source.workspaceId, source.projectId)).project : owner;
         worktree = await runtime.workspaceFork.createWorktree(environment.cwd,
-          project && source.projectId ? { ...project, id: source.projectId } : project);
+          project && owner ? { ...project, id: owner.id } : project, signal);
+        if (owner) await assertProjectStillBound(runtime, owner);
+        signal?.throwIfAborted();
         fileChangeRelocation = { sourceRoot: environment.cwd, destinationRoot: worktree.path,
           sharedRoots: (environment.workspaceRoots ?? []).filter((root) => root !== environment.workspaceRoot),
         };
       }
-      return await copyRuntimeThread(runtime, source, messages, { workspaceId: worktree?.workspaceId, fileChangeRelocation });
+      const thread = await copyRuntimeThread(runtime, source, messages, { workspaceId: worktree?.workspaceId, fileChangeRelocation });
+      worktree?.publish();
+      if (worktree && source.projectId) scheduleWorktreeCleanup(runtime, source.projectId, worktree.workspaceId);
+      return thread;
     } catch (error) {
       // The new workspace has never been handed to the user, so only its own resources
       // may be removed. Successful worktrees keep their files independently of chats.

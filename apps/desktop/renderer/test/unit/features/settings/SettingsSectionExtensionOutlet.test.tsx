@@ -33,6 +33,13 @@ import { BrowserSettingsPage } from '../../../../../../../packages/features/brow
 import { BrowserSettingsNavigationProvider } from '../../../../../../../packages/features/browser/src/renderer/settings/context.js';
 import { translateBrowserMessage, type BrowserTranslate } from '../../../../../../../packages/features/browser/src/renderer/messages.js';
 
+const worktreeSettings = { client: {
+  listProjectWorktrees: vi.fn(), getWorkspaceStatus: vi.fn(), createProjectWorktree: vi.fn(), removeProjectWorktree: vi.fn(),
+  listProjectWorktreeArchives: vi.fn(), restoreProjectWorktree: vi.fn(),
+  getProjectWorktreeSettings: vi.fn(), saveProjectWorktreeSettings: vi.fn(),
+  getProjectWorktreeEnvironment: vi.fn(), saveProjectWorktreeEnvironment: vi.fn(),
+}, projects: [] };
+
 describe('SettingsSectionExtensionOutlet', () => {
   afterEach(cleanup);
 
@@ -44,6 +51,7 @@ describe('SettingsSectionExtensionOutlet', () => {
       <RendererKernelProvider runtime={runtime}>
         <RendererRootSingleSlot slot={settingsFixtureHostSlot} props={{ children: (
           visible ? <SettingsPage archivedThreads={[]} config={null} location={location} onNavigate={navigate} onSaveRuntimePreferences={vi.fn()}
+            worktreeSettings={worktreeSettings}
             onDeleteAllArchivedThreads={vi.fn()} onDeleteArchivedThread={vi.fn()} onRestoreArchivedThread={vi.fn()} /> : null
         ) }} />
       </RendererKernelProvider></PageSessionProvider>;
@@ -103,6 +111,7 @@ describe('SettingsSectionExtensionOutlet', () => {
         <button onClick={() => setActiveView('chat')}>Open conversation</button>
         <RendererRootSingleSlot slot={settingsFixtureHostSlot} props={{ children: activeView === 'settings' ? (
           <SettingsPage archivedThreads={[]} config={null} location={settingsLocation} onNavigate={setSettingsLocation}
+            worktreeSettings={worktreeSettings}
             onSaveRuntimePreferences={vi.fn()} onDeleteAllArchivedThreads={vi.fn()}
             onDeleteArchivedThread={vi.fn()} onRestoreArchivedThread={vi.fn()} />
         ) : <span>Conversation</span> }} />

@@ -171,11 +171,14 @@ export function SettingsSection({ children, className = '', featureId }: Setting
   );
 }
 
-export function SettingsGroup({ children, className = '', title }: SettingsGroupProps) {
+export function SettingsGroup({ action, children, className = '', title }: SettingsGroupProps) {
   return (
     <div className={classNames('chat-user-settings__section-block', 'sd-settings-group-block', className)}>
-      {title ? <div className="chat-user-settings__group-title sd-settings-group-title">{title}</div> : null}
-      <div className="chat-user-settings__group sd-settings-group">{children}</div>
+      {title ? <div className={classNames('chat-user-settings__group-title sd-settings-group-title', action ? 'sd-form-row' : '')}>
+        {title}
+        {action}
+      </div> : null}
+      {children != null && <div className="chat-user-settings__group sd-settings-group">{children}</div>}
     </div>
   );
 }
