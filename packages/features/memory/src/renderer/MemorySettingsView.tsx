@@ -275,9 +275,7 @@ function MemoryModelSelect({
   ui: SettingsViewUi;
   value: Readonly<{ providerId: string; modelId: string }> | null;
 }>) {
-  const { Row, SelectField } = ui;
-  const selected = referenceValue(value);
-  const available = !selected || options.some((option) => referenceValue(option) === selected);
+  const { ModelPicker, Row } = ui;
   return (
     <Row
       label={label}
@@ -285,27 +283,15 @@ function MemoryModelSelect({
         ? `${description} ${translate('feature.memory.settings.modelEmpty')}`
         : description}
     >
-      <SelectField
+      <ModelPicker
         aria-label={label}
         disabled={disabled}
-        value={selected}
-        onValueChange={(nextValue) => {
-          const option = options.find((candidate) => referenceValue(candidate) === nextValue);
-          onChange(option ? { providerId: option.providerId, modelId: option.modelId } : null);
-        }}
-      >
-        <option value="">{fallback}</option>
-        {!available ? (
-          <option value={selected} disabled>
-            {translate('feature.memory.settings.modelUnavailable')}
-          </option>
-        ) : null}
-        {options.map((option) => (
-          <option key={referenceValue(option)} value={referenceValue(option)}>
-            {option.providerName} · {option.modelName || option.modelCode}
-          </option>
-        ))}
-      </SelectField>
+        defaultLabel={fallback}
+        unavailableLabel={translate('feature.memory.settings.modelUnavailable')}
+        models={options}
+        value={value}
+        onChange={onChange}
+      />
     </Row>
   );
 }
@@ -348,10 +334,6 @@ function MemoryPreviewCard({
       <pre>{item.preview}</pre>
     </article>
   );
-}
-
-function referenceValue(reference: Readonly<{ providerId: string; modelId: string }> | null): string {
-  return reference ? JSON.stringify([reference.providerId, reference.modelId]) : '';
 }
 
 function errorMessage(error: unknown): string {

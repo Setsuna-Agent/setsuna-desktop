@@ -112,6 +112,8 @@ export type SettingsModelOption = Readonly<{
 export type SettingsModelPickerProps = Readonly<{
   'aria-label': string;
   className?: string;
+  /** A null selection either inherits a model or leaves the task unconfigured. */
+  defaultKind?: 'inherit' | 'empty';
   defaultLabel: string;
   disabled?: boolean;
   models: readonly SettingsModelOption[];
@@ -162,8 +164,7 @@ export type CheckboxProps = Omit<
   onClick?: MouseEventHandler<HTMLLabelElement>;
 }>;
 
-export type SettingsNavigationRowProps = Readonly<{
-  disabled?: boolean;
+export type SettingsNavigationRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'onClick' | 'type'> & Readonly<{
   icon?: ReactNode;
   label: ReactNode;
   onClick(): void;
@@ -197,6 +198,8 @@ export type SettingsPageHeadingProps = Readonly<{
 export type SettingsPageLayoutProps = SettingsPageHeadingProps & Readonly<{
   children: ReactNode;
   parent?: Readonly<{ label: string; onBack(): void }>;
+  /** Stable identity for scroll restoration when the displayed title can change. */
+  scrollId?: string;
   /** Keep the breadcrumb title when the content supplies its own heading. */
   showHeading?: boolean;
 }>;

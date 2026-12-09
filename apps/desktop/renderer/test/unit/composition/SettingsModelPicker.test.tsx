@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 
 import type { ProviderConfigState } from '@setsuna-desktop/contracts';
+import { DEFAULT_MEMORY_PREFERENCES, type MemorySettingsState } from '@setsuna-desktop/feature-memory/contracts';
+import { MemoryTaskModelSettingsView, type MemoryClient } from '@setsuna-desktop/feature-memory/renderer';
 import { useModelProviderSnapshot } from '@setsuna-desktop/feature-model-provider/renderer';
 import type { VisionRecognitionSettingsState } from '@setsuna-desktop/feature-vision-recognition/contracts';
 import { VisionRecognitionSettingsView, type VisionRecognitionClient } from '@setsuna-desktop/feature-vision-recognition/renderer';
@@ -61,6 +63,59 @@ it('keeps vision choices restricted to runtime availability and saves selection 
   await waitFor(() => expect(client.updateSettings).toHaveBeenLastCalledWith({ expectedRevision: 4, selection: null }));
   expect(client.updateSettings).toHaveBeenCalledTimes(2);
   expect(client.testModel).not.toHaveBeenCalled();
+});
+
+it('clears a model search in place and saves memory extraction and consolidation independently', async () => {
+  vi.mocked(useModelProviderSnapshot).mockReturnValue({
+    state: null, confirmedState: null, saveError: null, error: null, loading: false,
+    catalog: null, refreshingCatalogProviderId: null, catalogError: null, proxyServers: [],
+  });
+  let state: MemorySettingsState = {
+    value: DEFAULT_MEMORY_PREFERENCES,
+    revision: 3,
+    availableModels: [
+      { providerId: 'a', providerName: 'Alpha service', modelId: 'shared', modelName: 'Alpha model', modelCode: 'alpha-code' },
+      { providerId: 'b', providerName: 'Beta service', modelId: 'shared', modelName: 'Beta model', modelCode: 'beta-code' },
+    ],
+  };
+  const client: MemoryClient = {
+    readSettings: async () => state,
+    updateSettings: vi.fn(async ({ expectedRevision, patch }) => {
+      expect(expectedRevision).toBe(state.revision);
+      state = { ...state, revision: state.revision + 1, value: { ...state.value, ...patch } };
+      return state;
+    }),
+    preview: vi.fn(), delete: vi.fn(), clear: vi.fn(),
+  };
+  const user = userEvent.setup({ skipHover: true });
+  render(<MemoryTaskModelSettingsView client={client} translate={(key) => key} ui={settingsViewUi} />);
+  const extraction = screen.getByRole<HTMLButtonElement>('button', { name: 'feature.memory.settings.extractionModel' });
+  const consolidation = screen.getByRole<HTMLButtonElement>('button', { name: 'feature.memory.settings.consolidationModel' });
+  await waitFor(() => expect(extraction.disabled).toBe(false));
+
+  await user.click(extraction);
+  const search = await screen.findByRole<HTMLInputElement>('textbox', { name: 'chat.model.search' });
+  await user.type(search, 'no matching model');
+  await user.click(screen.getByRole('button', { name: '清空搜索' }));
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  expect(client.updateSettings).not.toHaveBeenCalled();
+  await user.keyboard('BETA-CODE{Enter}');
+  await waitFor(() => expect(consolidation.disabled).toBe(false));
+  expect(client.updateSettings).toHaveBeenLastCalledWith({
+    expectedRevision: 3, patch: { extractionModel: { providerId: 'b', modelId: 'shared' } },
+  });
+
+  await user.click(consolidation);
+  await user.click(await screen.findByRole('menuitem', { name: 'Alpha model' }));
+  await waitFor(() => expect(consolidation.disabled).toBe(false));
+  await user.click(consolidation);
+  await user.click(await screen.findByRole('menuitem', { name: 'feature.memory.settings.followProvider' }));
+  expect(client.updateSettings).toHaveBeenNthCalledWith(2, {
+    expectedRevision: 4, patch: { consolidationModel: { providerId: 'a', modelId: 'shared' } },
+  });
+  expect(client.updateSettings).toHaveBeenNthCalledWith(3, { expectedRevision: 5, patch: { consolidationModel: null } });
+  expect(state.value.extractionModel).toEqual({ providerId: 'b', modelId: 'shared' });
 });
 
 function provider(id: string, name: string, modelName: string, code: string): ProviderConfigState {

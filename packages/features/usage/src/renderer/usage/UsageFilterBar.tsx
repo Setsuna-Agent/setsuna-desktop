@@ -1,4 +1,6 @@
-import { ToastNotice } from '@setsuna-desktop/renderer-ui';
+import { Dropdown, ToastNotice, type MenuItem } from '@setsuna-desktop/renderer-ui';
+import { ChevronDown } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import type { RuntimeUsageBucket, UsageProviderDescriptor } from '../../contracts/index.js';
 import { usageRangeLabel } from './usage-format.js';
 import { isUsageTimePreset, USAGE_TIME_PRESETS, type UsageFilters } from './usageFilters.js';
@@ -13,12 +15,6 @@ type UsageFilterBarProps = {
   providers: readonly UsageProviderDescriptor[];
   onChange: (filters: UsageFilters) => void;
 };
-
-/**
- * 厂商/模型名通常较长，弹出菜单不跟随紧凑的触发器宽度；筛选位于页面右侧，
- * 加宽后的菜单与触发器右缘对齐、向下展开。
- */
-const NAME_MENU = { menuAlign: 'end', menuMinWidth: 260 } as const;
 
 export function UsageFilterBar({
   error,
@@ -59,31 +55,76 @@ export function UsageFilterBar({
             <option key={range} value={range}>{usageRangeLabel(range, t)}</option>
           ))}
         </SelectField>
-        <SelectField
-          aria-label={t('feature.usage.provider')}
-          className="settings-usage-filters__field"
-          {...NAME_MENU}
+        <UsageNameFilter
+          label={t('feature.usage.provider')}
+          allLabel={t('feature.usage.allProviders')}
+          searchLabel={t('feature.usage.searchProviders')}
+          buckets={providerBuckets}
           renderOptionIcon={brandIcon('provider')}
           value={filters.provider}
           onValueChange={(provider) => onChange({ ...filters, provider })}
-        >
-          <option value="">{t('feature.usage.allProviders')}</option>
-          {optionKeys(providerBuckets, filters.provider).map((key) => <option key={key} value={key}>{key}</option>)}
-        </SelectField>
-        <SelectField
-          aria-label={t('feature.usage.model')}
-          className="settings-usage-filters__field"
-          {...NAME_MENU}
+        />
+        <UsageNameFilter
+          label={t('feature.usage.model')}
+          allLabel={t('feature.usage.allModels')}
+          searchLabel={t('feature.usage.searchModels')}
+          buckets={modelBuckets}
           renderOptionIcon={brandIcon('model')}
           value={filters.model}
           onValueChange={(model) => onChange({ ...filters, model })}
-        >
-          <option value="">{t('feature.usage.allModels')}</option>
-          {optionKeys(modelBuckets, filters.model).map((key) => <option key={key} value={key}>{key}</option>)}
-        </SelectField>
+        />
       </div>
       {error ? <ToastNotice message={error} /> : null}
     </div>
+  );
+}
+
+function UsageNameFilter({ label, allLabel, searchLabel, buckets, renderOptionIcon, value, onValueChange }: Readonly<{
+  label: string;
+  allLabel: string;
+  searchLabel: string;
+  buckets: readonly RuntimeUsageBucket[];
+  renderOptionIcon(value: string): ReactNode;
+  value: string;
+  onValueChange(value: string): void;
+}>) {
+  const { translate: t } = useUsageView();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const valueId = useId();
+  const search = query.trim().toLowerCase();
+  const selectedIcon = renderOptionIcon(value);
+  const items: MenuItem[] = optionKeys(buckets, value)
+    .filter((key) => key.toLowerCase().includes(search))
+    .map((key) => ({ key, label: key, icon: renderOptionIcon(key) }));
+  if (allLabel.toLowerCase().includes(search)) items.unshift({ key: '', label: allLabel });
+
+  return (
+    <Dropdown
+      modal
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery('');
+      }}
+      placement="bottomRight"
+      search={{ inputRef: searchRef, label: searchLabel, value: query, onChange: setQuery }}
+      menu={{
+        items: items.length ? items : [{ disabled: true, label: t('feature.usage.noMatchingOptions') }],
+        selectedKeys: [value],
+        onClick: ({ key }) => {
+          if (key !== value) onValueChange(key);
+        },
+      }}
+    >
+      <button type="button" aria-label={label} aria-describedby={valueId}
+        className={`sd-field sd-select-field settings-usage-filters__field${selectedIcon ? ' sd-select-field--with-icon' : ''}${open ? ' is-open' : ''}`}>
+        {selectedIcon ? <span className="sd-select-field__icon" aria-hidden="true">{selectedIcon}</span> : null}
+        <span className="sd-select-field__value" id={valueId}>{value || allLabel}</span>
+        <ChevronDown className="sd-select-field__chevron" size={15} aria-hidden="true" />
+      </button>
+    </Dropdown>
   );
 }
 

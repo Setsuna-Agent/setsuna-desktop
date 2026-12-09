@@ -233,16 +233,17 @@ export function SettingsToggle({
 
 /** The whole row is the hit target for opening a subpage; the trailing chevron is its only affordance. */
 export function SettingsNavigationRow({
-  disabled = false,
+  className = '',
   icon,
   label,
   onClick,
+  ...buttonProps
 }: SettingsNavigationRowProps) {
   return (
-    <button type="button" className="chat-user-settings__row sd-settings-row sd-settings-navigation-row" disabled={disabled} onClick={onClick}>
+    <button {...buttonProps} type="button" className={classNames('chat-user-settings__row sd-settings-row sd-settings-navigation-row', className)} onClick={onClick}>
       <span className="chat-user-settings__row-label sd-settings-row__label">
         {icon}
-        <span>{label}</span>
+        <span className="sd-settings-row__copy">{label}</span>
       </span>
       <ChevronRight className="sd-settings-navigation-row__chevron" size={16} aria-hidden="true" />
     </button>

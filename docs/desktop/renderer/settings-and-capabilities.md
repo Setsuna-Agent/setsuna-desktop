@@ -61,7 +61,7 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 | 文件 | 内容 |
 | --- | --- |
-| `GeneralSettings.tsx` | 主题、字体、缩放、外观与 Windows 关闭窗口行为 |
+| `GeneralSettings.tsx` | 主题、字体偏好（含独立的界面字号和 Markdown 字号）、缩放、外观与 Windows 关闭窗口行为 |
 | `PersonalizationSettings.tsx` | Global prompt、Setsuna style |
 | `RuntimeSettings.tsx` | Approval、permission、developer features、runtime 行为 |
 | `ExperimentalSettings.tsx` | 实验功能开关，以及触发时机、结果使用、用量与关闭行为说明 |
@@ -71,7 +71,7 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 “日志”由 [Diagnostics Feature](../../features/diagnostics.md) 通过 Settings page Slot 注册在系统组，页面和 `useDiagnosticLogs` 位于该 Feature 的 renderer 入口。进入分区时通过注入的窄 preload bridge 读取固定日志路径，打开失败统一通知 Toast；页面不直接访问文件系统，也不扫描或读取日志正文。
 
-Memory 是独立 renderer Feature，但不单独占用设置导航。它在 setup 中通过 `registerSettingsPageExtension(context.ui, ...)` 注册两个 keyed extension，把启用/生成/外部上下文策略和记忆管理入口追加到“个性化”，把抽取/整理模型追加到“专用模型”；preview、delete、clear 和保存状态仍由 Feature 自己持有，`SettingsPage` 不接收任何 Memory 专用 prop。标准 Section/Group/Row、Switch、Select 和 Button 由宿主通过 Slot props 中的 `ui` 注入，因此业务所有权独立不等于信息架构或视觉系统独立。
+Memory 是独立 renderer Feature，设置入口集成到现有分区。它在 setup 中通过 `registerSettingsPageExtension(context.ui, ...)` 注册两个 keyed extension，把启用、生成、外部上下文策略和记忆管理入口追加到“个性化”，把提取和整理模型追加到“专用模型”。预览、删除、清空和保存状态由 Feature 持有。宿主通过 Slot props 中的 `ui` 注入标准 Section、Group、Row、Switch、ModelPicker 和 Button，记忆设置接口提供可用的模型选项。
 
 Updater 通过 Settings extension Slot 填充宿主保留的“关于”分区，由 `UpdaterRendererStateService` 单点订阅 preload 状态。更新下载完成后，Feature 通过 `renderer.shell.topbar.action` 在工作台顶栏显示对应的安装按钮。点击按钮会先确认，选择“稍后”后仍可从顶栏继续安装。
 

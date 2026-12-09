@@ -33,7 +33,7 @@ const noThinking: ChatThinkingControl = {
 };
 
 describe('ChatModelPicker model and thinking selection', () => {
-  it('opens and searches the model submenu entirely with the keyboard, including returning from the list', async () => {
+  it('jumps from a model search to a provider and leaves the full list available for selection', async () => {
     const user = userEvent.setup({ skipHover: true });
     const config = runtimeConfig('provider-a');
     const onSelect = vi.fn();
@@ -45,19 +45,27 @@ describe('ChatModelPicker model and thinking selection', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /^chat.model.label/ })));
     await user.keyboard('{ArrowRight}');
-    const search = await screen.findByRole('textbox', { name: 'chat.model.search' });
+    const search = await screen.findByRole<HTMLInputElement>('textbox', { name: 'chat.model.search' });
     await waitFor(() => expect(document.activeElement).toBe(search));
+    const providerGroup = screen.getByRole('menuitem', { name: 'Model B' }).closest('[role="group"]')!;
+    Object.defineProperty(providerGroup, 'offsetTop', { value: 72 });
     await user.keyboard('Model B');
     expect(screen.queryByRole('menuitem', { name: 'Model A' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Provider A' })).toBeTruthy();
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Model B' }));
     await user.keyboard('{ArrowUp}');
     expect(document.activeElement).toBe(search);
     await user.tab({ shift: true });
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Model B' }));
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(search);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Provider B' }));
     await user.keyboard('{Enter}');
+    expect(search.value).toBe('');
+    expect(providerGroup.parentElement?.scrollTop).toBe(72);
+    expect(screen.getByRole('menuitem', { name: 'Model A' })).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.tab();
+    expect(document.activeElement).toBe(search);
+    await user.keyboard('Model B{Enter}');
     expect(onSelect).toHaveBeenCalledWith('provider-b', 'model-b');
     expect(screen.getByRole('menuitem', { name: /^chat.model.label/ })).toBeTruthy();
 
@@ -90,7 +98,7 @@ describe('ChatModelPicker model and thinking selection', () => {
     expect(onSelect).not.toHaveBeenCalled();
     await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Model B' }));
-    await user.tab();
+    await user.tab({ shift: true });
     expect(document.activeElement).toBe(search);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());

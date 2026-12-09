@@ -15,10 +15,11 @@ export function SettingsPageHeading({ action, description, title }: SettingsPage
 }
 
 /** Shared by Feature-owned settings pages and nested management views. */
-export function SettingsPageLayout({ title, description, action, parent, showHeading = true, children }: SettingsPageLayoutProps) {
+export function SettingsPageLayout({ title, description, action, parent, scrollId, showHeading = true, children }: SettingsPageLayoutProps) {
   const { t } = useI18n();
   const root = useRef<HTMLDivElement>(null);
-  usePageScrollRestoration(`settings:page:${parent?.label ?? ''}:${title}`, root, { closest: '[data-settings-scroll-container]' });
+  const scrollKey = scrollId ?? `${parent?.label ?? ''}:${title}`;
+  usePageScrollRestoration(`settings:page:${scrollKey}`, root, { closest: '[data-settings-scroll-container]' });
   return <div className="sd-settings-page" ref={root}>
     {parent ? <AppRouteBreadcrumb currentLabel={title} onBack={parent.onBack}
       parents={[{ label: t('settings.title') }, { label: parent.label, onClick: parent.onBack }]} /> : null}

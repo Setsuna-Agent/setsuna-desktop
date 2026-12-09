@@ -17,14 +17,14 @@
   background: var(--app-menu-highlight-bg);
 }
 
-.sd-menu-surface :is([role='menuitem'], [role='menuitemcheckbox']) {
+.sd-menu-surface :is(.sd-menu__item, [role='menuitem'], [role='menuitemcheckbox']) {
   min-height: var(--app-menu-item-height);
   padding: 3px 8px;
   font-family: var(--app-font-family);
   line-height: 20px;
 }
 
-.sd-menu-surface :is([role='menuitem'], [role='menuitemcheckbox'], [role='option'], .sd-picker__item) {
+.sd-menu-surface :is(.sd-menu__item, [role='menuitem'], [role='menuitemcheckbox'], [role='option'], .sd-picker__item) {
   border-radius: var(--app-menu-item-radius);
   transition: none;
 }
@@ -49,4 +49,130 @@
   height: 1px;
   margin: 5px 8px;
   background: color-mix(in srgb, var(--app-menu-border) 50%, transparent);
+}
+
+.sd-searchable-menu.sd-menu {
+  --sd-searchable-menu-text-inset: 28px;
+  --sd-searchable-menu-scrollbar-width: var(--chat-scrollbar-width, 6px);
+  --sd-searchable-menu-width: max(300px, calc(var(--radix-dropdown-menu-trigger-width, 0px) * var(--app-page-scale-inverse, 1)));
+  --sd-searchable-menu-gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--sd-searchable-menu-gap);
+  width: var(--sd-searchable-menu-width);
+  min-width: 0;
+  max-width: calc(var(--radix-dropdown-menu-content-available-width, 100vw) * var(--app-page-scale-inverse, 1));
+  max-height: min(360px, calc(var(--radix-dropdown-menu-content-available-height, 70vh) * var(--app-page-scale-inverse, 1)));
+  overflow: hidden;
+}
+
+.sd-searchable-menu.sd-menu:has(> .sd-searchable-menu__rail) {
+  --sd-searchable-menu-rail-width: calc(30px + var(--sd-searchable-menu-scrollbar-width));
+  grid-template-columns: var(--sd-searchable-menu-rail-width) minmax(0, 1fr);
+  width: calc(var(--sd-searchable-menu-width) + var(--sd-searchable-menu-rail-width) + var(--sd-searchable-menu-gap));
+}
+
+.sd-searchable-menu__rail {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-inline-end: 1px solid var(--app-menu-border);
+}
+
+.sd-searchable-menu__jump {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-menu-item-radius);
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.sd-searchable-menu__jump > * {
+  pointer-events: none;
+}
+
+.sd-searchable-menu__jump:is(:hover, :focus) {
+  background: var(--app-menu-highlight-bg);
+}
+
+.sd-searchable-menu__search {
+  position: relative;
+}
+
+.sd-searchable-menu__search .sd-field-shell--search > .sd-field.sd-field--search {
+  padding-inline-start: var(--sd-searchable-menu-text-inset);
+  padding-inline-end: 28px;
+  border: 0;
+}
+
+.sd-searchable-menu__clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 3px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius-xs);
+  background: transparent;
+  color: var(--app-text-muted);
+  cursor: pointer;
+}
+
+.sd-searchable-menu__clear:hover {
+  background: var(--desktop-agent-control-hover-bg);
+  color: var(--app-text);
+}
+
+.sd-searchable-menu__list {
+  position: relative;
+  /* Give the native scrollbar the menu's existing padding, keeping the rows as wide as search. */
+  margin-inline-end: calc(-1 * var(--sd-searchable-menu-scrollbar-width));
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+:is(.sd-searchable-menu__list, .sd-searchable-menu__rail)::-webkit-scrollbar {
+  width: var(--sd-searchable-menu-scrollbar-width);
+}
+
+.sd-searchable-menu__list .sd-menu__item {
+  gap: 4px;
+  font-size: var(--app-ui-font-size, 13px);
+}
+
+.sd-searchable-menu__list .sd-menu__icon {
+  flex: 0 0 16px;
+  justify-content: center;
+}
+
+.sd-searchable-menu__list .sd-menu__label {
+  padding-inline-start: 8px;
+}
+
+.sd-searchable-menu__list .sd-menu__item:not(:has(> .sd-menu__icon)) {
+  padding-inline-start: var(--sd-searchable-menu-text-inset);
+}
+
+.sd-searchable-menu__list .sd-menu__text {
+  overflow-wrap: anywhere;
 }

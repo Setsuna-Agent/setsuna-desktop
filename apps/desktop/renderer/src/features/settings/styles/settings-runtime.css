@@ -3,100 +3,7 @@
 }
 
 .desktop-settings-panel .chat-user-settings__runtime-advanced-section {
-  margin-top: 20px;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-disclosure {
-  display: grid;
-  gap: 0;
-  margin-top: 8px;
-  border: 1px solid var(--chat-settings-divider);
-  border-radius: var(--app-radius-container);
-  background: var(--app-surface);
-  overflow: hidden;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-disclosure[open] {
-  gap: 10px;
-  padding-bottom: 10px;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-summary {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 28px;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 13px 16px;
-  cursor: pointer;
-  list-style: none;
-  transition: background 160ms ease;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-summary:hover {
-  background: var(--desktop-agent-control-hover-bg);
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-summary::-webkit-details-marker {
-  display: none;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-icon,
-.desktop-settings-panel .chat-user-settings__advanced-toggle {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-icon {
-  width: 32px;
-  height: 32px;
-  border: 1px solid color-mix(in srgb, var(--app-text-muted) 16%, var(--chat-settings-divider));
-  border-radius: var(--app-radius-sm);
-  color: var(--app-text-secondary);
-  background: var(--app-surface);
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-copy strong {
-  color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 19px;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-copy small {
-  overflow: hidden;
-  color: var(--app-text-muted);
-  font-size: 11px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-toggle {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--app-radius-sm);
-  color: var(--app-text-muted);
-  background: color-mix(in srgb, var(--app-surface-muted) 72%, transparent);
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-chevron {
-  transition: transform 160ms ease;
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-disclosure[open] .chat-user-settings__advanced-chevron {
-  transform: rotate(90deg);
-}
-
-.desktop-settings-panel .chat-user-settings__advanced-disclosure[open] .chat-user-settings__runtime-advanced {
-  margin: 0 10px;
+  margin-top: 28px;
 }
 
 /* Advanced settings mix generic rows with custom editors. Let each item after
@@ -126,7 +33,7 @@
 .chat-user-settings__runtime-memory-tuning > strong {
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .chat-user-settings__runtime-list-head {
@@ -145,7 +52,7 @@
 .chat-user-settings__runtime-list-copy strong {
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .chat-user-settings__runtime-list-copy small,
@@ -191,7 +98,7 @@
 
 .chat-user-settings__runtime-list-editor--presets .chat-user-settings__runtime-list-copy strong {
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -225,8 +132,8 @@
   align-items: center;
   gap: 7px;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 
@@ -237,7 +144,7 @@
   background: var(--app-surface-subtle);
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
