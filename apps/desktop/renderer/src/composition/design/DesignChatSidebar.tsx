@@ -2,8 +2,8 @@ import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import { designFileKey } from '@setsuna-desktop/feature-design/contracts';
 import type { DesignConversation } from '@setsuna-desktop/feature-design/contracts';
 import { DesignChatFullscreenContext, type DesignChatBinding, type DesignClient } from '@setsuna-desktop/feature-design/renderer';
-import { Button, IconButton, SelectField, useToast } from '@setsuna-desktop/renderer-ui';
-import { Archive, History, MessageCircle, SquarePen } from 'lucide-react';
+import { Button, IconButton, NewChatIcon, SelectField, useToast } from '@setsuna-desktop/renderer-ui';
+import { Archive, History, MessageCircle } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DesignChatRuntime } from './DesignChatHost.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -98,7 +98,7 @@ export default function DesignChatSidebar({ binding, conversations, project, run
 
   return <section className="design-chat-sidebar desktop-side-chat-panel" data-fullscreen={fullscreen || undefined} aria-label={t('feature.design.chat.title')}>
     {fullscreen ? <nav className="design-chat-sidebar__navigation" aria-label={historyLabel}>
-      <Button className="design-chat-sidebar__new" size="small" icon={<SquarePen size={15} aria-hidden="true" />}
+      <Button className="design-chat-sidebar__new" size="small" icon={<NewChatIcon size={15} />}
         title={newLabel} disabled={navigationDisabled} onClick={() => select(null)}>
         <span className="design-chat-sidebar__label">{newLabel}</span>
       </Button>
@@ -117,7 +117,7 @@ export default function DesignChatSidebar({ binding, conversations, project, run
         </optgroup>}
       </SelectField>
       {archiveButton}
-      <IconButton label={newLabel} disabled={navigationDisabled} onClick={() => select(null)}><SquarePen size={15} /></IconButton>
+      <IconButton label={newLabel} disabled={navigationDisabled} onClick={() => select(null)}><NewChatIcon size={15} /></IconButton>
     </header>}
     {selected !== undefined && <DesignConversationPanel conversations={conversations} readOnly={archiving || legacyChats.some((item) => item.id === selected)} binding={binding} project={project} runtime={runtime} threadId={selected}
       reload={reload} onBusy={setBusy} create={async () => {

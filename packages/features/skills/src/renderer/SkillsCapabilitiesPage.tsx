@@ -1,4 +1,4 @@
-import { TextField as UiTextField, Button as UiButton, Switch, usePageSessionState, usePageScrollRestoration } from '@setsuna-desktop/renderer-ui';
+import { TextField as UiTextField, Button as UiButton, RefreshIcon, Switch, usePageSessionState, usePageScrollRestoration } from '@setsuna-desktop/renderer-ui';
 
 import type {
   RuntimeSkillDetail,
@@ -14,7 +14,6 @@ import type {
 import {
   FilePlus2,
   MessageSquare,
-  RefreshCw,
   Save,
   Search,
 } from 'lucide-react';
@@ -131,8 +130,8 @@ export function SkillsCapabilitiesPage({
         <header className="desktop-capabilities-header">
           <div className="desktop-capabilities-title"><h2>{translate('feature.skills.title')}</h2></div>
           <div className="desktop-capabilities-actions">
-            <ui.IconButton label={translate('feature.skills.refresh')} disabled={actions.refreshing} onClick={() => void actions.refresh()}>
-              <RefreshCw size={15} />
+            <ui.IconButton label={translate('feature.skills.refresh')} disabled={actions.refreshing} aria-busy={actions.refreshing} onClick={() => void actions.refresh()}>
+              <RefreshIcon size={15} />
             </ui.IconButton>
             {capabilities ? capabilities.renderCreateMenu({
               buttonLabel: translate('feature.skills.create'),

@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { cn } from './utils.js';
+import { usePrefersReducedMotion } from './motion.js';
 
 export type WheelPickerOption = string | { label: string; value: string };
 
@@ -300,18 +301,4 @@ export function WheelPicker({
       <div aria-hidden="true" className="sd-wheel-picker__fade" />
     </div>
   );
-}
-
-/** 跟随系统的“减少动态效果”，与仓库其他动效组件一致。 */
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(query.matches);
-    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
 }

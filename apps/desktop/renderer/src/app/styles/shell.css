@@ -607,7 +607,7 @@ body.desktop-terminal-resizing .app-workbench {
   overflow: hidden;
 }
 
-.desktop-agent-page--sidebar-collapsed .app-sidebar-slot {
+.desktop-agent-page--sidebar-collapsed .app-sidebar-slot:not([data-sidebar-preview]) {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -631,11 +631,11 @@ body.desktop-terminal-resizing .app-workbench {
     transition: opacity 110ms ease;
   }
 
-  .app-shell[data-sidebar-transition='resize'] > .app-workbench > .app-sidebar-slot {
+  .app-shell[data-sidebar-transition='resize'] > .app-workbench > .app-sidebar-slot:not([data-sidebar-preview]) {
     transition: opacity 130ms ease 70ms, visibility 0s;
   }
 
-  .desktop-agent-page--sidebar-collapsed[data-sidebar-transition='resize'] > .app-workbench > .app-sidebar-slot {
+  .desktop-agent-page--sidebar-collapsed[data-sidebar-transition='resize'] > .app-workbench > .app-sidebar-slot:not([data-sidebar-preview]) {
     transition: opacity 110ms ease, visibility 0s linear var(--app-sidebar-motion-duration);
   }
 

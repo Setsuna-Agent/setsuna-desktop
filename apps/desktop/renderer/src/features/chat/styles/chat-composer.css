@@ -459,15 +459,16 @@
   height: 14px;
   opacity: 0;
   color: var(--app-text-muted);
-  transform: translateX(-2px);
-  transition: width 140ms ease, opacity 120ms ease, transform 140ms ease;
 }
 
 .chat-sender-plan-badge:hover .chat-sender-plan-badge__close,
 .chat-sender-plan-badge:focus-visible .chat-sender-plan-badge__close {
   width: 11px;
   opacity: 0.72;
-  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-sender-plan-badge__close { transition: width 140ms ease, opacity 120ms ease; }
 }
 
 .chat-authorization-switch.sd-button {

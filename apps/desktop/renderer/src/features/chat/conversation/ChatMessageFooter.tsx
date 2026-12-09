@@ -1,6 +1,6 @@
-import { Button, IconSwap, useToast } from '@setsuna-desktop/renderer-ui';
+import { Button, CopyFeedbackIcon, useToast } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeMessage } from '@setsuna-desktop/contracts';
-import { Check, Copy, Download, Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type AppLocale } from '../../../shared/i18n/I18nProvider.js';
 import { copyTextToClipboard } from '../../../shared/lib/clipboard.js';
@@ -60,11 +60,7 @@ export function ChatMessageFooter({
   const actionNodes = (
     <>
       <MessageFooterAction active={copied} disabled={!message.content} label={copied ? t('chat.message.copied') : t('chat.message.copy')} onClick={() => void copyMessage()}>
-        <IconSwap swapKey={copied ? 'copied' : 'copy'}>
-          {copied
-            ? <Check size={14} strokeWidth={1.8} aria-hidden="true" />
-            : <Copy size={14} strokeWidth={1.8} aria-hidden="true" />}
-        </IconSwap>
+        <CopyFeedbackIcon copied={copied} size={14} strokeWidth={1.8} />
       </MessageFooterAction>
       {forkMessageId && message.status !== 'streaming' ? (
         <ChatForkAction messageId={forkMessageId} disabled={actionsDisabled} />

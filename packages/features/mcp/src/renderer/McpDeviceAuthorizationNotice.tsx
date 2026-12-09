@@ -1,6 +1,7 @@
 import type { RuntimeMcpDeviceAuthorization } from '@setsuna-desktop/contracts';
 import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
-import { Check, Copy, ExternalLink, Loader2 } from 'lucide-react';
+import { CopyFeedbackIcon } from '@setsuna-desktop/renderer-ui';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import type { McpTranslate } from './messages.js';
 import { useMcpDeviceAuthorization } from './useMcpDeviceAuthorization.js';
 
@@ -21,7 +22,7 @@ export function McpDeviceAuthorizationNotice({ challenge, syncingTools, openExte
           <div className="desktop-mcp-device-authorization__code-row">
             <code>{challenge.userCode}</code>
             <ui.IconButton label={translate(authorization.copied ? 'feature.mcp.device.copied' : 'feature.mcp.device.copy')} onClick={() => void authorization.copy()}>
-              {authorization.copied ? <Check size={17} /> : <Copy size={17} />}
+              <CopyFeedbackIcon copied={authorization.copied} size={17} />
             </ui.IconButton>
           </div>
           {authorization.error ? <ui.Toast tone="error"

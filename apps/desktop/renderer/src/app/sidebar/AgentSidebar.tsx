@@ -1,12 +1,14 @@
-import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
-import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Button, Dropdown, IconButton, NewChatIcon, Tooltip } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
 import {
+  ArrowDownWideNarrow,
   ChevronDown,
+  Clock3,
+  FolderClosed,
   FolderPlus,
-  SquarePen,
 } from 'lucide-react';
 import {
+  useEffect,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -16,116 +18,123 @@ import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.j
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { AppNavigationIcon } from '../layout/AppNavigationIcon.js';
 import { SidebarCollapsibleContent } from './SidebarCollapsibleContent.js';
+import { SidebarHoverCardGroup } from './SidebarHoverCard.js';
 import { SidebarMenuOpenContext } from './SidebarMenuContext.js';
-import { SidebarThreadList } from './SidebarThreadList.js';
+import { RecentSidebarThreadList, SidebarThreadList } from './SidebarThreadList.js';
 import { PinnedSection } from './PinnedSection.js';
 import { SidebarProjectList, type SidebarProjectListProps } from './SidebarProjectList.js';
 import { useSidebarNavigationHint } from './useSidebarNavigationHint.js';
 import { SidebarOrderProvider } from './SidebarOrderProvider.js';
+import { useSidebarSortMode } from './useSidebarSortMode.js';
 
 export function AgentSidebar({
-  activeProjectId,
-  activeThreadId,
   assistantEntries,
   collapsed = false,
-  runningThreadId,
   activeView,
-  collapsedProjectIds,
-  forceExpandedProjectIds,
   globalThreads,
-  pinnedThreadIds,
   pinnedThreads,
-  pinnedProjectIds,
   pinnedProjects,
-  projectActionMenuId,
   projects,
   projectsCollapsed,
   sessionsCollapsed,
-  threadActionMenuId,
-  threadsByProjectId,
   width,
   maxWidth,
   minWidth,
-  onArchiveThread,
-  onArchiveProject,
+  onCloseMenus,
   onCreateCurrentThread,
   onCreateGlobalThread,
-  onCreateProjectThread,
   onOpenDesign,
-  onEditProject,
-  onRemoveProject,
   onResizeStep,
   onResizeStart,
   onCreateProject,
-  onToggleProjectCollapsed,
-  onSelectThread,
-  onToggleProjectActions,
   onToggleProjectsCollapsed,
   onToggleSessionsCollapsed,
-  onToggleThreadActions,
-  onToggleThreadPin,
-  onToggleProjectPin,
-  threadMenu,
-  onOpenThreadInNewWindow,
-  onRenameThread,
-}: {
-  activeProjectId: string | null;
-  activeThreadId?: string | null;
+  ...projectListProps
+}: SidebarProjectListProps & {
   /** Feature-provided shortcuts below the new chat and design rows. */
   assistantEntries?: ReactNode;
   collapsed?: boolean;
-  runningThreadId?: string | null;
   activeView: 'chat' | 'design' | 'capabilities' | 'pull-requests';
-  collapsedProjectIds: Set<string>;
-  forceExpandedProjectIds: Set<string>;
   globalThreads: RuntimeThreadSummary[];
-  pinnedThreadIds: ReadonlySet<string>;
   pinnedThreads: RuntimeThreadSummary[];
-  pinnedProjectIds: ReadonlySet<string>;
   pinnedProjects: WorkspaceProject[];
-  projectActionMenuId: string | null;
-  projects: WorkspaceProject[];
   projectsCollapsed: boolean;
   sessionsCollapsed: boolean;
-  threadActionMenuId: string | null;
-  threadsByProjectId: Map<string, RuntimeThreadSummary[]>;
   width: number;
   maxWidth: number;
   minWidth: number;
-  onArchiveThread: (thread: RuntimeThreadSummary) => void;
-  onArchiveProject: (project: WorkspaceProject) => void;
+  onCloseMenus: () => void;
   onCreateCurrentThread: () => void;
   onCreateGlobalThread: () => void;
-  onCreateProjectThread: (projectId: string) => void;
   onOpenDesign: () => void;
-  onEditProject: (project: WorkspaceProject) => void;
-  onRemoveProject: (project: WorkspaceProject) => void;
   onResizeStep: (delta: number) => void;
   onResizeStart: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onCreateProject: () => void;
-  onToggleProjectCollapsed: (projectId: string) => void;
-  onSelectThread: (threadId: string) => void;
-  onToggleProjectActions: (projectId: string) => void;
   onToggleProjectsCollapsed: () => void;
   onToggleSessionsCollapsed: () => void;
-  onToggleThreadActions: (threadId: string) => void;
-  onToggleThreadPin: (thread: RuntimeThreadSummary) => void;
-  onToggleProjectPin: (project: WorkspaceProject) => void;
-  threadMenu: ThreadMenuState;
-  onOpenThreadInNewWindow: (threadId: string) => void;
-  onRenameThread: (thread: RuntimeThreadSummary) => void;
 }) {
   const { t } = useI18n();
   const [scrolled, setScrolled] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [recentCollapsed, setRecentCollapsed] = useState(false);
+  const { sortMode, changeSortMode, bodyRef } = useSidebarSortMode(onCloseMenus);
+  const byProject = sortMode === 'project';
   const navigationHint = useSidebarNavigationHint(activeView === 'chat' && !collapsed);
-  const menuOpen = Boolean(threadActionMenuId || projectActionMenuId);
-  const projectListProps: Omit<SidebarProjectListProps, 'projects'> = {
-    pinnedThreadIds, pinnedProjectIds, activeProjectId, activeThreadId, runningThreadId,
-    collapsedProjectIds, forceExpandedProjectIds, projectActionMenuId, threadActionMenuId, threadsByProjectId,
-    onArchiveThread, onArchiveProject, onCreateProjectThread, onEditProject, onRemoveProject,
-    threadMenu, onOpenThreadInNewWindow, onRenameThread, onToggleProjectCollapsed, onSelectThread,
-    onToggleProjectActions, onToggleProjectPin, onToggleThreadActions, onToggleThreadPin,
+  const { activeThreadId, pinnedProjectIds, pinnedThreadIds, projectActionMenuId, threadActionMenuId } = projectListProps;
+  const menuOpen = Boolean(sortMenuOpen || threadActionMenuId || projectActionMenuId);
+  useEffect(() => {
+    // Portalled menus outlive their hidden anchor when a preview is dismissed.
+    if (collapsed && menuOpen) {
+      setSortMenuOpen(false);
+      onCloseMenus();
+    }
+  }, [collapsed, menuOpen, onCloseMenus]);
+  const threadListProps = {
+    menuThreadId: threadActionMenuId,
+    runningThreadId: projectListProps.runningThreadId,
+    selectedThreadId: byProject && projectListProps.activeProjectId ? null : activeThreadId,
+    threadMenu: projectListProps.threadMenu,
+    onArchive: projectListProps.onArchiveThread,
+    onOpenInNewWindow: projectListProps.onOpenThreadInNewWindow,
+    onRename: projectListProps.onRenameThread,
+    onSelect: projectListProps.onSelectThread,
+    onToggleMenu: projectListProps.onToggleThreadActions,
+    onTogglePin: projectListProps.onToggleThreadPin,
   };
+  const unpinnedProjects = byProject ? projects.filter((project) => !pinnedProjectIds.has(project.id)) : [];
+  const newGlobalChat = (
+    <IconButton className="agent-sidebar-icon-button" label={t('app.newChat')} onClick={onCreateGlobalThread}>
+      <NewChatIcon size={14} />
+    </IconButton>
+  );
+  const sortLabel = t('sidebar.sortMode');
+  const createLabel = t(byProject ? 'sidebar.createProject' : 'sidebar.newChat');
+  const CreateIcon = byProject ? FolderPlus : NewChatIcon;
+  const sortActions = <>
+    {/* placement 指对齐边；左边缘对齐让菜单从按钮下方向右展开。 */}
+    <Tooltip title={sortLabel} disabled={sortMenuOpen}>
+      <Dropdown placement="bottomLeft" open={sortMenuOpen} onOpenChange={setSortMenuOpen} menu={{ items: [
+        {
+          key: 'project', label: t('sidebar.sortByProject'), icon: <FolderClosed size={14} aria-hidden="true" />,
+          checked: byProject, onClick: () => changeSortMode('project'),
+        },
+        {
+          key: 'recent', label: t('sidebar.sortByRecent'), icon: <Clock3 size={14} aria-hidden="true" />,
+          checked: !byProject, onClick: () => changeSortMode('recent'),
+        },
+      ] }}>
+        <IconButton className="agent-sidebar-icon-button desktop-agent-sidebar__sort-button" label={sortLabel} title="">
+          <ArrowDownWideNarrow size={14} aria-hidden="true" />
+        </IconButton>
+      </Dropdown>
+    </Tooltip>
+    <ShortcutTooltip commandId={byProject ? 'app.addProject' : 'app.newChat'} label={createLabel}>
+      <Button variant="ghost" className="agent-sidebar-icon-button" aria-label={createLabel}
+        onClick={byProject ? onCreateProject : onCreateCurrentThread}>
+        <CreateIcon size={14} aria-hidden="true" />
+      </Button>
+    </ShortcutTooltip>
+  </>;
 
   const sidebar = (
     <AppSidebar
@@ -136,13 +145,13 @@ export function AgentSidebar({
       data-scrolled={scrolled || undefined}
     >
       <div className="desktop-agent-sidebar__top-actions">
-        <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')} placement="bottom">
+        <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')} placement="right">
           <Button variant="ghost" className="app-sidebar__item" onClick={onCreateCurrentThread}>
-            <SquarePen className="app-sidebar__item-icon" size={16} aria-hidden="true" />
+            <NewChatIcon className="app-sidebar__item-icon" size={16} />
             <span className="app-sidebar__item-label">{t('app.newChat')}</span>
           </Button>
         </ShortcutTooltip>
-        <ShortcutTooltip commandId="app.openDesign" label={t('feature.design.workspace')} placement="bottom">
+        <ShortcutTooltip commandId="app.openDesign" label={t('feature.design.workspace')} placement="right">
           <Button
             variant="ghost"
             className={`app-sidebar__item${activeView === 'design' ? ' is-active' : ''}`}
@@ -156,41 +165,37 @@ export function AgentSidebar({
         {assistantEntries}
       </div>
       <div
+        ref={bodyRef}
         className="desktop-agent-sidebar__body"
         onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
       >
-        <PinnedSection
+        {byProject && <PinnedSection
           projectListProps={projectListProps}
           pinnedProjects={pinnedProjects}
           projects={projects}
           threads={pinnedThreads}
-        />
-        <ProjectSection
-          listProps={projectListProps}
-          projects={projects.filter((project) => !pinnedProjectIds.has(project.id))}
-          projectsCollapsed={projectsCollapsed}
-          showEmpty={projects.length === 0}
-          onCreateProject={onCreateProject}
-          onToggleProjectsCollapsed={onToggleProjectsCollapsed}
-        />
-        <GlobalThreadSection
-          pinnedThreadIds={pinnedThreadIds}
-          activeProjectId={activeProjectId}
-          activeThreadId={activeThreadId}
-          runningThreadId={runningThreadId}
-          globalThreads={globalThreads}
-          sessionsCollapsed={sessionsCollapsed}
-          threadActionMenuId={threadActionMenuId}
-          onArchiveThread={onArchiveThread}
-          onCreateGlobalThread={onCreateGlobalThread}
-          threadMenu={threadMenu}
-          onOpenThreadInNewWindow={onOpenThreadInNewWindow}
-          onRenameThread={onRenameThread}
-          onSelectThread={onSelectThread}
-          onToggleSessionsCollapsed={onToggleSessionsCollapsed}
-          onToggleThreadActions={onToggleThreadActions}
-          onToggleThreadPin={onToggleThreadPin}
-        />
+        />}
+        <SidebarSection
+          titleKey={byProject ? 'sidebar.projects' : 'sidebar.chats'}
+          collapsed={byProject ? projectsCollapsed : recentCollapsed}
+          onToggle={byProject ? onToggleProjectsCollapsed : () => setRecentCollapsed((value) => !value)}
+          actions={sortActions}
+        >
+          {byProject ? (
+            unpinnedProjects.length ? <SidebarProjectList {...projectListProps} projects={unpinnedProjects} />
+              : projects.length === 0 && <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div>
+          ) : (
+            <RecentSidebarThreadList {...threadListProps} projects={projects} pinnedThreadIds={pinnedThreadIds} scrollRoot={bodyRef}
+              globalThreads={globalThreads} threadsByProjectId={projectListProps.threadsByProjectId} />
+          )}
+        </SidebarSection>
+        {byProject && (
+          <SidebarSection titleKey="sidebar.chats" collapsed={sessionsCollapsed} onToggle={onToggleSessionsCollapsed} actions={newGlobalChat}>
+            {globalThreads.length ? (
+              <SidebarThreadList {...threadListProps} variant="global" threads={globalThreads.filter((thread) => !pinnedThreadIds.has(thread.id))} />
+            ) : <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>}
+          </SidebarSection>
+        )}
       </div>
       <AppSidebarResizeHandle
         minWidth={minWidth}
@@ -202,124 +207,31 @@ export function AgentSidebar({
     </AppSidebar>
   );
   return <SidebarOrderProvider>
-    <SidebarMenuOpenContext.Provider value={menuOpen}>{sidebar}</SidebarMenuOpenContext.Provider>
+    <SidebarMenuOpenContext.Provider value={menuOpen || collapsed}>
+      <SidebarHoverCardGroup>{sidebar}</SidebarHoverCardGroup>
+    </SidebarMenuOpenContext.Provider>
   </SidebarOrderProvider>;
 }
 
-function ProjectSection({ projects, listProps, projectsCollapsed, showEmpty, onCreateProject, onToggleProjectsCollapsed }: {
-  projects: WorkspaceProject[];
-  listProps: Omit<SidebarProjectListProps, 'projects'>;
-  projectsCollapsed: boolean;
-  showEmpty: boolean;
-  onCreateProject(): void;
-  onToggleProjectsCollapsed(): void;
+function SidebarSection({ titleKey, collapsed, onToggle, actions, children }: {
+  titleKey: 'sidebar.projects' | 'sidebar.chats';
+  collapsed: boolean;
+  onToggle(): void;
+  actions: ReactNode;
+  children: ReactNode;
 }) {
   const { t } = useI18n();
   return (
     <section className="desktop-agent-sidebar__group">
       <div className="app-sidebar__group-heading">
-        <Button variant="ghost" className="desktop-agent-sidebar__section-title-button" type="button" aria-expanded={!projectsCollapsed} onClick={onToggleProjectsCollapsed}>
-          <span>{t('sidebar.projects')}</span>
-          <ChevronDown className={`desktop-agent-sidebar__section-toggle ${projectsCollapsed ? 'is-collapsed' : ''}`} size={13} />
+        <Button variant="ghost" className="desktop-agent-sidebar__section-title-button" aria-expanded={!collapsed} onClick={onToggle}>
+          <span>{t(titleKey)}</span>
+          <ChevronDown className={`desktop-agent-sidebar__section-toggle ${collapsed ? 'is-collapsed' : ''}`} size={13} />
         </Button>
-        <div className="desktop-agent-sidebar__section-actions">
-          <ShortcutTooltip commandId="app.addProject" label={t('sidebar.createProject')}>
-            <Button variant="ghost"
-              className="agent-sidebar-icon-button"
-              type="button"
-              aria-label={t('sidebar.createProject')}
-              onClick={onCreateProject}
-            >
-              <FolderPlus size={14} />
-            </Button>
-          </ShortcutTooltip>
-        </div>
+        <div className="desktop-agent-sidebar__section-actions">{actions}</div>
       </div>
-      <SidebarCollapsibleContent open={!projectsCollapsed}>
-        {projectsCollapsed ? null : projects.length ? (
-          <SidebarProjectList {...listProps} projects={projects} />
-        ) : showEmpty ? (
-          <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyProjects')}</div>
-        ) : null}
-      </SidebarCollapsibleContent>
-    </section>
-  );
-}
-
-function GlobalThreadSection({
-  pinnedThreadIds,
-  activeProjectId,
-  activeThreadId,
-  runningThreadId,
-  globalThreads,
-  sessionsCollapsed,
-  threadActionMenuId,
-  onArchiveThread,
-  onCreateGlobalThread,
-  threadMenu,
-  onOpenThreadInNewWindow,
-  onRenameThread,
-  onSelectThread,
-  onToggleSessionsCollapsed,
-  onToggleThreadActions,
-  onToggleThreadPin,
-}: {
-  pinnedThreadIds: ReadonlySet<string>;
-  activeProjectId: string | null;
-  activeThreadId?: string | null;
-  runningThreadId?: string | null;
-  globalThreads: RuntimeThreadSummary[];
-  sessionsCollapsed: boolean;
-  threadActionMenuId: string | null;
-  onArchiveThread: (thread: RuntimeThreadSummary) => void;
-  onCreateGlobalThread: () => void;
-  threadMenu: ThreadMenuState;
-  onOpenThreadInNewWindow: (threadId: string) => void;
-  onRenameThread: (thread: RuntimeThreadSummary) => void;
-  onSelectThread: (threadId: string) => void;
-  onToggleSessionsCollapsed: () => void;
-  onToggleThreadActions: (threadId: string) => void;
-  onToggleThreadPin: (thread: RuntimeThreadSummary) => void;
-}) {
-  const { t } = useI18n();
-
-  return (
-    <section className="desktop-agent-sidebar__group">
-      <div className="app-sidebar__group-heading">
-        <Button variant="ghost"
-          className="desktop-agent-sidebar__section-title-button"
-          type="button"
-          aria-expanded={!sessionsCollapsed}
-          onClick={onToggleSessionsCollapsed}
-        >
-          <span>{t('sidebar.chats')}</span>
-          <ChevronDown className={`desktop-agent-sidebar__section-toggle ${sessionsCollapsed ? 'is-collapsed' : ''}`} size={13} />
-        </Button>
-        <div className="desktop-agent-sidebar__section-actions">
-          <IconButton className="agent-sidebar-icon-button" label={t('app.newChat')} onClick={onCreateGlobalThread}>
-            <SquarePen size={14} aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
-      <SidebarCollapsibleContent open={!sessionsCollapsed}>
-        {sessionsCollapsed ? null : globalThreads.length ? (
-          <SidebarThreadList
-            menuThreadId={threadActionMenuId}
-            runningThreadId={runningThreadId}
-            selectedThreadId={!activeProjectId ? activeThreadId : null}
-            threads={globalThreads.filter((thread) => !pinnedThreadIds.has(thread.id))}
-            variant="global"
-            onArchive={onArchiveThread}
-            threadMenu={threadMenu}
-            onOpenInNewWindow={onOpenThreadInNewWindow}
-            onRename={onRenameThread}
-            onSelect={onSelectThread}
-            onToggleMenu={onToggleThreadActions}
-            onTogglePin={onToggleThreadPin}
-          />
-        ) : (
-          <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>
-        )}
+      <SidebarCollapsibleContent key={titleKey} open={!collapsed}>
+        {collapsed ? null : children}
       </SidebarCollapsibleContent>
     </section>
   );

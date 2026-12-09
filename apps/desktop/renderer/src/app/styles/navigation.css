@@ -11,7 +11,7 @@
   align-items: center;
   height: var(--app-sidebar-navigation-height);
   min-width: 0;
-  padding: 2px var(--app-sidebar-gutter) 6px;
+  padding: 2px var(--app-sidebar-gutter) 4px;
   overflow: hidden;
   z-index: 3;
   background: var(--app-sidebar-bg);
@@ -54,37 +54,40 @@
   scrollbar-width: none;
 }
 
-.app-navigation__pinned-items {
-  display: flex;
-  align-items: center;
-  width: max-content;
-  gap: 4px;
-  padding-block: 2px;
+.app-navigation__pinned-items.sd-segmented-control {
+  --app-segment-track-bg: transparent;
+  --app-segment-selected-bg: var(--app-surface-overlay);
+  --app-segment-selected-shadow: var(--app-shadow-card);
+  display: grid;
+  width: 100%;
+  /* Keep the full track measurable when extra pins need scroll arrows. */
+  min-width: max-content;
 }
 
 .app-navigation__pinned-item {
   display: flex;
-  flex: 0 0 auto;
   justify-content: center;
   position: relative;
 }
 
 .app-navigation__pinned-item > .sd-shortcut-tooltip-target {
   display: flex;
+  width: 100%;
 }
 
-.app-navigation__scroll.app-shell-icon-control.sd-button {
-  width: var(--app-navigation-shortcut-size, 18px);
-  min-width: var(--app-navigation-shortcut-size, 18px);
-  height: var(--app-navigation-shortcut-size, 26px);
-}
-
-.app-navigation__shortcuts .app-navigation__trigger.sd-button,
-.app-navigation__pinned-item .app-navigation__button.sd-button {
+.app-navigation__scroll.app-shell-icon-control.sd-button,
+.app-navigation__shortcuts .app-navigation__trigger.sd-button {
   width: var(--app-navigation-shortcut-size, 26px);
   min-width: var(--app-navigation-shortcut-size, 26px);
   height: var(--app-navigation-shortcut-size, 26px);
   border-radius: var(--app-navigation-shortcut-radius, var(--app-toolbar-control-radius));
+}
+
+.app-navigation__pinned-item .app-navigation__button.sd-button {
+  width: 100%;
+  min-width: 36px;
+  height: 28px;
+  border-radius: var(--app-radius-xs);
 }
 
 .app-navigation__pinned-item .app-navigation__button > svg {
@@ -209,8 +212,8 @@
 }
 
 .app-navigation__shortcuts .app-navigation__button.sd-button.is-active:not(:disabled) {
-  color: var(--app-text);
-  background: var(--app-toolbar-control-active-bg);
+  color: color-mix(in srgb, var(--app-primary) 70%, var(--app-text));
+  background: transparent;
 }
 
 .sd-drag-preview .app-navigation__pinned-item .app-navigation__button.sd-button {

@@ -13,6 +13,7 @@ import { hostMessages } from '../../../../src/shared/i18n/messages.js';
 import { PINNED_THREADS_STORAGE_KEY, usePinnedThreads } from '../../../../src/app/sidebar/usePinnedThreads.js';
 import { PINNED_PROJECTS_STORAGE_KEY, usePinnedProjects } from '../../../../src/app/sidebar/usePinnedProjects.js';
 import { useThreadGroups } from '../../../../src/app/sidebar/useThreadGroups.js';
+import { SIDEBAR_SORT_MODE_STORAGE_KEY } from '../../../../src/app/sidebar/sidebarOrder.js';
 import { useAppKeyboardShortcuts } from '../../../../src/app/controller/useAppKeyboardShortcuts.js';
 import { useSidebarThreadNavigation } from '../../../../src/app/controller/useSidebarThreadNavigation.js';
 
@@ -243,6 +244,47 @@ describe('AgentSidebar project actions', () => {
     expect(within(projectNode('Project A')).getByRole('button', { name: 'Conversation 0' })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem(PINNED_THREADS_STORAGE_KEY)!)).toEqual([]);
   });
+
+  it('loads older chats a page at a time and restores an older pinned chat to the first page', ({ onTestFinished }) => {
+    let intersect: (isIntersecting: boolean) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly notify: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() { intersect = (isIntersecting) => this.notify([{ isIntersecting }]); }
+      disconnect() {}
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    localStorage.setItem(SIDEBAR_SORT_MODE_STORAGE_KEY, 'recent');
+    const threads = Array.from({ length: 42 }, (_, index): RuntimeThreadSummary => {
+      const time = new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString();
+      return {
+        id: String(index), title: `Chat ${index}`, projectId: projects[0]!.id, createdAt: time, updatedAt: time,
+        archived: false, messageCount: 0, lastMessagePreview: '',
+      };
+    });
+    const onSelect = vi.fn();
+    const sidebar = createElement(SidebarHarness, { threads, onSelect });
+    const view = render(sidebar);
+    const oldest = threads[0]!;
+    const middle = threads[20]!;
+    const oldestButton = () => screen.getByRole('button', { name: oldest.title });
+
+    act(() => intersect(false));
+    expect(screen.queryByRole('button', { name: middle.title })).toBeNull();
+    act(() => { intersect(true); intersect(true); });
+    fireEvent.click(screen.getByRole('button', { name: middle.title }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(middle.id);
+    expect(screen.queryByRole('button', { name: oldest.title })).toBeNull();
+    act(() => intersect(true));
+    const row = oldestButton().closest<HTMLElement>('.desktop-agent-session')!;
+    fireEvent.click(within(row).getByRole('button', { name: '置顶对话' }));
+
+    view.unmount();
+    render(sidebar);
+    fireEvent.click(oldestButton());
+    expect(onSelect).toHaveBeenLastCalledWith(oldest.id);
+    fireEvent.click(screen.getByRole('button', { name: '取消置顶' }));
+    expect(screen.queryByRole('button', { name: oldest.title })).toBeNull();
+  });
 });
 
 const projects: WorkspaceProject[] = ['A', 'B'].map((name) => ({
@@ -286,6 +328,7 @@ function sidebarProps(project: WorkspaceProject): ComponentProps<typeof AgentSid
     threadActionMenuId: null,
     threadsByProjectId: new Map(),
     width: 240,
+    onCloseMenus: noop,
     onArchiveProject: noop,
     onArchiveThread: noop,
     onCreateCurrentThread: noop,

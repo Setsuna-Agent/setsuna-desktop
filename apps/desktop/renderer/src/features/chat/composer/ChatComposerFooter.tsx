@@ -1,15 +1,11 @@
-import { Button as UiButton, ProgressRing } from '@setsuna-desktop/renderer-ui';
+import { Button as UiButton, CloseIcon, CommandMenuIcon, ProgressRing } from '@setsuna-desktop/renderer-ui';
 import type {
   ProviderConfigState,
   ProviderModelConfig,
   RuntimeConfigState,
 } from '@setsuna-desktop/contracts';
 
-import {
-  LoaderCircle,
-  Plus,
-  X,
-} from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import type {
   ReactNode,
 } from 'react';
@@ -130,12 +126,13 @@ export function ChatComposerFooter({
 
 export function ChatComposerCommandButton({ active, disabled, onOpen, iconSize = 14 }: ChatComposerFooterCommandControl & { iconSize?: number }) {
   const { t } = useI18n();
+  const label = t(active ? 'chat.composer.closeCommands' : 'chat.composer.openCommands');
   return <UiButton variant="ghost"
     className={`chat-sender-icon-button chat-sender-command-button ${active ? 'is-active' : ''}`}
     type="button" disabled={disabled}
-    aria-label={t('chat.composer.openCommands')} title={t('chat.composer.openCommands')}
+    aria-label={label} title={label} aria-haspopup="listbox" aria-expanded={active}
     onMouseDown={(event) => event.preventDefault()} onClick={onOpen}
-  ><Plus size={iconSize} /></UiButton>;
+  ><CommandMenuIcon size={iconSize} open={active} /></UiButton>;
 }
 
 function ChatContextUsageIndicator({ compacting, usage }: {
@@ -248,7 +245,7 @@ function ChatModeBadge({
   return (
     <UiButton variant="ghost" className="chat-sender-plan-badge" type="button" disabled={disabled} aria-label={t('chat.composer.closeBadge', { label })} title={t('chat.composer.closeBadge', { label })} onClick={onClose}>
       <span className="chat-sender-plan-badge__label">{label}</span>
-      <X className="chat-sender-plan-badge__close" size={11} aria-hidden="true" />
+      <CloseIcon className="chat-sender-plan-badge__close" size={11} />
     </UiButton>
   );
 }

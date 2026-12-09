@@ -108,6 +108,7 @@
 }
 
 .sd-segmented-control {
+  --sd-segment-step: 100%;
   position: relative;
   isolation: isolate;
   display: inline-grid;
@@ -123,14 +124,18 @@
   content: '';
   position: absolute;
   inset-block: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: calc((100% - 4px) / var(--sd-segment-count));
   border-radius: var(--app-radius-xs);
   background: var(--app-segment-selected-bg);
   box-shadow: var(--app-segment-selected-shadow);
-  transform: translateX(calc(var(--sd-segment-index) * 100%));
+  transform: translateX(calc(var(--sd-segment-index) * var(--sd-segment-step)));
   transition: transform 160ms linear;
   pointer-events: none;
+}
+
+.sd-segmented-control:dir(rtl) {
+  --sd-segment-step: -100%;
 }
 
 .sd-segmented-control > .sd-button {

@@ -1,5 +1,4 @@
-import { Button } from '@setsuna-desktop/renderer-ui';
-import { X } from 'lucide-react';
+import { Button, CloseIcon } from '@setsuna-desktop/renderer-ui';
 import {
   useId,
   useMemo,
@@ -101,7 +100,7 @@ export function ConversationDebugInspector({
           label={t('feature.conversationDebug.inspector.close')}
           onClick={onClose}
         >
-          <X aria-hidden="true" size={16} />
+          <CloseIcon size={16} />
         </IconButton>
       </header>
 

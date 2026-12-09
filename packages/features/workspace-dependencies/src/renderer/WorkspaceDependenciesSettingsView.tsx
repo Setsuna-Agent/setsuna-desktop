@@ -1,4 +1,4 @@
-import { ToastNotice } from '@setsuna-desktop/renderer-ui';
+import { CloseIcon, ToastNotice } from '@setsuna-desktop/renderer-ui';
 import type {
   RendererTranslate,
 } from '@setsuna-desktop/feature-core/renderer';
@@ -10,7 +10,6 @@ import {
   RotateCcw,
   SquarePen as EditIcon,
   Wrench,
-  X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -223,7 +222,7 @@ function PackageSourceForm({
               disabled={disabled}
               onClick={cancelEditing}
             >
-              {disabled ? <RefreshCw className="is-spinning" size={13} /> : <X size={13} />}
+              {disabled ? <RefreshCw className="is-spinning" size={13} /> : <CloseIcon size={13} />}
             </IconButton>
           </div>
         ) : (

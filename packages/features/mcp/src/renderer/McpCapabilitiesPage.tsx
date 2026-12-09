@@ -1,6 +1,6 @@
 import { useMcpAuthentication } from './useMcpAuthentication.js';
 import { McpServerDetail } from './McpServerDetail.js';
-import { useConfirm } from '@setsuna-desktop/renderer-ui';
+import { RefreshIcon, useConfirm } from '@setsuna-desktop/renderer-ui';
 import { TextField as UiTextField, Button as UiButton, Switch, usePageSessionState, usePageScrollRestoration } from '@setsuna-desktop/renderer-ui';
 
 import type {
@@ -232,6 +232,7 @@ export function McpCapabilitiesPage({
     );
   }
 
+  const refreshing = pendingServers.has('$catalog');
   return (
     <main className="capabilities-page desktop-capabilities-panel" data-feature-id="mcp">
       <section className={`desktop-capabilities-panel__inner desktop-capabilities-panel__inner--catalog${capabilities?.catalogNavigationInPage ? ' desktop-capabilities-panel__inner--page-tabs' : ''}`}>
@@ -239,8 +240,8 @@ export function McpCapabilitiesPage({
         <header className="desktop-capabilities-header">
           <div className="desktop-capabilities-title"><h2>MCP</h2></div>
           <div className="desktop-capabilities-actions">
-            <ui.IconButton label={translate('feature.mcp.refresh')} disabled={pendingServers.has('$catalog')} onClick={() => void runServerAction('$catalog', () => service.refresh())}>
-              <RefreshCw size={15} />
+            <ui.IconButton label={translate('feature.mcp.refresh')} disabled={refreshing} aria-busy={refreshing} onClick={() => void runServerAction('$catalog', () => service.refresh())}>
+              <RefreshIcon size={15} />
             </ui.IconButton>
             {capabilities ? capabilities.renderCreateMenu({
               buttonLabel: translate('feature.mcp.create'),
@@ -299,7 +300,7 @@ export function McpCapabilitiesPage({
                 </div>
               </section>
             ))}
-            {!visibleServers.length && !operationError && !pendingServers.has('$catalog') && !snapshot?.errors.length ? (
+            {!visibleServers.length && !operationError && !refreshing && !snapshot?.errors.length ? (
               <div className="desktop-capabilities-empty">{translate('feature.mcp.empty')}</div>
             ) : null}
           </div>

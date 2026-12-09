@@ -1,0 +1,49 @@
+.app-sidebar-portal {
+  display: contents;
+}
+
+.app-sidebar-slot[data-sidebar-preview] {
+  /* Anchor to the workbench, independent of the collapsed, zero-width grid track. */
+  position: absolute;
+  grid-area: auto;
+  inset-block: 2px 8px;
+  inset-inline-start: 8px;
+  width: min(var(--desktop-agent-sidebar-visual-width), calc(100% - 16px));
+  display: flex;
+  flex-direction: column;
+  padding-block-start: 6px;
+  z-index: 35;
+  border-radius: var(--app-radius-container);
+  background: var(--app-sidebar-bg);
+  box-shadow: var(--app-shadow-overlay);
+}
+
+.app-sidebar-slot[data-sidebar-preview] > .app-sidebar {
+  flex: 1 1 0;
+  width: 100%;
+  height: auto;
+}
+
+.app-sidebar-slot[data-sidebar-preview] > .app-sidebar-navigation {
+  flex: none;
+  align-self: stretch;
+}
+
+.app-sidebar-slot[data-sidebar-preview] .desktop-agent-sidebar__resize-handle {
+  display: none;
+}
+
+.app-sidebar-slot[data-sidebar-preview='closing'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-sidebar-slot[data-sidebar-preview] {
+    transition: opacity 140ms ease, translate 160ms var(--app-sidebar-motion-easing);
+  }
+
+  .desktop-agent-page--sidebar-collapsed .app-sidebar-slot:not([data-sidebar-preview='open']) {
+    translate: -8px 0;
+  }
+}

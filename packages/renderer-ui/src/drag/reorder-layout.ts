@@ -1,6 +1,6 @@
-import { animate, useReducedMotion, type AnimationPlaybackControls } from 'motion/react';
+import { animate, type AnimationPlaybackControls } from 'motion/react';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { SPRING_LAYOUT } from '../motion.js';
+import { SPRING_LAYOUT, usePrefersReducedMotion } from '../motion.js';
 
 type Position = { left: number; top: number };
 const animations = new WeakMap<HTMLElement, AnimationPlaybackControls>();
@@ -38,7 +38,7 @@ function animatePositions(before: Map<HTMLElement, Position>, after: Map<HTMLEle
 
 /** The same beUI layout spring for existing pointer-driven tabs, without replacing their drag protocol. */
 export function useReorderLayout(root: RefObject<HTMLElement | null>, orderKey: string, active: boolean) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = usePrefersReducedMotion();
   const previous = useRef(new Map<HTMLElement, Position>());
   useLayoutEffect(() => {
     if (!active) { previous.current.clear(); return; }
@@ -66,7 +66,7 @@ export function useListChangeLayout(
   root: RefObject<HTMLElement | null>,
   { layoutKey, changeKey, enabled = true }: { layoutKey: string; changeKey: string; enabled?: boolean },
 ) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = usePrefersReducedMotion();
   const previous = useRef<{ changeKey: string; positions: Map<HTMLElement, Position> } | null>(null);
   useLayoutEffect(() => {
     const next = positions(root.current);

@@ -1,4 +1,13 @@
+import { readBrowserStorageValue } from '../../shared/preferences/browserStorage.js';
+
 export const SIDEBAR_ORDER_STORAGE_KEY = 'setsuna-sidebar-order-v1';
+export const SIDEBAR_SORT_MODE_STORAGE_KEY = 'setsuna-sidebar-sort-mode';
+
+export type SidebarSortMode = 'project' | 'recent';
+
+export function readSidebarSortMode(): SidebarSortMode {
+  return readBrowserStorageValue(SIDEBAR_SORT_MODE_STORAGE_KEY) === 'recent' ? 'recent' : 'project';
+}
 
 export type SidebarOrders = Readonly<Record<string, readonly string[]>>;
 export type SidebarDropPosition = 'before' | 'after';

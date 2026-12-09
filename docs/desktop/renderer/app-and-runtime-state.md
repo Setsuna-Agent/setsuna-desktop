@@ -71,7 +71,7 @@
 
 新对话的 `ChatStarterWorkspace` 在输入框上方显示项目入口，可搜索项目、创建项目或转为全局会话。`selectNewThreadProject` 沿用未保存文件确认，只更换这条草稿的工作区，不打开已有会话；`useChatComposerSession.claimForProject` 保留输入内容与 composer 身份，避免丢失附件。分支入口由 Review Feature 的 `ConversationGitControls` 紧凑变体提供，复用 Git 查询、切换和创建分支；项目切换或控件卸载后，迟到的 Git 操作不会刷新旧工作区状态。
 
-`Alt+↑` / `Alt+↓` 按侧栏顺序切换当前已显示的会话，跳过折叠分组和“展开显示”后隐藏的会话，到首尾停止；侧栏整体收起时不执行。未选中可见会话时，`Alt+↓` 打开第一项。`SidebarThreadRow` 通过 `data-sidebar-thread-id` 标记导航目标，`useSidebarThreadNavigation` 在按键时读取已挂载行，避免复制侧栏的排序、置顶、折叠和分页状态。切换沿用 `selectThread` 的未保存文件确认，并阻止并发切换叠加弹窗。快捷键通过统一注册表配置，可在设置中修改；沿用弹窗、输入法组合输入和终端的快捷键保护规则。
+`Alt+↑` / `Alt+↓` 在侧栏展开或悬浮预览时，按侧栏顺序切换当前已显示的会话，跳过折叠分组和“展开显示”后隐藏的会话，到首尾停止。未选中可见会话时，`Alt+↓` 打开第一项。`SidebarThreadRow` 通过 `data-sidebar-thread-id` 标记导航目标，`useSidebarThreadNavigation` 在按键时读取已挂载行，避免复制侧栏的排序、置顶、折叠和分页状态。切换沿用 `selectThread` 的未保存文件确认，并阻止并发切换叠加弹窗。快捷键通过统一注册表配置，可在设置中修改；沿用弹窗、输入法组合输入和终端的快捷键保护规则。
 
 保留这两个 Alt 快捷键时，按住 Alt 会在当前会话右侧显示上下箭头；松开、窗口失焦或页面隐藏后清除。`useSidebarNavigationHint` 在侧栏统一监听按键，行组件只渲染提示，不各自注册全局监听。
 
@@ -118,6 +118,8 @@ Layout 只组合已经定义清楚的状态和 callback，不在 render 中发�
 对话、设计、Pull Request、自动化、能力管理和设置入口由 `AppNavigationIcon` 统一使用线框图标。快捷栏用对比度更高的前景色标出当前页，插件应用继续使用自己的头像。
 
 置顶分组标题与项目分组一样支持折叠。置顶会话复用普通会话行的悬停、键盘聚焦和选中效果；图钉只在悬停或键盘聚焦时显示，以实心表示已置顶，不因置顶而常亮或高亮整行。
+
+聊天侧栏默认按项目分组。标题行的排序菜单可以切换到“按最近工作时间”，将项目内和无项目对话合并到一个“对话”列表。置顶对话排在最前面，置顶和普通对话各自按 `updatedAt` 倒序排列。向下滚动接近列表底部时自动显示下一批 20 个对话。排序方式保存在本机，并同步到其他窗口。时间视图的“新建对话”和新对话快捷键默认选中最近有对话活动的项目。如果项目都没有对话记录，则优先选当前项目，其次选最近更新的可用项目。
 
 `packages/features/runtime-activity/src/renderer/` 同时实现全局运行中心和当前对话的后台服务列表。全局入口位于图标栏底部的“更多操作”菜单且不显示计数角标；两个视图都每两秒通过 typed Feature operation 拉取各自的投影。Feature 自己拥有 DTO、聚合/按对话查询、终止操作、轮询、乐观移除、文案和样式；Core 继续拥有 turn、approval、thread 与后台进程生命周期。宿主 `composition/RuntimeActivityFeatureBoundary.tsx` 只注入标准按钮、i18n、项目名称和线程导航，layout 只持有开关状态与入口位置。
 

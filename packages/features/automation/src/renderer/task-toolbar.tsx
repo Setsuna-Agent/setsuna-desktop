@@ -1,5 +1,5 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import type { IconButtonProps } from '@setsuna-desktop/renderer-ui';
+import { IconSwap, type IconButtonProps } from '@setsuna-desktop/renderer-ui';
 import { Pause, Play, RotateCw, Settings, Trash2 } from 'lucide-react';
 import type { AutomationTask } from '../contracts/index.js';
 import type { AutomationTaskActions } from './useAutomationTaskActions.js';
@@ -26,7 +26,10 @@ export function createAutomationToolbar(
       },
       {
         id: 'status', label: t(task.status === 'active' ? 'feature.automation.pause' : 'feature.automation.resume'), disabled: busy,
-        onClick: () => void actions.toggleStatus(task), children: task.status === 'active' ? <Pause /> : <Play />,
+        onClick: () => void actions.toggleStatus(task),
+        children: <IconSwap key={task.id} swapKey={task.status}>
+          {task.status === 'active' ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </IconSwap>,
       },
       {
         id: 'run', label: t('feature.automation.run'), disabled: busy || running,

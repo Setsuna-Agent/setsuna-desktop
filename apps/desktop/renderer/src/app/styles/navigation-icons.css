@@ -1,0 +1,45 @@
+@media (prefers-reduced-motion: no-preference) {
+  /* Only the shortcut under the pointer or keyboard focus plays. The menu and
+     the layout toggles use the same glyphs elsewhere without inheriting motion. */
+  :is(.app-navigation__pinned-item, .desktop-agent-sidebar__top-actions) button:enabled:is(:hover, :focus-visible) {
+    [data-navigation-icon='automation'] > polyline {
+      --app-shortcut-pose: rotate(30deg);
+      transform-origin: 12px 12px;
+      animation: app-shortcut-gesture 220ms ease-in-out;
+    }
+
+    [data-navigation-icon='design'] > path:first-of-type {
+      --app-shortcut-pose: rotate(-13deg);
+      transform-origin: 7px 17px;
+      animation: app-shortcut-gesture 220ms ease-in-out;
+    }
+
+    [data-navigation-icon='capabilities'] > rect {
+      --app-shortcut-pose: translate(-2px, 2px);
+      animation: app-shortcut-gesture 200ms ease-in-out;
+    }
+
+    .app-navigation-pr__arrow {
+      animation: app-pull-request-merge 340ms ease-in-out;
+    }
+  }
+
+  /* The assistant's connection dot is a sibling of its avatar and stays anchored. */
+  button:enabled:is(:hover, :focus-visible) .app-shortcut-avatar,
+  .app-navigation__pinned-item button:enabled:is(:hover, :focus-visible) > :is(
+    [data-navigation-icon='chat'], [data-navigation-icon='settings'],
+    svg:not([data-navigation-icon]), .desktop-icon-avatar, .desktop-icon-avatar-image
+  ) {
+    --app-shortcut-pose: rotate(-8deg);
+    transform-origin: 50% 70%;
+    animation: app-shortcut-gesture 200ms ease-in-out;
+  }
+}
+
+@keyframes app-shortcut-gesture {
+  50% { transform: var(--app-shortcut-pose); }
+}
+
+@keyframes app-pull-request-merge {
+  50%, 60% { d: path('M19 15V8a2 2 0 0 0-2-2H9 M12 3L9 6L12 9'); }
+}

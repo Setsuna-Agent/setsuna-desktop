@@ -1,5 +1,6 @@
 import { Dialog as Primitive } from 'radix-ui';
-import { ChevronLeft, ChevronRight, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { CloseIcon } from './icons/action-icons.js';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { IconButton } from './button.js';
 import { overlayContainer, useUiTheme } from './portal.js';
@@ -65,7 +66,7 @@ function ImageViewer({ images, index: initialIndex, onClose }: { images: Preview
           if (event.key === 'ArrowRight' && index < images.length - 1) changeImage(index + 1);
         }}>
         <Primitive.Title className="sd-image-viewer__title">{current.alt || labels.preview}</Primitive.Title>
-        <Primitive.Close asChild><IconButton className="sd-image-viewer__close" label={labels.close}><X size={20} /></IconButton></Primitive.Close>
+        <Primitive.Close asChild><IconButton className="sd-image-viewer__close" label={labels.close}><CloseIcon size={20} /></IconButton></Primitive.Close>
         <div className="sd-image-viewer__canvas" onWheel={(event) => setScale((value) => Math.min(5, Math.max(0.25, value + (event.deltaY < 0 ? 0.1 : -0.1))))}>
           <PreviewImageContent image={current} scale={scale} rotation={rotation} />
         </div>

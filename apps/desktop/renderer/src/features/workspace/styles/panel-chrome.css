@@ -221,37 +221,6 @@
   background: color-mix(in srgb, var(--app-text) 14%, var(--app-surface));
 }
 
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph,
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::before,
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::after {
-  position: absolute;
-  display: block;
-}
-
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph {
-  inset: 0;
-}
-
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::before,
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::after {
-  top: 8.5px;
-  left: 5.25px;
-  width: 7.5px;
-  height: 1px;
-  border-radius: var(--app-radius-full);
-  background: currentColor;
-  content: "";
-  transform-origin: center;
-}
-
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::before {
-  transform: rotate(45deg);
-}
-
-.desktop-panel-chrome .chat-file-review-panel__tab-close-glyph::after {
-  transform: rotate(-45deg);
-}
-
 .desktop-panel-chrome .chat-file-review-panel__heading-actions {
   position: relative;
   z-index: 2;

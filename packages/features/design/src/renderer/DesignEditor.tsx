@@ -31,7 +31,7 @@ import type { DesignScriptParameterEdits } from './inspector/DesignScriptParamet
 import { DesignLayers } from './DesignLayers.js';
 import { DesignTextInput } from './DesignTextInput.js';
 import type { DesignToolPanel } from './DesignTools.js';
-import { DesignToolbarActions } from './canvas/DesignToolbarActions.js';
+import { DesignToolbarActions, useDesignHistoryActions } from './canvas/DesignToolbarActions.js';
 import { designInstanceContents, projectDesignComponents, projectDesignSurface, withDesignInstanceContent } from './components/design-components.js';
 import { planDesignComponentInsertion } from './components/design-library.js';
 import { planDesignLibraryUnlink } from './components/design-library-unlink.js';
@@ -177,6 +177,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     canvas.current?.captureWebImages(layers, signal, networkAccess) ?? Promise.resolve(undefined), []);
   const exportActions = useDesignExports(client.assets.output, loadImage, t, captureWebImages, layoutEngine, editorScheme);
   const { document, revision, canUndo, canRedo } = snapshot;
+  const history = useDesignHistoryActions(canUndo, canRedo, (direction) => navigate(direction, revision));
   const chatPicks = useDesignChatPicks(document, scene, {
     ref: documentRef,
     connect: chatActivity?.connectSelection,
@@ -533,10 +534,6 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     if (await commitEdits(edits)) selectLayers(copies);
   }
 
-  function history(direction: 'undo' | 'redo') {
-    if (direction === 'undo' ? canUndo : canRedo) void navigate(direction, revision);
-  }
-
   function applyMove(placements: Readonly<Record<string, Point>>, base = revision) {
     return commitEdits(Object.entries(placements).flatMap(([id, placement]) => {
       const edit = moveDesignLayer(document, scene, id, placement, projected);
@@ -628,7 +625,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     } else if (command?.kind === 'editor') {
       if (command.id === 'image' && !drawingMode) {
         if (!event.repeat && toolPanel?.kind !== 'image') changeToolPanel('image', true);
-      } else if (command.id === 'undo' || command.id === 'redo') history(command.id);
+      } else if (command.id === 'undo' || command.id === 'redo') void history.run(command.id);
       else if (command.id === 'duplicate') void duplicate();
       else if (command.id === 'selectAll') {
         const order = parent?.kind === 'frame' ? parent.childIds : document.rootIds;
@@ -791,7 +788,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   const selectionActions = editable.length ? { group: canWrap && editable.length > 1 ? actions.group : undefined,
     ungroup: actions.ungroup, duplicate: () => { void duplicate(); }, delete: actions.delete } : undefined;
   const toolbarActions = <DesignToolbarActions visible={visible} shortcuts={shortcuts} disabled={controlsDisabled}
-    history={{ undo: canUndo, redo: canRedo }} onHistory={history} translate={t}
+    history={history} translate={t}
     publication={libraryPreview ? undefined : { client, documentRef, document, savedRevision: snapshot.savedRevision,
       layout: layoutEngine, synchronize, annotationScheme: editorScheme,
       exportDocument: !exportActions.busy && canExportDocument ? (request) => exportSelection(request, 'document') : undefined,

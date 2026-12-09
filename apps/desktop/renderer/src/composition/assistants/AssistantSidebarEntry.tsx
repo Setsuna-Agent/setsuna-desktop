@@ -45,12 +45,12 @@ function Entry({ service, activeThreadId, entry }: EntryProps & { service: Assis
 
   if (!snapshot) return null;
   return <div className="desktop-agent-sidebar__assistants" role="group" aria-label={t('feature.assistants.title')}>
-    {assistant ? <ShortcutTooltip commandId="app.openAssistant" label={`${assistant.name} · ${connectionLabel}`} placement="bottom">
+    {assistant ? <ShortcutTooltip commandId="app.openAssistant" label={`${assistant.name} · ${connectionLabel}`} placement="right">
       <AssistantContextMenu translate={t} disabled={entry.opening || deletion.busy} onEdit={() => setEditing(true)} onDelete={() => void deletion.remove(assistant.id)}>
         <Button variant="ghost" className={`app-sidebar__item ${active ? 'is-active' : ''}`} type="button" disabled={deletion.busy}
           aria-current={active || undefined} aria-description={connectionLabel} onClick={() => void entry.open(assistant.id)}>
           <span className="desktop-agent-assistant-avatar">
-            <AssistantAvatar assistant={assistant} size="menu" />
+            <AssistantAvatar assistant={assistant} size="menu" className="app-shortcut-avatar" />
             <AssistantConnectionDot state={connectionState} />
           </span>
           <span className="app-sidebar__item-label">{assistant.name}</span>

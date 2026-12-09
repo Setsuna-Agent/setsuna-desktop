@@ -1,4 +1,4 @@
-import { Button, PanelPlacementIcon, Tooltip, useReorderLayout, animateReorderLayout, reorderItemRect } from '@setsuna-desktop/renderer-ui';
+import { Button, CloseIcon, PanelPlacementIcon, Tooltip, useReorderLayout, animateReorderLayout, reorderItemRect } from '@setsuna-desktop/renderer-ui';
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import {
   useEffect,
@@ -422,7 +422,7 @@ export function DesktopPanelHeader({
                           startPanelClose(panel.id, visualWidth * pageScaleInverse());
                         }}
                       >
-                        <span className="chat-file-review-panel__tab-close-glyph" aria-hidden="true" />
+                        <CloseIcon size={11} />
                       </Button>
                     </Tooltip>
                   ) : null}
@@ -535,7 +535,7 @@ export function DesktopPanelHeader({
           <span className="chat-file-review-panel__tab-button">{renderTabLabel(dragOverlay.panel)}</span>
           {onClosePanel ? (
             <span className="chat-file-review-panel__tab-close" aria-hidden="true">
-              <span className="chat-file-review-panel__tab-close-glyph" />
+              <CloseIcon size={11} />
             </span>
           ) : null}
         </span>

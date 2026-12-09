@@ -1,5 +1,5 @@
-import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
-import { Cable, X } from 'lucide-react';
+import { Button, CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Cable } from 'lucide-react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 
 export function ChatModelSetupNotice({
@@ -27,7 +27,7 @@ export function ChatModelSetupNotice({
         type="button"
         onClick={onDismiss}
       >
-        <X size={14} aria-hidden="true" />
+        <CloseIcon size={14} />
       </IconButton>
     </div>
   );

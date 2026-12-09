@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { BrowserSettingsNavigationProvider } from '../../composition/BrowserWorkspaceFeatureBoundary.js';
 import { useAssistantsFeature } from '../../composition/assistants/AssistantsFeatureBoundary.js';
 import { useAssistantConversationEntry } from '../../composition/assistants/useAssistantConversationEntry.js';
@@ -8,7 +7,7 @@ import { DesignChatHost } from '../../composition/design/DesignChatHost.js';
 import { DesignWorkspaceRoute } from '../../composition/design/DesignWorkspaceRoute.js';
 import { TerminalActionsHostProvider, type TerminalActionsHost } from '../../composition/TerminalWorkspaceFeatureBoundary.js';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
-import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
+import { AppSidebar, AppSidebarPortal, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
 import { useContentFindTarget } from '../../shared/find/useContentFindTarget.js';
 import { useThemeTransition } from '../../shared/preferences/useThemeTransition.js';
 import {
@@ -36,6 +35,7 @@ import {
 import { workspaceTabShortcutHandlers } from '../controller/workspaceTabShortcuts.js';
 import { useAppNavigationHistory, type AppNavigationLocation } from '../controller/useAppNavigationHistory.js';
 import { useSidebarThreadNavigation } from '../controller/useSidebarThreadNavigation.js';
+import { useSidebarHoverPreview } from '../controller/useSidebarHoverPreview.js';
 import { useToast } from '../providers/ToastProvider.js';
 import { usePinnedThreads } from '../sidebar/usePinnedThreads.js';
 import { usePinnedProjects } from '../sidebar/usePinnedProjects.js';
@@ -72,6 +72,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     fileWorkspace,
     activeView,
     chatActions,
+    chatTargetIdentity,
     clearCapabilitySelectionRequest,
     composerKey,
     designCanvasOpen,
@@ -158,8 +159,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     ? (designHomeActive ? 'chat' : 'design-canvas')
     : (activeView === 'plugin' ? null : activeView);
   const hasAgentSidebar = sidebarLocation === 'chat';
-  const sidebarNavigationExpanded = activeView === 'settings' || (hasPageSidebar && !sidebarCollapsed);
   const currentThread = runtime.currentThread;
+  const sidebarPreview = useSidebarHoverPreview(hasPageSidebar && sidebarCollapsed, activeView, chatTargetIdentity);
+  const sidebarContentVisible = !sidebarCollapsed || sidebarPreview.phase === 'open';
+  const showSidebarFooter = activeView === 'settings' || (hasPageSidebar && (!sidebarCollapsed || Boolean(sidebarPreview.phase)));
   const openSearchFile = useSidebarSearchFileNavigation({
     activeProjectId, activeView, currentThreadId: currentThread?.id, workspaceId: activeWorkspace?.id,
     navigation, openRootFile: projectWorkspace.openRootFile,
@@ -335,11 +338,11 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       execute: appHistory.goForward,
     },
     'navigation.previousChat': {
-      enabled: activeView === 'chat' && !sidebarCollapsed,
+      enabled: activeView === 'chat' && sidebarContentVisible,
       execute: sidebarNavigation.goPrevious,
     },
     'navigation.nextChat': {
-      enabled: activeView === 'chat' && !sidebarCollapsed,
+      enabled: activeView === 'chat' && sidebarContentVisible,
       execute: sidebarNavigation.goNext,
     },
     'app.addProject': {
@@ -497,7 +500,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     runtimeActivityOpen,
     setActiveView,
     shellRef,
-    sidebarCollapsed,
+    sidebarContentVisible,
     sidebarNavigation.goPrevious,
     sidebarNavigation.goNext,
     appHistory.canGoBack,
@@ -552,10 +555,12 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       sidebarLocation={sidebarLocation}
       onToggleSidebar={handleToggleSidebar}
       showSidebarToggle={hasPageSidebar}
-      sidebarNavigationRef={sidebarNavigationExpanded ? setSidebarNavigationFooter : undefined}
+      sidebarPreview={sidebarPreview}
+      sidebarNavigationRef={showSidebarFooter ? setSidebarNavigationFooter : undefined}
       navigation={(
         <AppNavigation
-          footer={sidebarNavigationExpanded ? sidebarNavigationFooter : null}
+          footer={showSidebarFooter ? sidebarNavigationFooter : null}
+          sidebarDocked={hasPageSidebar && !sidebarCollapsed}
           onCreateApp={startPluginAppChat}
           onFocusComposer={() => setFocusComposerRequest((request) => request + 1)}
           activeView={activeView}
@@ -658,7 +663,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         slot={shellSidebarSlot}
         props={{
           renderDefault: () => activeView === 'automation' ? (
-            <AppSidebar elementRef={setAutomationSidebar} aria-hidden={sidebarCollapsed || undefined} />
+            <AppSidebar elementRef={setAutomationSidebar} aria-hidden={!sidebarContentVisible || undefined} />
           ) : (
             <AppSidebarSurface
               visible={hasAgentSidebar}
@@ -674,7 +679,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
               globalThreads={globalThreads}
               navigation={navigation}
               projects={runtime.projects}
-              sidebarCollapsed={sidebarCollapsed}
+              sidebarCollapsed={!sidebarContentVisible}
               threadsByProjectId={threadsByProjectId}
               width={sidebarWidth}
               maxWidth={sidebarMaxWidth}
@@ -718,7 +723,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         ) : (
           <AppRouteContent
             onSelectConversation={navigation.selectThreadInView}
-            renderAutomationSidebar={(sidebar) => automationSidebar ? createPortal(sidebar, automationSidebar) : null}
+            renderAutomationSidebar={(sidebar) => automationSidebar ? <AppSidebarPortal container={automationSidebar}>{sidebar}</AppSidebarPortal> : null}
             starterProjectSelection={{
               projects: runtime.projects,
               onSelectProject: navigation.selectNewThreadProject,

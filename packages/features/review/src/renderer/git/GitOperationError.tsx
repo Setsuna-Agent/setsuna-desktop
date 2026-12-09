@@ -1,4 +1,5 @@
-import { ChevronRight, CircleAlert, X } from 'lucide-react';
+import { CloseIcon } from '@setsuna-desktop/renderer-ui';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useReviewRendererHost } from '../host.js';
 import { ReviewIconButton } from '../primitives.js';
 
@@ -23,7 +24,7 @@ export function GitOperationError({ message, onDismiss }: {
         label={t('feature.review.git.dismissError')}
         onClick={onDismiss}
       >
-        <X size={14} aria-hidden="true" />
+        <CloseIcon size={14} />
       </ReviewIconButton>
     </div>
   );

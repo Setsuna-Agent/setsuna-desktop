@@ -5,6 +5,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useDesktopNavigation } from '../../../../src/app/controller/useDesktopNavigation.js';
+import { SIDEBAR_SORT_MODE_STORAGE_KEY } from '../../../../src/app/sidebar/sidebarOrder.js';
 import { RuntimeClientError } from '../../../../src/services/runtime-client/runtimeClientErrors.js';
 import type { MainView } from '../../../../src/app/types.js';
 import { chatComposerTargetIdentity, useChatComposerSession } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
@@ -20,7 +21,11 @@ const automationThread: RuntimeThread = {
   createdAt: '', updatedAt: '', messageCount: 0, lastMessagePreview: '', messages: [], lastSeq: 0,
 };
 
-function setupAutomationNavigation(initialThread: RuntimeThread | null, projectId: string | null = null) {
+function setupAutomationNavigation(initialThread: RuntimeThread | null, projectId: string | null = null,
+  sidebar: Pick<Parameters<typeof useDesktopNavigation>[0], 'projects' | 'threadsByProjectId'> = {
+    projects: [{ id: 'project', name: 'Project', createdAt: '', updatedAt: '' }], threadsByProjectId: new Map(),
+  },
+) {
   const getThread = vi.fn(async (id: string): Promise<RuntimeThread> => id === initialThread?.id ? initialThread : automationThread);
   const confirmDiscardProjectFile = vi.fn(async () => true);
   const createThread = vi.fn(async (): Promise<RuntimeThread> => ({ ...automationThread, id: 'created', featureId: undefined }));
@@ -37,10 +42,10 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
     const terminalTurnIdsRef = useRef(new Set<string>());
     const navigation = useDesktopNavigation({
       activeView, setActiveView, activeProjectId, setActiveProjectId, currentThread, setCurrentThread, client,
-      confirmDiscardProjectFile, projects: [{ id: 'project', name: 'Project', createdAt: '', updatedAt: '' }], setProjects: vi.fn(), onError: vi.fn(),
+      ...sidebar, confirmDiscardProjectFile, setProjects: vi.fn(), onError: vi.fn(),
       onNewThreadProjectChange: composer.claimForProject,
       setNewThreadDraftId,
-      threadsByProjectId: new Map(), reloadThreads, resetProjectWorkspaceState: vi.fn(),
+      reloadThreads, resetProjectWorkspaceState: vi.fn(),
       resetNewThreadWorkspacePanels: vi.fn(), resetThreadWorkspacePanels: vi.fn(),
     });
     const actions = useChatTurnActions({
@@ -59,6 +64,24 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
   });
   return { ...hook, getThread, createThread, sendTurn, reloadThreads, confirmDiscardProjectFile };
 }
+
+it('starts a recent-mode chat in the last active project and keeps the previous project draft', async ({ onTestFinished }) => {
+  localStorage.setItem(SIDEBAR_SORT_MODE_STORAGE_KEY, 'recent');
+  onTestFinished(() => localStorage.removeItem(SIDEBAR_SORT_MODE_STORAGE_KEY));
+  const current = { ...automationThread, featureId: undefined, id: 'newer', projectId: 'a', createdAt: '2026-12-05', updatedAt: '2026-12-05' };
+  const resumed = { ...current, id: 'resumed', projectId: 'b', createdAt: '2026-10-01', updatedAt: '2026-12-08' };
+  const archived = { ...current, id: 'archived', archived: true, updatedAt: '2026-12-09' };
+  const { result } = setupAutomationNavigation(null, 'a', {
+    projects: ['a', 'b'].map((id) => ({ id, name: id, createdAt: '', updatedAt: '' })),
+    threadsByProjectId: new Map([['a', [current, archived]], ['b', [resumed]]]),
+  });
+  act(() => result.current.composer.setDraft('Keep this in project A'));
+  await act(() => result.current.navigation.startCurrentThread());
+  expect(result.current.activeProjectId).toBe('b');
+  expect(result.current.composer.draft).toBe('');
+  await act(() => result.current.navigation.startProjectThread('a'));
+  expect(result.current.composer.draft).toBe('Keep this in project A');
+});
 
 it.each(['global', 'project', 'thread'])('opens an unsent app draft while retaining the source input (%s)', async (source) => {
   const projectId = source === 'project' ? 'project' : null;

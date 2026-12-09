@@ -1,6 +1,7 @@
 // beUI toast-stack motion, with the application's timed dismissal and live-region semantics.
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { CloseIcon } from '../icons/action-icons.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from '../button.js';
@@ -58,6 +59,6 @@ function ToastItem({ entry, closeLabel, onDismiss }: { entry: ToastEntry; closeL
       onDismiss(entry.id);
       entry.action?.onClick();
     }}>{entry.action.label}</Button> : null}
-    <IconButton label={closeLabel} size="small" onClick={() => onDismiss(entry.id)}><X size={14} /></IconButton>
+    <IconButton label={closeLabel} size="small" onClick={() => onDismiss(entry.id)}><CloseIcon size={14} /></IconButton>
   </motion.div>;
 }

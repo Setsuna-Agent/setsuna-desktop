@@ -1,4 +1,5 @@
 @import './sidebar-order.css';
+@import './sidebar-preview.css';
 
 /* 拖拽预览挂在 body 下，与原行共用图标列和文字排版。 */
 .app-sidebar--list,
@@ -146,7 +147,8 @@
   overscroll-behavior: contain;
 }
 
-.app-workbench:has(> .app-sidebar-navigation:not(:empty)) .desktop-agent-sidebar__body {
+.app-workbench:has(> .app-sidebar-navigation:not(:empty)) .desktop-agent-sidebar__body,
+.app-sidebar-slot[data-sidebar-preview] .desktop-agent-sidebar__body {
   --sidebar-footer-fade: 10px;
 
   /* Give the last row room to scroll completely above the fade. */
@@ -270,6 +272,11 @@
   background: var(--desktop-agent-sidebar-hover-bg);
 }
 
+.app-sidebar__group-heading:not(:hover, :has(:focus-visible)) .desktop-agent-sidebar__sort-button:not([data-overlay-open]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .desktop-agent-floating-menu {
   position: fixed;
   z-index: 1000;
@@ -315,6 +322,10 @@
   padding-block-start: var(--app-sidebar-row-gap);
 }
 
+.desktop-agent-thread-list__page-end {
+  block-size: 1px;
+}
+
 .desktop-agent-thread-list__show-more {
   display: flex;
   align-items: center;
@@ -352,14 +363,10 @@
   color: var(--app-sidebar-list-text);
   background: transparent;
   text-align: left;
-  transition:
-    background 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease;
 }
 
 /* 纯标题行保留完整文字宽度；出现任一行尾图标时整组一次性内收。 */
-.desktop-agent-session:where(:hover, .is-menu-open, .is-running, [data-overlay-open], :has(:focus-visible, [data-overlay-open])),
+.desktop-agent-session:where(:hover, .is-menu-open, .is-running, :has(:focus-visible)),
 .desktop-agent-session:has(.desktop-agent-thread-worktree-badge),
 .desktop-agent-sidebar[data-navigation-hint] .desktop-agent-session.is-active {
   padding-inline-end: calc(var(--desktop-agent-row-action-inset) + var(--app-sidebar-icon-inset));
@@ -437,7 +444,7 @@
 .desktop-agent-session__pin-button,
 .desktop-agent-session__archive-button {
   border-radius: var(--app-radius-sm);
-  color: var(--app-text-subtle);
+  color: color-mix(in srgb, var(--app-text-subtle) 80%, var(--app-sidebar-bg));
   background: transparent;
   box-shadow: none;
   opacity: 0;
@@ -446,13 +453,20 @@
   transition:
     background 160ms ease,
     color 160ms ease;
+
+  & > svg { stroke-width: 1.6; }
+
+  &:is(:hover, :focus-visible, :active):not(:disabled) {
+    color: var(--app-sidebar-text-secondary);
+    background: var(--desktop-agent-control-hover-bg);
+  }
 }
 
 .desktop-agent-session.is-running .desktop-agent-session__meta {
   width: var(--desktop-agent-row-action-size);
 }
 
-.desktop-agent-session:is(:hover, .is-menu-open, [data-overlay-open], :has(:focus-visible, [data-overlay-open])) {
+.desktop-agent-session:is(:hover, .is-menu-open, :has(:focus-visible)) {
   z-index: 1;
 
   & .desktop-agent-session__meta {
@@ -463,12 +477,6 @@
     opacity: 1;
     pointer-events: auto;
   }
-}
-
-.desktop-agent-session__pin-button:hover,
-.desktop-agent-session__archive-button:hover {
-  color: var(--app-text);
-  background: var(--desktop-agent-control-hover-bg);
 }
 
 .desktop-agent-session__navigation-hint {
@@ -503,11 +511,11 @@
   color: var(--app-sidebar-list-text);
   background: transparent;
   text-align: left;
-  transition: background var(--app-duration-fast) ease;
 }
 
-.desktop-agent-project:where(:hover, .is-menu-open, [data-overlay-open], :has(:focus-visible)),
-.desktop-agent-session:where(:hover, .is-menu-open, .is-active, [data-overlay-open], :has(:focus-visible, [data-overlay-open])) {
+/* A preview can stay open while the pointer crosses into it. Row feedback follows the input itself. */
+.desktop-agent-project:where(:hover, .is-menu-open, :has(:focus-visible)),
+.desktop-agent-session:where(:hover, .is-menu-open, .is-active, :has(:focus-visible)) {
   background: var(--desktop-agent-sidebar-hover-bg);
 }
 
@@ -557,7 +565,20 @@
 }
 
 .desktop-agent-session__title {
+  --sidebar-title-edge-fade: 0.85em;
+  --sidebar-title-loop-delay: 1s;
   flex: 1 1 auto;
+  /* Start the left fade outside the viewport so the first character stays legible during the pause. */
+  mask-size: calc(100% + var(--sidebar-title-edge-fade)) 100%;
+}
+
+.desktop-agent-sidebar .desktop-agent-session__title:has(> .desktop-agent-session__title-track.is-scrolling) {
+  mask-image: linear-gradient(to right, transparent, #000 var(--sidebar-title-edge-fade),
+    #000 calc(100% - var(--sidebar-title-edge-fade)), transparent);
+  mask-position: right center;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  transition: mask-size 280ms linear var(--sidebar-title-loop-delay);
 }
 
 .desktop-agent-session__select[aria-current='page'] .desktop-agent-session__title {
@@ -577,7 +598,7 @@
   gap: var(--sidebar-title-loop-gap);
   overflow: visible;
   animation: sidebar-title-loop var(--sidebar-title-loop-duration) linear infinite;
-  animation-delay: 1s;
+  animation-delay: var(--sidebar-title-loop-delay);
 }
 
 .desktop-agent-session__title-track.is-scrolling > span {
@@ -740,7 +761,7 @@
   pointer-events: none;
 }
 
-.desktop-agent-project:is(:hover, :focus-within, .is-menu-open, [data-overlay-open]) .desktop-agent-project__actions {
+.desktop-agent-project:is(:hover, .is-menu-open, :has(:focus-visible)) .desktop-agent-project__actions {
   width: auto;
   margin-inline-end: var(--app-sidebar-icon-inset);
   opacity: 1;

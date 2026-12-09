@@ -1,6 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion, type Transition } from 'motion/react';
+import { AnimatePresence, motion, type Transition } from 'motion/react';
 import type { ReactNode } from 'react';
-import { EASE_OUT, SPRING_PRESS } from '../motion.js';
+import { EASE_OUT, SPRING_PRESS, usePrefersReducedMotion } from '../motion.js';
 
 const ENTER_TRANSITION: Transition = {
   opacity: { duration: 0.12, ease: EASE_OUT },
@@ -8,8 +8,6 @@ const ENTER_TRANSITION: Transition = {
 };
 
 const EXIT_TRANSITION: Transition = { duration: 0.1, ease: EASE_OUT };
-
-const INSTANT_TRANSITION: Transition = { duration: 0 };
 
 /**
  * 同一按钮内的图标状态切换（复制成功、发送 / 停止等）：新旧图标叠放在同一网格单元，
@@ -20,7 +18,8 @@ export function IconSwap({ swapKey, children }: {
   swapKey: string;
   children: ReactNode;
 }) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
+  if (reduceMotion) return <span style={{ display: 'inline-flex' }}>{children}</span>;
   return (
     <span style={{ display: 'inline-grid', placeItems: 'center' }}>
       <AnimatePresence initial={false}>
@@ -32,9 +31,9 @@ export function IconSwap({ swapKey, children }: {
           exit={{
             opacity: 0,
             scale: 0.6,
-            transition: reduceMotion ? INSTANT_TRANSITION : EXIT_TRANSITION,
+            transition: EXIT_TRANSITION,
           }}
-          transition={reduceMotion ? INSTANT_TRANSITION : ENTER_TRANSITION}
+          transition={ENTER_TRANSITION}
         >
           {children}
         </motion.span>

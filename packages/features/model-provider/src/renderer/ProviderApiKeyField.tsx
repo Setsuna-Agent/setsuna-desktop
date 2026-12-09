@@ -1,6 +1,7 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
-import { Check, Copy, X } from 'lucide-react';
+import { CopyFeedbackIcon } from '@setsuna-desktop/renderer-ui';
+import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 export function ProviderApiKeyField({
@@ -78,7 +79,7 @@ export function ProviderApiKeyField({
               title=""
               onClick={() => void copy()}
             >
-              {status === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              <CopyFeedbackIcon copied={status === 'copied'} size={14} />
             </ui.IconButton>
           </ui.Tooltip>
           <ui.Tooltip title={clearLabel}>

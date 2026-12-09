@@ -4,11 +4,13 @@ export { ICON_PALETTE, ICON_COLORS, normalizeIconColor, iconColorCssValue, type 
 export { IconColorPicker } from './icons/color-picker.js';
 export { BlobatarAvatar } from './icons/blobatar-avatar.js';
 export { PanelPlacementIcon } from './icons/panel-placement-icon.js';
+export { CloseIcon, CommandMenuIcon, CopyFeedbackIcon, NewChatIcon, PinActionIcon, RefreshIcon, SearchActionIcon } from './icons/action-icons.js';
+export { playIconFeedback } from './icons/action-feedback.js';
 export { ColorPicker, ColorPickerControls, ColorPickerSwatch, type ColorPickerProps, type PickerColor } from './color-picker/color-picker.js';
 export { imageFileError, readImageFile, type ImageFileReadOptions } from './icons/image-file.js';
 export { TextField, TextArea, type TextFieldProps, type TextAreaProps } from './fields.js';
 export { parseNumberExpression } from './fields/number-expression.js';
-export { Checkbox, CheckField, SegmentedControl, Switch, type CheckboxProps } from './selection-controls.js';
+export { Checkbox, CheckField, SegmentedControl, SegmentedControlTrack, Switch, type CheckboxProps } from './selection-controls.js';
 export { Dialog, type DialogProps } from './dialog.js';
 export { ExportPreviewDialog, type ExportPreviewAction } from './export-preview/export-preview-dialog.js';
 export {

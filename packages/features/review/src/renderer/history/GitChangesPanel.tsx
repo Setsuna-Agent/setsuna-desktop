@@ -1,5 +1,5 @@
-import { Button, DiffViewControls } from '@setsuna-desktop/renderer-ui';
-import { ArrowLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { Button, DiffViewControls, RefreshIcon } from '@setsuna-desktop/renderer-ui';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DesktopDiffFile, DesktopGitChangedFile, DesktopGitCommit, DesktopGitRef, DesktopReviewState } from '../../contracts/index.js';
 import { useReviewRendererHost } from '../host.js';
@@ -124,6 +124,7 @@ function GitChangesWorkspace({ workspaceRoot, sourceRootPicker, editingMessage =
       { id: 'staged', label: t('feature.review.history.staged'), files: reviewState?.stagedSummary?.files ?? [] },
       { id: 'unstaged', label: t('feature.review.history.changes'), files: reviewState?.unstagedSummary?.files ?? [] },
     ];
+  const refreshing = history.loading || reviewLoading;
   const refresh = () => { fileActions.clearError(); onRefresh(); history.refresh(); };
   const retryDiff = () => { if (details.error) details.retry(); else if (selectedOid) diff.retry(); else refresh(); };
   const emptyRepository = page && !page.gitRoot;
@@ -169,7 +170,7 @@ function GitChangesWorkspace({ workspaceRoot, sourceRootPicker, editingMessage =
           {hasTextPreview ? <ReviewFileViewControls mode={fileView} onChange={setFileView} /> : null}
           <div className="sd-panel-toolbar__group">
             <ReviewIconButton tooltip className="app-shell-icon-control" label={t('feature.review.workspace.refresh')}
-              onClick={refresh} disabled={history.loading || reviewLoading}><RefreshCw size={13} /></ReviewIconButton>
+              onClick={refresh} disabled={refreshing} aria-busy={refreshing}><RefreshIcon size={13} /></ReviewIconButton>
             <GitChangesMenu refs={refs} selectedRef={history.selectedRef} busy={fileActions.busy}
               currentBranch={page?.currentBranch ?? reviewState?.currentBranch ?? null}
               onSelectRef={selectRef} onSelectHead={() => {

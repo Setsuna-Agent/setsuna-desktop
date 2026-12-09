@@ -1,5 +1,5 @@
-import { IconButton } from '@setsuna-desktop/renderer-ui';
-import { Pin, PinOff, X } from 'lucide-react';
+import { CloseIcon, IconButton } from '@setsuna-desktop/renderer-ui';
+import { Pin, PinOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { BrowserRecordsProps } from './BrowserRecordsManager.js';
 
@@ -11,7 +11,7 @@ export function BrowserRecordsHeader({ title, actions, translate: t, onClose, pi
       {onTogglePinned ? <IconButton label={t(pinned ? 'feature.browser.records.unpin' : 'feature.browser.records.pin')} onClick={onTogglePinned}>
         {pinned ? <PinOff size={14} /> : <Pin size={14} />}
       </IconButton> : null}
-      <IconButton label={t('feature.browser.settings.close')} onClick={onClose}><X size={14} /></IconButton>
+      <IconButton label={t('feature.browser.settings.close')} onClick={onClose}><CloseIcon size={14} /></IconButton>
     </div>
   </header>;
 }

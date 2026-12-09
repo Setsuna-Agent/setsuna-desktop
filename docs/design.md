@@ -160,7 +160,7 @@
 | --- | --- | --- |
 | 主窗口 | 默认 1320 × 860，最小 880 × 640 | [Electron main](../apps/desktop/main/src/index.ts)；原生逻辑尺寸 |
 | 左栏底部应用导航 / 顶栏 | 底栏预留 50px，顶栏高 42px | [shell.css](../apps/desktop/renderer/src/app/styles/shell.css) 与 tokens |
-| 页面侧栏 | 默认 248px，拖动范围 232–360px | tokens 与 [useDesktopPanelResize](../apps/desktop/renderer/src/features/workspace/hooks/useDesktopPanelResize.ts) |
+| 页面侧栏 | 默认 252px，拖动范围 252–360px | tokens 与 [useDesktopPanelResize](../apps/desktop/renderer/src/features/workspace/hooks/useDesktopPanelResize.ts) |
 | 主内容保留宽度 | 单区 420px；分栏常规下限 520px，窄窗口随可用宽度收缩 | 面板 resize hook |
 | 右侧工作区 | 默认按可用空间等分；常规下限 410px，窄窗口随可用宽度收缩；用户拖动后保留自定义尺寸 | 面板 resize hook；不能把 CSS 的初始 clamp 当作最终宽度算法 |
 | 底部工作区 | 默认 260px，范围 180–520px；计算时为主区保留 260px 高度 | tokens 与面板 resize hook |

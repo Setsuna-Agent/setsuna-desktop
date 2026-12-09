@@ -1,5 +1,4 @@
-import { IconButton, ResizeHandle } from '@setsuna-desktop/renderer-ui';
-import { X } from 'lucide-react';
+import { CloseIcon, IconButton, ResizeHandle } from '@setsuna-desktop/renderer-ui';
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import { DESKTOP_BROWSER_PARTITION, type BrowserDesktopBridge, type BrowserExtension, type BrowserExtensionPanel, type BrowserExtensionPanelOpener } from '../../contracts/index.js';
 import type { BrowserTranslate } from '../messages.js';
@@ -35,7 +34,7 @@ export function BrowserExtensionSidePanel({ panel, extensions, contentRef, visib
     <div className="browser-extension-panel__header">
       {extension.icon ? <img src={extension.icon} alt="" /> : null}
       <span>{extension.name}</span>
-      <IconButton label={translate('feature.browser.extension.closePanel')} onClick={onClose}><X size={14} /></IconButton>
+      <IconButton label={translate('feature.browser.extension.closePanel')} onClick={onClose}><CloseIcon size={14} /></IconButton>
     </div>
     <ExtensionPanelGuest key={`${panel.id}:${panel.webContentsId ?? 'window'}:${panel.url}`} url={panel.url}
       opener={opener} setOpener={setOpener} />

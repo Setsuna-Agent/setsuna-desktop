@@ -1,11 +1,12 @@
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
 import { Button, useListChangeLayout } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { SidebarThreadRow } from './SidebarThreadRow.js';
 import { useSidebarOrder } from './SidebarOrderProvider.js';
-import { useSidebarReorder } from './useSidebarReorder.js';
+import { useSidebarReorder, type SidebarReorder } from './useSidebarReorder.js';
+import { compareThreadActivity, listSidebarThreads } from './useThreadGroups.js';
 
 const PROJECT_CONVERSATION_BATCH_SIZE = 5;
 const GLOBAL_CONVERSATION_BATCH_SIZE = 20;
@@ -31,27 +32,10 @@ export function nextSidebarVisibleCount(
   return Math.min(Math.max(expandedVisibleCount, minimumVisibleCount) + batchSize, totalCount);
 }
 
-export function SidebarThreadList({
-  menuThreadId,
-  project,
-  runningThreadId,
-  selectedThreadId,
-  threads,
-  variant,
-  onArchive,
-  threadMenu,
-  onOpenInNewWindow,
-  onRename,
-  onSelect,
-  onToggleMenu,
-  onTogglePin,
-}: {
+type ThreadListProps = {
   menuThreadId: string | null;
-  project?: WorkspaceProject;
   runningThreadId?: string | null;
   selectedThreadId?: string | null;
-  threads: RuntimeThreadSummary[];
-  variant: 'global' | 'project';
   onArchive: (thread: RuntimeThreadSummary) => void;
   threadMenu: ThreadMenuState;
   onOpenInNewWindow: (threadId: string) => void;
@@ -59,74 +43,127 @@ export function SidebarThreadList({
   onSelect: (threadId: string) => void;
   onToggleMenu: (threadId: string) => void;
   onTogglePin: (thread: RuntimeThreadSummary) => void;
-}) {
-  const { t } = useI18n();
-  const batchSize = variant === 'project'
-    ? PROJECT_CONVERSATION_BATCH_SIZE
-    : GLOBAL_CONVERSATION_BATCH_SIZE;
+};
+
+type GroupThreadListProps = ThreadListProps & {
+  project?: WorkspaceProject;
+  threads: RuntimeThreadSummary[];
+  variant: 'global' | 'project';
+};
+
+export function SidebarThreadList({ threads, project, variant, ...rowProps }: GroupThreadListProps) {
   // Creation time remains the default until this group is manually reordered.
   const defaultThreads = useMemo(() => [...threads].sort((left, right) => right.createdAt.localeCompare(left.createdAt)), [threads]);
   const scope = variant === 'project' ? `threads:project:${project?.id ?? ''}` : `threads:${variant}`;
   const order = useSidebarOrder(scope, defaultThreads);
-  const orderedThreads = order.items;
-  const reorder = useSidebarReorder(orderedThreads.map((thread) => thread.id), order.move);
+  const reorder = useSidebarReorder(order.items.map((thread) => thread.id), order.move);
+  return <SidebarThreadRows {...rowProps} project={project} variant={variant} threads={order.items} reorder={reorder} />;
+}
+
+export function RecentSidebarThreadList({ globalThreads, threadsByProjectId, projects, pinnedThreadIds, scrollRoot, ...rowProps }: ThreadListProps & {
+  globalThreads: RuntimeThreadSummary[];
+  threadsByProjectId: Map<string, RuntimeThreadSummary[]>;
+  projects: WorkspaceProject[];
+  pinnedThreadIds: ReadonlySet<string>;
+  scrollRoot: RefObject<HTMLDivElement>;
+}) {
+  const { t } = useI18n();
+  const projectsById = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
+  const threads = useMemo(
+    () => listSidebarThreads(projects, threadsByProjectId, globalThreads).sort((a, b) => {
+      const pinOrder = Number(pinnedThreadIds.has(b.id)) - Number(pinnedThreadIds.has(a.id));
+      return pinOrder || compareThreadActivity(a, b);
+    }),
+    [globalThreads, pinnedThreadIds, projects, threadsByProjectId],
+  );
+  if (!threads.length) return <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>;
+  return <SidebarThreadRows {...rowProps} variant="global" threads={threads}
+    projectsById={projectsById} pinnedThreadIds={pinnedThreadIds} scrollRoot={scrollRoot} />;
+}
+
+function SidebarThreadRows({
+  menuThreadId, project, projectsById, pinnedThreadIds, runningThreadId, selectedThreadId, threads, variant, reorder, scrollRoot, ...actions
+}: GroupThreadListProps & {
+  projectsById?: ReadonlyMap<string, WorkspaceProject>;
+  pinnedThreadIds?: ReadonlySet<string>;
+  reorder?: SidebarReorder;
+  scrollRoot?: RefObject<HTMLDivElement>;
+}) {
+  const { t } = useI18n();
+  const listRef = useRef<HTMLDivElement>(null);
+  const rootRef = reorder?.rootRef ?? listRef;
+  const batchSize = variant === 'project' ? PROJECT_CONVERSATION_BATCH_SIZE : GLOBAL_CONVERSATION_BATCH_SIZE;
   const minimumVisibleCount = minimumSidebarVisibleCount(
-    orderedThreads,
+    threads,
     batchSize,
-    [selectedThreadId, runningThreadId],
+    [selectedThreadId, runningThreadId, menuThreadId],
   );
   const [expansion, setExpansion] = useState({ variant, visibleCount: batchSize });
   const expandedVisibleCount = expansion.variant === variant ? expansion.visibleCount : batchSize;
   const visibleCount = Math.max(expandedVisibleCount, minimumVisibleCount);
-  const visibleThreads = orderedThreads.slice(0, visibleCount);
-  const remainingCount = orderedThreads.length - visibleThreads.length;
-  // 新建、归档、置顶等改变会话集合时，相邻行滑入新位置；拖放提交和“显示更多”只改变可见顺序，不重播。
-  const membershipKey = useMemo(() => threads.map((thread) => thread.id).sort().join('\n'), [threads]);
-  useListChangeLayout(reorder.rootRef, {
+  const visibleThreads = threads.slice(0, visibleCount);
+  const remainingCount = threads.length - visibleThreads.length;
+  const nextCount = nextSidebarVisibleCount(expandedVisibleCount, minimumVisibleCount, batchSize, threads.length);
+  const showMore = useCallback(() => setExpansion({ variant, visibleCount: nextCount }), [nextCount, variant]);
+  // 时间列表随活动变化平移；手动排序已有拖动动画，只为增删行播放过渡。
+  const manualOrder = Boolean(reorder);
+  const changeKey = useMemo(() => {
+    const ids = threads.map((thread) => thread.id);
+    return (manualOrder ? ids.sort() : ids).join('\n');
+  }, [manualOrder, threads]);
+  useListChangeLayout(rootRef, {
     layoutKey: visibleThreads.map((thread) => thread.id).join('\n'),
-    changeKey: membershipKey,
-    enabled: !reorder.dragging,
+    changeKey,
+    enabled: !reorder?.dragging,
   });
 
   return (
-    <div ref={reorder.rootRef} className="sidebar-reorder-list app-sidebar__list">
+    <div ref={rootRef} className="sidebar-reorder-list app-sidebar__list">
       {visibleThreads.map((thread) => (
         <SidebarThreadRow
           key={thread.id}
+          {...actions}
           menuOpen={menuThreadId === thread.id}
-          project={project}
+          pinned={pinnedThreadIds?.has(thread.id)}
+          project={project ?? (thread.projectId ? projectsById?.get(thread.projectId) : undefined)}
           running={runningThreadId === thread.id}
           selected={selectedThreadId === thread.id}
           thread={thread}
           reorder={reorder}
           variant={variant}
-          onArchive={onArchive}
-          threadMenu={threadMenu}
-          onOpenInNewWindow={onOpenInNewWindow}
-          onRename={onRename}
-          onSelect={onSelect}
-          onToggleMenu={onToggleMenu}
-          onTogglePin={onTogglePin}
         />
       ))}
-      {remainingCount > 0 ? (
+      {remainingCount > 0 && (scrollRoot ? <ScrollLoadMore root={scrollRoot} onLoadMore={showMore} /> : (
         <Button variant="ghost"
           className="desktop-agent-thread-list__show-more"
           type="button"
           aria-label={t('sidebar.showMoreLabel', { count: Math.min(batchSize, remainingCount) })}
-          onClick={() => setExpansion((current) => ({
-            variant,
-            visibleCount: nextSidebarVisibleCount(
-              current.variant === variant ? current.visibleCount : batchSize,
-              minimumVisibleCount,
-              batchSize,
-              threads.length,
-            ),
-          }))}
+          onClick={showMore}
         >
           {t('sidebar.showMore')}
         </Button>
-      ) : null}
+      ))}
     </div>
   );
+}
+
+function ScrollLoadMore({ root, onLoadMore }: { root: RefObject<HTMLDivElement>; onLoadMore(): void }) {
+  const marker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!root.current || !marker.current) return;
+    let active = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (active && entries.some((entry) => entry.isIntersecting)) {
+        active = false;
+        onLoadMore();
+      }
+    }, { root: root.current, rootMargin: '0px 0px 96px 0px' });
+    observer.observe(marker.current);
+    // 每批显示后重新观察末尾，高窗口里列表尚未填满时也能继续加载。
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [onLoadMore, root]);
+  return <div ref={marker} className="desktop-agent-thread-list__page-end" aria-hidden="true" />;
 }

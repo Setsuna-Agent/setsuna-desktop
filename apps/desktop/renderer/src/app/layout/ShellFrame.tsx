@@ -1,12 +1,15 @@
-import { Copy, Minus, PanelLeft, Square, SquarePen, X } from 'lucide-react';
+import { CloseIcon, NewChatIcon } from '@setsuna-desktop/renderer-ui';
+import { Copy, Minus, PanelLeft, Square } from 'lucide-react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconButton } from '../../shared/ui/primitives.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { AppSidebarPreviewContext } from '../../shared/ui/AppSidebar.js';
 import { appRouteTopbarSlotId } from '../../shared/ui/AppRouteTopbarPortal.js';
 import { useSidebarContentTransition, type SidebarLocation } from './useSidebarContentTransition.js';
 import { useDesktopWindowState } from './useDesktopWindowState.js';
+import type { useSidebarHoverPreview } from '../controller/useSidebarHoverPreview.js';
 
 export function ShellFrame({
   children,
@@ -19,6 +22,7 @@ export function ShellFrame({
   showSidebarToggle = true,
   navigation,
   sidebarNavigationRef,
+  sidebarPreview,
   navigationActions,
   toolbarTitle,
   workspaceToolbar,
@@ -37,6 +41,7 @@ export function ShellFrame({
   showSidebarToggle?: boolean;
   navigation?: ReactNode;
   sidebarNavigationRef?: Ref<HTMLDivElement>;
+  sidebarPreview?: ReturnType<typeof useSidebarHoverPreview>;
   navigationActions?: ReactNode;
   toolbarTitle?: ReactNode;
   workspaceToolbar?: ReactNode;
@@ -52,8 +57,15 @@ export function ShellFrame({
   const windowMaximized = windowState.maximized || windowState.fullScreen;
   const sidebarToggleLabel = t(sidebarCollapsed ? 'shell.sidebar.expand' : 'shell.sidebar.collapse');
   const sidebarToggle = showSidebarToggle && onToggleSidebar ? (
-    <ShortcutTooltip commandId="layout.toggleSidebar" label={sidebarToggleLabel} placement="bottom">
-      <IconButton label={sidebarToggleLabel} title="" className="app-shell-icon-control" onClick={onToggleSidebar}>
+    <ShortcutTooltip commandId="layout.toggleSidebar" label={sidebarToggleLabel} placement="bottom" disabled={Boolean(sidebarPreview?.phase)}>
+      <IconButton
+        {...sidebarPreview?.triggerProps}
+        label={sidebarToggleLabel}
+        title=""
+        className="app-shell-icon-control app-shell-icon-control--icon-state"
+        aria-expanded={!sidebarCollapsed || sidebarPreview?.phase === 'open'}
+        onClick={onToggleSidebar}
+      >
         <PanelLeft size={16} />
       </IconButton>
     </ShortcutTooltip>
@@ -80,7 +92,7 @@ export function ShellFrame({
   );
   const workspaceHeader = <div className="app-topbar__workspace">{workspaceToolbar}</div>;
 
-  return (
+  const frame = (
     <div ref={rootRef} className={rootClassName} style={style} data-sidebar-transition={sidebarTransition}>
       <header className="app-topbar">
         <div className="app-topbar__brand">
@@ -97,9 +109,16 @@ export function ShellFrame({
       </header>
       <div className={`app-workbench ${inspectorOpen ? '' : 'app-workbench--inspector-closed'}`}>
         {children}
-        {sidebarNavigationRef ? <div className="app-sidebar-navigation" ref={sidebarNavigationRef} /> : null}
+        {sidebarNavigationRef && !sidebarPreview?.phase ? <div className="app-sidebar-navigation" ref={sidebarNavigationRef} /> : null}
       </div>
     </div>
+  );
+  return (
+    <AppSidebarPreviewContext.Provider value={sidebarPreview?.phase
+      ? { phase: sidebarPreview.phase, regionProps: sidebarPreview.regionProps, footerRef: sidebarNavigationRef }
+      : null}>
+      {frame}
+    </AppSidebarPreviewContext.Provider>
   );
 }
 
@@ -122,7 +141,7 @@ function TitlebarNavigation({
       {onNewChat ? (
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')}>
           <IconButton title="" label={t('app.newChat')} className="app-shell-icon-control" onClick={onNewChat}>
-            <SquarePen size={15} aria-hidden="true" />
+            <NewChatIcon size={15} />
           </IconButton>
         </ShortcutTooltip>
       ) : null}
@@ -148,7 +167,7 @@ function WindowControls({ maximized }: { maximized: boolean }) {
         {maximized ? <Copy /> : <Square />}
       </IconButton>
       <IconButton className="app-shell-icon-control" label={t('shell.window.close')} onClick={() => void controls?.close()}>
-        <X size={14} />
+        <CloseIcon size={14} />
       </IconButton>
     </div>
   );

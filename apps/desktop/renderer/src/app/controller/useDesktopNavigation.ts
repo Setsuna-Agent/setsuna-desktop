@@ -14,6 +14,8 @@ import { isFeatureConversationView } from '../mainViews.js';
 import { isThreadDeletionCancelled, runtimeClientErrorMessage, RuntimeClientError } from '../../services/runtime-client/runtimeClientErrors.js';
 import { isHomeConversationThread } from '../../services/runtime-client/runtimeThreadRelations.js';
 import type { SidebarSearchCategory } from '../sidebar/sidebarSearchTypes.js';
+import { readSidebarSortMode } from '../sidebar/sidebarOrder.js';
+import { mostRecentChatProjectId } from '../sidebar/useThreadGroups.js';
 
 type DesktopNavigationOptions = {
   activeProjectId: string | null;
@@ -153,11 +155,13 @@ export function useDesktopNavigation({
   // New-chat entry points restore draft slots, including browser tabs referenced
   // by the draft. Panel ownership transfers when the first thread is created.
   const startCurrentThread = useCallback(async () => {
-    if (!await confirmDiscardProjectFile()) return;
-    // Restored conversations may reference removed projects. A new chat must not
-    // inherit that orphaned reference and fail before its first model request.
-    const projectId = projects.some((project) => project.id === activeProjectId) ? activeProjectId : null;
-    navigationRequests.invalidate();
+    const isLatest = navigationRequests.begin();
+    if (!await confirmDiscardProjectFile() || !isLatest()) return;
+    const currentProject = projects.find((project) => project.id === activeProjectId);
+    // 快捷键在侧栏隐藏时也可新建对话，只从仍可用的项目里选择草稿归属。
+    const projectId = readSidebarSortMode() === 'recent'
+      ? mostRecentChatProjectId(projects, threadsByProjectId) ?? currentProject?.id ?? projects[0]?.id ?? null
+      : currentProject?.id ?? null;
     setActiveView('chat');
     setThreadActionMenuId(null);
     setProjectActionMenuId(null);
@@ -170,7 +174,7 @@ export function useDesktopNavigation({
     } else {
       setSessionsCollapsed(false);
     }
-  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, projects, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId]);
+  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, projects, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId, threadsByProjectId]);
 
   const startGlobalThread = useCallback(async (prepareDraft?: () => string | null | void): Promise<boolean> => {
     const isLatest = navigationRequests.begin();

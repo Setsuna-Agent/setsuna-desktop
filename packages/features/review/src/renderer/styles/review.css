@@ -180,16 +180,6 @@
   cursor: default;
 }
 
-.desktop-review-panel__refresh.is-refreshing .desktop-review-panel__refresh-icon {
-  animation: desktop-review-refresh-spin 0.8s linear infinite;
-}
-
-@keyframes desktop-review-refresh-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .desktop-review-branch-compare {
   display: flex;
   flex: 0 1 auto;

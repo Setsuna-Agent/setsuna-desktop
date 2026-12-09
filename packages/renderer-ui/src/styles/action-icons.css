@@ -1,0 +1,52 @@
+/* The base SVG is also the reduced-motion appearance. Only the glyph moves. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Rotate the strokes around the SVG center so the control can still size or reveal the icon. */
+  .sd-close-icon > path {
+    transform-origin: center;
+    transition: rotate 160ms var(--app-ease-out, ease-out);
+  }
+
+  button:enabled:is(:hover, :focus-visible) .sd-close-icon > path,
+  [role='menuitem']:not([data-disabled])[data-highlighted] .sd-close-icon > path {
+    rotate: 90deg;
+  }
+
+  /* SquarePen's second path is its nib. Leave the paper outline anchored. */
+  button:enabled:is(:hover, :focus-visible) .sd-new-chat-icon > path + path {
+    transform-origin: 9px 16px;
+    animation: sd-pen-stroke 200ms ease-out;
+  }
+
+  button:enabled:is(:hover, :focus-visible) .sd-search-action-icon {
+    transform-origin: 85% 85%;
+    animation: sd-search-sweep 190ms ease-out;
+  }
+
+  .sd-command-menu-icon,
+  .sd-file-tree-toggle-icon__flap {
+    transition: transform 160ms var(--app-ease-out, ease-out);
+  }
+
+  .sd-command-menu-icon[data-open='true'] { transform: rotate(45deg); }
+
+  .sd-file-tree-toggle-icon__flap { transform-origin: 3px 20px; }
+  button[aria-expanded='true'] .sd-file-tree-toggle-icon__flap {
+    transform: skewX(-15deg) scaleY(0.77);
+  }
+
+  button[aria-busy='true'] .sd-refresh-icon { animation: sd-spin 800ms linear infinite; }
+
+  /* Pinning can immediately move the row into another list. Give feedback on press. */
+  .sd-pin-action-icon { transition: transform 100ms ease-out; }
+  button:enabled:active .sd-pin-action-icon { transform: translateY(2px); }
+}
+
+@keyframes sd-pen-stroke {
+  30% { transform: translate(-1px, 0.5px) rotate(-8deg); }
+  70% { transform: translate(1.5px, -0.5px) rotate(3deg); }
+}
+
+@keyframes sd-search-sweep {
+  45% { transform: rotate(-10deg); }
+  75% { transform: rotate(3deg); }
+}
