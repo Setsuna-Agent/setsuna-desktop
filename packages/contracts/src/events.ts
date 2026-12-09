@@ -168,6 +168,8 @@ export type CoreRuntimeEvent =
         skillIds?: string[];
         inheritedSkillIds?: string[];
         skillReferences?: RuntimeSkillReference[];
+        /** Runtime-owned result of applying turn-start hooks to a resumed form. */
+        userInputReply?: RuntimeMessage['userInputReply'];
       }
     >
   | RuntimeEventBase<'message.plan_mode_updated', { messageId: string; content?: string; planMode: NonNullable<RuntimeMessage['planMode']> }>
@@ -191,6 +193,7 @@ export type CoreRuntimeEvent =
   | RuntimeEventBase<
       'tool.completed',
       {
+        messageId?: string;
         toolCallId: string;
         toolName: string;
         source?: 'agent' | 'userShell';
@@ -204,11 +207,12 @@ export type CoreRuntimeEvent =
     >
   | RuntimeEventBase<'hook.started', RuntimeHookRun>
   | RuntimeEventBase<'hook.completed', RuntimeHookRun>
-  | RuntimeEventBase<'approval.requested', { approval: RuntimeApprovalRequest }>
+  | RuntimeEventBase<'approval.requested', { approval: RuntimeApprovalRequest; userInputToolArguments?: string }>
   | RuntimeEventBase<
       'approval.resolved',
       {
         approvalId: string;
+        messageId?: string;
         decision: RuntimeApprovalDecision;
         message?: string;
         source?: RuntimeApprovalResolutionSource;
@@ -216,7 +220,7 @@ export type CoreRuntimeEvent =
       }
     >
   | RuntimeEventBase<'turn.completed', { usage?: RuntimeUsage; taskKind?: RuntimeTaskKind }>
-  | RuntimeEventBase<'turn.cancelled', { reason?: string; taskKind?: RuntimeTaskKind }>
+  | RuntimeEventBase<'turn.cancelled', { reason?: string; taskKind?: RuntimeTaskKind; interruptedByRuntime?: true }>
   | RuntimeEventBase<'runtime.warning', { message: string; code?: string }>
   | RuntimeEventBase<'runtime.error', { message: string; code?: string }>;
 

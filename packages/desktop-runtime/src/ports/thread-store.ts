@@ -75,7 +75,7 @@ export type RuntimeTurnActivityProjection = {
 };
 
 /** Sampling needs message/attachment state, not the diagnostic history of every prior request. */
-export type RuntimeThreadSamplingState = Pick<RuntimeThread, 'messages' | 'kind' | 'lastSeq' | 'messageCount' | 'updatedAt'>;
+export type RuntimeThreadSamplingState = Pick<RuntimeThread, 'messages' | 'kind' | 'contextBudgetInvalidatedAtSeq' | 'lastSeq' | 'messageCount' | 'updatedAt'>;
 
 export type ContextWindowSnapshot = { messageIds: string[]; fingerprint: string; checkpointIds: string[]; mutationSeq?: number };
 export type PendingContextCompactionEvent = Extract<PendingStoredThreadEvent, { type: 'thread.context_compacted' }>;
@@ -84,6 +84,8 @@ export type ContextCompactionCommitOptions = {
   /** Synchronous final budget check under the same write queue as prefix validation. */
   acceptsWindow?: (messages: readonly RuntimeMessage[]) => boolean;
 };
+/** Recheck a domain precondition under the same write lock as the event batch. */
+export type ThreadEventBatchGuard = (thread: Readonly<RuntimeThread>) => boolean;
 
 export type ThreadStore = {
   listThreads(query?: ThreadStoreQuery): Promise<RuntimeThreadSummary[]>;
@@ -112,6 +114,7 @@ export type ThreadStore = {
   appendEvents?(
     threadId: string,
     events: readonly PendingStoredThreadEvent[],
+    acceptsThread?: ThreadEventBatchGuard,
   ): Promise<StoredThreadEvent[]>;
   readEventPage(threadId: string, query: ThreadEventPageQuery): Promise<StoredThreadEvent[]>;
   listEvents(threadId: string, sinceSeq?: number, filter?: ThreadEventFilter): Promise<StoredThreadEvent[]>;

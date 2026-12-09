@@ -9,6 +9,13 @@ const TURN_ABORTED_MODEL_GUIDANCE = [
   'The user interrupted the previous turn on purpose. Any running shell commands may still be running in the background. If any tools or commands were aborted, they may have partially executed.',
   '</turn_aborted>',
 ].join('\n');
+const RUNTIME_STOPPED_MODEL_GUIDANCE = [
+  '<turn_aborted>',
+  'The runtime stopped during the previous turn. Some tools may have partially executed. Check their recorded results before repeating work.',
+  '</turn_aborted>',
+].join('\n');
+
+type TurnCancellationOptions = { marker?: boolean; interruptedByRuntime?: boolean };
 
 type RuntimeTurnTerminationCoordinatorOptions = {
   clock: Clock;
@@ -29,7 +36,7 @@ export class RuntimeTurnTerminationCoordinator {
     turnId: string,
     taskKind: RuntimeTaskKind,
     reason: string,
-    options: { marker?: boolean } = {},
+    options: TurnCancellationOptions = {},
   ): Promise<boolean> {
     const key = `${threadId}:${turnId}`;
     const existing = this.pendingTerminalWrites.get(key);
@@ -62,11 +69,11 @@ export class RuntimeTurnTerminationCoordinator {
     turnId: string,
     taskKind: RuntimeTaskKind,
     reason: string,
-    options: { marker?: boolean },
+    options: TurnCancellationOptions,
   ): Promise<boolean> {
     await this.options.eventWriter.flushThread(threadId);
     if (await this.hasTerminalEvent(threadId, turnId)) return false;
-    if (options.marker) await this.publishAbortedMarker(threadId, turnId);
+    if (options.marker) await this.publishAbortedMarker(threadId, turnId, options.interruptedByRuntime);
     if (await this.hasTerminalEvent(threadId, turnId)) return false;
     await this.options.appendEvent(threadId, {
       id: this.options.ids.id('event'),
@@ -74,12 +81,12 @@ export class RuntimeTurnTerminationCoordinator {
       turnId,
       type: 'turn.cancelled',
       createdAt: this.options.clock.now().toISOString(),
-      payload: { reason, taskKind },
+      payload: { reason, taskKind, ...(options.interruptedByRuntime ? { interruptedByRuntime: true } : {}) },
     });
     return true;
   }
 
-  private async publishAbortedMarker(threadId: string, turnId: string): Promise<void> {
+  private async publishAbortedMarker(threadId: string, turnId: string, interruptedByRuntime?: boolean): Promise<void> {
     const createdAt = this.options.clock.now().toISOString();
     await this.options.appendEvent(threadId, {
       id: this.options.ids.id('event'),
@@ -92,7 +99,7 @@ export class RuntimeTurnTerminationCoordinator {
           id: this.options.ids.id('msg'),
           turnId,
           role: 'user',
-          content: TURN_ABORTED_MODEL_GUIDANCE,
+          content: interruptedByRuntime ? RUNTIME_STOPPED_MODEL_GUIDANCE : TURN_ABORTED_MODEL_GUIDANCE,
           createdAt,
           status: 'complete',
           visibility: 'model',

@@ -1,11 +1,13 @@
-import type {
-  RuntimeMessage,
-  RuntimeToolCall,
+import {
+  REQUEST_USER_INPUT_TOOL_NAME,
+  type RuntimeMessage,
+  type RuntimeToolCall,
 } from '@setsuna-desktop/contracts';
 import type { RuntimeToolCallWireRewrite } from '@setsuna-desktop/feature-conversation-debug/contracts';
 import { createHash } from 'node:crypto';
 
 export const LEGACY_ORPHAN_TOOL_RESULT_OMITTED_WARNING = 'legacy_orphan_tool_result_omitted';
+const INTERRUPTED_RESULT_ID_PREFIX = 'model_recovery_';
 
 export type RuntimeModelConversationNormalization = {
   diagnostics: {
@@ -16,6 +18,28 @@ export type RuntimeModelConversationNormalization = {
   messages: RuntimeMessage[];
   warnings: string[];
 };
+
+/** Refresh persisted history in checkpoint order while keeping the current turn's model-only inputs and edits. */
+export function refreshSamplingConversation(current: RuntimeMessage[], persisted: RuntimeMessage[], turnId: string): RuntimeMessage[] {
+  const persistedIds = new Set(persisted.map((message) => message.id));
+  const activeById = new Map<string, RuntimeMessage[]>();
+  let pending: RuntimeMessage[] = [];
+  for (const message of current) {
+    if (message.turnId !== turnId) continue;
+    pending.push(message);
+    if (persistedIds.has(message.id)) {
+      activeById.set(message.id, pending);
+      pending = [];
+    }
+  }
+  const refreshed = persisted.flatMap((message) => {
+    const active = activeById.get(message.id);
+    if (active) return active;
+    // Steering and mailbox inputs join this turn only when its runner drains them.
+    return message.turnId === turnId && !message.contextCompaction ? [] : [message];
+  });
+  return refreshed.concat(pending);
+}
 
 /**
  * Repairs model-wire compatibility without mutating semantic history.
@@ -35,7 +59,7 @@ export function normalizeModelConversationHistory(
     diagnostics: {
       ...compatible.diagnostics,
       interruptedToolResultMessageIds: orderedMessages
-        .filter((message) => message.id.startsWith('model_recovery_'))
+        .filter(isInterruptedToolResult)
         .map((message) => message.id),
     },
     messages: orderedMessages,
@@ -103,10 +127,15 @@ function normalizeToolTransactionsForModel(
   const usedWireIds = new Set<string>();
   let activeCalls = new Map<string, string>();
   let activeRewrites = new Map<string, RuntimeToolCallWireRewrite>();
+  let activeAssistantTurnId: string | undefined;
+  const userInputCalls = new Map<string, { wireId: string; rewrite?: RuntimeToolCallWireRewrite }>();
   const orphanToolResultMessageIds: string[] = [];
   const wireToolCallRewrites: RuntimeToolCallWireRewrite[] = [];
 
   for (const message of messages) {
+    // A retained window may contain a placeholder from an earlier request. Rebuild it only
+    // if this replay still has no recorded result, so a late form answer can take its place.
+    if (isInterruptedToolResult(message)) continue;
     if (message.visibility === 'transcript') {
       // A hidden assistant is still a transaction boundary. Clearing here prevents an orphan
       // result from being attached to an older visible call that happened to reuse the same ID.
@@ -118,6 +147,7 @@ function normalizeToolTransactionsForModel(
     if (message.role === 'assistant') {
       activeCalls = new Map();
       activeRewrites = new Map();
+      activeAssistantTurnId = message.turnId;
       const calls = message.toolCalls ?? [];
       const transactionIds = new Set<string>();
       let rewritten = false;
@@ -127,25 +157,38 @@ function normalizeToolTransactionsForModel(
           throw invalidModelHistory(`duplicate tool call id "${call.id}"`);
         }
         transactionIds.add(call.id);
+        // Old retained windows lack originalId. A persisted form run still owns the semantic ID.
+        let originalId = call.originalId ?? call.id;
+        if (!call.originalId && call.name === REQUEST_USER_INPUT_TOOL_NAME && call.id.startsWith('call_setsuna_')) {
+          const run = message.toolRuns?.find((item) => item.name === call.name && item.userInput
+            && uniqueWireToolCallId(message, item, callIndex, usedWireIds) === call.id);
+          if (run) originalId = run.id;
+        }
         const wireId = usedWireIds.has(call.id)
           ? uniqueWireToolCallId(message, call, callIndex, usedWireIds)
           : call.id;
         usedWireIds.add(wireId);
         activeCalls.set(call.id, wireId);
-        rewritten ||= wireId !== call.id;
+        const changed = wireId !== call.id || (originalId !== call.id && !call.originalId);
+        rewritten ||= changed;
         if (wireId !== call.id) {
           const rewrite: RuntimeToolCallWireRewrite = {
             assistantMessageId: message.id,
             callIndex,
             providerMetadataRemoved: Boolean(message.providerMetadata),
-            semanticCallId: call.id,
+            semanticCallId: originalId,
             toolResultMessageIds: [],
             wireCallId: wireId,
           };
           activeRewrites.set(call.id, rewrite);
           wireToolCallRewrites.push(rewrite);
         }
-        return wireId === call.id ? call : { ...call, id: wireId };
+        if (message.turnId && call.name === REQUEST_USER_INPUT_TOOL_NAME) {
+          const entry = { wireId, rewrite: activeRewrites.get(call.id) };
+          userInputCalls.set(`${message.turnId}:${originalId}`, entry);
+          userInputCalls.set(`${message.turnId}:${wireId}`, entry);
+        }
+        return changed ? { ...call, originalId, id: wireId } : call;
       });
       if (!rewritten) {
         output.push(message);
@@ -161,22 +204,29 @@ function normalizeToolTransactionsForModel(
     if (message.role !== 'tool') {
       // A compaction summary starts a replacement model window. Tool results after it cannot be
       // paired with calls that only survived on the archived side of the old boundary.
-      if (message.contextCompaction) activeCalls = new Map();
+      if (message.contextCompaction) {
+        activeCalls = new Map();
+        userInputCalls.clear();
+      }
       if (message.contextCompaction) activeRewrites = new Map();
       output.push(message);
       continue;
     }
 
-    const wireId = message.toolCallId
-      ? activeCalls.get(message.toolCallId)
-      : undefined;
+    const callId = message.toolCallId ?? '';
+    // A restored form can be answered after a newer assistant reused the same provider call ID.
+    const replyTurnId = message.toolName === REQUEST_USER_INPUT_TOOL_NAME ? message.turnId : undefined;
+    const original = replyTurnId ? userInputCalls.get(`${replyTurnId}:${callId}`) : undefined;
+    const matchesActiveTurn = !replyTurnId || !activeAssistantTurnId || replyTurnId === activeAssistantTurnId;
+    const wireId = original?.wireId ?? (matchesActiveTurn ? activeCalls.get(callId) : undefined);
     if (!wireId) {
       output.push({ ...message, visibility: 'transcript' });
       orphanToolResultMessageIds.push(message.id);
       warnings.add(LEGACY_ORPHAN_TOOL_RESULT_OMITTED_WARNING);
       continue;
     }
-    activeRewrites.get(message.toolCallId ?? '')?.toolResultMessageIds.push(message.id);
+    const rewrite = original ? original.rewrite : activeRewrites.get(callId);
+    rewrite?.toolResultMessageIds.push(message.id);
     output.push(wireId === message.toolCallId
       ? message
       : { ...message, toolCallId: wireId });
@@ -195,7 +245,7 @@ function normalizeToolTransactionsForModel(
 
 function uniqueWireToolCallId(
   assistantMessage: RuntimeMessage,
-  call: RuntimeToolCall,
+  call: Pick<RuntimeToolCall, 'id'>,
   callIndex: number,
   usedWireIds: ReadonlySet<string>,
 ): string {
@@ -250,9 +300,13 @@ function invalidModelHistory(detail: string): Error {
   return new Error(`Invalid model history: ${detail}.`);
 }
 
+function isInterruptedToolResult(message: RuntimeMessage): boolean {
+  return message.role === 'tool' && message.visibility === 'model' && message.id.startsWith(INTERRUPTED_RESULT_ID_PREFIX);
+}
+
 function interruptedToolResult(assistantMessage: RuntimeMessage, call: RuntimeToolCall): RuntimeMessage {
   return {
-    id: `model_recovery_${assistantMessage.id}_${call.id}`,
+    id: `${INTERRUPTED_RESULT_ID_PREFIX}${assistantMessage.id}_${call.id}`,
     turnId: assistantMessage.turnId,
     role: 'tool',
     content: `Tool ${call.name} did not produce a recorded result because its execution was interrupted.`,

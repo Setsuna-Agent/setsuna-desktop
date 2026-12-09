@@ -19,6 +19,7 @@ import type {
   ThreadTitleGenerationControl,
 } from '@setsuna-desktop/feature-thread-title-generation/contracts';
 import { HookStoppedTurnError } from '../context/runtime-context-compactor.js';
+import { formContinuationInput } from '../context/form-continuation.js';
 import {
   inferRuntimeResponseLanguage,
   requestedRuntimeResponseLanguage,
@@ -34,7 +35,7 @@ import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executo
 import type { RuntimeModelSampler } from './runtime-model-sampler.js';
 import { assertNewToolCallBatchInvariants } from './runtime-model-message-order.js';
 import type { RuntimeSamplingContextBuilder } from './runtime-sampling-context-builder.js';
-import { isAbortError, throwIfAborted } from './runtime-turn-errors.js';
+import { RuntimeShutdownError, isAbortError, throwIfAborted } from './runtime-turn-errors.js';
 import type { RuntimeTurnExecutionInput } from './runtime-turn-run-factory.js';
 import { addRuntimeUsage } from './runtime-usage.js';
 import { runtimeConfigForTurn } from './runtime-turn-policy.js';
@@ -120,6 +121,7 @@ export class RuntimeAgentTurnRunner {
       role: 'user',
       inputKind: taskKind === 'subagent' && !options.userInitiated ? 'subagent_task' : options.inputKind,
       promptSource: taskKind === 'subagent' && !options.userInitiated ? 'collaboration' : options.promptSource,
+      ...(options.userInputReply ? { userInputReply: { ...options.userInputReply, modelInput: null } } : {}),
       ...(options.automationTask ? { automationTask: { ...options.automationTask } } : {}),
       content: text,
       skillIds: selectedSkillIds.length ? selectedSkillIds : undefined,
@@ -129,12 +131,13 @@ export class RuntimeAgentTurnRunner {
       createdAt,
       status: 'complete',
     };
+    const modelInput = options.modelInput ?? formContinuationInput(userMessage, thread.messages);
     // Regeneration keeps the message ID, but compaction must recognize its input
     // as part of the current execution rather than the original turn's history.
     let modelUserMessage: RuntimeMessage = {
       ...userMessage,
       turnId,
-      content: options.modelInput || userMessage.content,
+      content: modelInput || userMessage.content,
     };
     const includeUserMessageInConversation = publishUserMessage || options.includeUserMessageInModel === true;
     let runtimeConfig = runtimeConfigForTurn(await this.options.configStore?.getConfig().catch(() => null), options.unattended);
@@ -171,6 +174,8 @@ export class RuntimeAgentTurnRunner {
       await this.options.publishMessage(threadId, turnId, userMessage, {
         queuedInputId: options.queuedInputId,
       });
+    } else if (userMessage.userInputReply) {
+      await this.recordFormInput(threadId, turnId, userMessage, { ...userMessage.userInputReply, modelInput: null });
     }
     if (options.review) await this.options.turnFinalizer.publishReviewModeMessage(threadId, turnId, 'entered', options.review.displayText);
     let usage: RuntimeUsage | undefined;
@@ -180,7 +185,7 @@ export class RuntimeAgentTurnRunner {
     try {
       const turnStartHooks = await this.options.hooks.runTurnStartHooks({
         unattended: options.unattended,
-        prompt: options.modelInput ?? text,
+        prompt: modelInput ?? text,
         runtimeConfig,
         signal,
         thread,
@@ -211,6 +216,11 @@ export class RuntimeAgentTurnRunner {
       }
       if (turnStartHooks.prompt !== undefined) {
         modelUserMessage = { ...modelUserMessage, content: turnStartHooks.prompt };
+      }
+      if (userMessage.userInputReply) {
+        const userInputReply = { ...userMessage.userInputReply, modelInput: modelUserMessage.content };
+        await this.recordFormInput(threadId, turnId, userMessage, userInputReply);
+        modelUserMessage = { ...modelUserMessage, userInputReply };
       }
       const additionalContextMessages = [
         ...(options.runtimeContextMessages ?? []),
@@ -275,6 +285,7 @@ export class RuntimeAgentTurnRunner {
         conversationMessages.push(...messages);
         return true;
       };
+      let conversationSeq = thread.lastSeq;
       let memorySavedByTool = false;
       let stopHookActive = false;
       const publishedModelHistoryWarnings = new Set<string>();
@@ -293,6 +304,7 @@ export class RuntimeAgentTurnRunner {
         const stepContext = await this.options.samplingContexts.build({
           loadedToolNames,
           contextTokenCalibration,
+          conversationSeq,
           conversationMessages,
           hookContextMessages: additionalContextMessages,
           responseLanguage,
@@ -314,6 +326,7 @@ export class RuntimeAgentTurnRunner {
         cleanupEnvironment = stepContext.toolContext.environment;
         settleCompactionUsage = stepContext.settleCompactionUsage ?? settleCompactionUsage;
         conversationMessages = stepContext.conversationMessages;
+        conversationSeq = stepContext.snapshot.threadLastSeq;
         responseLanguage = stepContext.responseLanguage;
         runtimeConfig = stepContext.runtimeConfig;
         const newModelHistoryWarnings = (stepContext.modelHistoryWarnings ?? [])
@@ -353,7 +366,7 @@ export class RuntimeAgentTurnRunner {
         } = sampled;
         usage = addRuntimeUsage(usage, sampled.usage);
         contextTokenCalibration.record(contextModelIdentity(stepContext.modelRequest, stepContext.runtimeConfig),
-          stepContext.messages, stepContext.tools, sampled.usage, stepContext.tokenCalibrationMessages ?? stepContext.conversationMessages);
+          stepContext.messages, stepContext.tools, sampled.usage, stepContext.conversationMessages);
         const baseline = contextTokenCalibration.snapshot();
         if (baseline && sampled.usage?.inputTokens) await this.options.appendEvent(threadId, {
           id: this.options.ids.id('event'), threadId, turnId, type: 'thread.context_usage_calibrated',
@@ -517,7 +530,7 @@ export class RuntimeAgentTurnRunner {
           turnId,
           taskKind,
           error instanceof Error ? error.message : 'Turn cancelled.',
-          { marker: true },
+          { marker: true, interruptedByRuntime: signal.reason instanceof RuntimeShutdownError },
         );
         return;
       }
@@ -613,6 +626,19 @@ export class RuntimeAgentTurnRunner {
         },
       }).catch(() => undefined);
     }
+  }
+
+  private async recordFormInput(
+    threadId: string,
+    turnId: string,
+    message: RuntimeMessage,
+    userInputReply: NonNullable<RuntimeMessage['userInputReply']>,
+  ): Promise<void> {
+    await this.options.appendEvent(threadId, {
+      id: this.options.ids.id('event'), threadId, turnId, type: 'message.updated',
+      createdAt: this.options.clock.now().toISOString(),
+      payload: { messageId: message.id, content: message.content, userInputReply },
+    });
   }
 
   async cleanupToolHostTurn(context: ToolExecutionContext, outcome: ToolTurnCleanupOutcome): Promise<void> {

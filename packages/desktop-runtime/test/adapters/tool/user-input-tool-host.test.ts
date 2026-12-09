@@ -43,7 +43,7 @@ describe('user input tool host', () => {
 
   it('publishes an audited structured form and returns the submitted values to the model', async () => {
     const fixture = createFixture();
-    const running = fixture.host.runTool(REQUEST_USER_INPUT_TOOL_NAME, {
+    const toolInput = {
       title: 'Deployment',
       message: 'Choose the target environment.',
       fields: [
@@ -59,7 +59,8 @@ describe('user input tool host', () => {
         },
         { id: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Optional context' },
       ],
-    }, executionContext());
+    };
+    const running = fixture.host.runTool(REQUEST_USER_INPUT_TOOL_NAME, toolInput, executionContext());
 
     await vi.waitFor(async () => expect((await fixture.approvals.listApprovals()).approvals).toHaveLength(1));
     const approval = (await fixture.approvals.listApprovals()).approvals[0];
@@ -92,7 +93,7 @@ describe('user input tool host', () => {
     });
     expect(fixture.append).toHaveBeenCalledWith('thread_1', expect.objectContaining({
       type: 'approval.requested',
-      payload: { approval: expect.objectContaining({ userInput: expect.any(Object) }) },
+      payload: { approval: expect.objectContaining({ userInput: expect.any(Object) }), userInputToolArguments: JSON.stringify(toolInput) },
     }));
     expect(fixture.append).toHaveBeenCalledWith('thread_1', expect.objectContaining({
       type: 'approval.resolved',

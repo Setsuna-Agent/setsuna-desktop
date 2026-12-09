@@ -2,6 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import type { RuntimeQueuedTurnInput } from '@setsuna-desktop/contracts';
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
 import { RuntimeQueuedTurnCoordinator } from '../../../src/loop/lifecycle/runtime-queued-turn-coordinator.js';
@@ -129,7 +130,8 @@ describe('runtime queued turn coordinator', () => {
   it('takes an item exactly once without reserving or locking the remaining queue', async () => {
     const harness = await createHarness();
     await appendQueuedInput(harness, 'queued_edit', 'Move into the composer');
-    await appendQueuedInput(harness, 'queued_next', 'Keep sending normally');
+    const reply = { questionMessageId: 'question', resultMessageId: 'answer' };
+    await appendQueuedInput(harness, 'queued_next', 'Continue with the form response.', reply);
 
     const results = await Promise.allSettled([
       harness.coordinator.retrieve(harness.threadId, 'queued_edit'),
@@ -139,8 +141,10 @@ describe('runtime queued turn coordinator', () => {
       { status: 'fulfilled', value: { id: 'queued_edit', input: 'Move into the composer' } },
       { status: 'rejected', reason: expect.objectContaining({ message: 'Queued input not found: queued_edit' }) },
     ]);
-    expect((await harness.threadStore.getThread(harness.threadId))?.queuedTurnInputs?.map((input) => input.id))
-      .toEqual(['queued_next']);
+    await expect(harness.coordinator.retrieve(harness.threadId, 'queued_next')).rejects.toThrow('cannot be retrieved');
+    expect((await harness.threadStore.getThread(harness.threadId))?.queuedTurnInputs).toMatchObject([
+      { id: 'queued_next', userInputReply: reply },
+    ]);
     await expect(harness.coordinator.sendNow(harness.threadId, 'queued_next')).resolves.toMatchObject({
       disposition: 'started', queuedInputId: 'queued_next',
     });
@@ -207,6 +211,7 @@ async function appendQueuedInput(
   harness: Awaited<ReturnType<typeof createHarness>>,
   inputId: string,
   input: string,
+  userInputReply?: RuntimeQueuedTurnInput['userInputReply'],
 ): Promise<void> {
   const createdAt = systemClock.now().toISOString();
   await harness.threadStore.appendEvent(harness.threadId, {
@@ -219,6 +224,7 @@ async function appendQueuedInput(
         id: inputId,
         input,
         createdAt,
+        userInputReply,
       },
     },
   });

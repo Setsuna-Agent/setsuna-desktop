@@ -2,17 +2,18 @@ import { SEARCH_TOOLS_TOOL_NAME } from './deferred-tools.js';
 import { ToolCallScheduler } from './tool-call-scheduler.js';
 import { RUN_CODE_TOOL_NAME, runToolProgram } from './programmatic-tool.js';
 import { TOOL_PROGRAM_VALUE_BYTES, type ToolProgramRuntime } from '../../ports/tool-program-runtime.js';
-import type {
-  RuntimeCollabToolCall,
-  RuntimeConfigState,
-  RuntimeDynamicToolCallResult,
-  RuntimeDynamicToolDefinition,
-  RuntimeHookRun,
-  RuntimeMessage,
-  RuntimePluginReference,
-  RuntimeStreamItem,
-  RuntimeToolCall,
-  RuntimeToolCallDelta,
+import {
+  REQUEST_USER_INPUT_TOOL_NAME,
+  type RuntimeCollabToolCall,
+  type RuntimeConfigState,
+  type RuntimeDynamicToolCallResult,
+  type RuntimeDynamicToolDefinition,
+  type RuntimeHookRun,
+  type RuntimeMessage,
+  type RuntimePluginReference,
+  type RuntimeStreamItem,
+  type RuntimeToolCall,
+  type RuntimeToolCallDelta,
 } from '@setsuna-desktop/contracts';
 import type { GoalControl } from '@setsuna-desktop/feature-goal/contracts';
 import { collaborationEnabledForConfig, isCollaborationDispatchTool, type CollaborationControl } from '@setsuna-desktop/feature-collaboration/contracts';
@@ -44,13 +45,14 @@ import {
   previewToolContent,
   unifiedDiffFromToolPreview,
 } from '../core/agent-loop-tool-utils.js';
-import { isAbortError, throwIfAborted, TurnCancelledError } from '../core/runtime-turn-errors.js';
+import { isAbortError, RuntimeShutdownError, throwIfAborted, TurnCancelledError } from '../core/runtime-turn-errors.js';
 import { externalizeToolImageAttachments } from './runtime-tool-image-assets.js';
 import { FILE_MUTATION_TOOL_NAMES, ToolApprovalStore, ToolOrchestrator } from './tool-orchestrator.js';
 import type { ToolApprovalLifecycleEvents } from './tool-approval-lifecycle.js';
 import { CollaborationDispatchApprovalBatch } from './collaboration-dispatch-approval.js';
 import { ToolPolicyRejectedError } from './tool-orchestrator-policy.js';
-import { boundToolOutput, requestedToolOutputTokenLimit, TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS } from './tool-output-budget.js';
+import { requestedToolOutputTokenLimit, TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS } from './tool-output-budget.js';
+import { prepareStoredToolOutput } from './stored-tool-output.js';
 import {
   READ_TOOL_RESULT_TOOL_NAME,
   RuntimeToolRouter,
@@ -342,6 +344,8 @@ export class RuntimeToolCallExecutor {
       attachments = execution.result?.attachments;
     } catch (error) {
       if (isAbortError(error)) {
+        // Shutdown recovery owns the persisted form, including one opened inside run_code.
+        if (error instanceof RuntimeShutdownError && toolCall.name === REQUEST_USER_INPUT_TOOL_NAME) throw error;
         if (this.nestedCalls.has(toolCall.id)) {
           const cancelled = 'Nested tool cancelled when its program ended; inspect any earlier effects before retrying.';
           await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'error', cancelled);
@@ -523,7 +527,9 @@ export class RuntimeToolCallExecutor {
     attachments?: RuntimeMessage['attachments'],
     toolRouter: RuntimeToolRouter | null = null,
   ): Promise<RuntimeMessage> {
-    const bounded = await this.boundToolMessageContent(threadId, toolCall, content, toolRouter);
+    const policyLimit = await toolRouter?.modelOutputTokenLimitFor(toolCall.name) ?? TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS;
+    const tokenLimit = requestedToolOutputTokenLimit(toolCall.name, parseToolArguments(toolCall.arguments), policyLimit);
+    const bounded = await prepareStoredToolOutput({ threadId, toolCall, content, tokenLimit, ids: this.options.ids, store: this.options.toolResultStore });
     const nested = this.nestedCalls.get(toolCall.id);
     if (nested) nested.content = content;
     const message: RuntimeMessage = {
@@ -533,70 +539,13 @@ export class RuntimeToolCallExecutor {
       ...(nested ? { visibility: 'transcript' as const } : {}),
       toolCallId: toolCall.id,
       toolName: toolCall.name,
-      content: bounded.content,
-      ...(bounded.toolResultRef ? { toolResultRef: bounded.toolResultRef } : {}),
+      ...bounded,
       ...(attachments?.length ? { attachments: attachments.map((attachment) => ({ ...attachment })) } : {}),
       createdAt: this.options.clock.now().toISOString(),
       status: status === 'success' ? 'complete' : 'error',
     };
     await this.options.publishMessage(threadId, turnId, message);
     return message;
-  }
-
-  /**
-   * 对工具结果应用模型可见 token 上限;超限时写入本地结果存储并返回引用。
-   * 中型结果也保存引用供工作集投影回读。保存失败时降级为只做有界截断,不让
-   * 存储故障阻断工具消息发布。
-   */
-  private async boundToolMessageContent(
-    threadId: string,
-    toolCall: RuntimeToolCall,
-    content: string,
-    toolRouter: RuntimeToolRouter | null,
-  ): Promise<{ content: string; toolResultRef?: NonNullable<RuntimeMessage['toolResultRef']> }> {
-    const policyLimit = toolRouter
-      ? await toolRouter.modelOutputTokenLimitFor(toolCall.name)
-      : TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS;
-    const tokenLimit = requestedToolOutputTokenLimit(toolCall.name, parseToolArguments(toolCall.arguments), policyLimit);
-    const bounded = boundToolOutput({ content, tokenLimit });
-    // Keep medium observations retrievable too; tiny results do not justify disk/index churn.
-    if (!bounded.truncated && (bounded.originalEstimatedTokens < 1_024 || toolCall.name === READ_TOOL_RESULT_TOOL_NAME)) return { content };
-    if (!this.options.toolResultStore) return { content: bounded.content };
-
-    const resultId = this.options.ids.id('tool_result');
-    let locallyTruncated = false;
-    try {
-      const saved = await this.options.toolResultStore.save({
-        resultId,
-        threadId,
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        fullText: content,
-        originalEstimatedTokens: bounded.originalEstimatedTokens,
-        visibleTokenLimit: tokenLimit,
-        locallyTruncated: false,
-      });
-      locallyTruncated = saved.locallyTruncated;
-    } catch (error) {
-      console.warn(`[desktop-runtime] Failed to store tool result ${resultId}.`, error);
-      return { content: bounded.content };
-    }
-    const final = boundToolOutput({
-      content,
-      tokenLimit,
-      resultId,
-      ...(locallyTruncated ? { locallyTruncated: true } : {}),
-    });
-    return {
-      content: final.content,
-      toolResultRef: {
-        resultId,
-        originalEstimatedTokens: final.originalEstimatedTokens,
-        visibleTokens: final.visibleTokens,
-        visibleTokenLimit: tokenLimit,
-        ...(locallyTruncated ? { locallyTruncated: true } : {}),
-      },
-    };
   }
 
   /**

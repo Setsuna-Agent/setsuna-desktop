@@ -79,7 +79,7 @@ export const ChatSendQueue = memo(function ChatSendQueue({
             const itemPending = pendingAction?.inputId === item.id;
             const attachments = item.attachments ?? [];
             const actionsDisabled = disabled || Boolean(pendingAction) || reorder.saving || Boolean(reorder.draggedInputId);
-            const sendNowWaitsForCurrent = hasActiveTurn && kind !== 'message';
+            const sendNowWaitsForCurrent = hasActiveTurn && (kind !== 'message' || Boolean(item.userInputReply));
             const sendNowLabel = sendNowWaitsForCurrent
               ? t('chat.queue.sendNowWaitForCurrent')
               : t('chat.queue.sendNow');
@@ -137,7 +137,7 @@ export const ChatSendQueue = memo(function ChatSendQueue({
                     <Button variant="ghost"
                       className="chat-send-queue__icon-action"
                       type="button"
-                      disabled={actionsDisabled}
+                      disabled={actionsDisabled || Boolean(item.userInputReply)}
                       aria-label={t('chat.queue.edit')}
                       title={t('chat.queue.edit')}
                       onClick={() => void runItemAction(item.id, 'edit', () => onEdit(item))}

@@ -299,6 +299,7 @@ describe('sqlite thread store', () => {
       ALTER TABLE threads DROP COLUMN workspace_id;
       ALTER TABLE threads DROP COLUMN feature_id;
       ALTER TABLE threads DROP COLUMN origin_json;
+      ALTER TABLE threads DROP COLUMN has_interrupted_user_input;
       DROP TABLE feature_projection_checkpoints;
       DROP TABLE runtime_event_archives;
       DROP TABLE runtime_event_ids;
@@ -377,7 +378,7 @@ describe('sqlite thread store', () => {
     await first.close();
 
     const database = new DatabaseSync(path.join(dataDir, 'threads.sqlite'), { readOnly: true });
-    expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 8 });
+    expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 9 });
     database.close();
 
     const reopened = new SqliteThreadStore(dataDir, systemClock, new RandomIdGenerator());

@@ -307,6 +307,7 @@ describe('agent loop tool hook results', () => {
       const save = vi.fn<ToolResultStore['save']>(async () => ({ locallyTruncated: false }));
       const toolResultStore: ToolResultStore = {
         save,
+        withPendingResult: (publish) => publish({ save }),
         read: async () => null,
         retainForThread: async () => ({ retainedResultIds: [], unavailableResultIds: [] }),
         releaseThread: async () => undefined,

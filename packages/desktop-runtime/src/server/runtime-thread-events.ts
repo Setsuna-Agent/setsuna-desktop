@@ -31,7 +31,7 @@ export async function settleStaleRuntimeTurns(runtime: RuntimeFactory): Promise<
         turnId,
         type: 'turn.cancelled',
         createdAt: new Date().toISOString(),
-        payload: { reason: 'Turn cancelled because the desktop runtime restarted.' },
+        payload: { reason: 'Turn cancelled because the desktop runtime restarted.', interruptedByRuntime: true },
       });
     }
   }

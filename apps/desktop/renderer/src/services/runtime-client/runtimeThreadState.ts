@@ -174,7 +174,8 @@ export function updateThreadApprovalRun(
 ): RuntimeThread | null {
   if (!thread) return thread;
   // The approval reply can arrive after streamed tool results. Only a still-pending request needs the local update.
-  const awaitingAnswer = (run: RuntimeToolRun) => run.approvalId === approvalId && isPendingToolApproval(run);
+  const awaitingAnswer = (run: RuntimeToolRun) => run.approvalId === approvalId
+    && !run.interruptedUserInput && isPendingToolApproval(run);
   let changed = false;
   const messages = thread.messages.map((message) => {
     if (!message.toolRuns?.some(awaitingAnswer)) return message;

@@ -4,7 +4,11 @@ import { captureContextWindow, contextWindowMatches } from '../../utils/context-
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import { estimateRuntimeMessageTokens } from './context-compaction.js';
 
-export type CompactionSourceSnapshot = { messages: readonly RuntimeMessage[]; sourceMessageIds: readonly string[] };
+export class ContextCompactionConflict extends Error {
+  constructor(message = 'Context changed before compaction; current history was retained.') { super(message); }
+}
+
+export type CompactionSourceSnapshot = { lastSeq?: number; messages: readonly RuntimeMessage[]; sourceMessageIds: readonly string[] };
 
 /** Flush streaming deltas before capture; candidate rejection never poisons the shared writer. */
 export class ContextCompactionCommitter {
@@ -14,7 +18,7 @@ export class ContextCompactionCommitter {
     return (await this.store.getThread(threadId))?.messages;
   }
 
-  async capture(threadId: string, messages: RuntimeMessage[], sourceSnapshot?: CompactionSourceSnapshot): Promise<ContextWindowSnapshot> {
+  async capture(threadId: string, messages: RuntimeMessage[], sourceSnapshot?: CompactionSourceSnapshot, samplingSeq?: number): Promise<ContextWindowSnapshot> {
     await this.writer.flushThread(threadId);
     const current = await this.store.getThread(threadId);
     if (!current) throw new Error(`Thread not found: ${threadId}`);
@@ -23,11 +27,11 @@ export class ContextCompactionCommitter {
     const expected = captureContextWindow(sourceSnapshot?.messages ?? messages,
       new Set(sourceSnapshot?.sourceMessageIds ?? messages.map((message) => message.id)));
     // Prompt/tool preparation can await I/O. Do not bless a newer prefix while sampling the older one.
-    if (!contextWindowMatches(current.messages, expected)) throw new Error('Context changed before compaction; current history was retained.');
-    return {
-      ...expected,
-      mutationSeq: current.contextBudgetInvalidatedAtSeq ?? 0,
-    };
+    const mutationSeq = current.contextBudgetInvalidatedAtSeq ?? 0;
+    if ((samplingSeq !== undefined && mutationSeq > samplingSeq) || !contextWindowMatches(current.messages, expected)) {
+      throw new ContextCompactionConflict();
+    }
+    return { ...expected, mutationSeq };
   }
 
   async commit(threadId: string, expected: ContextWindowSnapshot, event: PendingContextCompactionEvent, signal: AbortSignal) {

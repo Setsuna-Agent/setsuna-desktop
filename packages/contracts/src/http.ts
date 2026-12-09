@@ -159,5 +159,5 @@ export type DesktopRuntimeClient = {
   applyThreadFileChanges(threadId: string, input: ThreadFileChangesInput, action: WorkspaceFileChangeAction): Promise<ThreadFileChangesResult>;
   searchProject(projectId: WorkspaceProjectTarget, query: string, options?: WorkspaceSearchOptions): Promise<WorkspaceSearchResponse>;
   listApprovals(): Promise<RuntimeApprovalList>;
-  answerApproval(approvalId: string, input: AnswerRuntimeApprovalInput): Promise<void>;
+  answerApproval(approvalId: string, input: AnswerRuntimeApprovalInput & { threadId?: string | null }): Promise<void>;
 };

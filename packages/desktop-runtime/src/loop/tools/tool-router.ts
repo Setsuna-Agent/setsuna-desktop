@@ -56,12 +56,12 @@ function readToolResultDefinition(language?: RuntimeInterfaceLanguage): RuntimeT
   const text = runtimeText(language);
   return {
     name: READ_TOOL_RESULT_TOOL_NAME,
-    description: text('Read a tool result stored under result_id, including observations replaced by references in context. Each page returns up to 8k tokens; pass the returned offset as the next offset to continue reading.', '读取按 result_id 保存的工具原文，包括上下文中已替换为引用的历史结果。每页最多返回约 8k tokens；继续读取时把返回的 offset 作为下一次的 offset。'),
+    description: text('Read a stored tool result by result_id. Each page returns up to 8k tokens. Pass next_offset as offset to read the next page.', '按 result_id 分页读取已保存的工具原文。每页最多约 8k token，继续读取时将返回的 next_offset 作为 offset。'),
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        result_id: { type: 'string', description: text('result_id from the truncation envelope of a tool result.', "工具结果截断信息中的 result_id。") },
+        result_id: { type: 'string', description: text('The result_id returned by the tool.', '工具返回的 result_id。') },
         offset: { type: 'integer', minimum: 0, description: text('Byte offset to start reading from. Defaults to 0.', "读取的起始字节偏移。默认 0。") },
         limit: { type: 'integer', minimum: 1, maximum: 32000, description: text('Requested content bytes for this page. The runtime reserves space for pagination metadata.', "本页请求的内容字节数；运行时会为分页元数据预留空间。") },
       },

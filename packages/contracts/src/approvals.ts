@@ -1,5 +1,7 @@
 import type { RuntimeApprovalReviewer } from './config.js';
 
+export const REQUEST_USER_INPUT_TOOL_NAME = 'request_user_input';
+
 export type RuntimeApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
 export type RuntimeApprovalResolutionSource = 'user' | 'automatic' | 'system';

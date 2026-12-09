@@ -1,14 +1,24 @@
 import type {
   StoredThreadEvent,
+  PendingStoredThreadEvent,
   RuntimeMessage,
   RuntimeMessagePage,
   RuntimeMessagePageQuery,
   RuntimeThread,
 } from '@setsuna-desktop/contracts';
 import type { DatabaseSync, StatementResultingChanges } from 'node:sqlite';
+import { assertSafeRuntimeId } from '../../security/runtime-id.js';
 import { normalizeThreadKind, normalizeThreadMemoryMode, toSummary } from './thread-store-state.js';
 import { encodeSqliteJson } from './sqlite/json.js';
 import { threadCheckpointHeader } from './sqlite/checkpoints.js';
+
+export function assertThreadEventTargets(threadId: string, events: readonly PendingStoredThreadEvent[]): string {
+  const safeThreadId = assertSafeRuntimeId(threadId, 'Thread id');
+  if (events.some((event) => event.threadId !== safeThreadId)) {
+    throw new Error('Runtime event thread id does not match its storage thread.');
+  }
+  return safeThreadId;
+}
 
 /** Keep ordinary prompts together, but a single very long turn must not defeat pagination. */
 export function threadTranscriptPage(
@@ -66,9 +76,9 @@ export function insertThreadProjection(
     INSERT INTO threads(
       id, kind, feature_id, origin_json, active_turn_id, forked_from_id, parent_thread_id, project_id, workspace_id, title,
       created_at, updated_at, archived, memory_mode, git_info_json, goal_json,
-      message_count, last_message_preview, snapshot_json, snapshot_seq, last_seq,
+      message_count, last_message_preview, has_interrupted_user_input, snapshot_json, snapshot_seq, last_seq,
       events_archived_through_seq, message_index_seq
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
   `).run(
     thread.id,
     normalizeThreadKind(summary.kind),
@@ -88,6 +98,7 @@ export function insertThreadProjection(
     null,
     summary.messageCount,
     summary.lastMessagePreview,
+    summary.hasInterruptedUserInput ? 1 : 0,
     JSON.stringify(thread),
     snapshotSeq,
     thread.lastSeq,
@@ -140,20 +151,21 @@ export function updateThreadProjection(
     null,
     summary.messageCount,
     summary.lastMessagePreview,
+    summary.hasInterruptedUserInput ? 1 : 0,
   ] as const;
   const result = snapshotSeq === null
     ? database.prepare(`
         UPDATE threads SET
           kind = ?, feature_id = ?, origin_json = ?, active_turn_id = ?, forked_from_id = ?, parent_thread_id = ?, project_id = ?, workspace_id = ?, title = ?,
           created_at = ?, updated_at = ?, archived = ?, memory_mode = ?, git_info_json = ?, goal_json = ?,
-          message_count = ?, last_message_preview = ?, last_seq = ?
+          message_count = ?, last_message_preview = ?, has_interrupted_user_input = ?, last_seq = ?
         WHERE id = ? AND last_seq = ?
       `).run(...common, thread.lastSeq, thread.id, expectedLastSeq)
     : database.prepare(`
         UPDATE threads SET
           kind = ?, feature_id = ?, origin_json = ?, active_turn_id = ?, forked_from_id = ?, parent_thread_id = ?, project_id = ?, workspace_id = ?, title = ?,
           created_at = ?, updated_at = ?, archived = ?, memory_mode = ?, git_info_json = ?, goal_json = ?,
-          message_count = ?, last_message_preview = ?, snapshot_json = ?, snapshot_seq = ?, last_seq = ?, snapshot_format = 2
+          message_count = ?, last_message_preview = ?, has_interrupted_user_input = ?, snapshot_json = ?, snapshot_seq = ?, last_seq = ?, snapshot_format = 2
         WHERE id = ? AND last_seq = ?
       `).run(...common, threadCheckpointHeader(thread), snapshotSeq, thread.lastSeq, thread.id, expectedLastSeq);
   if (changedRows(result) !== 1) {

@@ -100,7 +100,7 @@ usage 与候选是否安装是两件事：供应商已完成但候选被丢弃�
 | 要排查的环节 | 实现与职责 |
 | --- | --- |
 | 模型请求 | `pi-request-preparation.ts` / `pi-provider-stream.ts` 共用正常请求转换；`responses-native-compactor.ts` 收集 V2 原始事件、限定降级并缓存连接能力 |
-| 可移植交接 | `context-compaction-summary.ts` / `context-compaction-batches.ts` 完整分批文本、工具参数与图片；从 transcript 恢复工作集引用的正文；摘要容量与推理生成容量分别约束 |
+| 可移植交接 | `context-compaction-summary.ts` / `context-compaction-batches.ts` 按输入预算分批处理历史文本、工具参数与图片，分别约束摘要容量与推理生成容量 |
 | 窗口安装 | `context-compaction-commit.ts` / `context-window-snapshot.ts` 捕获来源与指纹；`SqliteThreadStore.commitContextCompaction` 在写入队列内校验和提交，过期结果不破坏 writer |
 | 计量与恢复 | `context-token-calibration.ts` + `thread.context_usage_calibrated` 跨 turn 持久化实际 input 校准；原生 `mode` 保持旧 metadata 兼容；源消息恢复继续使用已有检查点依赖 |
 

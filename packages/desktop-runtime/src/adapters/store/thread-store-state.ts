@@ -39,8 +39,8 @@ export function cloneThread(thread: RuntimeThread): RuntimeThread {
 /** Model request diagnostics belong to full thread reads, not sampling input. */
 export function projectRuntimeThreadSamplingState(thread: RuntimeThread | null): RuntimeThreadSamplingState | null {
   if (!thread) return null;
-  const { messages, kind, lastSeq, messageCount, updatedAt } = projectThreadFilePreviews(thread);
-  return structuredClone({ messages, kind, lastSeq, messageCount, updatedAt });
+  const { messages, kind, contextBudgetInvalidatedAtSeq, lastSeq, messageCount, updatedAt } = projectThreadFilePreviews(thread);
+  return structuredClone({ messages, kind, contextBudgetInvalidatedAtSeq, lastSeq, messageCount, updatedAt });
 }
 
 /** Read only the fields needed by activity polling without cloning the full thread. */
@@ -86,6 +86,7 @@ export function toSummary(thread: RuntimeThread): RuntimeThreadSummary {
     featureId: thread.featureId,
     origin: thread.origin ? { ...thread.origin } : undefined,
     activeTurnId: thread.activeTurnId,
+    ...(thread.hasInterruptedUserInput ? { hasInterruptedUserInput: true } : {}),
     forkedFromId: thread.forkedFromId,
     parentThreadId: thread.parentThreadId,
     projectId: thread.projectId,

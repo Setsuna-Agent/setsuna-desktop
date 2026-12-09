@@ -1,7 +1,7 @@
 import type { RuntimePluginReference, RuntimeToolRun } from '@setsuna-desktop/contracts';
 import {
   FileText,
-  MessageCircleQuestion,
+  MessageSquareMore,
   Search,
   SquareTerminal,
   Wrench,
@@ -65,7 +65,7 @@ export function toolRunGroupIcon(
 
 export function toolRunIcon(run: RuntimeToolRun) {
   // The leading icon identifies the activity, independently of its outcome.
-  if (run.userInput) return <MessageCircleQuestion size={14} />;
+  if (run.userInput) return <MessageSquareMore size={14} />;
   if (run.plugin) return <ToolRunPluginIcon plugin={run.plugin} />;
   const kind = toolRunGroupKind(run);
   if (kind !== 'generic') return toolRunKindIcon(kind);

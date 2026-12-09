@@ -1,6 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export const SQLITE_THREAD_SCHEMA_VERSION = 8;
+export const SQLITE_THREAD_SCHEMA_VERSION = 9;
+
+const INTERRUPTED_USER_INPUT_SCHEMA = `
+  ALTER TABLE threads ADD COLUMN has_interrupted_user_input INTEGER NOT NULL DEFAULT 0;
+  PRAGMA user_version = 9;
+`;
 
 const THREAD_ORIGIN_SCHEMA = `
   ALTER TABLE threads ADD COLUMN origin_json TEXT;
@@ -137,6 +142,10 @@ export function ensureSqliteThreadSchema(database: DatabaseSync): void {
   }
   if (version === 7) {
     withTransaction(database, () => database.exec(THREAD_ORIGIN_SCHEMA));
+    version = 8;
+  }
+  if (version === 8) {
+    withTransaction(database, () => database.exec(INTERRUPTED_USER_INPUT_SCHEMA));
     return;
   }
   if (version !== 0) throw new Error(`Unsupported SQLite thread store schema: ${version}`);
@@ -228,6 +237,7 @@ export function ensureSqliteThreadSchema(database: DatabaseSync): void {
     ${WORKSPACE_SUMMARY_SCHEMA}
     ${FEATURE_OWNERSHIP_SCHEMA}
     ${THREAD_ORIGIN_SCHEMA}
+    ${INTERRUPTED_USER_INPUT_SCHEMA}
   `));
 }
 

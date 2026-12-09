@@ -52,10 +52,10 @@ import {
 import { contextCompactionRequest, contextCompactionRequestBudget, type ContextCompactionRequestBudget } from './context-compaction-request.js';
 import { nextContextCompactionBatch } from './context-compaction-batches.js';
 import { nativeCompactionMatchesModel, restoreNativeCompactionHistory } from './context-compaction-history.js';
-import { restoreToolObservations } from './tool-result-working-set.js';
 import { nativeCompactionCandidate } from './context-compaction-native.js';
 import { nativeCompactionTokens } from './native-compaction-tokens.js';
-import type { ContextCompactionCommitter, CompactionSourceSnapshot } from './context-compaction-commit.js';
+import { ContextCompactionConflict, type ContextCompactionCommitter, type CompactionSourceSnapshot } from './context-compaction-commit.js';
+import { restoreFormContinuationText } from './form-continuation.js';
 
 type GeneratedContextCompactionSummary = {
   source: 'local' | 'remote';
@@ -113,7 +113,6 @@ type CompactionSamplingInput = {
   runtimeConfig?: RuntimeConfigState | null;
   conversationModel?: Pick<ModelRequest, 'model' | 'providerId'>;
   messages?: RuntimeMessage[];
-  transcriptMessages?: readonly RuntimeMessage[];
   prepareRequest?: PrepareCompactionRequest;
 };
 
@@ -123,8 +122,6 @@ export type RuntimeContextCompactionInput = {
   prepareRequest?: PrepareCompactionRequest;
   force: boolean;
   messages: RuntimeMessage[];
-  /** Canonical bodies for persistence; messages may contain temporary working-set references. */
-  transcriptMessages?: readonly RuntimeMessage[];
   sourceSnapshot?: CompactionSourceSnapshot;
   reservedTokens?: number;
   runtimeConfig: RuntimeConfigState | null | undefined;
@@ -156,14 +153,14 @@ export class RuntimeContextCompactor {
     if (!prepared) return restoreNativeCompactionHistory(input.messages, (message) => Boolean(input.conversationModel
       && nativeCompactionMatchesModel(message, input.runtimeConfig, input.conversationModel)));
     const installed = await this.install(prepared, { ...input, signal: prepared.input.signal });
-    if (!installed) throw new Error('Context changed or exceeded the budget while compacting; the candidate was discarded and current history was retained.');
+    if (!installed) throw new ContextCompactionConflict('Context changed or exceeded the budget while compacting; the candidate was discarded and current history was retained.');
     return installed;
   }
 
   /** Generate a validated candidate without changing the active window. Background work stays silent. */
   async prepare(input: RuntimeContextCompactionInput, background = false): Promise<PreparedContextCompaction | null> {
     let {
-      contextBudget, conversationModel, prepareRequest, force, messages, transcriptMessages, sourceSnapshot, reservedTokens = 0,
+      contextBudget, conversationModel, prepareRequest, force, messages, sourceSnapshot, reservedTokens = 0,
       runtimeConfig, signal, thread, threadId, turnId, unattended,
     } = input;
     messages = restoreNativeCompactionHistory(messages, (message) => Boolean(conversationModel && nativeCompactionMatchesModel(message, runtimeConfig, conversationModel)));
@@ -175,7 +172,7 @@ export class RuntimeContextCompactor {
     if (!candidate) return null;
     if (background) candidate.triggerScopes = ['background'];
     signal = AbortSignal.any([signal, AbortSignal.timeout(MODEL_REQUEST_TOTAL_TIMEOUT_MS)]);
-    const capturedWindow = await this.options.windows?.capture(threadId, messages, sourceSnapshot);
+    const capturedWindow = await this.options.windows?.capture(threadId, messages, sourceSnapshot, sourceSnapshot?.lastSeq ?? thread.lastSeq);
     const trigger = compactHookTrigger(force);
     const preCompact = await this.options.runCompactHooks({
       eventName: 'PreCompact',
@@ -203,7 +200,7 @@ export class RuntimeContextCompactor {
         }
       : undefined;
     const summary = await this.generateContextCompactionSummary({
-      candidate, messages, prepareRequest, transcriptMessages, threadId, turnId,
+      candidate, messages, prepareRequest, threadId, turnId,
       signal,
       debugContext, runtimeConfig, conversationModel,
     });
@@ -230,9 +227,7 @@ export class RuntimeContextCompactor {
       turnId,
       type: 'thread.context_compacted',
       createdAt: this.options.clock.now().toISOString(),
-      // Working-set references belong only to model requests. Compaction replaces messages
-      // by ID in durable history, so restore their bodies before writing even archived entries.
-      payload: { ...result, messages: restoreToolObservations(result.messages, transcriptMessages ?? thread.messages) },
+      payload: { ...result, messages: restoreFormContinuationText(result.messages, sourceSnapshot?.messages ?? thread.messages) },
     };
     return { input: { ...input, signal }, capturedWindow, event: compactionEvent, messages: result.messages, summary, candidate, debugContext };
   }
@@ -283,7 +278,7 @@ export class RuntimeContextCompactor {
    * 每次模型调用结束即记录用量，不依赖摘要校验或压缩提交是否成功。
    */
   async generateContextCompactionSummary({
-    candidate, messages, prepareRequest, transcriptMessages, threadId, turnId, signal, debugContext, runtimeConfig, conversationModel,
+    candidate, messages, prepareRequest, threadId, turnId, signal, debugContext, runtimeConfig, conversationModel,
   }: {
     candidate: RuntimeContextCompactionCandidate;
     threadId: string;
@@ -293,7 +288,6 @@ export class RuntimeContextCompactor {
     runtimeConfig?: RuntimeConfigState | null;
     conversationModel?: Pick<ModelRequest, 'model' | 'providerId'>;
     messages?: RuntimeMessage[];
-    transcriptMessages?: readonly RuntimeMessage[];
     prepareRequest?: PrepareCompactionRequest;
   }): Promise<GeneratedContextCompactionSummary> {
     const publishUsage = async (usage: RuntimeUsage): Promise<void> => {
@@ -301,7 +295,7 @@ export class RuntimeContextCompactor {
       advanceDebugAnchor(debugContext, event);
     };
     const sourceMessages = messages ?? [...candidate.olderMessages, ...candidate.pinnedMessages, ...candidate.recentMessages];
-    const samplingInput = { candidate, messages: sourceMessages, prepareRequest, transcriptMessages, threadId, turnId, publishUsage, signal, debugContext, runtimeConfig, conversationModel };
+    const samplingInput = { candidate, messages: sourceMessages, prepareRequest, threadId, turnId, publishUsage, signal, debugContext, runtimeConfig, conversationModel };
     const provider = runtimeConfig?.providers.find((item) => item.id === (conversationModel?.providerId ?? runtimeConfig.activeProviderId));
     // An explicit task model selects portable compaction. Native-only checkpoints require all
     // source messages to survive transcript archival, including on a later provider switch.
@@ -337,11 +331,9 @@ export class RuntimeContextCompactor {
 
   private async generatePortableContextCompactionSummary(input: CompactionSamplingInput): Promise<string> {
     const budget = contextCompactionRequestBudget(input);
-    // Summary input needs original evidence; retention budgets still measure the working window.
     const sourceCandidate = {
       ...input.candidate,
-      olderMessages: restoreToolObservations(restoreNativeCompactionHistory(input.candidate.olderMessages), input.transcriptMessages ?? []),
-      recentMessages: restoreToolObservations(input.candidate.recentMessages, input.transcriptMessages ?? []),
+      olderMessages: restoreNativeCompactionHistory(input.candidate.olderMessages),
     };
     const history = [...sourceCandidate.olderMessages, ...sourceCandidate.pinnedMessages, ...sourceCandidate.recentMessages];
     const sourceIds = new Set(history.map((message) => message.id));

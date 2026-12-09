@@ -1,6 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FileToolResultStore } from '../../../src/adapters/store/file-tool-result-store.js';
 import { createTestTempDirectory } from '../../support/test-temp-directory.js';
 
@@ -118,24 +118,63 @@ describe('file tool result store', () => {
     expect(pages.join('')).toBe(content);
   });
 
-  it('evicts the oldest results when the thread quota is exceeded', async () => {
+  it('charges the quota and evicts the oldest result only for a published result', async () => {
     const dataDir = await createTestTempDirectory('tool-result-store-quota-');
     const store = new FileToolResultStore(dataDir, 1_024, 2_048);
-    for (const index of [1, 2, 3]) {
-      await store.save({
-        resultId: `tool_result_quota_${index}`,
-        threadId: 'thread_1',
-        toolCallId: `call_${index}`,
-        toolName: 'run_shell_command',
-        fullText: 'q'.repeat(1_024),
-        originalEstimatedTokens: 256,
-        visibleTokenLimit: 8_000,
-        locallyTruncated: false,
-      });
-    }
+    const result = (index: number) => ({
+      resultId: `tool_result_quota_${index}`,
+      threadId: 'thread_1',
+      toolCallId: `call_${index}`,
+      toolName: 'run_shell_command',
+      fullText: 'q'.repeat(1_024),
+      originalEstimatedTokens: 256,
+      visibleTokenLimit: 8_000,
+      locallyTruncated: false,
+    });
+    await store.save(result(1));
+    await store.save(result(2));
+    await expect(store.withPendingResult(async (writer) => {
+      await writer.save(result(3));
+      throw new Error('Form closed before publication.');
+    }, async () => false)).rejects.toThrow('Form closed');
+    await expect(store.read('thread_1', 'tool_result_quota_1', 0, 1_024)).resolves.not.toBeNull();
+    await expect(store.read('thread_1', 'tool_result_quota_3', 0, 1_024)).resolves.toBeNull();
+    await store.withPendingResult(async (writer) => {
+      await writer.save(result(3));
+      throw new Error('Notification failed after commit.');
+    }, async () => true);
     await expect(store.read('thread_1', 'tool_result_quota_1', 0, 1_024)).resolves.toBeNull();
     await expect(store.read('thread_1', 'tool_result_quota_2', 0, 1_024)).resolves.not.toBeNull();
     await expect(store.read('thread_1', 'tool_result_quota_3', 0, 1_024)).resolves.not.toBeNull();
+  });
+
+  it.each([false, true])('recovers a quota eviction across a crash with the answer committed = %s', async (committed) => {
+    const liveDir = await createTestTempDirectory('tool-result-live-');
+    const crashDir = await createTestTempDirectory('tool-result-crash-');
+    const store = new FileToolResultStore(liveDir, 16, 16);
+    const result = (resultId: string, fullText: string) => ({
+      resultId, fullText, threadId: 'parent', toolCallId: 'call', toolName: 'request_user_input',
+      originalEstimatedTokens: 20, visibleTokenLimit: 4, locallyTruncated: false,
+    });
+    await store.save(result('previous', 'previous'));
+    await store.save(result('shared', 'shared'));
+    await store.retainForThread({ sourceThreadId: 'parent', destinationThreadId: 'fork', resultIds: ['shared'] });
+    await store.withPendingResult(async (writer) => {
+      await writer.save(result('answer', 'the final answer'));
+      // A process exit on either side of the SQLite commit leaves exactly these files on disk.
+      await cp(path.join(liveDir, 'tool-results'), path.join(crashDir, 'tool-results'), { recursive: true });
+    }, async () => committed);
+
+    const restarted = new FileToolResultStore(crashDir, 16, 16);
+    const references = vi.fn(async () => new Set(committed ? ['previous', 'shared', 'answer'] : ['previous', 'shared']));
+    await restarted.recover(['parent', 'fork'], references);
+    await restarted.recover(['parent', 'fork'], references);
+    expect(references.mock.calls).toEqual([['parent']]);
+    expect((await restarted.read('parent', 'previous', 0, 16))?.content).toBe(committed ? undefined : 'previous');
+    expect((await restarted.read('parent', 'shared', 0, 16))?.content).toBe(committed ? undefined : 'shared');
+    expect((await restarted.read('parent', 'answer', 0, 16))?.content).toBe(committed ? 'the final answer' : undefined);
+    expect((await restarted.read('fork', 'shared', 0, 16))?.content).toBe('shared');
+    expect((await readdir(path.join(crashDir, 'tool-results', 'files'))).sort()).toEqual(committed ? ['answer', 'shared'] : ['previous', 'shared']);
   });
 
   it('retains results for fork threads and releases per-thread references', async () => {
@@ -268,7 +307,9 @@ describe('file tool result store', () => {
     const filesRoot = path.join(dataDir, 'tool-results', 'files');
     await writeFile(path.join(filesRoot, 'tool_result_orphan'), 'orphan', { flag: 'a' });
 
-    await store.recover(['thread_alive']);
+    const references = vi.fn(async () => new Set<string>());
+    await store.recover(['thread_alive'], references);
+    expect(references).not.toHaveBeenCalled();
 
     await expect(store.read('thread_alive', 'tool_result_alive', 0, 100)).resolves.not.toBeNull();
     await expect(store.read('thread_alive', 'tool_result_dead', 0, 100)).resolves.toBeNull();

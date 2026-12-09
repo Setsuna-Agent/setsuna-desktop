@@ -157,16 +157,28 @@ export class RuntimeQueuedTurnCoordinator {
         payload: { input: queuedInput },
       });
 
-      // 用户主动入队可以恢复此前因取消或失败而暂停的队列。
-      this.pausedThreads.delete(threadId);
-      const updated = await this.requireThread(threadId);
-      const next = updated.queuedTurnInputs?.find((item) => !this.dispatchingInputIds.has(item.id));
-      if (!next) return queuedResponse(queuedInput.id);
-      const response = await this.dispatchInputIfIdle(updated, next);
-      // 恢复暂停队列时必须先发旧项；新入队项仍按自己的状态返回，避免把旧 turn
-      // 错认成新项已经发送。
-      return next.id === queuedInput.id ? response : queuedResponse(queuedInput.id);
+      return this.resumeFromHead(threadId, queuedInput.id);
     });
+  }
+
+  /** Serialize answer preparation as well as the durable enqueue, so a retry cannot store a second result. */
+  commitFormReply(threadId: string, commit: () => Promise<string | undefined>): Promise<void> {
+    return this.runExclusive(threadId, async () => {
+      this.assertRunning();
+      const queuedId = await commit();
+      if (queuedId) await this.resumeFromHead(threadId, queuedId).catch((error: unknown) => {
+        console.warn('[desktop-runtime] Could not dispatch a saved form response.', error);
+      });
+    });
+  }
+
+  private async resumeFromHead(threadId: string, queuedId: string): Promise<QueuedTurnInputResponse> {
+    this.pausedThreads.delete(threadId);
+    const thread = await this.requireThread(threadId);
+    const next = thread.queuedTurnInputs?.find((item) => !this.dispatchingInputIds.has(item.id));
+    if (!next) return queuedResponse(queuedId);
+    const response = await this.dispatchInputIfIdle(thread, next);
+    return next.id === queuedId ? response : queuedResponse(queuedId);
   }
 
   reorder(threadId: string, inputIds: string[]): Promise<boolean> {
@@ -219,6 +231,8 @@ export class RuntimeQueuedTurnCoordinator {
       this.assertRunning();
       const queuedInput = requireQueuedInput(await this.requireThread(threadId), inputId);
       this.assertNotDispatching(queuedInput.id);
+      // An ordinary composer draft cannot carry the link to the original question and answer.
+      if (queuedInput.userInputReply) throw new Error('A queued form reply cannot be retrieved for editing.');
       await this.options.appendEvent(threadId, {
         id: this.options.ids.id('event'),
         threadId,
@@ -242,10 +256,11 @@ export class RuntimeQueuedTurnCoordinator {
       if (active && kind !== 'message') {
         throw new Error(`Queued ${kind} input must wait for the active turn to finish.`);
       }
-      if (active && !runtimeTaskSupportsSteering(active.taskKind)) {
+      if (active && !queuedInput.userInputReply && !runtimeTaskSupportsSteering(active.taskKind)) {
         throw new Error(`Active ${active.taskKind} turn cannot receive queued input now.`);
       }
       this.pausedThreads.delete(threadId);
+      if (active && queuedInput.userInputReply) return queuedResponse(inputId);
       if (active) {
         try {
           const prepared = await this.prepareEditorInput(thread, queuedInput);

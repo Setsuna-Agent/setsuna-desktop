@@ -7,7 +7,7 @@ import type {
 import type { EventBus } from '../../ports/event-bus.js';
 import type { RuntimeDebugTraceSink } from '../../ports/runtime-debug-trace.js';
 import type { ThreadStore } from '../../ports/thread-store.js';
-import type { ContextWindowSnapshot, PendingContextCompactionEvent, ContextCompactionCommitOptions } from '../../ports/thread-store.js';
+import type { ContextWindowSnapshot, PendingContextCompactionEvent, ContextCompactionCommitOptions, ThreadEventBatchGuard } from '../../ports/thread-store.js';
 import { RuntimeStreamMetricsCollector } from './runtime-stream-metrics.js';
 
 type PendingEvent = PendingStoredThreadEvent;
@@ -81,6 +81,7 @@ export class RuntimeEventWriter {
   async appendBatch(
     threadId: string,
     events: readonly PendingEvent[],
+    acceptsThread?: ThreadEventBatchGuard,
   ): Promise<StoredThreadEvent[]> {
     this.throwIfFailed();
     if (!events.length) return [];
@@ -89,13 +90,14 @@ export class RuntimeEventWriter {
     await this.enqueueWrite(threadId, async () => {
       await this.persistAndPublish(pending);
       if (this.threadStore.appendEvents) {
-        savedEvents = await this.threadStore.appendEvents(threadId, events);
+        savedEvents = await this.threadStore.appendEvents(threadId, events, acceptsThread);
         for (const saved of savedEvents) {
           this.eventBus.publish(saved);
           this.streamMetrics.recordPersisted(saved);
         }
         return;
       }
+      if (acceptsThread) throw new Error('Guarded event batches require atomic thread writes.');
       for (const event of events) {
         savedEvents.push(await this.persistAndPublishOne(event));
       }

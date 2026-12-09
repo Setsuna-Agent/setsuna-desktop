@@ -242,7 +242,7 @@ export function useSideChat({
   }, [client, contextCompacting, contextRequests, currentThread, reloadThreads]);
 
   const answerApproval = useCallback(async (approvalId: string, input: AnswerRuntimeApprovalInput) => {
-    await client.answerApproval(approvalId, input);
+    await client.answerApproval(approvalId, input.userInputResponse ? { ...input, threadId } : input);
     if (!threadId) return;
     const requestedThreadId = threadId;
     const updated = await client.getThread(requestedThreadId);

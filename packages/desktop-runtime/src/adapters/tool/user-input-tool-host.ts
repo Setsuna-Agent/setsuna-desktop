@@ -1,4 +1,4 @@
-import { runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
+import { REQUEST_USER_INPUT_TOOL_NAME, runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
 import type {
   AnswerRuntimeApprovalInput,
   RuntimeStructuredInputField,
@@ -7,16 +7,17 @@ import type {
   RuntimeStructuredInputValue,
   RuntimeToolDefinition,
   RuntimeUserInputRequest,
-  RuntimeUserInputResponse,
 } from '@setsuna-desktop/contracts';
 import type { RuntimeEventWriter } from '../../loop/lifecycle/runtime-event-writer.js';
+import { RuntimeShutdownError } from '../../loop/core/runtime-turn-errors.js';
 import type { ApprovalGate } from '../../ports/approval-gate.js';
 import type { Clock } from '../../ports/clock.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
 import type { ToolExecutionContext, ToolExecutionResult, ToolHost } from '../../ports/tool-host.js';
+import { userInputResult } from '../../utils/structured-input-response.js';
 import { objectInput, requiredStringArg } from './tool-input.js';
 
-export const REQUEST_USER_INPUT_TOOL_NAME = 'request_user_input';
+export { REQUEST_USER_INPUT_TOOL_NAME } from '@setsuna-desktop/contracts';
 
 const MAX_TITLE_BYTES = 256;
 const MAX_MESSAGE_BYTES = 8 * 1024;
@@ -154,7 +155,7 @@ export class UserInputToolHost implements ToolHost {
       turnId,
       type: 'approval.requested',
       createdAt: approval.createdAt,
-      payload: { approval },
+      payload: { approval, userInputToolArguments: JSON.stringify(input) },
     });
 
     let answer: AnswerRuntimeApprovalInput;
@@ -181,6 +182,8 @@ export class UserInputToolHost implements ToolHost {
         answer = outcome.answer;
       }
     } catch (error) {
+      // Shutdown still stops the tool, but the persisted request can be answered after restart.
+      if (error instanceof RuntimeShutdownError) throw error;
       const message = abortMessage(error);
       const resolved = await this.approvals.answerApproval(approval.id, {
         decision: 'cancel',
@@ -371,32 +374,6 @@ function explicitDefaults(schema: RuntimeStructuredInputSchema): Record<string, 
   return Object.fromEntries(Object.entries(schema.properties).flatMap(([id, field]) =>
     field.default === undefined ? [] : [[id, structuredClone(field.default)] as const],
   ));
-}
-
-function userInputResult(response: RuntimeUserInputResponse | undefined): ToolExecutionResult {
-  if (!response) throw new Error('User input response is missing.');
-  const values = response.values ?? {};
-  if (response.action === 'submit') {
-    return {
-      content: `User submitted structured input:\n${JSON.stringify(values, null, 2)}`,
-      preview: '用户已提交输入',
-      data: { action: response.action, values },
-    };
-  }
-  if (response.action === 'timeout') {
-    return {
-      content: Object.keys(values).length
-        ? `User input timed out. Continue with these explicit defaults:\n${JSON.stringify(values, null, 2)}`
-        : 'User input timed out without an answer or explicit defaults. Continue with best judgment.',
-      preview: '用户输入已超时',
-      data: { action: response.action, values },
-    };
-  }
-  return {
-    content: response.action === 'decline' ? 'User declined to provide this input.' : 'User input was cancelled.',
-    preview: response.action === 'decline' ? '用户跳过了输入' : '用户输入已取消',
-    data: { action: response.action },
-  };
 }
 
 function waitForAnswer(

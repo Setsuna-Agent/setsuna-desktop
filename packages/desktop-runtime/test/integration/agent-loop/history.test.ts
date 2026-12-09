@@ -28,6 +28,84 @@ import {
 } from '../../support/agent-loop/shared.js';
 
 describe('agent loop stream history and regeneration', () => {
+  it.each([
+    ['allow', {}],
+    ['rewrite', { input: 'Use the approved public answer.' }],
+    ['empty', { input: '' }],
+    ['block', { block: true, reason: 'Form withheld.' }],
+  ] as const)('replays a legacy form according to its prompt hook decision (%s)', async (decision, outcome) => {
+    const ids = new RandomIdGenerator();
+    const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const { id: threadId, createdAt } = await threadStore.createThread();
+    const form = { threadId, createdAt, turnId: 'turn_form' };
+    const resume = { threadId, createdAt, turnId: 'turn_resume' };
+    await threadStore.appendEvents(threadId, [{
+      ...form, id: 'event_question', type: 'message.created', payload: { message: {
+        id: 'question', role: 'assistant', turnId: form.turnId, createdAt, content: '', toolRuns: [{
+          id: 'nested_call', name: 'request_user_input', status: 'success',
+          userInput: { message: 'Which release?', requestedSchema: { type: 'object', properties: {} } },
+        }],
+      } },
+    }, {
+      ...form, id: 'event_answer', type: 'message.created', payload: { message: {
+        id: 'answer', role: 'tool', turnId: form.turnId, createdAt, visibility: 'transcript',
+        toolCallId: 'nested_call', toolName: 'request_user_input', content: 'Approved release.',
+      } },
+    }, {
+      threadId, createdAt, id: 'event_enqueued', type: 'turn.input_queued', payload: { input: {
+        id: 'queued_form', createdAt, input: 'Continue.', userInputReply: { questionMessageId: 'question', resultMessageId: 'answer' },
+      } },
+    }, {
+      ...resume, id: 'event_dequeued', type: 'message.created', payload: { queuedInputId: 'queued_form', message: {
+        id: 'continuation', role: 'user', turnId: resume.turnId, promptSource: 'runtime_context', createdAt, content: 'Continue.',
+      } },
+    }]);
+    const modelClient = new MemoryCapturingModelClient();
+    let proposed: string | undefined;
+    let allowRetry = false;
+    const loop = new AgentLoop({
+      threadStore, modelClient, eventBus: new InMemoryEventBus(), clock: systemClock, ids,
+      extensionManager: {
+        async dispatch(event, context) {
+          if (event === 'prompt.before' && typeof context.payload.input === 'string' && context.payload.input.startsWith('Continue.')) {
+            proposed = context.payload.input;
+            return allowRetry ? {} : outcome;
+          }
+          return {};
+        },
+      },
+    });
+    const regenerated = await loop.regenerateFromMessage(threadId, 'continuation', {});
+    await waitForTurnCompleted(threadStore, threadId, regenerated.turnId);
+    expect(proposed).toContain('Which release?');
+    expect(proposed).toContain('Approved release.');
+    const approved = 'input' in outcome ? outcome.input : decision === 'block' ? undefined : proposed;
+    const currentInput = () => modelClient.requests.at(-1)?.messages.find((message) => message.id === 'continuation')?.content;
+    expect(currentInput()).toBe(approved);
+    if (decision === 'block') expect(modelClient.requests).toHaveLength(0);
+
+    await loop.sendTurn(threadId, { input: 'Summarize the decision.' });
+    expect(currentInput()).toBe(approved);
+    const compacted = await loop.compactThreadContext(threadId);
+    expect(compacted.messages.find((message) => message.id === 'continuation')).toMatchObject({
+      content: 'Continue.',
+      userInputReply: { questionMessageId: 'question', resultMessageId: 'answer', modelInput: approved ?? null },
+    });
+    if (decision !== 'allow') {
+      for (const request of modelClient.requests) {
+        expect(request.messages.map((message) => message.content).join('\n')).not.toContain('Approved release.');
+      }
+    }
+    if (decision === 'block') {
+      allowRetry = true;
+      const retried = await loop.regenerateFromMessage(threadId, 'continuation', {});
+      await waitForTurnCompleted(threadStore, threadId, retried.turnId);
+      expect(currentInput()).toBe(proposed);
+      await loop.sendTurn(threadId, { input: 'Confirm the release.' });
+      expect(currentInput()).toBe(proposed);
+    }
+  });
+
   it('continues a real N-1 fixture with repeated Chat IDs and a split compacted tool transaction', async () => {
       const dataDir = await mkDataDir();
       const fixtureSnapshotUrl = new URL('../../fixtures/history/n-1-protocol-history-thread.json', import.meta.url);

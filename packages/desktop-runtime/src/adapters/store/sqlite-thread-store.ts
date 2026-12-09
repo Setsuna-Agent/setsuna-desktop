@@ -21,6 +21,7 @@ import type {
   ThreadEventFilter,
   ThreadStore,
   ThreadStoreCreateInput,
+  ThreadEventBatchGuard,
   ThreadStorePatch,
   ThreadStoreQuery,
   ContextWindowSnapshot,
@@ -43,6 +44,7 @@ import {
 } from './sqlite-thread-event-reader.js';
 import { normalizeRuntimeMessagePatch } from './runtime-message-patch.js';
 import {
+  assertThreadEventTargets,
   insertRuntimeEvent,
   insertThreadProjection,
   replaceMessageIndex,
@@ -215,7 +217,7 @@ export class SqliteThreadStore implements ThreadStore {
     const rows = this.requireDatabase().prepare(`
       SELECT id, kind, feature_id, origin_json, active_turn_id, forked_from_id, parent_thread_id, project_id, workspace_id, title,
              created_at, updated_at, archived, memory_mode, git_info_json, goal_json,
-             message_count, last_message_preview
+             message_count, last_message_preview, has_interrupted_user_input
       FROM threads ${query.featureId ? 'WHERE feature_id = ?' : ''}
       ORDER BY created_at DESC, id ASC -- 创建时间稳定排序；按 updated_at 排序会被并行对话活动跳乱；依赖活跃顺序的消费方自行显式排序
     `).all(...(query.featureId ? [query.featureId] : []));
@@ -451,10 +453,7 @@ export class SqliteThreadStore implements ThreadStore {
   }
 
   async appendEvent(threadId: string, eventWithoutSeq: PendingStoredThreadEvent): Promise<StoredThreadEvent> {
-    const safeThreadId = assertSafeRuntimeId(threadId, 'Thread id');
-    if (eventWithoutSeq.threadId !== safeThreadId) {
-      throw new Error('Runtime event thread id does not match its storage thread.');
-    }
+    const safeThreadId = assertThreadEventTargets(threadId, [eventWithoutSeq]);
     await this.ensureReady();
     return this.enqueueThreadWrite(safeThreadId, () => this.appendEventUnlocked(safeThreadId, eventWithoutSeq));
   }
@@ -462,17 +461,13 @@ export class SqliteThreadStore implements ThreadStore {
   async appendEvents(
     threadId: string,
     eventsWithoutSeq: readonly PendingStoredThreadEvent[],
+    acceptsThread?: ThreadEventBatchGuard,
   ): Promise<StoredThreadEvent[]> {
-    const safeThreadId = assertSafeRuntimeId(threadId, 'Thread id');
-    for (const event of eventsWithoutSeq) {
-      if (event.threadId !== safeThreadId) {
-        throw new Error('Runtime event thread id does not match its storage thread.');
-      }
-    }
+    const safeThreadId = assertThreadEventTargets(threadId, eventsWithoutSeq);
     await this.ensureReady();
     return this.enqueueThreadWrite(
       safeThreadId,
-      () => this.appendEventsUnlocked(safeThreadId, eventsWithoutSeq),
+      () => this.appendEventsUnlocked(safeThreadId, eventsWithoutSeq, acceptsThread),
     );
   }
 
@@ -614,12 +609,14 @@ export class SqliteThreadStore implements ThreadStore {
   private async appendEventsUnlocked(
     threadId: string,
     eventsWithoutSeq: readonly PendingStoredThreadEvent[],
+    acceptsThread?: ThreadEventBatchGuard,
   ): Promise<StoredThreadEvent[]> {
     this.throwIfFailed();
     if (!eventsWithoutSeq.length) return [];
     // Event reducers use copy-on-write. Keep the internal projection here; public reads still clone.
     const current = this.threadCache.get(threadId) ?? this.loadThread(threadId);
     if (!current) throw new Error(`Thread not found: ${threadId}`);
+    if (acceptsThread && !acceptsThread(current)) return [];
     const delayedCheckpoint = eventsWithoutSeq.every((event) => eventCanUseDelayedCheckpoint(
       { ...event, seq: current.lastSeq + 1 } as StoredThreadEvent,
     ));

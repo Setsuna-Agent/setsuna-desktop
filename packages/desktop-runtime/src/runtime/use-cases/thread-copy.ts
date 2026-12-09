@@ -164,8 +164,17 @@ function cloneRuntimeMessage(message: RuntimeMessage, fileChangeRelocation?: For
       findings: message.reviewMode.findings?.map((finding) => ({ ...finding })),
     } : undefined,
     toolCalls: message.toolCalls?.map((toolCall) => ({ ...toolCall })),
-    toolRuns: message.toolRuns?.map((toolRun) => ({ ...toolRun,
-      ...(fileChangeRelocation ? { data: relocateForkFileChanges(toolRun.data, fileChangeRelocation) } : {}),
-    })),
+    toolRuns: message.toolRuns?.map((toolRun) => {
+      const copy = { ...toolRun,
+        ...(fileChangeRelocation ? { data: relocateForkFileChanges(toolRun.data, fileChangeRelocation) } : {}),
+      };
+      // A fork copies history without transferring the original conversation's pending form.
+      if (copy.interruptedUserInput) {
+        delete copy.interruptedUserInput;
+        copy.status = 'cancelled';
+        copy.approvalStatus = 'cancelled';
+      }
+      return copy;
+    }),
   };
 }

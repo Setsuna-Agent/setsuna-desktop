@@ -1,13 +1,13 @@
+import { ContextCompactionConflict } from '../context/context-compaction-commit.js';
+import { projectFormContinuationHistory } from '../context/form-continuation.js';
 import { contextModelIdentity, type ContextTokenCalibration } from '../context/context-token-calibration.js';
 import { createHash } from 'node:crypto';
 import type { RuntimeBackgroundCompaction } from '../context/runtime-background-compaction.js';
-import { projectToolResultWorkingSet, restoreToolObservations } from '../context/tool-result-working-set.js';
 import { RUN_CODE_TOOL_NAME } from '../tools/programmatic-tool.js';
 import { SEARCH_TOOLS_TOOL_NAME } from '../tools/deferred-tools.js';
 import { selectedPluginIdsForInput } from '../context/runtime-plugin-selection-context.js';
 import { currentTurnCapabilityInputs } from '../context/runtime-skill-activation-context.js';
 import {
-  DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS,
   DEFAULT_MODEL_MAX_OUTPUT_TOKENS,
   cloneRuntimeSkillReferences,
   isRuntimeInputMessageAttachment,
@@ -62,14 +62,13 @@ import { acceptsThreadMessages, THREAD_MESSAGE_TOOL_NAME, threadMessagingScope }
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
 import { READ_TOOL_RESULT_TOOL_NAME, RuntimeToolRouter } from '../tools/tool-router.js';
 import { modelFacingTools, samplingToolRuntimes } from './agent-loop-tool-utils.js';
-import { normalizeModelConversationHistory } from './runtime-model-message-order.js';
+import { normalizeModelConversationHistory, refreshSamplingConversation } from './runtime-model-message-order.js';
 import { nativeCompactionMatchesModel, restoreNativeCompactionHistory } from '../context/context-compaction-history.js';
 import type { RuntimeResolvedTurnModel } from './runtime-thread-model.js';
 import { runtimeConfigForTurn } from './runtime-turn-policy.js';
 
 export type RuntimeSamplingStepContext = {
   conversationMessages: RuntimeMessage[];
-  tokenCalibrationMessages?: RuntimeMessage[];
   responseLanguage: RuntimeInterfaceLanguage;
   messages: RuntimeMessage[];
   modelRequest: Pick<ModelRequest, 'model' | 'providerId' | 'maxOutputTokens'>;
@@ -113,6 +112,30 @@ type RuntimeSamplingContextBuilderOptions = {
   toolResultStore?: ToolResultStore;
 };
 
+type SamplingStepInput = {
+  loadedToolNames?: Set<string>;
+  contextTokenCalibration?: ContextTokenCalibration;
+  conversationMessages: RuntimeMessage[];
+  conversationSeq?: number;
+  hookContextMessages: RuntimeMessage[];
+  responseLanguage: RuntimeInterfaceLanguage;
+  runtimeConfig: RuntimeConfigState | null | undefined;
+  signal: AbortSignal;
+  skillIds: string[];
+  thinkingOptions?: Pick<ModelRequest, 'thinking' | 'reasoningEffort'>;
+  thread: RuntimeThread;
+  threadId: string;
+  taskKind: RuntimeTaskKind;
+  turnId: string;
+  samplingModel?: RuntimeResolvedTurnModel;
+  turnModel?: RuntimeResolvedTurnModel;
+  toolAccess?: 'all' | 'read-only' | 'none';
+  threadMessageTurn?: boolean;
+  regeneratedInputId?: string;
+  unattended?: boolean;
+  forceCompaction?: boolean;
+};
+
 /**
  * 单个不可变模型采样步骤的构建器。
  *
@@ -139,10 +162,22 @@ export class RuntimeSamplingContextBuilder {
   cancelBackgroundCompactions(): void { this.options.backgroundCompaction?.cancelAll(); }
   shutdown(timeoutMs: number): Promise<boolean> { return this.options.backgroundCompaction?.shutdown(timeoutMs) ?? Promise.resolve(true); }
 
-  async build({
+  async build(input: SamplingStepInput): Promise<RuntimeSamplingStepContext> {
+    try {
+      return await this.buildStep(input);
+    } catch (error) {
+      if (!(error instanceof ContextCompactionConflict)) throw error;
+      input.signal.throwIfAborted();
+      // A form can close during prompt assembly or summary generation. Retry once with a fresh sampling snapshot.
+      return this.buildStep(input);
+    }
+  }
+
+  private async buildStep({
     contextTokenCalibration,
     loadedToolNames,
     conversationMessages,
+    conversationSeq,
     hookContextMessages,
     responseLanguage,
     runtimeConfig,
@@ -160,28 +195,7 @@ export class RuntimeSamplingContextBuilder {
     regeneratedInputId,
     unattended,
     forceCompaction = false,
-  }: {
-    loadedToolNames?: Set<string>;
-    contextTokenCalibration?: ContextTokenCalibration;
-    conversationMessages: RuntimeMessage[];
-    hookContextMessages: RuntimeMessage[];
-    responseLanguage: RuntimeInterfaceLanguage;
-    runtimeConfig: RuntimeConfigState | null | undefined;
-    signal: AbortSignal;
-    skillIds: string[];
-    thinkingOptions?: Pick<ModelRequest, 'thinking' | 'reasoningEffort'>;
-    thread: RuntimeThread;
-    threadId: string;
-    taskKind: RuntimeTaskKind;
-    turnId: string;
-    samplingModel?: RuntimeResolvedTurnModel;
-    turnModel?: RuntimeResolvedTurnModel;
-    toolAccess?: 'all' | 'read-only' | 'none';
-    threadMessageTurn?: boolean;
-    regeneratedInputId?: string;
-    unattended?: boolean;
-    forceCompaction?: boolean;
-  }): Promise<RuntimeSamplingStepContext> {
+  }: SamplingStepInput): Promise<RuntimeSamplingStepContext> {
     const latestRuntimeConfig = await this.options.configStore?.getConfig().catch(() => null);
     const stepRuntimeConfig = runtimeConfigForTurn(latestRuntimeConfig ?? runtimeConfig ?? null, unattended);
     const interfaceLanguage = stepRuntimeConfig?.desktopSettings?.interfaceLanguage;
@@ -190,13 +204,16 @@ export class RuntimeSamplingContextBuilder {
       responseLanguage = interfaceLanguage;
     }
     const modelForSampling = samplingModelForTurn(stepRuntimeConfig, samplingModel ?? turnModel);
-    const replayableHistory = restoreNativeCompactionHistory(conversationMessages, (message) => nativeCompactionMatchesModel(message, stepRuntimeConfig, modelForSampling.request));
-    const normalizedConversation = normalizeModelConversationHistory(replayableHistory);
-    const orderedConversationMessages = normalizedConversation.messages;
-    const debugTraceEnabled = runtimeDebugTraceEnabled(this.options.debugTrace);
     const snapshotThread = await (this.options.threadStore.getSamplingState
       ? this.options.threadStore.getSamplingState(threadId).catch(() => this.options.threadStore.getThread(threadId))
       : this.options.threadStore.getThread(threadId)).catch(() => null);
+    if (snapshotThread && (snapshotThread.contextBudgetInvalidatedAtSeq ?? 0) > (conversationSeq ?? thread.lastSeq)) {
+      conversationMessages = refreshSamplingConversation(conversationMessages, snapshotThread.messages, turnId);
+    }
+    const replayableHistory = restoreNativeCompactionHistory(conversationMessages, (message) => nativeCompactionMatchesModel(message, stepRuntimeConfig, modelForSampling.request));
+    const normalizedConversation = normalizeModelConversationHistory(projectFormContinuationHistory(replayableHistory));
+    const orderedConversationMessages = normalizedConversation.messages;
+    const debugTraceEnabled = runtimeDebugTraceEnabled(this.options.debugTrace);
     if (debugTraceEnabled) {
       appendRuntimeDebugTraceSafely(this.options.debugTrace, {
         afterEventSeq: snapshotThread?.lastSeq ?? thread.lastSeq,
@@ -391,19 +408,9 @@ export class RuntimeSamplingContextBuilder {
     const reservedTokens = estimateRuntimeMessageTokens(transientPrompt.messages)
       + estimateRuntimeToolDefinitionTokens(tools)
       + reservedOutputTokens;
-    // Every task uses the actual sampling model's budget and usage correction.
-    // A request-only tail trim would become the next step's history without a handoff.
-    const sourceMessages = restoreToolObservations(orderedConversationMessages, snapshotThread?.messages ?? thread.messages);
-    const workingMessages = await projectToolResultWorkingSet({
-      messages: sourceMessages,
-      transcriptMessages: sourceMessages,
-      store: this.options.toolResultStore,
-      threadId,
-      conversationTokenLimit: Math.max(1, (contextBudget?.autoCompactTokenLimit ?? contextBudget?.maxContextTokens ?? DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS) - reservedTokens),
-    });
     const compactionInput: RuntimeContextCompactionInput = {
       unattended,
-      contextBudget: { ...contextBudget, inputTokenAdjustment: contextTokenCalibration?.adjustment(contextModelIdentity(modelForSampling.request, stepRuntimeConfig), workingMessages) ?? 0 },
+      contextBudget,
       conversationModel: modelForSampling.request,
       force: forceCompaction,
       requestContextKey: stepRuntimeConfig?.features?.backgroundContextCompaction === true ? createHash('sha256').update(JSON.stringify({
@@ -424,10 +431,10 @@ export class RuntimeSamplingContextBuilder {
           createdAt: this.options.clock.now().toISOString(),
         }).messages,
       }),
-      messages: workingMessages,
-      transcriptMessages: sourceMessages,
+      messages: orderedConversationMessages,
       reservedTokens,
       sourceSnapshot: {
+        lastSeq: snapshotThread?.lastSeq ?? thread.lastSeq,
         messages: snapshotThread?.messages ?? thread.messages,
         sourceMessageIds: conversationMessages.map((message) => message.id),
       },
@@ -504,9 +511,7 @@ export class RuntimeSamplingContextBuilder {
       ...compactionInput, messages: compactedConversationMessages,
     });
     return {
-      // Keep the next step's source canonical even if a later sampling snapshot cannot be read.
-      conversationMessages: restoreToolObservations(compactedConversationMessages, sourceMessages),
-      tokenCalibrationMessages: compactedConversationMessages,
+      conversationMessages: compactedConversationMessages,
       responseLanguage,
       messages,
       // Send the captured limit so later provider config reads cannot enlarge this request's budget.
@@ -535,15 +540,16 @@ export class RuntimeSamplingContextBuilder {
       const current = await this.options.threadStore.getThread(input.threadId);
       if (!current) throw new Error('Thread was removed before background compaction.');
       signal.throwIfAborted();
+      // A later answer will be incorporated at the next foreground sampling boundary.
+      if ((current.contextBudgetInvalidatedAtSeq ?? 0) > (input.sourceSnapshot?.lastSeq ?? input.thread.lastSeq)) {
+        throw new ContextCompactionConflict();
+      }
       const sourceIds = new Set(history.map((message) => message.id));
-      const source = current.messages.filter((message) => sourceIds.has(message.id));
-      const messages = await projectToolResultWorkingSet({
-        messages: source, transcriptMessages: source, store: this.options.toolResultStore, threadId: input.threadId,
-        conversationTokenLimit: Math.max(1, (input.contextBudget?.autoCompactTokenLimit
-          ?? input.contextBudget?.maxContextTokens ?? DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS) - (input.reservedTokens ?? 0)),
-      });
-      return { ...input, signal, messages, transcriptMessages: source, thread: current,
-        sourceSnapshot: { messages: current.messages, sourceMessageIds: source.map((message) => message.id) } };
+      const messages = current.messages.filter((message) => sourceIds.has(message.id));
+      return {
+        ...input, signal, messages: projectFormContinuationHistory(messages), thread: current,
+        sourceSnapshot: { lastSeq: current.lastSeq, messages: current.messages, sourceMessageIds: messages.map((message) => message.id) },
+      };
     });
   }
 

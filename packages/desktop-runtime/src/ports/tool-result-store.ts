@@ -49,6 +49,8 @@ export type RetainStoredToolResultsResult = {
 
 export type ToolResultStore = {
   save(input: StoredToolResultInput): Promise<{ locallyTruncated: boolean }>;
+  /** Stage one result and charge its quota only after the referencing event is durable. */
+  withPendingResult(publish: (store: Pick<ToolResultStore, 'save'>) => Promise<void>, isPublished: () => Promise<boolean>): Promise<void>;
   /**
    * 按 thread 授权读取一段范围。offset/limit 以 UTF-8 字节计。
    * 线程无权访问、结果不存在或范围无效时返回 null。
@@ -60,6 +62,6 @@ export type ToolResultStore = {
    */
   retainForThread(input: RetainStoredToolResultsInput): Promise<RetainStoredToolResultsResult>;
   releaseThread(threadId: string): Promise<void>;
-  /** 启动恢复:清理已删除线程的孤儿结果。 */
-  recover(validThreadIds: string[]): Promise<void>;
+  /** Only interrupted publications need a lookup of the result references held by durable messages. */
+  recover(validThreadIds: string[], referencedResults: (threadId: string) => Promise<ReadonlySet<string>>): Promise<void>;
 };

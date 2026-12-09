@@ -138,6 +138,26 @@ describe('model conversation ordering', () => {
     expect(second.providerMetadata).toBeDefined();
   });
 
+  it.each(['earlier', 'later'] as const)('pairs a late answer after replay when an %s tool transaction used the same ID', (other) => {
+    const question = message('question', 'assistant', '', {
+      turnId: 'original', toolCalls: [{ id: 'call_same', name: 'request_user_input', arguments: '{}' }],
+    });
+    const later = message('later', 'assistant', '', {
+      turnId: 'newer', toolCalls: [{ id: 'call_same', name: 'read_file', arguments: '{}' }],
+    });
+    const readResult = message('file_result', 'tool', 'File contents.', { turnId: 'newer', toolCallId: 'call_same' });
+    const reply = message('form_reply', 'tool', 'User submitted structured input: {}', {
+      turnId: 'original', toolCallId: 'call_same', toolName: 'request_user_input',
+    });
+    const retainedWindow = normalizeModelConversationHistory(other === 'earlier' ? [later, readResult, question] : [question, later, readResult]).messages;
+    const normalized = normalizeModelConversationHistory([...retainedWindow, reply]);
+    expect(normalized.messages.map((item) => item.id)).toEqual(other === 'earlier'
+      ? ['later', 'file_result', 'question', 'form_reply'] : ['question', 'form_reply', 'later', 'file_result']);
+    expect(normalized.messages[1]?.toolCallId).toBe(normalized.messages[0]?.toolCalls?.[0]?.id);
+    expect(normalized.messages[3]?.toolCallId).toBe(normalized.messages[2]?.toolCalls?.[0]?.id);
+    expect(normalized.messages[1]?.toolCallId).not.toBe(normalized.messages[3]?.toolCallId);
+  });
+
   it('hides an N-1 orphan result from the model and reports a compatibility warning', () => {
     const previousCall = message('assistant_previous', 'assistant', '', {
       toolCalls: [{ id: 'call_split', name: 'read_file', arguments: '{}' }],

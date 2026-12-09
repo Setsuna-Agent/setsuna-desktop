@@ -9,6 +9,7 @@ import {
   type RuntimeToolRunStatus,
 } from './threads.js';
 import { normalizeRuntimeMessageProviderMetadata } from './message-metadata.js';
+import { REQUEST_USER_INPUT_TOOL_NAME } from './approvals.js';
 import { limitTurnDiff, TURN_DIFF_PREVIEW_CHARS } from './workspace/file-diff-preview.js';
 
 const TOOL_OUTPUT_PREVIEW_MAX_LENGTH = 12000;
@@ -23,6 +24,7 @@ export function clearRunningContextCompaction(thread: RuntimeThread, turnId: str
 export function cloneMessage(message: RuntimeMessage): RuntimeMessage {
   return {
     ...message,
+    ...(message.userInputReply ? { userInputReply: { ...message.userInputReply } } : {}),
     ...(message.threadMessage ? { threadMessage: { ...message.threadMessage, from: { ...message.threadMessage.from } } } : {}),
     ...(message.automationTask ? { automationTask: { ...message.automationTask } } : {}),
     attachments: message.attachments?.map((attachment) => ({ ...attachment })),
@@ -407,16 +409,17 @@ export function appendToolRunOutputDelta(message: RuntimeMessage, input: Pick<Ru
  * @param message 要处理的消息。
  * @param completedAt turn 完成时间。
  * @param reason turn 终止原因。
- * @param terminalStatus 运行中工具应投影成的终态。
+ * @returns 是否留下了可在重启后回答的表单。
  */
 export function completeActiveToolRuns(
   message: RuntimeMessage,
   completedAt: string,
   reason: string,
-  terminalStatus: Extract<RuntimeToolRunStatus, 'cancelled' | 'error'> = 'cancelled',
-): void {
-  if (!message.toolRuns?.length) return;
+  options: { status?: Extract<RuntimeToolRunStatus, 'cancelled' | 'error'>; preserveUserInput?: boolean } = {},
+): boolean {
+  if (!message.toolRuns?.length) return false;
   let changed = false;
+  let preservedUserInput = false;
   const runs = message.toolRuns.map((run) => {
     const nextHookRuns = completeActiveHookRuns(run.hookRuns, completedAt, reason);
     const hookChanged = nextHookRuns !== run.hookRuns;
@@ -426,12 +429,19 @@ export function completeActiveToolRuns(
       return { ...run, hookRuns: nextHookRuns };
     }
     changed = true;
+    if (options.preserveUserInput && run.name === REQUEST_USER_INPUT_TOOL_NAME && run.userInput
+      && run.approvalId && isPendingToolApproval(run)) {
+      const { title, message, requestedSchema } = run.userInput;
+      // A restarted runtime has no countdown or tool call to continue automatically.
+      preservedUserInput = true;
+      return { ...run, userInput: { title, message, requestedSchema }, interruptedUserInput: true as const, hookRuns: nextHookRuns };
+    }
     const cancelApproval = run.status === 'pending_approval' && run.approvalStatus !== 'approved' && run.approvalStatus !== 'rejected' && run.approvalStatus !== 'cancelled';
     return {
       ...run,
       // An unresolved approval is invalid once its turn ends, even when the
       // enclosing turn failed rather than being explicitly cancelled.
-      status: cancelApproval ? 'cancelled' as const : terminalStatus,
+      status: cancelApproval ? 'cancelled' as const : options.status ?? 'cancelled',
       resultPreview: run.resultPreview || reason,
       completedAt,
       hookRuns: nextHookRuns,
@@ -440,6 +450,7 @@ export function completeActiveToolRuns(
     };
   });
   if (changed) message.toolRuns = runs;
+  return preservedUserInput;
 }
 
 export function completeActiveTurnItems(
@@ -516,7 +527,7 @@ export function isPendingToolApproval(run: RuntimeToolRun): boolean {
 }
 
 export function isActiveToolRun(run: RuntimeToolRun): boolean {
-  return run.status === 'running' || isPendingToolApproval(run);
+  return run.status === 'running' || (!run.interruptedUserInput && isPendingToolApproval(run));
 }
 
 /**
