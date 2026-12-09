@@ -21,22 +21,26 @@ export function McpConnectionCard({ server, authAction, error, onLogin, onLogout
   const { github, name } = mcpConnectionPresentation(server);
   const connectionError = authAction ? undefined : error ?? server.authError;
   const oauthConnected = server.authStatus === 'oAuth';
-  const configured = oauthConnected || server.authStatus === 'bearerToken' || server.transport === 'stdio';
+  const publicConnected = server.transport === 'streamableHttp' && server.authStatus === 'unsupported';
+  const configured = oauthConnected || publicConnected || server.authStatus === 'bearerToken' || server.transport === 'stdio';
   const canLogin = server.transport === 'streamableHttp'
     && !['bearerToken', 'unsupported', 'configurationError'].includes(server.authStatus ?? '');
-  const busyLabel = authAction === 'logout' ? 'feature.mcp.loggingOut'
-    : oauthConnected ? 'feature.mcp.syncingTools' : 'feature.mcp.connection.connecting';
+  const loginLabel = oauthConnected ? 'feature.mcp.syncingTools'
+    : server.authStatus === 'oAuthLoggingIn' ? 'feature.mcp.awaitingAuthorization' : 'feature.mcp.connection.connecting';
+  const busyLabel = authAction === 'logout' ? 'feature.mcp.loggingOut' : loginLabel;
   const statusLabel = server.transport === 'stdio' ? 'feature.mcp.connection.configured' : 'feature.mcp.connection.connected';
-  const menu = { items: oauthConnected ? [
-    { key: 'reconnect', label: translate('feature.mcp.connection.reconnect'), icon: <RefreshCw size={14} />, onClick: () => void onLogin() },
-    { key: 'disconnect', label: translate('feature.mcp.connection.disconnect'), icon: <X size={14} />, danger: true, onClick: () => void onLogout() },
-  ] : [
-    { key: 'edit', label: translate('feature.mcp.connection.configure'), icon: <Settings2 size={14} />, disabled: server.readOnly, onClick: onEdit },
+  const menu = { items: [
+    oauthConnected || publicConnected
+      ? { key: 'reconnect', label: translate('feature.mcp.connection.reconnect'), icon: <RefreshCw size={14} />, onClick: () => void onLogin() }
+      : { key: 'edit', label: translate('feature.mcp.connection.configure'), icon: <Settings2 size={14} />, disabled: server.readOnly, onClick: onEdit },
+    ...(oauthConnected ? [
+      { key: 'disconnect', label: translate('feature.mcp.connection.disconnect'), icon: <X size={14} />, danger: true, onClick: () => void onLogout() },
+    ] : []),
   ] };
 
   return <section className="desktop-mcp-connection" aria-label={translate('feature.mcp.connection')}>
     <div className="desktop-mcp-connection__row">
-      <span className="desktop-mcp-connection__icon" aria-hidden="true">{github ? <Github size={22} /> : <Plug size={20} />}</span>
+      <span className="desktop-mcp-connection__icon desktop-icon-tile" aria-hidden="true">{github ? <Github size={22} /> : <Plug size={20} />}</span>
       <div className="desktop-mcp-connection__identity">
         <strong>{name}</strong>
         <span>{github ? translate('feature.mcp.connection.githubDescription') : server.description || translate('feature.mcp.connection.description')}</span>
@@ -63,7 +67,7 @@ export function McpConnectionCard({ server, authAction, error, onLogin, onLogout
       <McpDeviceAuthorizationNotice
         key={server.deviceAuthorization?.userCode ?? server.key}
         challenge={server.deviceAuthorization}
-        syncingTools={oauthConnected}
+        pendingLabel={translate(loginLabel)}
         openExternal={openExternal}
         onCancel={onCancel}
         translate={translate}

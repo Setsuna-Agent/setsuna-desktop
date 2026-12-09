@@ -11,7 +11,7 @@ import { McpDeviceOAuthSession } from './mcp-device-oauth-session.js';
 import type { McpAuthStatusResult, McpCredentialStore } from '../../../contracts/control.js';
 import { errorMessage } from '../../shared.js';
 import { McpOAuthCallbackServer } from './mcp-oauth-callback-server.js';
-import { normalizedMcpTransport } from './mcp-transport-factory.js';
+import { normalizedMcpTransport, type McpOAuthChallenge } from './mcp-transport-factory.js';
 
 type StoredOAuthTokens = {
   savedAt: string;
@@ -28,6 +28,7 @@ type SerializedResponse = {
 type LoginOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
+  challenge?: McpOAuthChallenge;
 };
 
 type FetchImpl = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -77,6 +78,12 @@ export class McpOAuthCoordinator {
       }
       return deserializeResponse(await refresh);
     };
+  }
+
+  async shouldTryAnonymousConnection(server: RuntimeMcpServerInput): Promise<boolean> {
+    return !server.oauthClientId && !server.oauthResource && !mcpDeviceOAuthProvider(server)
+      && !this.logins.has(server.key)
+      && !(await this.providerFor(server).tokens());
   }
 
   async login(server: RuntimeMcpServerInput, options: LoginOptions = {}): Promise<void> {
@@ -158,6 +165,7 @@ export class McpOAuthCoordinator {
     const redirectUrl = await callback.start();
     const provider = new SecureMcpOAuthProvider({
       interactive: true,
+      requireNewGrant: options.challenge?.error === 'insufficient_scope',
       credentials: this.credentials,
       openExternal: this.openExternal,
       redirectUrl,
@@ -180,17 +188,16 @@ export class McpOAuthCoordinator {
     try {
       const callbackPromise = callback.wait(options.signal, options.timeoutMs);
       void callbackPromise.catch(() => undefined);
-      const result = await auth(provider, {
+      const authOptions = {
         serverUrl: requiredServerUrl(server),
+        scope: options.challenge?.scope,
+        resourceMetadataUrl: options.challenge?.resourceMetadataUrl,
         fetchFn,
-      });
+      };
+      const result = await auth(provider, authOptions);
       if (result === 'REDIRECT') {
         const { code } = await callbackPromise;
-        const completed = await auth(provider, {
-          serverUrl: requiredServerUrl(server),
-          authorizationCode: code,
-          fetchFn,
-        });
+        const completed = await auth(provider, { ...authOptions, authorizationCode: code });
         if (completed !== 'AUTHORIZED') throw new Error('MCP OAuth authorization did not complete.');
       }
       this.errors.delete(server.key);
@@ -210,6 +217,7 @@ class SecureMcpOAuthProvider implements OAuthClientProvider {
 
   constructor(private readonly options: {
     interactive: boolean;
+    requireNewGrant?: boolean;
     credentials: McpCredentialStore;
     openExternal: (url: string) => Promise<void>;
     redirectUrl: string;
@@ -250,6 +258,8 @@ class SecureMcpOAuthProvider implements OAuthClientProvider {
   }
 
   async tokens(): Promise<OAuthTokens | undefined> {
+    // Refresh grants cannot add scopes. Keep the old tokens usable until new consent succeeds.
+    if (this.options.requireNewGrant) return undefined;
     return (await readStoredTokens(this.options.credentials, this.keys.tokens, this.options.tolerateUnavailable))?.tokens;
   }
 

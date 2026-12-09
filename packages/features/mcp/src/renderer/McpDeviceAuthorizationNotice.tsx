@@ -5,9 +5,9 @@ import { ExternalLink, Loader2 } from 'lucide-react';
 import type { McpTranslate } from './messages.js';
 import { useMcpDeviceAuthorization } from './useMcpDeviceAuthorization.js';
 
-export function McpDeviceAuthorizationNotice({ challenge, syncingTools, openExternal, onCancel, translate, ui }: Readonly<{
+export function McpDeviceAuthorizationNotice({ challenge, pendingLabel, openExternal, onCancel, translate, ui }: Readonly<{
   challenge?: RuntimeMcpDeviceAuthorization;
-  syncingTools: boolean;
+  pendingLabel: string;
   openExternal(url: string): Promise<boolean>;
   onCancel(): void;
   translate: McpTranslate;
@@ -40,7 +40,7 @@ export function McpDeviceAuthorizationNotice({ challenge, syncingTools, openExte
           </div>
         </>
       ) : <>
-        <span className="desktop-mcp-device-authorization__preparing" role="status"><Loader2 size={18} className="is-spinning" aria-hidden="true" />{translate(syncingTools ? 'feature.mcp.syncingTools' : 'feature.mcp.awaitingAuthorization')}</span>
+        <span className="desktop-mcp-device-authorization__preparing" role="status"><Loader2 size={18} className="is-spinning" aria-hidden="true" />{pendingLabel}</span>
         <ui.Button variant="secondary" onClick={onCancel}>{translate('feature.mcp.device.cancel')}</ui.Button>
       </>}
     </div>

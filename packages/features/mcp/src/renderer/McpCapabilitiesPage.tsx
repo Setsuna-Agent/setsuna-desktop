@@ -334,7 +334,7 @@ function McpServerListItem({
   return (
     <article className="desktop-capability-list-item desktop-capability-list-item--mcp">
       <UiButton variant="ghost" className="desktop-capability-list-item__identity" type="button" onClick={onOpen}>
-        <span aria-hidden="true" className="desktop-capability-list-item__icon" data-kind="mcp"><Plug size={18} /></span>
+        <span aria-hidden="true" className="desktop-capability-list-item__icon desktop-icon-tile"><Plug size={18} /></span>
         <span className="desktop-capability-list-item__copy">
           <strong>{server.label}</strong>
           <span title={description}>{description}</span>

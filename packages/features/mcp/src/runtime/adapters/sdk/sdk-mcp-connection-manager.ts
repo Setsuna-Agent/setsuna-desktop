@@ -23,7 +23,6 @@ import type {
   RuntimeMcpToolInfo,
   RuntimeMcpToolList,
 } from '@setsuna-desktop/contracts';
-import { createHash } from 'node:crypto';
 import type {
   McpAuthStatusResult,
   McpResourceReadResponse,
@@ -39,20 +38,20 @@ import type {
 import { recordInput } from '../../shared.js';
 import { McpOAuthCoordinator, McpOAuthLoginRequiredError } from './mcp-oauth-coordinator.js';
 import {
+  connectionFingerprint,
   createMcpTransport,
   normalizedMcpTransport,
   resolvedMcpHttpHeaders,
+  timeoutMilliseconds,
   type FetchImpl,
   type ManagedMcpTransport,
+  type McpOAuthChallenge,
 } from './mcp-transport-factory.js';
 import type { McpNetworkEnvironment } from '../../../contracts/control.js';
 
 export { stdioTransportEnvironment } from './mcp-transport-factory.js';
 
 const CLIENT_INFO = { name: 'setsuna-desktop', version: '0.1.0' } satisfies Implementation;
-const DEFAULT_TIMEOUT_MS = 120_000;
-const MIN_TIMEOUT_MS = 1_000;
-const MAX_TIMEOUT_MS = 30 * 60 * 1000;
 const DEFAULT_IDLE_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_CLEANUP_INTERVAL_MS = 60_000;
 const MAX_LIST_PAGES = 100;
@@ -63,6 +62,7 @@ type ManagedConnection = {
   scopeId: string;
   serverKey: string;
   fingerprint: string;
+  anonymous: boolean;
   server: RuntimeMcpServerInput;
   client: Client;
   transport?: ManagedMcpTransport;
@@ -137,6 +137,7 @@ type McpCredentialStoreLike = {
  */
 export class SdkMcpConnectionManager {
   private readonly connections = new Map<string, ManagedConnection>();
+  private readonly oauthChallenges = new Map<string, { fingerprint: string; params: McpOAuthChallenge }>();
   private readonly idleTtlMs: number;
   private readonly now: () => number;
   private readonly cleanupTimer: NodeJS.Timeout;
@@ -283,8 +284,12 @@ export class SdkMcpConnectionManager {
     if (Object.entries(resolvedMcpHttpHeaders(server)).some(([name, value]) => name.toLowerCase() === 'authorization' && value.trim())) {
       throw new Error('This MCP server uses configured token credentials. Edit its credentials before switching to OAuth.');
     }
-    await this.invalidateServer(server.key);
-    await this.oauth.login(server, options);
+    await this.closeServerConnections(server.key);
+    // A public tools/list can coexist with a protected tools/call on the same endpoint.
+    const fingerprint = connectionFingerprint(server);
+    if (!this.challengeFor(server.key, fingerprint)
+      && await this.oauth.shouldTryAnonymousConnection(server) && await this.tryAnonymousConnection(server, options.signal)) return;
+    await this.oauth.login(server, { ...options, challenge: this.challengeFor(server.key, fingerprint) });
     await this.invalidateServer(server.key);
   }
 
@@ -297,15 +302,31 @@ export class SdkMcpConnectionManager {
     try {
       const authorization = normalizedMcpTransport(server) === 'streamableHttp'
         && Object.keys(resolvedMcpHttpHeaders(server)).some((name) => name.toLowerCase() === 'authorization');
-      return authorization
-        ? { status: 'bearerToken' as const }
-        : this.oauth.authStatus(server);
+      if (authorization) return { status: 'bearerToken' };
+      const connection = this.connections.get(connectionKey(`discovery:${server.key}`, server.key));
+      if (!connection?.anonymous && !this.oauthChallenges.has(server.key)) return this.oauth.authStatus(server);
+      const fingerprint = connectionFingerprint(server);
+      const challenged = this.challengeFor(server.key, fingerprint);
+      if (!challenged && connection?.anonymous && connection.state === 'ready' && connection.toolsLoaded
+        && connection.fingerprint === fingerprint) return { status: 'unsupported' };
+      const auth = await this.oauth.authStatus(server);
+      return challenged && auth.status === 'unknown' ? { status: 'notLoggedIn' } : auth;
     } catch (error) {
       return { status: 'configurationError' as const, error: errorMessage(error) };
     }
   }
 
   async invalidateServer(serverKey: string): Promise<void> {
+    this.oauthChallenges.delete(serverKey);
+    await this.closeServerConnections(serverKey);
+  }
+
+  private challengeFor(serverKey: string, fingerprint: string): McpOAuthChallenge | undefined {
+    const challenge = this.oauthChallenges.get(serverKey);
+    return challenge?.fingerprint === fingerprint ? challenge.params : undefined;
+  }
+
+  private async closeServerConnections(serverKey: string): Promise<void> {
     const matching = [...this.connections.values()].filter((connection) => connection.serverKey === serverKey);
     await Promise.all(matching.map((connection) => this.closeConnection(connection)));
   }
@@ -352,13 +373,36 @@ export class SdkMcpConnectionManager {
     }
   }
 
+  private async tryAnonymousConnection(server: RuntimeMcpServerInput, signal?: AbortSignal): Promise<boolean> {
+    signal?.throwIfAborted();
+    const connection = await this.acquireConnection(server, `discovery:${server.key}`, true);
+    try {
+      await waitWithSignal(connection.ready, signal);
+      // Some servers allow initialization but require authentication to list tools.
+      await this.refreshTools(connection, signal);
+      return true;
+    } catch (error) {
+      await this.closeConnection(connection, false);
+      signal?.throwIfAborted();
+      if (!(error instanceof StreamableHTTPError) || !error.code || error.code < 400) throw error;
+      if (error.code === 401 || (error.code === 403 && this.challengeFor(server.key, connection.fingerprint)?.error === 'insufficient_scope')) return false;
+      throw new Error(`MCP connection failed (HTTP ${error.code}).`);
+    }
+  }
+
   private async connectionFor(server: RuntimeMcpServerInput, context: McpConnectionContext): Promise<ManagedConnection> {
+    const connection = await this.acquireConnection(server, context.scopeId);
+    await waitWithSignal(connection.ready, context.signal);
+    return connection;
+  }
+
+  private async acquireConnection(server: RuntimeMcpServerInput, scopeId: string, anonymous = false): Promise<ManagedConnection> {
     if (this.shuttingDown) throw new Error('MCP runtime is shutting down.');
-    const key = connectionKey(context.scopeId, server.key);
+    const key = connectionKey(scopeId, server.key);
     const fingerprint = connectionFingerprint(server);
     let connection = this.connections.get(key);
 
-    if (connection && connection.fingerprint !== fingerprint) {
+    if (connection && (connection.fingerprint !== fingerprint || (anonymous && !connection.anonymous))) {
       await this.closeConnection(connection);
       connection = undefined;
     }
@@ -368,16 +412,15 @@ export class SdkMcpConnectionManager {
       connection = undefined;
     }
     if (!connection) {
-      connection = this.createConnection(server, context.scopeId, fingerprint);
+      connection = this.createConnection(server, scopeId, fingerprint, anonymous);
       this.connections.set(key, connection);
     }
 
     this.touch(connection);
-    await waitWithSignal(connection.ready, context.signal);
     return connection;
   }
 
-  private createConnection(server: RuntimeMcpServerInput, scopeId: string, fingerprint: string): ManagedConnection {
+  private createConnection(server: RuntimeMcpServerInput, scopeId: string, fingerprint: string, anonymous: boolean): ManagedConnection {
     const key = connectionKey(scopeId, server.key);
     const now = this.now();
     let connection: ManagedConnection;
@@ -425,6 +468,7 @@ export class SdkMcpConnectionManager {
       scopeId,
       serverKey: server.key,
       fingerprint,
+      anonymous,
       server,
       client,
       state: 'connecting',
@@ -469,12 +513,14 @@ export class SdkMcpConnectionManager {
         this.oauth,
         this.fetchImpl,
         this.resolveNetworkEnvironment,
+        !connection.anonymous,
+        (params) => {
+          if (!connection.closing) this.oauthChallenges.set(connection.serverKey, { fingerprint: connection.fingerprint, params });
+        },
       );
+      if (connection.anonymous && connection.closing) throw new Error(`MCP connection '${connection.serverKey}' closed during initialization.`);
       connection.transport = transport;
-      await connection.client.connect(transport as Transport, {
-        timeout: timeoutMilliseconds(connection.server.startupTimeoutMs),
-        maxTotalTimeout: timeoutMilliseconds(connection.server.startupTimeoutMs),
-      });
+      await connection.client.connect(transport as Transport, requestOptions(connection.server.startupTimeoutMs, {}));
       connection.state = 'ready';
       connection.capabilities = connection.client.getServerCapabilities();
       connection.serverInfo = connection.client.getServerVersion();
@@ -729,6 +775,7 @@ export class SdkMcpConnectionManager {
     connection.pendingUrlElicitations.clear();
     if (this.connections.get(connection.key) === connection) this.connections.delete(connection.key);
     try {
+      if (connection.anonymous && connection.state === 'connecting') await connection.transport?.close().catch(() => undefined);
       await connection.ready.catch(() => undefined);
       const transport = connection.transport;
       if (terminateSession && transport instanceof StreamableHTTPClientTransport) {
@@ -744,25 +791,6 @@ export class SdkMcpConnectionManager {
 
 export function threadScopeId(threadId: string): string {
   return `thread:${threadId}`;
-}
-
-function connectionFingerprint(server: RuntimeMcpServerInput): string {
-  // In-memory cache identity for detecting configuration changes, never a stored password verifier.
-  const connectionConfig = {
-    transport: normalizedMcpTransport(server),
-    command: server.command?.trim(),
-    args: server.args ?? [],
-    cwd: server.cwd?.trim(),
-    url: server.url?.trim(),
-    env: server.env ?? {},
-    headers: normalizedMcpTransport(server) === 'streamableHttp' ? resolvedMcpHttpHeaders(server) : {},
-    timeoutMs: timeoutMilliseconds(server.timeoutMs),
-    startupTimeoutMs: timeoutMilliseconds(server.startupTimeoutMs),
-    toolTimeoutMs: timeoutMilliseconds(server.toolTimeoutMs),
-    oauthClientId: server.oauthClientId,
-    oauthResource: server.oauthResource,
-  };
-  return createHash('sha256').update(stableJson(connectionConfig)).digest('hex');
 }
 
 function requestOptions(timeout: number | undefined, context: Pick<McpConnectionContext, 'signal' | 'onProgress'>) {
@@ -888,11 +916,6 @@ function connectionKey(scopeId: string, serverKey: string): string {
   return `${scopeId}\u0000${serverKey}`;
 }
 
-function timeoutMilliseconds(value: number | undefined): number {
-  const timeout = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_TIMEOUT_MS;
-  return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(timeout)));
-}
-
 function positiveMilliseconds(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
@@ -912,17 +935,6 @@ function uniqueBy<T>(items: T[], keyFor: (item: T) => string): T[] {
   const unique = new Map<string, T>();
   for (const item of items) unique.set(keyFor(item), item);
   return [...unique.values()];
-}
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
 }
 
 function truncateUtf8(value: string | undefined, maxBytes: number): string | undefined {
