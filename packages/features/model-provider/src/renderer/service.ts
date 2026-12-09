@@ -5,6 +5,7 @@ import type {
   RuntimeFetchModelsInput,
 } from '@setsuna-desktop/contracts';
 import type { NetworkProxyDesktopBridge } from '@setsuna-desktop/feature-network-proxy/contracts';
+import { SettingsAutosave } from '@setsuna-desktop/renderer-ui';
 import type { ModelProviderSettingsInput, ModelProviderSettingsState } from '../contracts/index.js';
 import type { CopyModelProviderApiKeyInput, ModelProviderCatalog, RefreshModelProviderCatalogInput } from '../contracts/index.js';
 import type { ModelProviderClient } from './client.js';
@@ -36,11 +37,7 @@ const INITIAL_SNAPSHOT: ModelProviderRendererSnapshot = Object.freeze({
 export class ModelProviderRendererStateService {
   private current = INITIAL_SNAPSHOT;
   private stagedInput: ModelProviderSettingsInput | null = null;
-  private stageRevision = 0;
-  private savedRevision = 0;
-  private saveTail: Promise<void> = Promise.resolve();
-  private saveTimer: ReturnType<typeof setTimeout> | undefined;
-  private lastCommit: { revision: number; promise: Promise<ModelProviderSettingsState> } | null = null;
+  private readonly autosave = new SettingsAutosave<ModelProviderSettingsState>();
   private readonly listeners = new Set<() => void>();
   private generation = 0;
   private started = false;
@@ -82,8 +79,7 @@ export class ModelProviderRendererStateService {
   }
 
   dispose(): void {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
+    this.autosave.cancel();
     this.generation += 1;
     this.started = false;
     this.unsubscribeProxy?.();
@@ -94,10 +90,10 @@ export class ModelProviderRendererStateService {
   }
 
   async refresh(): Promise<ModelProviderSettingsState> {
-    const revision = this.stageRevision;
+    const revision = this.autosave.revision;
     try {
       const [state, catalog] = await Promise.all([this.client.read(), this.client.catalog()]);
-      if (revision === this.stageRevision && revision === this.savedRevision) {
+      if (revision === this.autosave.revision && !this.autosave.dirty) {
         this.stagedInput = inputFromState(state);
         this.update({ catalog, error: null, state, confirmedState: state });
       } else {
@@ -111,9 +107,10 @@ export class ModelProviderRendererStateService {
     }
   }
 
-  stage(input: ModelProviderSettingsInput, state: ModelProviderSettingsState): void {
-    this.stageRevision += 1;
-    this.stagedInput = structuredClone(input);
+  stage(input: ModelProviderSettingsInput, state: ModelProviderSettingsState, notifyFailure = true): void {
+    const staged = structuredClone(input);
+    this.stagedInput = staged;
+    this.autosave.stage((isCurrent) => this.persist(staged, isCurrent, notifyFailure));
     this.update({ error: null, state: structuredClone(state) });
   }
 
@@ -123,17 +120,8 @@ export class ModelProviderRendererStateService {
     )) ?? []);
   }
 
-  scheduleSave(): void {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => { this.flushScheduledSave(); }, 450);
-  }
-
   flushScheduledSave(): void {
-    if (this.saveTimer === undefined) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    // Feedback is owned by the service and survives the settings view that started the save.
-    void this.commit().catch(() => undefined);
+    this.autosave.flushScheduled();
   }
 
   async refreshCatalog(input: RefreshModelProviderCatalogInput): Promise<void> {
@@ -159,37 +147,25 @@ export class ModelProviderRendererStateService {
   }
 
   commit(): Promise<ModelProviderSettingsState> {
-    return this.saveStaged(true);
+    return this.autosave.flush() ?? (this.current.confirmedState ? Promise.resolve(this.current.confirmedState) : this.refresh());
   }
 
-  private saveStaged(notifyFailure: boolean): Promise<ModelProviderSettingsState> {
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    const input = this.stagedInput;
-    if (!input) return this.refresh();
-    const revision = this.stageRevision;
-    if (this.lastCommit?.revision === revision) return this.lastCommit.promise;
+  private async persist(input: ModelProviderSettingsInput, isCurrent: () => boolean, notifyFailure: boolean): Promise<ModelProviderSettingsState> {
     this.update({ saveError: null });
-    const pending = this.saveTail.then(() => this.client.save(structuredClone(input)));
-    this.saveTail = pending.then(() => undefined, () => undefined);
-    const promise = pending.then((state) => {
-      this.savedRevision = revision;
-      if (revision === this.stageRevision) {
+    try {
+      const state = await this.client.save(input);
+      if (isCurrent()) {
         this.stagedInput = inputFromState(state);
         this.update({ saveError: null, state, confirmedState: state });
       } else {
         this.update({ confirmedState: state });
       }
       return state;
-    }).catch((error: unknown) => {
+    } catch (error) {
       const message = errorMessage(error);
-      if (revision === this.stageRevision && notifyFailure) this.update({ saveError: message });
+      if (isCurrent() && notifyFailure) this.update({ saveError: message });
       throw new Error(message, { cause: error });
-    }).finally(() => {
-      if (this.lastCommit?.revision === revision) this.lastCommit = null;
-    });
-    this.lastCommit = { revision, promise };
-    return promise;
+    }
   }
 
   async selectProviderModel(
@@ -213,9 +189,9 @@ export class ModelProviderRendererStateService {
       })),
     };
     const input = inputFromState(nextState, this.stagedInput);
-    this.stage(input, nextState);
     // The chat command owns model-selection failure feedback; do not duplicate its toast.
-    return this.saveStaged(false);
+    this.stage(input, nextState, false);
+    return this.commit();
   }
 
   discover(input: RuntimeFetchModelsInput, options?: Readonly<{ signal?: AbortSignal }>): Promise<RuntimeAvailableModelsResponse> {

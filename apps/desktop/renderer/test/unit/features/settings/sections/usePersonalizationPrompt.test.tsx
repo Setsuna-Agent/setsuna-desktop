@@ -19,15 +19,19 @@ it('does not replace newer typing with an older acknowledgement and flushes the 
   await act(async () => finish());
   hook.rerender({ value: 'First edit' });
   expect(hook.result.current.draft).toBe('Latest edit');
-  hook.unmount();
+  await act(async () => hook.unmount());
   expect(save.mock.calls).toEqual([[{ globalPrompt: 'First edit' }], [{ globalPrompt: 'Latest edit' }]]);
 });
 
 it('saves a deliberate reversion even when a previous save is in flight', async () => {
   vi.useFakeTimers();
-  const save = vi.fn(() => new Promise<void>(() => undefined));
+  let finish!: () => void;
+  const save = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; })).mockResolvedValue(undefined);
   const hook = renderHook(() => usePersonalizationPrompt('Original', save), { wrapper });
-  act(() => { hook.result.current.change('Changed'); hook.result.current.flush(); });
-  act(() => { hook.result.current.change('Original'); hook.result.current.flush(); });
+  await act(async () => { hook.result.current.change('Changed'); void hook.result.current.flush(); });
+  expect(save.mock.calls).toEqual([[{ globalPrompt: 'Changed' }]]);
+  let reverted!: Promise<boolean>;
+  act(() => { hook.result.current.change('Original'); reverted = hook.result.current.flush(); });
+  await act(async () => { finish(); await reverted; });
   expect(save.mock.calls).toEqual([[{ globalPrompt: 'Changed' }], [{ globalPrompt: 'Original' }]]);
 });
