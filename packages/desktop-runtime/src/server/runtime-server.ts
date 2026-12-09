@@ -188,6 +188,7 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
       if (closingPromise) return closingPromise;
       shuttingDown = true;
       const builtinsStopped = runtime.stopBuiltinPlugins();
+      const worktreeMaintenanceStopped = runtime.worktreeMaintenance.close();
       stopObservingActivity();
       closingPromise = (async () => {
         // 先停止接收请求，再关闭长连接流，让服务器回调能在后台轮次逐步结束时完成。
@@ -202,6 +203,7 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
         try {
           const drained = await runtime.agentLoop.shutdown();
           await inFlightRequests.waitForIdle();
+          await worktreeMaintenanceStopped;
           if (!drained) throw new Error('Runtime tasks did not drain before shutdown timeout.');
         } finally {
           await builtinsStopped;

@@ -7,7 +7,11 @@ export function workspaceProjectRoots(project: WorkspaceProject | null | undefin
 }
 
 export function workspaceRootName(root: WorkspaceProjectRoot): string {
-  return trimTrailingSeparators(root.path).split(/[\\/]/u).at(-1) || root.path;
+  return workspacePathName(root.path);
+}
+
+export function workspacePathName(path: string): string {
+  return trimTrailingSeparators(path).split(/[\\/]/u).at(-1) || path;
 }
 
 /** Scan once from the end; an unanchored suffix regex can backtrack on long separator runs. */

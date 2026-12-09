@@ -1,6 +1,6 @@
 import {
   isRuntimeInputMessageAttachment,
-  type CreateThreadInput,
+  type CreateThreadWorkspaceInput,
   type MessagePatch,
   type DesktopRuntimeClient,
   type RuntimeConfigState,
@@ -21,8 +21,7 @@ import type { ChatComposerSendOptions } from '../composer/chatComposerSendOption
 import { createChatComposerModelCapabilities } from '../composer/chatComposerModeState.js';
 import { readChatModelThinkingSelection } from '../composer/chatThinkingPreferences.js';
 
-type ChatTurnSendOptions = ChatComposerSendOptions & {
-  workspaceMode?: CreateThreadInput['workspaceMode'];
+type ChatTurnSendOptions = ChatComposerSendOptions & CreateThreadWorkspaceInput & {
   /** External inputs own their retry state and must not consume or restore the composer draft. */
   preserveDraft?: boolean;
 };
@@ -100,6 +99,7 @@ export function useChatTurnActions({
             : await client.createThread({
                 projectId: activeProjectId ?? undefined,
                 ...(options.workspaceMode ? { workspaceMode: options.workspaceMode } : {}),
+                ...(options.existingWorktreeId ? { existingWorktreeId: options.existingWorktreeId } : {}),
               });
           createdThread = true;
           claimCreatedChatThreadForSend({

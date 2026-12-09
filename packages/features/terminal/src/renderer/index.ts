@@ -1,3 +1,5 @@
+import { lazy } from 'react';
+
 export { terminalRendererFeature } from './feature.js';
 export {
   TerminalWorkspacePanel,
@@ -17,4 +19,8 @@ export {
 } from './terminalRestoreBuffer.js';
 export { terminalDisplayTitle } from './terminalTitle.js';
 export { TerminalActions } from './actions/TerminalActions.js';
-export { TerminalActionsHostProvider, type TerminalActionsHost } from './actions/context.js';
+export { TerminalActionsHostProvider, useTerminalActionsHost, type TerminalActionsHost } from './actions/context.js';
+
+export const TerminalProjectActionSettings = lazy(async () => ({
+  default: (await import('./actions/TerminalProjectActionSettings.js')).TerminalProjectActionSettings,
+}));

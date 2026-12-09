@@ -8,7 +8,6 @@ import { DesignChatHost } from '../../composition/design/DesignChatHost.js';
 import { DesignWorkspaceRoute } from '../../composition/design/DesignWorkspaceRoute.js';
 import { TerminalActionsHostProvider, type TerminalActionsHost } from '../../composition/TerminalWorkspaceFeatureBoundary.js';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
-import { ProjectIcon } from '../../shared/ui/ProjectIcon.js';
 import { AppSidebar, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
 import { useContentFindTarget } from '../../shared/find/useContentFindTarget.js';
 import { useThemeTransition } from '../../shared/preferences/useThemeTransition.js';
@@ -94,6 +93,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     handleWorkspaceResizeStart,
     navigation,
     newThreadDraftId,
+    starterLocationDraft,
     projectWorkspace,
     attachmentStore,
     runtime,
@@ -101,6 +101,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     selectSkillForChat,
     selectPluginForChat,
     startPluginAppChat,
+    startWorktreeChat,
     setActiveView,
     setDesignLocation,
     setDraft,
@@ -529,16 +530,11 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openPage: (url: string) => { workspacePanels.openBrowserPanel(url); setActiveView('chat'); },
   }), [setActiveView, workspacePanels.openBrowserPanel]);
   const terminalActionsHost = useMemo<TerminalActionsHost>(() => ({
-    projects: runtime.projects.map((project) => ({
-      id: project.id,
-      name: project.name,
-      iconNode: <ProjectIcon icon={project.icon} size={16} />,
-    })),
     platform: window.setsunaDesktop?.desktop.platform ?? '',
     runAction: workspacePanels.canRunTerminalAction ? workspacePanels.runTerminalAction : undefined,
     openTerminal: workspacePanels.canRunTerminalAction ? () => workspacePanels.openDesktopPanel('bottom', 'terminal') : undefined,
-    openSettings: () => { setSettingsLocation({ sectionId: 'environments', path: [] }); setActiveView('settings'); },
-  }), [runtime.projects, workspacePanels.canRunTerminalAction, workspacePanels.runTerminalAction,
+    openSettings: (projectId) => { setSettingsLocation({ sectionId: 'worktrees', path: ['environment', projectId] }); setActiveView('settings'); },
+  }), [workspacePanels.canRunTerminalAction, workspacePanels.runTerminalAction,
     workspacePanels.openDesktopPanel, setActiveView]);
   useEffect(() => window.setsunaDesktop?.browser?.onOpenNewTab?.(request => {
     workspacePanels.openRequestedBrowserPanel(request, () => setActiveView('chat'));
@@ -728,6 +724,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
               onSelectProject: navigation.selectNewThreadProject,
               onCreateProject: navigation.openCreateProject,
             }}
+            starterLocationDraft={starterLocationDraft}
             activeProject={activeProject}
             activeWorkspace={activeWorkspace}
             fileWorkspace={fileWorkspace}
@@ -735,6 +732,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             selectedCapabilitiesPluginId={selectedCapabilitiesPluginId}
             settingsLocation={settingsLocation}
             onSettingsNavigate={setSettingsLocation}
+            onChatInWorktree={startWorktreeChat}
             chatActions={chatActions}
             onForkThread={navigation.forkThread}
             composerKey={composerKey}

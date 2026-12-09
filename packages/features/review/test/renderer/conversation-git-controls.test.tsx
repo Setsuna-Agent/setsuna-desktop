@@ -34,7 +34,7 @@ it('closes the branch picker when entering a worktree and cannot issue a checkou
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   await screen.findByRole('textbox', { name: '搜索分支' });
   view.rerender(surface(checkout, refresh, '/worktree', true));
-  fireEvent.click(screen.getByRole('button', { name: '分支: HEAD' }));
+  fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   expect(screen.queryByRole('textbox', { name: '搜索分支' })).toBeNull();
   expect(checkout).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();

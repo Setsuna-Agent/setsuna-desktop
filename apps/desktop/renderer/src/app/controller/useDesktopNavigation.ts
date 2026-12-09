@@ -189,9 +189,10 @@ export function useDesktopNavigation({
   }, [confirmDiscardProjectFile, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId]);
 
   const startProjectThread = useCallback(
-    async (projectId: string, draftId: string | null = null) => {
+    async (projectId: string, draft: string | (() => string) | null = null) => {
       const isLatest = navigationRequests.begin();
       if (!await confirmDiscardProjectFile() || !isLatest()) return false;
+      const draftId = typeof draft === 'function' ? draft() : draft;
       setActiveView('chat');
       setThreadActionMenuId(null);
       setProjectActionMenuId(null);

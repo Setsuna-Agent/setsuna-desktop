@@ -6,13 +6,14 @@ const SettingsPage = lazy(() => import('../../features/settings/SettingsRoute.js
 
 type SettingsRouteAdapterProps = Pick<
   AppRouteContentProps,
-  'runtime' | 'settingsLocation' | 'onSettingsNavigate'
+  'runtime' | 'settingsLocation' | 'onSettingsNavigate' | 'onChatInWorktree'
 >;
 
 export function SettingsRouteAdapter({
   runtime,
   settingsLocation,
   onSettingsNavigate,
+  onChatInWorktree,
 }: SettingsRouteAdapterProps) {
   const { t } = useI18n();
 
@@ -22,6 +23,7 @@ export function SettingsRouteAdapter({
         archivedThreads={runtime.archivedThreads}
         config={runtime.config}
         location={settingsLocation}
+        worktreeSettings={{ client: runtime.client, projects: runtime.projects, onChatInWorktree }}
         onNavigate={onSettingsNavigate}
         onSaveRuntimePreferences={runtime.saveRuntimePreferences}
         onDeleteAllArchivedThreads={runtime.permanentlyDeleteArchivedThreads}

@@ -51,6 +51,7 @@ export function ChatRouteAdapter({
   turnNavigationRequest,
   defaultThinking,
   starterProjectSelection,
+  starterLocationDraft,
   activeProject,
   activeWorkspace,
   fileWorkspace,
@@ -97,12 +98,17 @@ export function ChatRouteAdapter({
     searchWorkspaceMentions(runtime.client, activeWorkspace, query, parent), [activeWorkspace, runtime.client]);
   const chatIdentity = `${composerKey}:${activeProject?.id ?? 'global'}`;
   const starterLocation = useChatStarterLocation({
-    identity: chatIdentity,
+    identity: JSON.stringify([chatIdentity, activeProject?.path]),
+    draftLocation: starterLocationDraft,
     canCreateWorktree: Boolean(activeProject && activeWorkspace?.gitRoot),
     hasThread: Boolean(runtime.currentThread),
+    loadWorktrees: activeProject ? () => runtime.client.listProjectWorktrees(activeProject.id) : undefined,
+    onLoadError: runtime.setError,
     onSend: chatActions.sendInput,
   });
   const sendInput = useChatSubmissionQueue({ identity: chatIdentity, draft, sendInput: starterLocation.sendInput });
+  const startReview: ChatConversationSurfaceModel['onStartThreadReview'] = (target, modelSelection) =>
+    startCurrentThreadReview(target, modelSelection, runtime.currentThread ? undefined : starterLocation.workspaceInput);
   const threadId = runtime.currentThread?.id ?? null;
   const allowAgentMentions = presentation !== 'messenger' && runtime.currentThread?.kind !== 'side' && !runtime.currentThread?.parentThreadId;
   const designProjectId = chatDesignProjectId(runtime.currentThread, activeWorkspace);
@@ -255,9 +261,7 @@ export function ChatRouteAdapter({
     onSelectModel: runtime.selectConversationModel,
     onSend: sendInput,
     onCapabilitySelectionRequestConsumed,
-    onStartThreadReview: (target, modelSelection) => startCurrentThreadReview(
-      target, modelSelection, runtime.currentThread ? undefined : starterLocation.selection.value,
-    ),
+    onStartThreadReview: startReview,
   };
   const workspace: DesktopWorkspacePanelModel = {
     context: {
@@ -358,7 +362,7 @@ export function ChatRouteAdapter({
       onSearchProjectText,
       onSelectModel: runtime.selectConversationModel,
       onSideChatError: runtime.setError,
-      onStartThreadReview: startCurrentThreadReview,
+      onStartThreadReview: startReview,
       onUpdateDesktopPanel: workspacePanels.updateDesktopPanel,
     },
   };

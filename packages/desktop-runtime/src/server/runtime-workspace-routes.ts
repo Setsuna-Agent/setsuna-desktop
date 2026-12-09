@@ -21,10 +21,17 @@ import {
   removeRuntimeWorkspaceProject,
   saveRuntimeWorkspaceFile,
 } from '../runtime/use-cases/workspace-operations.js';
+import {
+  createRuntimeProjectWorktree, listRuntimeProjectWorktrees, readRuntimeWorktreeSetup,
+  removeRuntimeProjectWorktree, requireWorktreeProject, restoreRuntimeProjectWorktree, updateRuntimeWorktreeSetup,
+} from '../runtime/use-cases/workspace-worktrees.js';
+import {
+  readRuntimeWorktreeEnvironment, readRuntimeWorktreeSettings, saveRuntimeWorktreeEnvironment, saveRuntimeWorktreeSettings,
+} from '../runtime/use-cases/worktree-settings.js';
 import { assertSafeRuntimeId } from '../security/runtime-id.js';
 import { isNodeErrorCode } from '../shared/node-errors.js';
 import { RuntimeHttpError } from './http-error.js';
-import { readBody, sendJson } from './http-utils.js';
+import { decodeRuntimeId, readBody, responseCloseSignal, sendJson } from './http-utils.js';
 import type { RuntimeFactory } from './types.js';
 
 const PROJECT_CONTENT_SEARCH_SUPERSEDE_KEY = 'project-content-search';
@@ -59,6 +66,65 @@ export async function handleRuntimeWorkspaceRequest(
 
   if (request.method === 'POST' && url.pathname === '/v1/projects') {
     sendJson(response, 201, await runtime.workspaceProjects.addProject(await readBody(request)));
+    return true;
+  }
+
+  const worktreesMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktrees$/u);
+  if (worktreesMatch && (request.method === 'GET' || request.method === 'POST')) {
+    const projectId = decodeRuntimeId(worktreesMatch[1], 'Project id');
+    if (request.method === 'POST') {
+      sendJson(response, 201, await createRuntimeProjectWorktree(runtime, projectId, responseCloseSignal(response)));
+    } else {
+      sendJson(response, 200, await listRuntimeProjectWorktrees(runtime, projectId));
+    }
+    return true;
+  }
+
+  const worktreeMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktrees\/([^/]+)$/u);
+  if (worktreeMatch && request.method === 'DELETE') {
+    await removeRuntimeProjectWorktree(runtime, decodeRuntimeId(worktreeMatch[1], 'Project id'), decodeRuntimeId(worktreeMatch[2], 'Worktree id'),
+      { signal: responseCloseSignal(response) });
+    sendJson(response, 200, { ok: true });
+    return true;
+  }
+
+  const settingsMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktree-settings$/u);
+  if (settingsMatch && (request.method === 'GET' || request.method === 'PUT')) {
+    const projectId = decodeRuntimeId(settingsMatch[1], 'Project id');
+    const settings = request.method === 'GET' ? await readRuntimeWorktreeSettings(runtime, projectId)
+      : await saveRuntimeWorktreeSettings(runtime, projectId, await readBody(request));
+    sendJson(response, 200, settings);
+    return true;
+  }
+  const environmentMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktree-environment$/u);
+  if (environmentMatch && (request.method === 'GET' || request.method === 'PUT')) {
+    const projectId = decodeRuntimeId(environmentMatch[1], 'Project id');
+    const environment = request.method === 'GET' ? await readRuntimeWorktreeEnvironment(runtime, projectId)
+      : await saveRuntimeWorktreeEnvironment(runtime, projectId, await readBody(request));
+    sendJson(response, 200, environment);
+    return true;
+  }
+  const archivesMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktree-archives(?:\/([^/]+))?$/u);
+  if (archivesMatch) {
+    const projectId = decodeRuntimeId(archivesMatch[1], 'Project id');
+    if (request.method === 'GET' && !archivesMatch[2]) {
+      sendJson(response, 200, await runtime.workspaceFork.listArchives(await requireWorktreeProject(runtime, projectId)));
+      return true;
+    }
+    if (request.method === 'POST' && archivesMatch[2]) {
+      await restoreRuntimeProjectWorktree(runtime, projectId, decodeRuntimeId(archivesMatch[2], 'Worktree id'));
+      sendJson(response, 200, { ok: true });
+      return true;
+    }
+  }
+
+  const setupMatch = url.pathname.match(/^\/v1\/projects\/([^/]+)\/worktree-setup$/u);
+  if (setupMatch && (request.method === 'GET' || request.method === 'PUT')) {
+    const projectId = runtimeQueryId(decodeURIComponent(setupMatch[1]), 'Project id');
+    const setup = request.method === 'GET'
+      ? await readRuntimeWorktreeSetup(runtime, projectId)
+      : await updateRuntimeWorktreeSetup(runtime, projectId, await readBody(request));
+    sendJson(response, 200, setup);
     return true;
   }
 

@@ -1,9 +1,10 @@
-import type { CreateThreadInput, WorkspaceProject } from '@setsuna-desktop/contracts';
+import type { WorkspaceProject, WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { ToastNotice, Button, Dropdown, Popover, TextField } from '@setsuna-desktop/renderer-ui';
 import { Check, Laptop, Plus, Search, Split, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { ProjectIcon } from '../../../shared/ui/ProjectIcon.js';
+import type { ChatStarterLocationChoice } from '../session/chatDraftRecovery.js';
 
 export type ChatStarterProjectSelection = {
   projects: WorkspaceProject[];
@@ -11,11 +12,16 @@ export type ChatStarterProjectSelection = {
   onCreateProject(): void;
 };
 
-export type ChatStarterLocationSelection = {
-  value: NonNullable<CreateThreadInput['workspaceMode']>;
+export type ChatStarterLocationDraft = {
+  value: ChatStarterLocationChoice;
+  onChange(value: ChatStarterLocationChoice): void;
+};
+
+export type ChatStarterLocationSelection = ChatStarterLocationDraft & {
+  worktrees: WorkspaceWorktree[];
   canCreateWorktree: boolean;
   disabled: boolean;
-  onChange(value: NonNullable<CreateThreadInput['workspaceMode']>): void;
+  onOpen(): void;
 };
 
 export function ChatStarterWorkspace({ activeProject, projects, children, locationSelection, onSelectProject, onCreateProject }: ChatStarterProjectSelection & {
@@ -91,12 +97,14 @@ export function ChatStarterWorkspace({ activeProject, projects, children, locati
   </div>;
 }
 
-function ChatStarterLocation({ value, canCreateWorktree, disabled, onChange }: ChatStarterLocationSelection) {
+function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, onOpen, onChange }: ChatStarterLocationSelection) {
   const { t } = useI18n();
+  const selectedKey = typeof value === 'string' ? value : value.id;
   return <Dropdown
     disabled={disabled}
     placement="topLeft"
-    menu={{ selectedKeys: [value], items: [{
+    onOpenChange={(open) => { if (open) onOpen(); }}
+    menu={{ selectedKeys: [selectedKey], items: [{
       type: 'group', label: t('chat.starter.location'), children: [
         { key: 'local', label: t('chat.starter.local'), icon: <Laptop size={14} />,
           onClick: () => onChange('local') },
@@ -105,11 +113,23 @@ function ChatStarterLocation({ value, canCreateWorktree, disabled, onChange }: C
           tooltip: canCreateWorktree ? undefined : t('chat.fork.requiresGit'),
           onClick: () => onChange('worktree') },
       ],
-    }] }}
+    }, ...(worktrees.length ? [
+      { type: 'divider' as const },
+      ...worktrees.map((worktree) => ({
+        key: worktree.id, label: worktreeLabel(worktree), icon: <Split size={14} />, tooltip: worktree.path,
+        onClick: () => onChange(worktree),
+      })),
+    ] : [])] }}
   >
-    <Button variant="ghost" className="sd-picker-trigger" disabled={disabled} aria-label={t('chat.starter.location')}>
-      {value === 'worktree' ? <Split size={14} aria-hidden="true" /> : <Laptop size={14} aria-hidden="true" />}
-      <span>{t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local')}</span>
+    <Button variant="ghost" className="sd-picker-trigger" disabled={disabled} aria-label={t('chat.starter.location')}
+      title={typeof value === 'string' ? undefined : value.path}>
+      {value === 'local' ? <Laptop size={14} aria-hidden="true" /> : <Split size={14} aria-hidden="true" />}
+      <span>{typeof value === 'string' ? t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local') : worktreeLabel(value)}</span>
     </Button>
   </Dropdown>;
+}
+
+function worktreeLabel(worktree: WorkspaceWorktree): string {
+  const directory = worktree.gitRoot.split(/[\\/]/u).at(-1);
+  return worktree.branch ?? `${worktree.head.slice(0, 7)} · ${directory}`;
 }

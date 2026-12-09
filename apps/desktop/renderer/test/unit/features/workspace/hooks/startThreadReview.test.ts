@@ -25,7 +25,7 @@ describe('startThreadReview', () => {
       currentThread: null,
       language: 'zh-CN',
       modelSelection: { providerId: 'provider-new', modelId: 'model-new' },
-      workspaceMode,
+      workspace: workspaceMode ? { workspaceMode } : undefined,
       onThreadCreated: async (created) => {
         calls.push(`select:${created.id}`);
       },

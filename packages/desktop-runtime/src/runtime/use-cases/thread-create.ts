@@ -2,11 +2,16 @@ import { resolveWorkspaceConversationDefaults, type CreateThreadInput, type Runt
 import type { RuntimeContainer } from '../runtime-factory.js';
 import type { ThreadStoreCreateInput } from '../../ports/thread-store.js';
 import { RuntimeUseCaseError } from './errors.js';
+import { assertProjectStillBound, withNewRuntimeWorktree } from './workspace-worktrees.js';
 
 /** Resolve creation-only workspace choices before persisting the chat's binding. */
-export async function createRuntimeThread(runtime: RuntimeContainer, input: CreateThreadInput): Promise<RuntimeThread> {
+export async function createRuntimeThread(runtime: RuntimeContainer, input: CreateThreadInput, signal?: AbortSignal): Promise<RuntimeThread> {
   if (input.workspaceMode !== undefined && input.workspaceMode !== 'local' && input.workspaceMode !== 'worktree') {
     throw new RuntimeUseCaseError('invalid_input', 'workspaceMode must be local or worktree.');
+  }
+  if (input.existingWorktreeId !== undefined
+    && (typeof input.existingWorktreeId !== 'string' || !input.existingWorktreeId || input.workspaceMode !== undefined)) {
+    throw new RuntimeUseCaseError('invalid_input', 'Select either an existing worktree or a workspace mode.');
   }
   const settings = await runtime.agentLoop.memoryControl().readSettings().catch(() => null);
   const projects = input.projectId ? (await runtime.workspaceProjects.listProjects()).projects : [];
@@ -20,21 +25,18 @@ export async function createRuntimeThread(runtime: RuntimeContainer, input: Crea
     // Resolve following projects once; later project edits must not change existing conversations.
     defaultSkillIds: resolveWorkspaceConversationDefaults(project, projects)?.skillIds,
   };
+  if (input.existingWorktreeId !== undefined) {
+    if (!project) throw new RuntimeUseCaseError('invalid_request', 'A project is required to select a worktree.');
+    const thread = await runtime.workspaceFork.reuseWorktree(project, input.existingWorktreeId, async (workspaceId) => {
+      await assertProjectStillBound(runtime, project);
+      signal?.throwIfAborted();
+      return runtime.threadStore.createThread({ ...threadInput, workspaceId });
+    });
+    if (!thread) throw new RuntimeUseCaseError('invalid_request', 'The selected worktree is unavailable for this project.');
+    return thread;
+  }
   if (input.workspaceMode !== 'worktree') return runtime.threadStore.createThread(threadInput);
 
-  if (!input.projectId) throw new RuntimeUseCaseError('invalid_request', 'A Git project is required to create a worktree.');
-  const status = await runtime.workspaceProjects.getStatus(input.projectId);
-  if (!status.project?.path || !status.gitRoot || !status.exists || !status.readable) {
-    throw new RuntimeUseCaseError('invalid_request', 'An available Git project is required to create a worktree.');
-  }
-  const worktree = await runtime.workspaceFork.createWorktree(status.project.path, status.project);
-  try {
-    return await runtime.threadStore.createThread({ ...threadInput, workspaceId: worktree.workspaceId });
-  } catch (error) {
-    // Nothing has been exposed to the user yet; a failed chat insert must not leave a worktree behind.
-    try { await worktree.rollback(); } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], `Chat creation failed; cleanup also failed at ${worktree.path}.`);
-    }
-    throw error;
-  }
+  if (!project) throw new RuntimeUseCaseError('invalid_request', 'A Git project is required to create a worktree.');
+  return withNewRuntimeWorktree(runtime, project.id, signal, (workspaceId) => runtime.threadStore.createThread({ ...threadInput, workspaceId }));
 }

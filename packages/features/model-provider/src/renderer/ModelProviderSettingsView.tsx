@@ -86,7 +86,6 @@ export function ModelProviderSettingsView({
       providers: nextProviders,
     });
     setOperationError('');
-    service.scheduleSave();
   };
   const replaceProvider = (nextProvider: ProviderConfigState) => {
     stageProviders(providers.map((provider) => provider.id === nextProvider.id ? nextProvider : provider));

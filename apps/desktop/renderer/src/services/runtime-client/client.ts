@@ -51,6 +51,12 @@ import type {
   WorkspaceSearchOptions,
   WorkspaceEntrySearchOptions,
   WorkspaceStatus,
+  WorkspaceWorktree,
+  WorkspaceWorktreeArchive,
+  WorkspaceWorktreeEnvironment,
+  WorkspaceWorktreeSettingsState,
+  WorkspaceWorktreeSetup,
+  WorktreeSettingState,
 } from '@setsuna-desktop/contracts';
 import { RuntimeClientError } from './runtimeClientErrors.js';
 
@@ -257,6 +263,45 @@ export function createDesktopRuntimeClient(): DesktopRuntimeClient {
     },
     listProjects() {
       return request<WorkspaceProjectList>({ path: '/v1/projects' });
+    },
+    listProjectWorktrees(projectId) {
+      return request<WorkspaceWorktree[]>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktrees` });
+    },
+    createProjectWorktree(projectId) {
+      return request<{ id: string }>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktrees`, method: 'POST' });
+    },
+    removeProjectWorktree(projectId, worktreeId) {
+      return request<void>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktrees/${encodeURIComponent(worktreeId)}`, method: 'DELETE' });
+    },
+    listProjectWorktreeArchives(projectId) {
+      return request<WorkspaceWorktreeArchive[]>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-archives` });
+    },
+    restoreProjectWorktree(projectId, worktreeId) {
+      return request<void>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-archives/${encodeURIComponent(worktreeId)}`, method: 'POST' });
+    },
+    getProjectWorktreeSettings(projectId) {
+      return request<WorkspaceWorktreeSettingsState>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-settings` });
+    },
+    saveProjectWorktreeSettings(projectId, input) {
+      return request<WorkspaceWorktreeSettingsState>({
+        path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-settings`, method: 'PUT', body: input,
+      });
+    },
+    getProjectWorktreeEnvironment(projectId) {
+      return request<WorktreeSettingState<WorkspaceWorktreeEnvironment>>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-environment` });
+    },
+    saveProjectWorktreeEnvironment(projectId, input) {
+      return request<WorktreeSettingState<WorkspaceWorktreeEnvironment>>({
+        path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-environment`, method: 'PUT', body: input,
+      });
+    },
+    getProjectWorktreeSetup(projectId) {
+      return request<WorkspaceWorktreeSetup>({ path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-setup` });
+    },
+    setProjectWorktreeSetup(projectId, input) {
+      return request<WorkspaceWorktreeSetup>({
+        path: `/v1/projects/${encodeURIComponent(projectId)}/worktree-setup`, method: 'PUT', body: input,
+      });
     },
     listUnavailableProjectRootIds(projectId) {
       return request<string[]>({ path: `/v1/projects/${encodeURIComponent(projectId)}/unavailable-roots` });

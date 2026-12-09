@@ -37,6 +37,7 @@ import type {
 } from './settings-types.js';
 import { KeyboardShortcutsSettings } from './shortcuts/KeyboardShortcutsSettings.js';
 import { SettingsSectionExtensionOutlet } from './SettingsSectionExtensionOutlet.js';
+import { WorktreeSettings, type WorktreeSettingsProps } from './worktrees/WorktreeSettings.js';
 
 export { ArchivedThreadsSettings } from './sections/ArchivedThreadsSettings.js';
 
@@ -76,6 +77,7 @@ export function SettingsPage({
   archivedThreads,
   config,
   location,
+  worktreeSettings,
   onNavigate,
   onSaveRuntimePreferences,
   onDeleteAllArchivedThreads,
@@ -85,6 +87,7 @@ export function SettingsPage({
   archivedThreads: RuntimeThreadSummary[];
   config: RuntimeConfigState | null;
   location: SettingsPageLocation;
+  worktreeSettings: WorktreeSettingsProps;
   onNavigate(location: SettingsPageLocation): void;
   onSaveRuntimePreferences: (input: RuntimePreferenceInput) => Promise<void>;
   onDeleteAllArchivedThreads: (threadIds: string[]) => Promise<void>;
@@ -134,6 +137,8 @@ export function SettingsPage({
       />
     ) : resolvedSection === 'storage' ? (
       <StorageSettings />
+    ) : resolvedSection === 'worktrees' ? (
+      <WorktreeSettings {...worktreeSettings} />
     ) : resolvedSection === 'personalization' ? (
       config ? (
         <PersonalizationSettings config={config} onSavePreferences={onSaveRuntimePreferences} />

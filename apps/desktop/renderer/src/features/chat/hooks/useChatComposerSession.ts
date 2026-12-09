@@ -1,20 +1,18 @@
-import type { RuntimeSkillReference } from '@setsuna-desktop/contracts';
+import type { RuntimeSkillReference, WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { createChatAttachmentStore, type ChatAttachmentClient, type ChatAttachmentStore } from '../composer/chatAttachmentStore.js';
 import { chatComposerTargetIdentity, chatComposerNewThreadTarget, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
-import { readChatDraft } from '../session/chatDraftRecovery.js';
+import { readChatDraft, type ChatStarterLocationChoice, type SavedChatDraft } from '../session/chatDraftRecovery.js';
 import type { WorkspaceDraftReference } from '../session/chatDraftReferences.js';
 import type { ChatComposerSendIntent } from '../composer/chatComposerModeState.js';
+import type { ChatStarterLocationDraft } from '../conversation/ChatStarterWorkspace.js';
 import { useSessionWriter } from '../../../shared/preferences/sessionStorage.js';
 
 export { chatComposerTargetIdentity, chatComposerNewThreadTarget, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
 export type { ChatComposerSendIntent } from '../composer/chatComposerModeState.js';
 
-export type ChatComposerSessionState = {
-  draft: string;
-  skillReferences: RuntimeSkillReference[];
-  workspaceReferences: WorkspaceDraftReference[];
+export type ChatComposerSessionState = SavedChatDraft & {
   sessionId: number;
   targetIdentity: ChatComposerTargetIdentity;
 };
@@ -126,9 +124,11 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     if (previous.windowKey !== windowKey) return;
     for (const [identity, entry] of sessions.entries) {
       const old = previous.entries.get(identity);
-      if (old?.draft === entry.draft
-        && old?.skillReferences === entry.skillReferences && old?.workspaceReferences === entry.workspaceReferences) continue;
-      writer.write(identity, entry.draft ? { draft: entry.draft, skillReferences: entry.skillReferences, workspaceReferences: entry.workspaceReferences } : null);
+      const { draft, skillReferences, workspaceReferences, starterLocation } = entry;
+      if (old?.draft === draft && old.skillReferences === skillReferences
+        && old.workspaceReferences === workspaceReferences && old.starterLocation === starterLocation) continue;
+      writer.write(identity, draft || (starterLocation && starterLocation !== 'local')
+        ? { draft, skillReferences, workspaceReferences, starterLocation } : null);
     }
     for (const identity of previous.entries.keys()) if (!sessions.entries.has(identity)) writer.write(identity, null);
   }, [sessions, windowKey, writer]);
@@ -180,6 +180,16 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     });
   }, [sessionId]);
 
+  const setStarterLocation = useCallback((value: ChatStarterLocationChoice) => {
+    setStoredSessions((current) => {
+      const entry = current.entries.get(targetIdentity);
+      if (entry?.sessionId !== sessionId || entry.starterLocation === value) return current;
+      return { ...current, entries: new Map(current.entries).set(targetIdentity, { ...entry, starterLocation: value }) };
+    });
+  }, [sessionId, targetIdentity]);
+
+  const starterLocation: ChatStarterLocationDraft = { value: session.starterLocation ?? 'local', onChange: setStarterLocation };
+
   const reset = useCallback(() => {
     claimRef.current = null;
     const identity = targetIdentityRef.current;
@@ -202,13 +212,13 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     };
   }, [sessionId, targetIdentity]);
 
-  const initializeNewThreadDraft = useCallback((projectId: string | null, draft: string) => {
+  const initializeNewThreadDraft = useCallback((projectId: string | null, draft: string, worktree?: WorkspaceWorktree) => {
     const sessionId = nextSessionIdRef.current++;
     const draftId = crypto.randomUUID();
     const identity = chatComposerTargetIdentity(null, projectId, draftId);
     claimRef.current = null;
     const next: RetainedComposerSession = {
-      draft, skillReferences: [], workspaceReferences: [], sessionId, targetIdentity: identity,
+      draft, skillReferences: [], workspaceReferences: [], sessionId, targetIdentity: identity, starterLocation: worktree,
       sendIntent: 'message',
       retrievingQueuedInput: false,
       attachments: createChatAttachmentStore(servicesRef.current.client, servicesRef.current.t),
@@ -248,6 +258,7 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
 
   return {
     attachmentStore: session.attachments,
+    starterLocation,
     claimForProject,
     claimForThread,
     composerKey: `chat-composer-session:${sessionId}`,

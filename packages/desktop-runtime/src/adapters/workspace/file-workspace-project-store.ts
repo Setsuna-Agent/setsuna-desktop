@@ -108,11 +108,11 @@ export class FileWorkspaceProjectStore implements WorkspaceProjectStore {
     this.temporaryWorkspacePath = path.resolve(options.temporaryWorkspacePath ?? path.join(dataDir, 'temporary-workspace'));
   }
 
-  async listProjects(): Promise<WorkspaceProjectList> {
+  async listProjects(options: { includeArchived?: boolean } = {}): Promise<WorkspaceProjectList> {
     const index = await this.readIndex();
     return {
       projects: index.projects
-        .filter((project) => !project.archivedAt)
+        .filter((project) => options.includeArchived || !project.archivedAt)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     };
   }

@@ -4,6 +4,7 @@ import type {
   RuntimeConfigInput,
   RuntimeConfigState,
 } from '@setsuna-desktop/contracts';
+import { SettingsAutosave } from '@setsuna-desktop/renderer-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type RuntimeConfigClient = Pick<
@@ -76,8 +77,8 @@ export function useRuntimeConfigState({ client, modelProvider }: RuntimeConfigSt
   const [config, setConfig] = useState<RuntimeConfigState | null>(null);
   const confirmedConfigRef = useRef<RuntimeConfigState | null>(null);
   const modelSelectionRequestRef = useRef(0);
-  const modelSelectionSaveTailRef = useRef<Promise<void>>(Promise.resolve());
-  const preferenceSaveTailRef = useRef<Promise<void>>(Promise.resolve());
+  const [modelSelections] = useState(() => new SettingsAutosave<RuntimeConfigState>());
+  const [preferences] = useState(() => new SettingsAutosave<RuntimeConfigState>());
   const pendingSelectionRef = useRef<number | null>(null);
 
   const replaceConfig = useCallback((nextConfig: RuntimeConfigState) => {
@@ -97,15 +98,14 @@ export function useRuntimeConfigState({ client, modelProvider }: RuntimeConfigSt
 
   const saveConfig = useCallback(async (input: RuntimeConfigInput) => {
     // Preferences share one persisted document; order writes before accepting their acknowledgements.
-    const pending = preferenceSaveTailRef.current.then(() => client.saveConfig(input));
-    preferenceSaveTailRef.current = pending.then(() => undefined, () => undefined);
-    const nextConfig = mergeProviderProjection(await pending, modelProvider?.providerProjection() ?? null);
+    const saved = await preferences.stage(() => client.saveConfig(input), 'immediate');
+    const nextConfig = mergeProviderProjection(saved, modelProvider?.providerProjection() ?? null);
     confirmedConfigRef.current = nextConfig;
     setConfig((current) => pendingSelectionRef.current !== null && current
       ? mergeProviderProjection(nextConfig, current)
       : nextConfig);
     return nextConfig;
-  }, [client, modelProvider]);
+  }, [client, modelProvider, preferences]);
 
   const saveRuntimePreferences = useCallback(
     async (input: RuntimePreferenceInput) => {
@@ -137,15 +137,10 @@ export function useRuntimeConfigState({ client, modelProvider }: RuntimeConfigSt
       // The composer reads the next-chat default synchronously, so an immediate send cannot
       // race the config round trip and accidentally dispatch the previously selected model.
       setConfig(optimistic);
-      const savedConfig = modelSelectionSaveTailRef.current.then(async () => {
+      const savedConfig = modelSelections.stage(async () => {
         const projection = await modelProvider.selectProviderModel(providerId, modelId);
         return mergeProviderProjection(confirmedConfigRef.current ?? config, projection);
-      });
-      // Serialize model writes so late responses cannot apply an older selection after a newer one.
-      modelSelectionSaveTailRef.current = savedConfig.then(
-        () => undefined,
-        () => undefined,
-      );
+      }, 'immediate');
       try {
         const saved = await savedConfig;
         confirmedConfigRef.current = saved;
@@ -162,7 +157,7 @@ export function useRuntimeConfigState({ client, modelProvider }: RuntimeConfigSt
         throw error;
       }
     },
-    [config, modelProvider],
+    [config, modelProvider, modelSelections],
   );
 
   return {

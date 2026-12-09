@@ -8,7 +8,7 @@ import { chatComposerTargetIdentity, useChatComposerSession } from '../../../../
 import { useChatStarterLocation } from '../../../../../src/features/chat/hooks/useChatStarterLocation.js';
 import { useChatTurnActions } from '../../../../../src/features/chat/hooks/useChatTurnActions.js';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 it.each(['local', 'worktree'] as const)('defers %s creation until send, waits for the binding, then reuses that chat', async (workspaceMode) => {
   let finish!: (thread: RuntimeThread) => void;
@@ -72,12 +72,30 @@ it('does not carry a worktree choice into another draft or allow it without a Gi
   expect(createThread).not.toHaveBeenCalled();
 });
 
-function renderLocation(clientMethods: Partial<DesktopRuntimeClient>) {
+it('sends a recovered draft to its last selected checkout while Git status is loading', async () => {
+  const choice = { id: 'worktree_existing', gitRoot: '/trees/review', path: '/trees/review/app',
+    head: 'abc1234', canRemove: true };
+  const createThread = vi.fn().mockResolvedValue(newThread(choice.id));
+  const sendTurn = vi.fn(async () => ({ accepted: true as const, turnId: 'turn' }));
+  const first = renderLocation({ createThread, sendTurn }, 'primary:0');
+  act(() => first.result.current.composer.setDraft('Review the checkout'));
+  act(() => window.dispatchEvent(new Event('pagehide')));
+  act(() => first.result.current.starter.selection.onChange(choice));
+  first.unmount();
+
+  const restored = renderLocation({ createThread, sendTurn }, 'primary:0');
+  restored.rerender({ projectId: 'project', canCreateWorktree: false });
+  await act(async () => { expect(await restored.result.current.starter.sendInput()).toBe(true); });
+  expect(createThread).toHaveBeenCalledExactlyOnceWith({ projectId: 'project', existingWorktreeId: choice.id });
+  expect(sendTurn).toHaveBeenCalledExactlyOnceWith('created', expect.objectContaining({ input: 'Review the checkout' }));
+});
+
+function renderLocation(clientMethods: Partial<DesktopRuntimeClient>, windowKey: string | null = null) {
   const client = clientMethods as DesktopRuntimeClient;
   const setError = vi.fn();
   return renderHook(({ projectId, canCreateWorktree }) => {
     const [currentThread, setCurrentThread] = useState<RuntimeThread | null>(null);
-    const composer = useChatComposerSession(chatComposerTargetIdentity(currentThread?.id, projectId), client);
+    const composer = useChatComposerSession(chatComposerTargetIdentity(currentThread?.id, projectId), client, windowKey);
     const actions = useChatTurnActions({
       activeProjectId: projectId, activeTurnId: null, client, currentThread,
       claimComposerForThread: composer.claimForThread, composerKey: composer.composerKey,
@@ -85,7 +103,7 @@ function renderLocation(clientMethods: Partial<DesktopRuntimeClient>) {
       reloadThreads: async () => undefined, terminalTurnIdsRef: { current: new Set() },
     });
     const starter = useChatStarterLocation({
-      identity: `${composer.composerKey}:${projectId}`, canCreateWorktree,
+      identity: `${composer.composerKey}:${projectId}`, draftLocation: composer.starterLocation, canCreateWorktree,
       hasThread: Boolean(currentThread), onSend: actions.sendInput,
     });
     return { composer, starter, currentThread, setError };

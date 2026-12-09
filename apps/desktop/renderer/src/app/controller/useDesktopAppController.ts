@@ -2,10 +2,11 @@ import { resolveWorkspaceConversationDefaults, workspaceProjectRoots, workspaceP
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import {
   pluginMentionText,
-  type CreateThreadInput,
+  type CreateThreadWorkspaceInput,
   type RuntimePluginReference,
   type RuntimeConfiguredModelReference,
   type WorkspaceProject,
+  type WorkspaceWorktree,
 } from '@setsuna-desktop/contracts';
 import { isDesignDocumentPath } from '@setsuna-desktop/feature-design/contracts';
 import { isFeatureOperationCancelled } from '@setsuna-desktop/feature-core/operation';
@@ -358,10 +359,14 @@ export function useDesktopAppController() {
     })
   ), [composerSession.initializeNewThreadDraft, navigation.startGlobalThread]);
 
+  const startWorktreeChat = useCallback(async (projectId: string, worktree: WorkspaceWorktree) => {
+    await navigation.startProjectThread(projectId, () => composerSession.initializeNewThreadDraft(projectId, '', worktree));
+  }, [composerSession.initializeNewThreadDraft, navigation.startProjectThread]);
+
   const startCurrentThreadReview = useCallback((
     target: ReviewTarget,
     modelSelection?: RuntimeConfiguredModelReference,
-    workspaceMode?: CreateThreadInput['workspaceMode'],
+    workspace?: CreateThreadWorkspaceInput,
   ) => {
     const isCurrentRequest = reviewRequests.begin();
     runtime.setError(null);
@@ -369,7 +374,7 @@ export function useDesktopAppController() {
       claimComposerForThread: claimConversationSessionForThread,
       isCurrentRequest,
       modelSelection,
-      workspaceMode,
+      workspace,
     }).catch((unknownError: unknown) => {
       if (isCurrentRequest()) {
         runtime.setError(unknownError instanceof Error ? unknownError.message : String(unknownError));
@@ -416,6 +421,8 @@ export function useDesktopAppController() {
 
   return {
     newThreadDraftId,
+    starterLocationDraft: composerSession.starterLocation,
+    startWorktreeChat,
     activeProject: conversationProject,
     activeWorkspace,
     fileWorkspace,

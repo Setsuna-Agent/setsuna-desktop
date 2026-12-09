@@ -127,6 +127,7 @@ export type SettingsSectionProps = Readonly<{
 }>;
 
 export type SettingsGroupProps = Readonly<{
+  action?: ReactNode;
   children: ReactNode;
   className?: string;
   title?: ReactNode;

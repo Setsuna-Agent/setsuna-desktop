@@ -31,7 +31,9 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 - `components/`
 - `styles/`
 
-页面根不应包含 provider normalize、calendar 聚合或数据根错误翻译等纯逻辑。Global prompt 由独立 hook 持有编辑版本，旧保存回包不能替换后续输入；离开时 flush，失败草稿在当前窗口内保留，通知可重试。共享 runtime 偏好写入串行执行。
+页面根不应包含 provider normalize、calendar 聚合或数据根错误翻译等纯逻辑。
+
+个性化提示词、工作树设置、模型服务和共享 runtime 偏好通过同一个 [SettingsAutosave](../../../packages/renderer-ui/src/settings/autosave.ts) 实现保存。每份配置独立排队，页面选择在输入停顿、操作完成或字段失焦时提交。队列按顺序写入，保留可重试的最新编辑。提示词和工作树表单通过 [useSettingsAutosave](../../../apps/desktop/renderer/src/features/settings/useSettingsAutosave.ts) 处理离页提交和失败通知。
 
 设置侧栏按用途分组，组内顺序由各页面 contribution 的 `order` 决定。未注册页面的分组不显示，未知分组的页面仍进入“功能”。
 

@@ -53,6 +53,13 @@ export function sendJson(response: ServerResponse, statusCode: number, value: un
   response.end(`${JSON.stringify(value)}\n`);
 }
 
+export function responseCloseSignal(response: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  if (response.destroyed) controller.abort();
+  else response.once('close', () => controller.abort());
+  return controller.signal;
+}
+
 export function optionalNumber(value: string | null): number | undefined {
   if (value === null || !value.trim()) return undefined;
   const parsed = Number(value);

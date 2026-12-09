@@ -1,5 +1,5 @@
 import type {
-  CreateThreadInput,
+  CreateThreadWorkspaceInput,
   DesktopRuntimeClient,
   RuntimeConfiguredModelReference,
   RuntimeInterfaceLanguage,
@@ -22,7 +22,7 @@ type StartThreadReviewOptions = {
   currentThread: RuntimeThread | null;
   language: RuntimeInterfaceLanguage;
   modelSelection?: RuntimeConfiguredModelReference;
-  workspaceMode?: CreateThreadInput['workspaceMode'];
+  workspace?: CreateThreadWorkspaceInput;
   onThreadCreated: (thread: RuntimeThread) => void | Promise<unknown>;
   review: Pick<ReviewRendererService, 'start'>;
   t?: Translate;
@@ -39,7 +39,7 @@ export async function startThreadReview({
   currentThread,
   language,
   modelSelection,
-  workspaceMode,
+  workspace,
   onThreadCreated,
   review,
   t = defaultTranslate,
@@ -48,7 +48,7 @@ export async function startThreadReview({
   let thread = currentThread;
   if (!thread) {
     if (!activeProjectId) throw new Error(t('chat.composer.selectProjectFirst'));
-    thread = await client.createThread({ projectId: activeProjectId, ...(workspaceMode ? { workspaceMode } : {}) });
+    thread = await client.createThread({ projectId: activeProjectId, ...workspace });
     await onThreadCreated(thread);
   }
 

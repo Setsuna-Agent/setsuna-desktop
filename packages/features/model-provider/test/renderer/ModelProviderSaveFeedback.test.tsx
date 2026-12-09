@@ -25,7 +25,6 @@ it('retains failed changes after leaving settings and retries them without publi
   const edited = { ...initial, providers: initial.providers.map((provider) => ({ ...provider, name: 'Unsaved provider' })) };
   act(() => {
     service.stage({ providers: edited.providers.map((provider) => ({ ...provider, apiKey: 'draft-key' })) }, edited);
-    service.scheduleSave();
   });
   expect(service.providerProjection()).toEqual(initial);
   view.rerender(tree(false));

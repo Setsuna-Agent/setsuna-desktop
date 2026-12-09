@@ -163,7 +163,8 @@ it.each(['ordinary', 'annotation'])('reuses the thread and active turn claimed b
       setDraft: composer.setDraft, setError: vi.fn(), terminalTurnIdsRef: { current: new Set<string>() },
     });
     const starter = useChatStarterLocation({
-      identity: composer.composerKey, canCreateWorktree: false, hasThread: Boolean(currentThread), onSend: actions.sendInput,
+      identity: composer.composerKey, draftLocation: composer.starterLocation, canCreateWorktree: false,
+      hasThread: Boolean(currentThread), onSend: actions.sendInput,
     });
     const senders = useSenders({ identity: composer.composerKey, draft: composer.draft, client, sendInput: starter.sendInput });
     return { composerKey: composer.composerKey, currentThread, ...senders };

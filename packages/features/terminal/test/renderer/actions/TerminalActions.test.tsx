@@ -8,7 +8,7 @@ import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/setting
 import { Button } from '@setsuna-desktop/renderer-ui';
 import { TerminalActions } from '../../../src/renderer/actions/TerminalActions.js';
 import { TerminalActionsHostProvider } from '../../../src/renderer/actions/context.js';
-import { TerminalActionSettingsPage } from '../../../src/renderer/actions/TerminalActionSettingsPage.js';
+import { TerminalProjectActionSettings } from '../../../src/renderer/actions/TerminalProjectActionSettings.js';
 import { readTerminalActions, terminalActionsStorageKey } from '../../../src/renderer/actions/storage.js';
 
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
@@ -19,11 +19,9 @@ const t: RendererTranslate = (key, params) => params?.name ? `${key}:${params.na
 const project = { id: 'project', name: 'Example' };
 const settingsUi = {
   Button,
-  PageLayout: ({ parent, children }) => <section>
-    {parent ? <button onClick={parent.onBack}>Back</button> : null}{children}
-  </section>,
+  EmptyState: ({ title }) => <div>{title}</div>,
   Section: ({ children }) => <section>{children}</section>,
-  Group: ({ title, children }) => <div>{title}{children}</div>,
+  Group: ({ title, action, children }) => <div>{title}{action}{children}</div>,
   NavigationRow: ({ label, onClick }) => <button onClick={onClick}>{label}</button>,
 } satisfies Partial<SettingsViewUi>;
 
@@ -42,7 +40,7 @@ it('selects an action without executing it, runs the chosen action once, and exc
   let resolveRun!: () => void;
   const runAction = vi.fn(() => new Promise<void>((resolve) => { resolveRun = resolve; }));
   const user = userEvent.setup();
-  render(<TerminalActionsHostProvider host={{ projects: [project], platform: 'darwin', runAction, openSettings: vi.fn() }}>
+  render(<TerminalActionsHostProvider host={{ platform: 'darwin', runAction, openSettings: vi.fn() }}>
     <TerminalActions project={project} translate={t} />
   </TerminalActionsHostProvider>);
   // The saved Windows selection cannot execute on this host; use the available default.
@@ -64,9 +62,9 @@ it('carries an unsaved quick action into environment settings and persists its s
   const runAction = vi.fn(async () => {});
   function Harness() {
     const [settings, setSettings] = useState(false);
-    return <TerminalActionsHostProvider host={{ projects: [project], platform: 'darwin', runAction,
+    return <TerminalActionsHostProvider host={{ platform: 'darwin', runAction,
       openSettings: () => setSettings(true) }}>
-      {settings ? <TerminalActionSettingsPage sectionId="environments" translate={t} ui={settingsUi as SettingsViewUi} />
+      {settings ? <TerminalProjectActionSettings projectId={project.id} translate={t} ui={settingsUi as SettingsViewUi} />
         : <TerminalActions project={project} translate={t} />}
     </TerminalActionsHostProvider>;
   }
@@ -102,11 +100,10 @@ it('carries an unsaved quick action into environment settings and persists its s
 
 it('creates and edits individual actions, discards cancelled fields, and keeps a failed save open for retry', async () => {
   const user = userEvent.setup();
-  render(<TerminalActionsHostProvider host={{ projects: [project], platform: 'darwin', openSettings: vi.fn() }}>
-    <TerminalActionSettingsPage sectionId="environments" translate={t} ui={settingsUi as SettingsViewUi} />
+  render(<TerminalActionsHostProvider host={{ platform: 'darwin', openSettings: vi.fn() }}>
+    <TerminalProjectActionSettings projectId={project.id} translate={t} ui={settingsUi as SettingsViewUi} />
   </TerminalActionsHostProvider>);
 
-  await user.click(screen.getByRole('button', { name: project.name }));
   const add = await screen.findByRole('button', { name: 'feature.terminal.actions.add' });
   expect(screen.queryByRole('textbox')).toBeNull();
   await user.click(add);
@@ -134,8 +131,6 @@ it('creates and edits individual actions, discards cancelled fields, and keeps a
   const saved = readTerminalActions(project.id).actions;
   expect(saved).toEqual([expect.objectContaining({ name: 'Start', command: 'pnpm dev', icon: 'settings', platform: 'all' })]);
 
-  await user.click(screen.getByRole('button', { name: 'Back' }));
-  await user.click(screen.getByRole('button', { name: project.name }));
   await user.click(await screen.findByRole('button', { name: 'Start' }));
   const savedName = await screen.findByRole<HTMLInputElement>('textbox', { name: 'feature.terminal.actions.name' });
   expect(savedName.value).toBe('Start');

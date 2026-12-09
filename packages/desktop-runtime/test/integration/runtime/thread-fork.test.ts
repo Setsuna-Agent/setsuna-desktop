@@ -11,6 +11,7 @@ import { forkRuntimeThread } from '../../../src/runtime/use-cases/thread-fork.js
 import { applyThreadFileChanges } from '../../../src/runtime/use-cases/thread-file-changes.js';
 import { createRuntimeThread } from '../../../src/runtime/use-cases/thread-create.js';
 import { deleteRuntimeThread } from '../../../src/runtime/use-cases/thread-operations.js';
+import { removeRuntimeProjectWorktree } from '../../../src/runtime/use-cases/workspace-worktrees.js';
 import { InMemoryDesktopNativeBridge } from '../../support/in-memory-secret-store.js';
 import { createTestTempDirectory, removeTestTempDirectory } from '../../support/test-temp-directory.js';
 
@@ -34,6 +35,7 @@ describe('conversation forks', () => {
   });
 
   async function closeRuntime() {
+    await runtime.worktreeMaintenance.close();
     await runtime.agentLoop.shutdown();
     await runtime.extensionManager.shutdown();
     await runtime.networkProxyFetch.close();
@@ -66,6 +68,48 @@ describe('conversation forks', () => {
     expect(await readdir(path.join(runtime.dataDir, 'worktrees'))).toEqual([]);
     expect(await runtime.threadStore.listThreads()).toEqual([]);
     expect((await runtime.workspaceProjects.listProjects()).projects).toHaveLength(2);
+  });
+
+  it('rolls back a prepared fork when its owning project moves during setup', async () => {
+    const repository = await createRepository(root);
+    const project = await runtime.workspaceProjects.addProject({ path: repository });
+    const source = await createRuntimeThread(runtime, { projectId: project.id, workspaceMode: 'worktree' });
+    await append(source, 'answer', 'assistant');
+    const before = await git(repository, ['worktree', 'list', '--porcelain']);
+    const nextDirectory = path.join(root, 'moved');
+    await mkdir(nextDirectory);
+    const createWorktree = runtime.workspaceFork.createWorktree.bind(runtime.workspaceFork);
+    vi.spyOn(runtime.workspaceFork, 'createWorktree').mockImplementationOnce(async (...args) => {
+      const prepared = await createWorktree(...args);
+      await runtime.workspaceProjects.updateProject(project.id, { path: nextDirectory });
+      return prepared;
+    });
+
+    await expect(forkRuntimeThread(runtime, source.id, { messageId: 'answer', target: 'worktree' })).rejects.toMatchObject({ code: 'conflict' });
+    expect(await git(repository, ['worktree', 'list', '--porcelain'])).toBe(before);
+    expect((await runtime.threadStore.listThreads()).map(({ id }) => id)).toEqual([source.id]);
+  });
+
+  it('keeps a worktree used by a shell from another conversation until the shell exits', async () => {
+    const repository = await createRepository(root);
+    const project = await runtime.workspaceProjects.addProject({ path: repository });
+    const thread = await createRuntimeThread(runtime, { projectId: project.id, workspaceMode: 'worktree' });
+    const [worktree] = await runtime.workspaceFork.listWorktrees(project);
+    const other = await runtime.threadStore.createThread({ projectId: project.id });
+    const host = runtime.backgroundShellProcesses;
+    try {
+      const shell = await host.runTool('run_shell_command', {
+        command: `${JSON.stringify(process.execPath)} -e "setInterval(() => {}, 1000)"`, directory: worktree.path,
+        persist: true, risk_level: 'low', yield_time_ms: 1,
+      }, { threadId: other.id, projectId: project.id, permissionProfile: 'danger-full-access' });
+      expect(shell.data).toMatchObject({ running: true });
+      await expect(removeRuntimeProjectWorktree(runtime, project.id, worktree.id)).rejects.toThrow('background shell');
+      await expect(runtime.workspaceProjects.getStatus(thread.workspaceId)).resolves.toMatchObject({ exists: true });
+    } finally {
+      await host.shutdown();
+    }
+    await removeRuntimeProjectWorktree(runtime, project.id, worktree.id);
+    await expect(runtime.workspaceProjects.getStatus(thread.workspaceId)).resolves.toMatchObject({ exists: false });
   });
 
   it('forks an inclusive historical boundary repeatedly, with independent assets and no source mutation', async () => {

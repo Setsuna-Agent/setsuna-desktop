@@ -1,0 +1,59 @@
+.worktree-settings__heading {
+  margin: 0;
+  font: inherit;
+}
+
+[data-settings-section='worktrees'] .chat-user-settings__page-heading h1,
+[data-settings-section='worktrees'] .sd-settings-navigation-row {
+  overflow-wrap: anywhere;
+}
+
+.worktree-settings__entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worktree-settings__checkout-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worktree-settings__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.worktree-settings__script {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.worktree-settings__script-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.worktree-settings__script .sd-textarea {
+  font-family: var(--app-code-font-family);
+  line-height: 20px;
+}
+
+.worktree-settings__count {
+  max-width: 82px;
+}
+
+@container settings-group (max-width: 460px) {
+  .worktree-settings__chat-action.sd-button {
+    width: 28px;
+    padding-inline: 0;
+  }
+
+  .worktree-settings__chat-action > span:last-child {
+    display: none;
+  }
+}
