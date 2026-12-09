@@ -36,7 +36,7 @@
   border: 0;
   color: var(--app-text-muted);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 20px;
   white-space: normal;
 }
@@ -127,7 +127,7 @@
   color: var(--app-text);
   background: var(--app-surface);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
   transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
 }
@@ -177,7 +177,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 22px;
 }
 
@@ -199,21 +199,19 @@
 .desktop-capabilities-plugin-detail__description {
   margin: 0;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 21px;
   overflow-wrap: anywhere;
 }
 
 .desktop-capabilities-plugin-detail__item-icon {
+  --desktop-icon-avatar-color: var(--sd-palette-purple);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--app-border);
   border-radius: 10px;
-  color: var(--app-text-muted);
-  background: var(--app-surface);
 }
 
 .desktop-capabilities-plugin-detail__item-icon > svg {
@@ -223,7 +221,7 @@
 }
 
 .desktop-capabilities-plugin-detail__item-icon[data-kind='mcp'] {
-  color: var(--app-primary);
+  --desktop-icon-avatar-color: var(--sd-palette-blue);
 }
 
 .desktop-capabilities-plugin-detail__item-badges span {
@@ -240,10 +238,7 @@
   white-space: nowrap;
 }
 
-:root[data-theme='dark'] .desktop-capabilities-plugin-detail :is(
-  .desktop-capabilities-plugin-detail__item-icon,
-  .desktop-capabilities-plugin-detail__item-badges span
-) {
+:root[data-theme='dark'] .desktop-capabilities-plugin-detail .desktop-capabilities-plugin-detail__item-badges span {
   background: var(--app-surface-muted);
 }
 
@@ -295,6 +290,7 @@
 }
 
 .desktop-capabilities-plugin-detail__extension-icon {
+  --desktop-icon-avatar-color: var(--sd-palette-orange);
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -302,13 +298,10 @@
   width: 34px;
   height: 34px;
   border-radius: var(--app-radius-sm);
-  color: var(--app-warning);
-  background: color-mix(in srgb, var(--app-warning) 12%, transparent);
 }
 
 .desktop-capabilities-plugin-detail__extension-icon.is-trusted {
-  color: var(--app-success);
-  background: color-mix(in srgb, var(--app-success) 12%, transparent);
+  --desktop-icon-avatar-color: var(--sd-palette-green);
 }
 
 @media (max-width: 700px) {
@@ -378,8 +371,8 @@
 
 .desktop-capabilities-plugin-detail__item-body strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 

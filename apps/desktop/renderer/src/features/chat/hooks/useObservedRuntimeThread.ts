@@ -147,7 +147,7 @@ export function useObservedRuntimeThread({
 
   const answerApproval = useCallback(async (approvalId: string, input: AnswerRuntimeApprovalInput) => {
     const requestedThreadId = threadIdRef.current;
-    await client.answerApproval(approvalId, input);
+    await client.answerApproval(approvalId, input.userInputResponse ? { ...input, threadId: requestedThreadId } : input);
     if (!requestedThreadId || currentThreadRef.current?.id !== requestedThreadId) return;
     const resolvedAt = new Date().toISOString();
     // 先乐观更新当前线程 toolRun，再异步拉一次线程快照校正 seq。

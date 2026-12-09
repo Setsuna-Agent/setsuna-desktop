@@ -171,7 +171,8 @@ async function evaluateStrategy(strategy: string, Constructor: CompactorConstruc
       const sourceMessageCount = beforeEvents.filter((event) => event.type === 'message.created').length;
       const previousCompactions = beforeEvents.filter((event) => event.type === 'thread.context_compacted').length;
       const input: RuntimeContextCompactionInput = {
-        messages: current.messages, transcriptMessages: current.messages, sourceSnapshot: { messages: current.messages, sourceMessageIds: current.messages.map((message) => message.id) },
+        messages: current.messages,
+        sourceSnapshot: { messages: current.messages, sourceMessageIds: current.messages.map((message) => message.id) },
         conversationModel: model, runtimeConfig: config, thread: current, threadId: thread.id, turnId: `evaluation-${cycle}`,
         contextBudget: { maxContextTokens: cycle >= 4 ? Math.max(24_000, hardLimit + 2000) : Math.max(48_000, hardLimit + 6000), autoCompactTokenLimit: hardLimit },
         reservedTokens: 1800, force: strategy !== 'background', signal: AbortSignal.timeout(180_000), requestContextKey: 'audit-policy-v1',

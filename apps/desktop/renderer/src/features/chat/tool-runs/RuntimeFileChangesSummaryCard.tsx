@@ -1,9 +1,10 @@
 import type { ThreadFileChangesResult, WorkspaceFileChangeAction } from '@setsuna-desktop/contracts';
-import { Button, CollapsibleContent, useConfirm } from '@setsuna-desktop/renderer-ui';
-import { ChevronDown, FileDiff, Redo2, Undo2 } from 'lucide-react';
+import { Button, useConfirm } from '@setsuna-desktop/renderer-ui';
+import { FileDiff, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import type { DesktopReviewOpenHandler } from '../../workspace/model.js';
+import { ChatSummaryCard } from '../ChatSummaryCard.js';
 import { useChatThreadId } from '../conversation/ChatThreadProvider.js';
 import { useThreadFileChanges } from '../hooks/ThreadFileChangesProvider.js';
 import { useWorkspaceFileContextMenu } from '../markdown/useWorkspaceFileContextMenu.js';
@@ -13,8 +14,6 @@ import {
   normalizeFileOperationAction,
   pathBaseName,
 } from './RuntimeToolRunPresentation.js';
-
-const fileChangePreviewLimit = 3;
 
 export function FileChangesSummaryCard({
   summary,
@@ -51,15 +50,8 @@ export function FileChangesSummaryCard({
     return { additions, deletions };
   }, [singleFile, summary.files]);
   const filePathKey = useMemo(() => filePaths.join('\0'), [filePaths]);
-  const [showAllFiles, setShowAllFiles] = useState(false);
   const canApply = Boolean(available && onApplyChanges && filePaths.length);
-  const previewFiles = summary.files.slice(0, fileChangePreviewLimit);
-  const overflowFiles = summary.files.slice(fileChangePreviewLimit);
-  const hasMoreFiles = overflowFiles.length > 0;
-
-  useEffect(() => {
-    setShowAllFiles(false);
-  }, [filePathKey]);
+  const totals = singleFile ?? fileTotals;
 
   const applyChanges = async () => {
     if (!canApply || pendingAction || !onApplyChanges) return;
@@ -77,97 +69,59 @@ export function FileChangesSummaryCard({
   };
 
   return (
-    <section className="chat-file-changes" aria-label={t('toolRun.changes.label')}>
-      <div className="chat-file-changes__header">
-        <span className="chat-file-changes__icon" aria-hidden="true">
-          <FileDiff size={18} />
+    <ChatSummaryCard
+      ariaLabel={t('toolRun.changes.label')}
+      icon={<FileDiff size={18} />}
+      title={(
+        <span title={singleFile?.path}>
+          {singleFile
+            ? `${completedFileOperationActionLabel(
+              normalizeFileOperationAction(singleFile.action),
+              t,
+            )} ${pathBaseName(singleFile.path, t)}`
+            : t('toolRun.changes.filesEdited', { count: fileCount })}
         </span>
-        <span className="chat-file-changes__summary">
-          <span className="chat-file-changes__title" title={singleFile?.path}>
-            {singleFile
-              ? `${completedFileOperationActionLabel(
-                normalizeFileOperationAction(singleFile.action),
-                t,
-              )} ${pathBaseName(singleFile.path, t)}`
-              : t('toolRun.changes.filesEdited', { count: fileCount })}
-          </span>
-          {singleFile ? (
-            <ChangeCounts
-              additions={singleFile.additions}
-              deletions={singleFile.deletions}
-              showZero
-            />
-          ) : fileTotals ? (
-            <ChangeCounts
-              additions={fileTotals.additions}
-              deletions={fileTotals.deletions}
-              showZero
-            />
+      )}
+      meta={totals ? <ChangeCounts additions={totals.additions} deletions={totals.deletions} showZero /> : null}
+      actions={onOpenReview || onApplyChanges ? (
+        <span className="chat-file-changes__actions">
+          {onApplyChanges ? (
+            <Button variant={undone ? 'ghost' : 'danger'}
+              className={`chat-file-changes__action${undone ? '' : ' chat-file-changes__action--danger'}`}
+              type="button"
+              disabled={!canApply || pendingAction !== null}
+              onClick={() => void applyChanges()}
+            >
+              <span>
+                {t(
+                  pendingAction
+                    ? pendingAction === 'undo' ? 'toolRun.changes.undoing' : 'toolRun.changes.redoing'
+                    : undone
+                      ? 'toolRun.changes.redo'
+                      : 'toolRun.changes.undo',
+                )}
+              </span>
+              {undone ? <Redo2 size={13} /> : <Undo2 size={13} />}
+            </Button>
+          ) : null}
+          {onOpenReview ? (
+            <Button variant="ghost"
+              className="chat-file-changes__action chat-file-changes__action--review"
+              type="button"
+              onClick={() => onOpenReview()}
+            >
+              <span>{t('toolRun.changes.review')}</span>
+            </Button>
           ) : null}
         </span>
-        {onOpenReview || onApplyChanges ? (
-          <span className="chat-file-changes__actions">
-            {onApplyChanges ? (
-              <Button variant={undone ? 'ghost' : 'danger'}
-                className={`chat-file-changes__action${undone ? '' : ' chat-file-changes__action--danger'}`}
-                type="button"
-                disabled={!canApply || pendingAction !== null}
-                onClick={() => void applyChanges()}
-              >
-                <span>
-                  {t(
-                    pendingAction
-                      ? pendingAction === 'undo' ? 'toolRun.changes.undoing' : 'toolRun.changes.redoing'
-                      : undone
-                        ? 'toolRun.changes.redo'
-                        : 'toolRun.changes.undo',
-                  )}
-                </span>
-                {undone ? <Redo2 size={13} /> : <Undo2 size={13} />}
-              </Button>
-            ) : null}
-            {onOpenReview ? (
-              <Button variant="ghost"
-                className="chat-file-changes__action chat-file-changes__action--review"
-                type="button"
-                onClick={() => onOpenReview()}
-              >
-                <span>{t('toolRun.changes.review')}</span>
-              </Button>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
-      <div className="chat-file-changes__list">
-        {previewFiles.map((file) => (
-          <FileChangeItem file={file} key={file.path} onOpenReview={onOpenReview} />
-        ))}
-        {/* 前几行常驻，其余行随“显示更多”展开收起。 */}
-        <CollapsibleContent open={showAllFiles}>
-          {overflowFiles.map((file) => (
-            <FileChangeItem file={file} key={file.path} onOpenReview={onOpenReview} />
-          ))}
-        </CollapsibleContent>
-        {hasMoreFiles ? (
-          <Button variant="ghost"
-            className="chat-file-changes__more"
-            type="button"
-            aria-expanded={showAllFiles}
-            onClick={() => setShowAllFiles((current) => !current)}
-          >
-            <span>
-              {showAllFiles
-                ? t('toolRun.changes.collapse')
-                : t('toolRun.changes.showMore', { count: overflowFiles.length })}
-            </span>
-            <ChevronDown
-              className="chat-file-changes__more-chevron"
-              size={13}
-            />
-          </Button>
-        ) : null}
-      </div>
-    </section>
+      ) : null}
+      rows={summary.files.map((file) => (
+        <FileChangeItem file={file} key={file.path} onOpenReview={onOpenReview} />
+      ))}
+      rowsKey={filePathKey}
+      showMoreLabel={(count) => t('toolRun.changes.showMore', { count })}
+      collapseLabel={t('toolRun.changes.collapse')}
+    />
   );
 }
 
@@ -182,7 +136,7 @@ function FileChangeItem({ file, onOpenReview }: {
       openContextMenu(event, { filePath: file.absolutePath ?? file.path });
     }}>
       <Button variant="ghost"
-        className="chat-file-changes__row"
+        className="chat-summary-card__row"
         data-context-menu-open={contextMenuOpen ? '' : undefined}
         type="button"
         disabled={!onOpenReview}

@@ -4,9 +4,9 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { MessageKey } from '../../shared/i18n/messages.js';
 import { readBrowserStorageValue, writeBrowserStorageValue } from '../../shared/preferences/browserStorage.js';
 
-const EMPTY_IDS: readonly string[] = [];
+const emptyIds = (): readonly string[] => [];
 
-export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, defaultIds = EMPTY_IDS) {
+export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, defaultIds: () => Iterable<string> = emptyIds) {
   const [ids, setIds] = useState(() => readStoredSidebarIds(storageKey, defaultIds));
   const { t } = useI18n();
   const toast = useToast();
@@ -32,10 +32,10 @@ export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, d
   return { ids, toggle };
 }
 
-export function readStoredSidebarIds(storageKey: string, defaultIds = EMPTY_IDS): Set<string> {
+export function readStoredSidebarIds(storageKey: string, defaultIds: () => Iterable<string> = emptyIds): Set<string> {
   try {
     const stored = readBrowserStorageValue(storageKey);
-    const value: unknown = stored === null ? defaultIds : JSON.parse(stored);
-    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : defaultIds);
-  } catch { return new Set(defaultIds); }
+    const value: unknown = stored === null ? undefined : JSON.parse(stored);
+    return new Set(Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.length > 0) : defaultIds());
+  } catch { return new Set(defaultIds()); }
 }

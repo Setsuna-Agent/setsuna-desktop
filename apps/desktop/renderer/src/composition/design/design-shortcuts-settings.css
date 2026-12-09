@@ -50,7 +50,7 @@
 }
 
 .design-settings-shortcuts .settings-shortcuts__copy strong {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .design-settings-shortcuts .settings-shortcuts__bindings {

@@ -1,13 +1,15 @@
 import { DesktopActivitySettings } from './DesktopActivitySettings.js';
-import { ToastNotice, Slider, useToast } from '@setsuna-desktop/renderer-ui';
+import { ToastNotice, useToast } from '@setsuna-desktop/renderer-ui';
 import type {
   DesktopWindowCloseBehavior,
   RuntimeConfigState,
   RuntimeInterfaceLanguage,
 } from '@setsuna-desktop/contracts';
 import {
+  ALargeSmall,
   Bold,
   Code2,
+  FileText,
   Languages,
   Monitor,
   Moon,
@@ -19,7 +21,7 @@ import {
   Sun,
   Type,
 } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CodeFileView } from '../../../shared/code/PierreCode.js';
 import { useCodeAppearance } from '../../../shared/code/CodeAppearanceProvider.js';
 import {
@@ -29,12 +31,15 @@ import {
 } from '../../../shared/preferences/useAccentColorPreference.js';
 import {
   fontFamilyOptions,
-  fontSizeOptions,
   fontWeightOptions,
   getFontFamilyOptionsForPlatform,
+  pageScaleOptions,
+  textFontSizeOptions,
   useAppearancePreferences,
   type FontFamilyMode,
   type FontWeightMode,
+  type PageScaleMode,
+  type TextFontSize,
 } from '../../../shared/preferences/useAppearancePreferences.js';
 import {
   codeFontFamilyOptions,
@@ -96,7 +101,10 @@ export function GeneralSettings({
 }) {
   const { locale, setLocale, t } = useI18n();
   const toast = useToast();
-  const { fontFamily, fontSize, fontWeight, setFontFamily, setFontSize, setFontWeight } = useAppearancePreferences();
+  const {
+    fontFamily, fontWeight, interfaceFontSize, markdownFontSize, pageScale,
+    setFontFamily, setFontWeight, setInterfaceFontSize, setMarkdownFontSize, setPageScale,
+  } = useAppearancePreferences();
   const { codeFontFamily, codeTheme, setCodeFontFamily, setCodeTheme } = useCodeAppearance();
   const { sidebarBackgroundStyle, setSidebarBackgroundStyle } = useSidebarBackgroundPreference();
   const { mode, setThemeModeWithTransition } = useThemeTransition();
@@ -142,9 +150,6 @@ export function GeneralSettings({
       />
     ),
   }));
-  const fontSizeIndex = Math.max(0, fontSizeOptions.indexOf(fontSize));
-  const scaleMarkMaxIndex = Math.max(fontSizeOptions.length - 1, 1);
-  const fontSizeProgress = `${(fontSizeIndex / scaleMarkMaxIndex) * 100}%`;
   const setInterfaceLanguage = (nextValue: string) => {
     const nextLocale = normalizeAppLocale(nextValue);
     if (!config || !nextLocale) return;
@@ -247,6 +252,18 @@ export function GeneralSettings({
               ))}
             </SelectField>
           </label>
+          <FontSizeSetting
+            icon={<ALargeSmall size={14} aria-hidden="true" />}
+            label={t('settings.general.interfaceFontSize')}
+            value={interfaceFontSize}
+            onChange={setInterfaceFontSize}
+          />
+          <FontSizeSetting
+            icon={<FileText size={14} aria-hidden="true" />}
+            label={t('settings.general.markdownFontSize')}
+            value={markdownFontSize}
+            onChange={setMarkdownFontSize}
+          />
           <div className="chat-user-settings__font-preview" style={{ fontFamily: selectedFont.css, fontWeight }}>
             <div className="chat-user-settings__font-preview-pane">
               <span className="chat-user-settings__font-preview-label">Plain Text</span>
@@ -313,29 +330,22 @@ export function GeneralSettings({
       <div className="chat-user-settings__section-block">
         <div className="chat-user-settings__group-title">{t('settings.general.appearance')}</div>
         <div className="chat-user-settings__group chat-user-settings__general-section">
-          <div className="chat-user-settings__row">
+          <label className="chat-user-settings__row sd-settings-field-row">
             <span className="chat-user-settings__row-label">
               <SlidersHorizontal size={14} />
               <span>{t('settings.general.pageScale')}</span>
             </span>
-            <div className="chat-user-settings__slider" style={{ '--settings-scale-progress': fontSizeProgress } as CSSProperties}>
-              <div className="settings-scale-control__range">
-                <Slider id="settings-page-scale" aria-label={t('settings.general.pageScale')} min={0} max={fontSizeOptions.length - 1} step={1} value={fontSizeIndex} onChange={(event) => setFontSize(fontSizeOptions[Number(event.currentTarget.value)] ?? '100')} />
-                <div className="settings-scale-control__marks" aria-hidden="true">
-                  {fontSizeOptions.map((option, index) => Number(option) % 10 === 0 ? (
-                    <span
-                      key={option}
-                      className={`${index === 0 ? 'is-first' : ''} ${index === fontSizeOptions.length - 1 ? 'is-last' : ''} ${option === fontSize ? 'is-current' : ''}`}
-                      style={{ '--settings-scale-mark-left': `${(index / scaleMarkMaxIndex) * 100}%` } as CSSProperties}
-                    >
-                      {option}%
-                    </span>
-                  ) : null)}
-                </div>
-              </div>
-              <output htmlFor="settings-page-scale">{fontSize}%</output>
-            </div>
-          </div>
+            <SelectField
+              aria-label={t('settings.general.pageScale')}
+              className="settings-local-control"
+              value={pageScale}
+              onValueChange={(value) => setPageScale(value as PageScaleMode)}
+            >
+              {pageScaleOptions.map((option) => (
+                <option key={option} value={option}>{option}%</option>
+              ))}
+            </SelectField>
+          </label>
           <div className="chat-user-settings__row">
             <span className="chat-user-settings__row-label">
               <PanelLeft size={14} />
@@ -375,6 +385,23 @@ export function GeneralSettings({
         </div>
       </div>
     </div>
+  );
+}
+
+function FontSizeSetting({ icon, label, value, onChange }: {
+  icon: ReactNode;
+  label: string;
+  value: TextFontSize;
+  onChange(value: TextFontSize): void;
+}) {
+  return (
+    <label className="chat-user-settings__row sd-settings-field-row">
+      <span className="chat-user-settings__row-label">{icon}<span>{label}</span></span>
+      <SelectField aria-label={label} className="settings-local-control" value={value}
+        onValueChange={(nextValue) => onChange(nextValue as TextFontSize)}>
+        {textFontSizeOptions.map((size) => <option key={size} value={size}>{size}px</option>)}
+      </SelectField>
+    </label>
   );
 }
 

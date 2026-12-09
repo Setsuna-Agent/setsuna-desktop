@@ -34,6 +34,10 @@ body {
   margin: 0;
 }
 
+:where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+  font-weight: var(--app-font-weight-bold, 700);
+}
+
 button,
 input,
 textarea,

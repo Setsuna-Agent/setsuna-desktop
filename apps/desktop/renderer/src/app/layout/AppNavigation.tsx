@@ -1,7 +1,7 @@
 import { rendererPluginViewKey, shellSidebarAvatarSlot, shellSidebarPluginEntrySlot, type ShellSidebarPluginEntrySlotProps } from '@setsuna-desktop/renderer-contracts/shell';
-import { Popover, SearchActionIcon } from '@setsuna-desktop/renderer-ui';
-import { Gauge, Info, Keyboard, Moon, Pin, Plus, Sun } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { Popover } from '@setsuna-desktop/renderer-ui';
+import { Gauge, Info, Keyboard, Moon, Pin, Plus, Search, Sun } from 'lucide-react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import appIcon from '../../../../../../assets/build/icon.png';
 import { usePluginManagementFeatureSnapshot } from '../../composition/PluginManagementFeatureBoundary.js';
 import { usePluginAppCatalog } from '../../kernel/declarative-plugin-ui/app-appearance/usePluginAppCatalog.js';
@@ -11,7 +11,7 @@ import { RendererOwnedListSlot, RendererOwnedSingleSlot, useRendererOwnedSlots }
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { useResolvedThemeMode } from '../../shared/preferences/useThemeTransition.js';
 import type { KeyboardShortcutCommandId } from '../../shared/shortcuts/keyboardShortcutCommands.js';
-import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { ShortcutHint, ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { AppSidebarPortal } from '../../shared/ui/AppSidebar.js';
 import { AppTooltip, Button, IconButton } from '../../shared/ui/primitives.js';
 import { PresetAvatar } from '../../shared/ui/icon-avatars/PresetAvatar.js';
@@ -20,11 +20,16 @@ import { usePluginAppCreation, type CreatePluginAppChat } from '../app-creation/
 import { SidebarNavigationFooter } from '../sidebar/SidebarNavigationFooter.js';
 import { SidebarOrderProvider } from '../sidebar/SidebarOrderProvider.js';
 import { SidebarUserDialog, type SidebarUserDialogName } from '../sidebar/SidebarUserDialog.js';
-import { useStoredSidebarIds } from '../sidebar/useStoredSidebarIds.js';
+import { readStoredSidebarIds, useStoredSidebarIds } from '../sidebar/useStoredSidebarIds.js';
 import type { MainView } from '../types.js';
 import { AppNavigationIcon, type AppNavigationIconName } from './AppNavigationIcon.js';
 
 const NO_PLUGINS = [] as const;
+
+function readLegacyNavigationPins(): string[] {
+  // The previous footer always included these three routes outside the saved pins.
+  return ['pull-requests', 'capabilities', 'automation', ...readStoredSidebarIds('setsuna-pinned-navigation-entries', () => ['settings'])];
+}
 
 export function AppNavigation({
   footer,
@@ -77,7 +82,9 @@ export function AppNavigation({
 }) {
   const { t } = useI18n();
   const creation = usePluginAppCreation(onCreateApp, onFocusComposer);
-  const { ids: pinnedEntries, toggle: togglePin } = useStoredSidebarIds('setsuna-pinned-navigation-entries', 'sidebar.navigationSaveFailed');
+  const { ids: pinnedEntries, toggle: togglePin } = useStoredSidebarIds(
+    'setsuna-pinned-navigation-entries-v2', 'sidebar.navigationSaveFailed', readLegacyNavigationPins,
+  );
   const { plugins } = usePluginManagementFeatureSnapshot();
   const slots = useRendererOwnedSlots();
   const pinnedAppIds = footer ? slots.listEntryIds(shellSidebarPluginEntrySlot).filter((id) => pinnedEntries.has(id)) : [];
@@ -123,7 +130,7 @@ export function AppNavigation({
         aria-expanded={searchOpen}
         onClick={() => launch(onToggleSearch)}
       >
-        <SearchActionIcon size={16} />
+        <Search size={16} aria-hidden="true" />
       </IconButton>
     </ShortcutTooltip>
   );
@@ -134,15 +141,18 @@ export function AppNavigation({
     route('automation', t('feature.automation.title'), 'app.openAutomation', onOpenAutomation),
   ];
   const createApp: NavigationEntry = { id: 'create-app', label: t('appCreation.title'), icon: <Plus size={16} />, dialog: true, onSelect: creation.show };
-  const theme: NavigationEntry = {
-    id: 'theme', label: t(dark ? 'sidebar.switchToLightTheme' : 'sidebar.switchToDarkTheme'), commandId: 'app.toggleTheme',
-    icon: dark ? <Sun size={16} /> : <Moon size={16} />, onSelect: onToggleTheme,
+  const about: NavigationEntry = {
+    id: 'about', label: t('shell.menu.about'), menuLabel: t('settings.section.about'), icon: <Info size={16} aria-hidden="true" />,
+    dialog: true, onSelect: () => setDialog('about'),
   };
   const systemEntries: NavigationEntry[] = [
+    {
+      id: 'theme', label: t(dark ? 'sidebar.switchToLightTheme' : 'sidebar.switchToDarkTheme'), commandId: 'app.toggleTheme',
+      icon: dark ? <Sun size={16} /> : <Moon size={16} />, onSelect: onToggleTheme,
+    },
     { ...route('settings', t('sidebar.openSettings'), 'app.openSettings', onOpenSettings), menuLabel: t('settings.title') },
-    { id: 'runtime-activity', label: t('feature.runtimeActivity.title'), icon: <Gauge size={16} />, dialog: true, onSelect: onOpenRuntimeActivity },
+    { id: 'runtime-activity', label: t('feature.runtimeActivity.title'), commandId: 'app.toggleRuntimeActivity', icon: <Gauge size={16} />, dialog: true, onSelect: onOpenRuntimeActivity },
     { id: 'keyboard-shortcuts', label: t('settings.section.shortcuts'), icon: <Keyboard size={16} />, dialog: true, onSelect: () => setDialog('shortcuts') },
-    { id: 'about', label: t('shell.menu.about'), menuLabel: t('settings.section.about'), icon: <Info size={16} aria-hidden="true" />, dialog: true, onSelect: () => setDialog('about') },
   ];
   const appsById = new Map(pluginApps.map((app) => [rendererPluginSidebarEntryId(app.pluginId, app.contributionId), app]));
   const pinnedApps = pinnedAppIds.flatMap<NavigationEntry>((id) => {
@@ -152,8 +162,10 @@ export function AppNavigation({
     return [{ id, label: app.name, current: activeView === 'plugin' && selectedPluginViewKey === viewKey,
       icon: <PresetAvatar avatar={app.avatar} color={app.avatarColor} />, onSelect: () => onOpenPluginView(viewKey) }];
   });
-  // Older preferences may omit core routes or contain actions that now live only in the menu.
-  const pinnedShortcuts = [...routes, ...systemEntries.filter(({ id }) => pinnedEntries.has(id)), ...pinnedApps];
+  const pinnedShortcuts = [
+    ...[...routes, ...systemEntries].filter(({ id }) => id === home.id || pinnedEntries.has(id)),
+    ...pinnedApps,
+  ];
   const select = (entry: NavigationEntry, event: MouseEvent<HTMLButtonElement>) => {
     const run = () => entry.onSelect(event);
     if (entry.dialog) openDialog(run);
@@ -168,8 +180,11 @@ export function AppNavigation({
       </IconButton>
     </AppTooltip>;
   };
-  const renderButton = (entry: NavigationEntry, iconOnly = false) => (
-    <NavigationButton entry={entry} iconOnly={iconOnly} onClick={(event) => select(entry, event)} />
+  const renderMenuRow = (entry: NavigationEntry, { pinnable, keepOpen }: { pinnable?: boolean; keepOpen?: boolean } = {}) => (
+    <div className="app-navigation__menu-row" key={entry.id}>
+      <NavigationButton entry={entry} onClick={keepOpen ? entry.onSelect : (event) => select(entry, event)} />
+      {pinnable ? renderPin(entry.id, entry.label) : null}
+    </div>
   );
   const pluginNavigation: ShellSidebarPluginEntrySlotProps = {
     activeViewKey: activeView === 'plugin' ? selectedPluginViewKey : null,
@@ -181,35 +196,28 @@ export function AppNavigation({
     onModifyApp: (app) => openDialog(() => { void creation.modify(app); }),
   };
   const menu = (
-    <div className="app-navigation__menu">
-      <div className="app-navigation__destinations" role="group" aria-label={t('sidebar.menu.navigation')}>
-        {routes.map((entry) => (
-          <div className="app-navigation__menu-row" key={entry.id}>
-            <NavigationButton entry={entry} onClick={entry.onSelect} />
-          </div>
-        ))}
+    <>
+      <div className="app-navigation__section" role="group" aria-label={t('sidebar.menu.navigation')}>
+        {routes.map((entry) => renderMenuRow(entry, { pinnable: entry.id !== home.id, keepOpen: true }))}
       </div>
-      <NavigationMenuSection label={t('sidebar.menu.apps')} action={renderButton(createApp)}>
+      <div className="sd-menu__separator" role="separator" />
+      <div className="app-navigation__section" role="group" aria-label={t('sidebar.menu.apps')}>
         <PluginAppOrderProvider>
           <RendererOwnedListSlot slot={shellSidebarPluginEntrySlot} props={{ ...pluginNavigation, renderPin }} />
         </PluginAppOrderProvider>
-      </NavigationMenuSection>
-      <NavigationMenuSection label={t('settings.group.system')} action={renderButton(theme, true)}>
-        <div className="app-navigation__system-actions">
-          {systemEntries.map((entry) => (
-            <div className="app-navigation__menu-row" key={entry.id}>
-              {renderButton(entry)}
-              {renderPin(entry.id, entry.label)}
-            </div>
-          ))}
-        </div>
-      </NavigationMenuSection>
-    </div>
+        {renderMenuRow(createApp)}
+      </div>
+      <div className="sd-menu__separator" role="separator" />
+      <div className="app-navigation__section" role="group" aria-label={t('settings.group.system')}>
+        {systemEntries.map((entry) => renderMenuRow(entry, { pinnable: true }))}
+        {renderMenuRow(about)}
+      </div>
+    </>
   );
   // 菜单与触发按钮左侧对齐，在按钮上方向右展开。
   const trigger = (
     <AppTooltip title={label} placement="top" disabled={open}>
-      <Popover content={menu} contentLabel={label} className="app-navigation-popover"
+      <Popover content={menu} contentLabel={label} className="app-navigation-popover sd-menu-surface"
         placement="topLeft" sideOffset={4} open={open} onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           if (!handingOffFocus.current) return;
@@ -237,7 +245,8 @@ export function AppNavigation({
     {footer ? <AppSidebarPortal container={footer}>
       <SidebarOrderProvider>
         <SidebarNavigationFooter menu={trigger} items={pinnedShortcuts.map((entry) => ({
-          id: entry.id, fixed: entry.id === home.id, current: entry.current, button: renderButton(entry, true),
+          id: entry.id, fixed: entry.id === home.id, current: entry.current,
+          button: <NavigationButton entry={entry} iconOnly onClick={(event) => select(entry, event)} />,
         }))} />
       </SidebarOrderProvider>
     </AppSidebarPortal> : null}
@@ -257,27 +266,17 @@ type NavigationEntry = {
   onSelect(event: MouseEvent<HTMLButtonElement>): void;
 };
 
-function NavigationMenuSection({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
-  const headingId = useId();
-  return <section className="app-navigation__section" aria-labelledby={headingId}>
-    <div className="app-navigation__section-heading">
-      <h2 id={headingId}>{label}</h2>
-      {action}
-    </div>
-    {children}
-  </section>;
-}
-
 function NavigationButton({ entry: { icon, label, menuLabel, commandId, current, dialog }, iconOnly = false, onClick }: {
   entry: NavigationEntry;
   iconOnly?: boolean;
   onClick(event: MouseEvent<HTMLButtonElement>): void;
 }) {
   const button = (
-    <Button variant="ghost" className={`app-navigation__button${current ? ' is-active' : ''}`}
+    <Button variant="ghost" className={`app-navigation__button${iconOnly ? '' : ' sd-menu__item'}${current ? ' is-active' : ''}`}
       aria-label={label} aria-current={current ? 'page' : undefined} aria-haspopup={dialog ? 'dialog' : undefined} onClick={onClick}>
       {icon}
       {iconOnly ? null : <span className="app-navigation__entry-label">{menuLabel ?? label}</span>}
+      {!iconOnly && commandId ? <ShortcutHint className="app-navigation__shortcut" commandId={commandId} /> : null}
     </Button>
   );
   if (!iconOnly) return button;

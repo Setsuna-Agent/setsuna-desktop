@@ -210,7 +210,7 @@ Review 不是另一个绕过 thread event 的执行器。
 
 ## Context compaction
 
-每次采样前，`RuntimeSamplingContextBuilder` 先构造当前请求，再检查工具结果工作集。对于可重新读取的旧工具结果，可以只在本次请求里用 `result_id` 代替正文，保留完整的工具调用关系。错误、附件、近期结果以及无法取回的原文保留。重新估算预算后仍超过阈值，才会请求压缩。[工作集的保留规则](../../designs/current/harness-execution.md) · [工作集投影](../../../packages/desktop-runtime/src/loop/context/tool-result-working-set.ts)
+工具结果首次返回时按工具的可见上限处理，后续采样沿用当时可见的正文。`RuntimeSamplingContextBuilder` 按当前对话历史、指令、工具定义和预留输出计算请求预算，并应用已有的用量校准值。超过自动压缩阈值时，直接进入上下文压缩流程。[工具结果与原文回读](../../designs/current/harness-execution.md#工具结果与原文回读) · [采样上下文构建](../../../packages/desktop-runtime/src/loop/core/runtime-sampling-context-builder.ts)
 
 手动压缩和自动压缩都需要当前指令、工具、模型设置和实际历史。检查时要区分两项预算：
 

@@ -2,37 +2,54 @@
   /* Only the shortcut under the pointer or keyboard focus plays. The menu and
      the layout toggles use the same glyphs elsewhere without inheriting motion. */
   :is(.app-navigation__pinned-item, .desktop-agent-sidebar__top-actions) button:enabled:is(:hover, :focus-visible) {
-    [data-navigation-icon='automation'] > polyline {
-      --app-shortcut-pose: rotate(30deg);
-      transform-origin: 12px 12px;
-      animation: app-shortcut-gesture 220ms ease-in-out;
-    }
-
     [data-navigation-icon='design'] > path:first-of-type {
       --app-shortcut-pose: rotate(-13deg);
       transform-origin: 7px 17px;
-      animation: app-shortcut-gesture 220ms ease-in-out;
+      animation: app-shortcut-gesture 320ms ease-in-out;
     }
 
     [data-navigation-icon='capabilities'] > rect {
       --app-shortcut-pose: translate(-2px, 2px);
-      animation: app-shortcut-gesture 200ms ease-in-out;
+      animation: app-shortcut-gesture 320ms ease-in-out;
     }
 
     .app-navigation-pr__arrow {
-      animation: app-pull-request-merge 340ms ease-in-out;
+      animation: app-pull-request-merge 360ms ease-in-out;
     }
+  }
+
+  .app-navigation__pinned-item button {
+    & > [data-navigation-icon='automation'] > path {
+      rotate: 0deg;
+      transform-origin: 12px 12px;
+      transition: rotate 720ms ease-in-out;
+    }
+
+    &:enabled:is(:hover, :focus-visible) > [data-navigation-icon='automation'] {
+      > .app-navigation-clock__minute-hand { rotate: 1turn; }
+      > .app-navigation-clock__hour-hand { rotate: 30deg; }
+    }
+  }
+
+  .app-navigation__pinned-item button > [data-navigation-icon='settings'] {
+    rotate: 0deg;
+    transform-origin: center;
+    transition: rotate 420ms ease-in-out;
+  }
+
+  .app-navigation__pinned-item button:enabled:is(:hover, :focus-visible) > [data-navigation-icon='settings'] {
+    /* One tooth of the six-tooth gear. */
+    rotate: 60deg;
   }
 
   /* The assistant's connection dot is a sibling of its avatar and stays anchored. */
   button:enabled:is(:hover, :focus-visible) .app-shortcut-avatar,
   .app-navigation__pinned-item button:enabled:is(:hover, :focus-visible) > :is(
-    [data-navigation-icon='chat'], [data-navigation-icon='settings'],
-    svg:not([data-navigation-icon]), .desktop-icon-avatar, .desktop-icon-avatar-image
+    [data-navigation-icon='chat'], svg:not([data-navigation-icon]), .desktop-icon-avatar, .desktop-icon-avatar-image
   ) {
     --app-shortcut-pose: rotate(-8deg);
     transform-origin: 50% 70%;
-    animation: app-shortcut-gesture 200ms ease-in-out;
+    animation: app-shortcut-gesture 320ms ease-in-out;
   }
 }
 

@@ -25,7 +25,7 @@ export default function PluginIconDialog({ pluginId, renderDefault, onClose }: R
       else draft.reportError(t('pluginUi.appearanceSaveFailed'));
     }}>
       <div>{draft.avatar
-        ? <PresetAvatar avatar={draft.avatar} color={avatarColor} variant="list" />
+        ? <PresetAvatar avatar={draft.avatar} color={avatarColor} variant="list" className="desktop-plugin-icon" />
         : renderDefault(avatarColor)}</div>
       <IconAvatarPicker draft={draft} color={avatarColor} onColorChange={setAvatarColor} label={t('pluginUi.pluginIcon')} />
       {draft.error ? <ToastNotice key={draft.errorRevision} message={draft.error} /> : null}

@@ -15,6 +15,7 @@ import type {
   ThreadStore,
   ThreadStoreCreateInput,
   ThreadEventPageQuery,
+  ThreadEventBatchGuard,
   ThreadStorePatch,
   ThreadStoreQuery,
   ContextWindowSnapshot,
@@ -131,9 +132,10 @@ export class EventCoordinatedThreadStore implements ThreadStore {
     return this.afterPendingEvents(threadId, () => this.inner.commitContextCompaction?.(threadId, expected, event, options) ?? Promise.resolve(null));
   }
 
-  appendEvents(threadId: string, events: readonly PendingStoredThreadEvent[]) {
+  appendEvents(threadId: string, events: readonly PendingStoredThreadEvent[], acceptsThread?: ThreadEventBatchGuard) {
     return this.afterPendingEvents(threadId, async () => {
-      if (this.inner.appendEvents) return this.inner.appendEvents(threadId, events);
+      if (this.inner.appendEvents) return this.inner.appendEvents(threadId, events, acceptsThread);
+      if (acceptsThread) throw new Error('Guarded event batches require atomic thread writes.');
       const saved = [];
       for (const event of events) saved.push(await this.inner.appendEvent(threadId, event));
       return saved;

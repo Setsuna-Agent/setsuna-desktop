@@ -10,7 +10,7 @@ export const notificationChannels = {
 
 export type NotificationInput = {
   id: string; threadId: string; title: string; body: string;
-  /** Automatic turn completions stay quiet while a desktop window is focused. */
+  /** Suppress delivery while a desktop window is focused. */
   onlyWhenBackground?: boolean;
 };
 export type NotificationReceipt = { id: string; systemNotification: 'shown' | 'duplicate' | 'suppressed' };
@@ -29,6 +29,7 @@ export const notificationToolServiceCapability = defineCapability<NotificationTo
 export type NotificationsRuntimeHost = {
   subscribe(listener: (event: StoredThreadEvent) => void): () => void;
   getThread(threadId: string): Promise<RuntimeThread | null>;
+  isApprovalPending(approvalId: string): Promise<boolean>;
 };
 export const notificationsRuntimeHostCapability = defineCapability<NotificationsRuntimeHost>({
   id: 'notifications.runtime-host', description: 'Live persisted events and their source conversation',

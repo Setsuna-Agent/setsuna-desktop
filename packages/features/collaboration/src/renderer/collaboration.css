@@ -129,7 +129,7 @@
   overflow: hidden;
   color: var(--app-text);
   font-size: var(--chat-tool-run-font-size, 13px);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: var(--chat-tool-run-line-height, 20px);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -261,7 +261,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -304,7 +304,7 @@
   margin: 0;
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 16px;
   overflow-wrap: anywhere;
 }
@@ -318,7 +318,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   overflow-wrap: anywhere;
 }
@@ -395,8 +395,8 @@
   margin: 0;
   padding: 0 10px;
   color: var(--app-text-muted);
-  font-size: 13px;
-  font-weight: 400;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 20px;
 }
 
@@ -404,7 +404,7 @@
   margin: 0;
   padding: 0 10px;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -460,7 +460,7 @@
   overflow: hidden;
   color: var(--app-text);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;

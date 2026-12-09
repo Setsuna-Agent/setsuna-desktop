@@ -22,7 +22,7 @@
   align-items: center;
   margin: 0 var(--app-sidebar-row-padding) 8px;
   color: var(--app-sidebar-list-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-settings-sidebar .chat-user-settings__tabs {
@@ -37,6 +37,10 @@
 .desktop-settings-sidebar .chat-user-settings__tab-group {
   flex: 0 0 auto;
   min-width: 0;
+}
+
+.desktop-settings-sidebar .app-sidebar__group-heading {
+  color: color-mix(in srgb, var(--app-sidebar-list-muted) 92%, var(--app-sidebar-bg));
 }
 
 .desktop-settings-panel .chat-user-settings__content {
@@ -110,7 +114,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 20px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 28px;
 }
 
@@ -144,8 +148,8 @@
 
 .desktop-settings-panel .chat-user-settings__group-title {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -192,8 +196,8 @@
   min-width: 0;
   gap: 8px;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -243,8 +247,8 @@
 .desktop-settings-panel .chat-user-settings__value {
   justify-self: end;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
@@ -272,7 +276,7 @@
   padding: 0 10px;
   gap: 6px;
   border-radius: var(--app-radius-sm);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -364,93 +368,6 @@
   max-width: var(--settings-standard-control-width);
 }
 
-.desktop-settings-panel .chat-user-settings__slider {
-  --settings-scale-progress: 50%;
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) 54px;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding-left: 8px;
-}
-
-.desktop-settings-panel .settings-scale-control__range {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.desktop-settings-panel .settings-scale-control__marks {
-  pointer-events: none;
-  position: relative;
-  height: 17px;
-  color: var(--app-text-subtle);
-  font-size: 10px;
-  line-height: 13px;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span {
-  position: absolute;
-  top: 0;
-  left: var(--settings-scale-mark-left);
-  padding-top: 5px;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 1px;
-  height: 3px;
-  background: var(--app-border-strong);
-  transform: translateX(-50%);
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-first {
-  transform: none;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-first::before {
-  left: 0;
-  transform: none;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-last {
-  transform: translateX(-100%);
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-last::before {
-  right: 0;
-  left: auto;
-  transform: none;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-current {
-  color: var(--app-text-secondary);
-  font-weight: 600;
-}
-
-.desktop-settings-panel .settings-scale-control__marks span.is-current::before {
-  background: var(--app-text-secondary);
-}
-
-.desktop-settings-panel .chat-user-settings__slider output {
-  display: inline-grid;
-  height: 30px;
-  place-items: center;
-  border: 1px solid var(--chat-settings-divider);
-  border-radius: var(--app-radius-sm);
-  color: var(--app-text-secondary);
-  background: color-mix(in srgb, var(--app-surface-muted) 64%, var(--app-surface));
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Share the standard field column so the policy menu lines up with other runtime selects. */
 .desktop-settings-panel .chat-user-settings__runtime-policy-row {
   grid-template-columns: minmax(0, 1fr) minmax(220px, var(--settings-standard-control-width));
@@ -472,8 +389,8 @@
 
 .desktop-settings-panel .chat-user-settings__runtime-policy-copy strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
@@ -529,7 +446,7 @@
   border-radius: var(--app-radius-full);
   color: var(--app-text-muted);
   background: transparent;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -602,7 +519,7 @@
 .desktop-settings-panel .chat-user-settings__font-preview-label {
   color: color-mix(in srgb, var(--app-text-muted) 82%, var(--app-text));
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
@@ -611,14 +528,14 @@
   min-width: 0;
   gap: 8px;
   color: var(--app-text);
-  font-size: 14px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 22px;
+  overflow-wrap: anywhere;
 }
 
 .desktop-settings-panel .chat-user-settings__font-preview-body strong {
   color: var(--app-text);
-  font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -634,6 +551,7 @@
 
 .desktop-settings-panel .chat-user-settings__font-preview-markdown {
   gap: 14px;
+  font-size: var(--app-markdown-font-size, 14px);
 }
 
 .desktop-settings-panel .chat-user-settings__font-preview-markdown ul {

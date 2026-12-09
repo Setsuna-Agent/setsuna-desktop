@@ -20,3 +20,16 @@ export function parseRequestHeaderRows(rows: readonly RequestHeaderRow[]): Provi
   }
   return normalizeProviderRequestHeaders(Object.fromEntries(entries))!;
 }
+
+export function parseRequestHeaderJson(text: string): ProviderRequestHeaders | undefined {
+  try {
+    const headers = normalizeProviderRequestHeaders(JSON.parse(text));
+    if (!headers) return undefined;
+    // Each entry in a flat string map has two string tokens. Count them before
+    // accepting the result so identical keys collapsed by JSON.parse are rejected.
+    const strings = text.match(/"(?:[^"\\]|\\.)*"/gu) ?? [];
+    return strings.length === Object.keys(headers).length * 2 ? headers : undefined;
+  } catch {
+    return undefined;
+  }
+}

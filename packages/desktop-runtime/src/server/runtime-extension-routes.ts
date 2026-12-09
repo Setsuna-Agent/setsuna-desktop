@@ -5,6 +5,8 @@ import type {
 } from '@setsuna-desktop/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
+import { answerInterruptedUserInput } from '../runtime/use-cases/interrupted-user-input.js';
+import { assertSafeRuntimeId } from '../security/runtime-id.js';
 import { RuntimeHttpError } from './http-error.js';
 import { readBody, sendJson } from './http-utils.js';
 import type { RuntimeFactory } from './types.js';
@@ -22,10 +24,14 @@ export async function handleRuntimeExtensionRequest(
 
   const approvalMatch = url.pathname.match(/^\/v1\/approvals\/([^/]+)$/u);
   if (approvalMatch && request.method === 'POST') {
-    await runtime.approvalGate.answerApproval(
-      decodeURIComponent(approvalMatch[1]),
-      await readBody<AnswerRuntimeApprovalInput>(request),
-    );
+    const approvalId = decodeURIComponent(approvalMatch[1]);
+    const input = await readBody<AnswerRuntimeApprovalInput>(request);
+    const threadId = url.searchParams.get('threadId');
+    if (threadId && input.userInputResponse && !runtime.approvalGate.hasApproval(approvalId)) {
+      await answerInterruptedUserInput(runtime, assertSafeRuntimeId(threadId, 'Thread id'), approvalId, input);
+    } else {
+      await runtime.approvalGate.answerApproval(approvalId, input);
+    }
     sendJson(response, 200, { ok: true });
     return true;
   }

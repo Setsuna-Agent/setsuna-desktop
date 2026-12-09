@@ -7,7 +7,7 @@
 .feature-vision-recognition-settings h3,
 .feature-vision-recognition-settings h4 {
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 

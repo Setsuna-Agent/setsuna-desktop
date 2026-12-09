@@ -395,8 +395,9 @@ export function createDesktopRuntimeClient(): DesktopRuntimeClient {
     listApprovals() {
       return request<RuntimeApprovalList>({ path: '/v1/approvals' });
     },
-    answerApproval(approvalId: string, input: AnswerRuntimeApprovalInput) {
-      return request<void>({ path: `/v1/approvals/${encodeURIComponent(approvalId)}`, method: 'POST', body: input });
+    answerApproval(approvalId: string, { threadId, ...answer }: AnswerRuntimeApprovalInput & { threadId?: string | null }) {
+      const threadQuery = threadId ? `?threadId=${encodeURIComponent(threadId)}` : '';
+      return request<void>({ path: `/v1/approvals/${encodeURIComponent(approvalId)}${threadQuery}`, method: 'POST', body: answer });
     },
   };
 }

@@ -1,4 +1,3 @@
-import { Button as UiButton } from '@setsuna-desktop/renderer-ui';
 import type {
   ProviderConfigState,
   RuntimeAvailableModel,
@@ -8,7 +7,7 @@ import type { RendererTranslate,
 import type {
   SettingsViewUi,
 } from '@setsuna-desktop/renderer-contracts/settings';
-import { ListChecks, Pencil, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { ListChecks, ListRestart, LoaderCircle, Pencil, Plus, RefreshCw, SquarePen, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ModelProviderCatalogModel, ModelProviderCatalogPlan } from '../contracts/index.js';
 import { withBrandIcon } from './brand-icon.js';
@@ -126,34 +125,36 @@ export function ProviderModelList({
 
   return (
     <>
-      <section className="model-provider-settings__card model-provider-settings__models-card">
-        <header className="model-provider-settings__models-head">
-          <span>
-            <strong>{translate('feature.modelProvider.models')}</strong>
+      <ui.Group
+        className="model-provider-settings__models"
+        title={(
+          <span className="model-provider-settings__models-title">
+            {translate('feature.modelProvider.models')}
             {batchMode ? (
               <small>{translate('feature.modelProvider.selectedModelCount', { count: selectedModelIds.size })}</small>
             ) : null}
           </span>
-          {batchMode ? null : (
-            <div className="model-provider-settings__model-actions">
-              <ui.Button icon={<Plus size={14} />} variant={catalogPlan ? 'ghost' : 'primary'} onClick={addCustomModel}>
-                {translate('feature.modelProvider.addCustomModel')}
+        )}
+        action={batchMode ? null : (
+          <div className="model-provider-settings__model-actions">
+            <ui.Button icon={<SquarePen size={14} aria-hidden="true" />} variant={catalogPlan ? 'ghost' : 'primary'} onClick={addCustomModel}>
+              {translate('feature.modelProvider.addCustomModel')}
+            </ui.Button>
+            {catalogPlan ? (
+              <ui.Button
+                disabled={!availableModels.length}
+                icon={<Plus size={14} />}
+                variant="primary"
+                onClick={() => setCatalogPickerOpen(true)}
+              >
+                {availableModels.length
+                  ? translate('feature.modelProvider.addModel')
+                  : translate('feature.modelProvider.allModelsAdded')}
               </ui.Button>
-              {catalogPlan ? (
-                <ui.Button
-                  disabled={!availableModels.length}
-                  icon={<Plus size={14} />}
-                  variant="primary"
-                  onClick={() => setCatalogPickerOpen(true)}
-                >
-                  {availableModels.length
-                    ? translate('feature.modelProvider.addModel')
-                    : translate('feature.modelProvider.allModelsAdded')}
-                </ui.Button>
-              ) : null}
-            </div>
-          )}
-        </header>
+            ) : null}
+          </div>
+        )}
+      >
         <div className="model-provider-settings__model-toolbar">
           {batchMode ? (
             <>
@@ -186,7 +187,9 @@ export function ProviderModelList({
                 <ui.Button
                   variant="ghost"
                   disabled={discovering || !provider.baseUrl.trim()}
-                  icon={<RefreshCw className={discovering ? 'is-spinning' : undefined} size={14} />}
+                  icon={discovering
+                    ? <LoaderCircle className="is-spinning" size={14} aria-hidden="true" />
+                    : <ListRestart size={14} aria-hidden="true" />}
                   onClick={() => void requestModelSync()}
                 >
                   {translate('feature.modelProvider.syncModels')}
@@ -211,25 +214,23 @@ export function ProviderModelList({
           )}
         </div>
         {provider.models.length ? (
-          <div className="model-provider-settings__model-browser">
-            <div className="model-provider-settings__model-list" role="list">
-              {provider.models.map((model) => (
-                <ModelRow
-                  key={model.id}
-                  host={host}
-                  model={model}
-                  provider={provider}
-                  translate={translate}
-                  ui={ui}
-                  selected={selectedModelIds.has(model.id)}
-                  selecting={batchMode}
-                  onDelete={() => deleteModel(model.id)}
-                  onEdit={() => setEditor({ kind: 'edit', model })}
-                  onEditIcon={() => setIconEditorModelId(model.id)}
-                  onSelectedChange={(selected) => setModelSelected(model.id, selected)}
-                />
-              ))}
-            </div>
+          <div role="list">
+            {provider.models.map((model) => (
+              <ModelRow
+                key={model.id}
+                host={host}
+                model={model}
+                provider={provider}
+                translate={translate}
+                ui={ui}
+                selected={selectedModelIds.has(model.id)}
+                selecting={batchMode}
+                onDelete={() => deleteModel(model.id)}
+                onEdit={() => setEditor({ kind: 'edit', model })}
+                onEditIcon={() => setIconEditorModelId(model.id)}
+                onSelectedChange={(selected) => setModelSelected(model.id, selected)}
+              />
+            ))}
           </div>
         ) : (
           <div className="model-provider-settings__models-empty">
@@ -239,7 +240,7 @@ export function ProviderModelList({
               : translate('feature.modelProvider.noModelsCustomHint')}</span>
           </div>
         )}
-      </section>
+      </ui.Group>
       {editor ? (
         <ModelEditorDialog
           key={`${editor.kind}:${editor.model.id}`}
@@ -343,48 +344,41 @@ function ModelRow({
   const BrandIcon = host.BrandIcon;
   const displayName = model.name || model.code || translate('feature.modelProvider.unnamedModel');
   return (
-    <div className={`model-provider-settings__model-row${selected ? ' is-selected' : ''}`} role="listitem">
-      <div className={`model-provider-settings__model-summary${selecting ? ' is-selecting' : ''}`}>
-        <div className={`model-provider-settings__model-identity${selecting ? ' is-selecting' : ''}`}>
-          {selecting ? (
-            <ui.Checkbox
-              aria-label={translate('feature.modelProvider.selectModel', { name: displayName })}
-              checked={selected}
-              onChange={onSelectedChange}
-            />
-          ) : null}
-          <UiButton variant="ghost"
-            aria-label={translate('feature.modelProvider.configureModelIcon', { name: displayName })}
-            className="model-provider-settings__model-icon-trigger"
-            title={translate('feature.modelProvider.configureModelIcon', { name: displayName })}
-            type="button"
-            disabled={selecting}
-            onClick={onEditIcon}
-          >
-            <BrandIcon model={model} provider={provider} />
-            <span aria-hidden="true"><Pencil size={7} /></span>
-          </UiButton>
-          <span>
-            <strong title={displayName}>{displayName}</strong>
-            <code title={model.code}>{model.code || '—'}</code>
-          </span>
-        </div>
-        <div className="model-provider-settings__model-meta">
-          {model.contextWindowTokens ? <span>{formatTokens(model.contextWindowTokens)}</span> : null}
-          {model.thinkingEnabled ? <span>{translate('feature.modelProvider.thinking')}</span> : null}
-          {model.supportsImages ? <span>{translate('feature.modelProvider.images')}</span> : null}
-        </div>
-        {selecting ? null : (
-          <div className="model-provider-settings__model-row-actions">
-            <ui.IconButton label={translate('feature.modelProvider.editModel')} onClick={onEdit}>
-              <Pencil size={13} />
-            </ui.IconButton>
-            <ui.IconButton label={translate('feature.modelProvider.deleteModel')} variant="danger" onClick={onDelete}>
-              <Trash2 size={14} />
-            </ui.IconButton>
-          </div>
-        )}
+    <div className={`model-provider-settings__model-row${selecting ? ' is-selecting' : ''}${selected ? ' is-selected' : ''}`} role="listitem">
+      <div className="model-provider-settings__model-identity">
+        {selecting ? (
+          <ui.Checkbox aria-label={translate('feature.modelProvider.selectModel', { name: displayName })}
+            checked={selected} onChange={onSelectedChange} />
+        ) : null}
+        <ui.IconButton
+          label={translate('feature.modelProvider.configureModelIcon', { name: displayName })}
+          className="model-provider-settings__model-icon-trigger"
+          disabled={selecting}
+          onClick={onEditIcon}
+        >
+          <BrandIcon model={model} provider={provider} />
+          <span aria-hidden="true"><Pencil size={7} /></span>
+        </ui.IconButton>
+        <span className="model-provider-settings__model-copy">
+          <strong title={displayName}>{displayName}</strong>
+          <code title={model.code}>{model.code || '—'}</code>
+        </span>
       </div>
+      <div className="model-provider-settings__model-meta">
+        {model.contextWindowTokens ? <span>{formatTokens(model.contextWindowTokens)}</span> : null}
+        {model.thinkingEnabled ? <span>{translate('feature.modelProvider.thinking')}</span> : null}
+        {model.supportsImages ? <span>{translate('feature.modelProvider.images')}</span> : null}
+      </div>
+      {selecting ? null : (
+        <div className="model-provider-settings__model-row-actions">
+          <ui.IconButton label={translate('feature.modelProvider.editModel')} onClick={onEdit}>
+            <Pencil size={13} />
+          </ui.IconButton>
+          <ui.IconButton label={translate('feature.modelProvider.deleteModel')} variant="danger" onClick={onDelete}>
+            <Trash2 size={14} />
+          </ui.IconButton>
+        </div>
+      )}
     </div>
   );
 }

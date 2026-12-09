@@ -51,6 +51,9 @@ export type RuntimeAutomationTaskReference = {
   title: string;
 };
 
+/** References the persisted question and filtered tool result used for a form continuation. */
+export type RuntimeUserInputReply = { questionMessageId: string; resultMessageId: string };
+
 export type RuntimeMessage = {
   id: string;
   clientId?: string;
@@ -61,6 +64,10 @@ export type RuntimeMessage = {
   /** 用户输入的领域类型；普通消息可省略，特殊任务由 transcript 使用独立标识展示。 */
   inputKind?: RuntimeMessageInputKind;
   promptSource?: RuntimeMessagePromptSource;
+  userInputReply?: RuntimeUserInputReply & {
+    /** Exact prompt approved by turn-start hooks. Null withholds the input; older records omit it. */
+    modelInput?: string | null;
+  };
   threadMessage?: RuntimeThreadMessageOrigin;
   /** 自动化任务触发该轮执行时记录来源任务；任务改名或删除后仍保留历史标识。 */
   automationTask?: RuntimeAutomationTaskReference;
@@ -554,6 +561,8 @@ export type RuntimeQueuedTurnInput = {
   /** 旧版本持久化项可能缺失该字段，读取时按 message 归一化。 */
   kind?: RuntimeQueuedTurnInputKind;
   input: string;
+  /** The persisted question and answer used to continue a form interrupted by a restart. */
+  userInputReply?: RuntimeUserInputReply;
   clientId?: string;
   attachments?: RuntimeInputMessageAttachment[];
   modelSelection?: RuntimeConfiguredModelReference;
@@ -646,6 +655,8 @@ export type RuntimeToolRun = {
   permissionApprovalContext?: RuntimePermissionApprovalContext;
   elicitation?: RuntimeMcpElicitation;
   userInput?: RuntimeUserInputRequest;
+  /** The form still accepts an answer after the execution that requested it ended. */
+  interruptedUserInput?: true;
   hookRuns?: RuntimeHookRun[];
 };
 
@@ -665,6 +676,7 @@ export type RuntimeThreadSummary = {
   activeTurnId?: string | null;
   /** Live list projection; never persisted or inferred from the last message. */
   activeTurnState?: RuntimeActiveTurnState | null;
+  hasInterruptedUserInput?: true;
   forkedFromId?: string;
   parentThreadId?: string;
   projectId?: string;

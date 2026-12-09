@@ -30,14 +30,14 @@
 
 .sd-detail__header h2 {
   font-size: 22px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 30px;
   letter-spacing: -0.4px;
   overflow-wrap: anywhere;
 }
 
 .sd-detail__header .sd-page-header__title-group > span {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -105,7 +105,7 @@
   min-width: 0;
   margin: 0;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -234,7 +234,7 @@
   min-width: 0;
   color: var(--app-text);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 

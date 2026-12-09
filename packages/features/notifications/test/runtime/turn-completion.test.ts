@@ -12,6 +12,13 @@ const completed: Extract<RuntimeEvent, { type: 'turn.completed' }> & { turnId: s
   id: 'event_1', threadId: 'thread_1', turnId: 'turn_1', seq: 5, createdAt,
   type: 'turn.completed', payload: { taskKind: 'regular' },
 };
+const inputRequested: Extract<RuntimeEvent, { type: 'approval.requested' }> = {
+  ...completed, id: 'input_event', type: 'approval.requested', payload: { approval: {
+    id: 'input_1', threadId: 'thread_1', turnId: 'turn_1', toolCallId: 'tool_1', toolName: 'request_user_input',
+    createdAt, status: 'pending', reason: '需要确认版本', argumentsPreview: '',
+    userInput: { message: '要使用哪个版本？', requestedSchema: { type: 'object', properties: {} } },
+  } },
+};
 const answer: RuntimeMessage = {
   id: 'answer_1', turnId: 'turn_1', role: 'assistant', createdAt, status: 'complete',
   phase: 'final_answer', content: '已经完成。\n验证通过。',
@@ -36,16 +43,18 @@ async function activate() {
   const send = vi.spyOn(client, 'send').mockImplementation(async (input) => ({ id: input.id, systemNotification: 'shown' }));
   const listeners = new Set<(event: StoredThreadEvent) => void>();
   const getThread = vi.fn(async () => thread());
+  const isApprovalPending = vi.fn(async (_approvalId: string) => true);
   const started = performance.now();
   const composition = await defineRuntimeFeatureHost({ required: [], optional: [notificationsRuntimeFeature] }).activate({
     hostCapabilities: [provideHostCapability(notificationsRuntimeHostCapability, {
       getThread,
+      isApprovalPending,
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     })],
   });
   compositions.push(composition);
   return {
-    composition, getThread, send, listeners, activationMs: performance.now() - started,
+    composition, getThread, isApprovalPending, send, listeners, activationMs: performance.now() - started,
     publish: (event: StoredThreadEvent) => { for (const listener of listeners) listener(event); },
   };
 }
@@ -130,6 +139,48 @@ describe('automatic conversation notifications', () => {
     await vi.waitFor(() => expect(host.send).toHaveBeenCalledWith({
       id: 'thread-message:thread_1:mail_1', threadId: 'thread_1', title: '复核 → 修复通知', body: '复核完成。 测试通过。',
     }, expect.any(AbortSignal)));
+  });
+
+  it('requests background notifications for pending user input and MCP requests without prompting for tool approvals', async () => {
+    const host = await activate();
+    const { approval } = inputRequested.payload;
+    host.publish({ ...inputRequested, payload: { approval: { ...approval, userInput: undefined } } });
+    host.publish({ ...inputRequested, payload: { approval: { ...approval, reviewer: 'automatic' } } });
+    expect(host.getThread).not.toHaveBeenCalled();
+
+    host.publish(inputRequested);
+    host.publish(inputRequested);
+    host.publish({ ...inputRequested, payload: { approval: {
+      ...approval, id: 'input_2', userInput: undefined,
+      elicitation: { mode: 'form', serverKey: 'test', message: '请填写名称。', requestedSchema: { type: 'object', properties: {} } },
+    } } });
+    await vi.waitFor(() => expect(host.send.mock.calls.map(([input]) => input)).toEqual([
+      { id: 'waiting-input:thread_1:input_1', threadId: 'thread_1', title: '修复通知', body: '要使用哪个版本？', onlyWhenBackground: true },
+      { id: 'waiting-input:thread_1:input_2', threadId: 'thread_1', title: '修复通知', body: '请填写名称。', onlyWhenBackground: true },
+    ]));
+  });
+
+  it('skips an answered request even while its resolution event has yet to arrive', async () => {
+    const host = await activate();
+    host.isApprovalPending.mockImplementation(async (approvalId) => approvalId !== 'already_answered');
+    host.publish({ ...inputRequested, payload: { approval: { ...inputRequested.payload.approval, id: 'already_answered' } } });
+    host.publish(inputRequested);
+    await vi.waitFor(() => expect(host.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'waiting-input:thread_1:input_1' }), expect.any(AbortSignal),
+    ));
+    expect(host.isApprovalPending).toHaveBeenCalledWith('already_answered');
+  });
+
+  it('cancels notification delivery when its input request is resolved during delivery', async () => {
+    const host = await activate();
+    host.send.mockImplementationOnce((_input, signal) => new Promise((_resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+    }));
+    host.publish(inputRequested);
+    await vi.waitFor(() => expect(host.send).toHaveBeenCalledOnce());
+    const signal = host.send.mock.calls[0]![1];
+    host.publish({ ...inputRequested, type: 'approval.resolved', payload: { approvalId: 'input_1', decision: 'approve' } });
+    expect(signal?.aborted).toBe(true);
   });
 
   it('does not send a delayed completion after shutdown while the source thread is being read', async () => {

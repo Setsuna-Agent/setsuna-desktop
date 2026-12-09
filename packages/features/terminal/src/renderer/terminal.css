@@ -21,7 +21,7 @@
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-sm);
   background: color-mix(in srgb, var(--app-bg) 92%, transparent);
-  color: var(--app-muted);
+  color: var(--app-text-muted);
   font-size: 12px;
   box-shadow: var(--app-shadow-popover);
 }

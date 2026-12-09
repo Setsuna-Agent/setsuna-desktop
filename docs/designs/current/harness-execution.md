@@ -1,6 +1,6 @@
 # Harness 执行与验收
 
-Runtime 用三个机制处理长任务。模型可以通过 [`run_code`](#程序执行协议) 组合已获准的工具调用，通过[工具结果引用](#工具观察工作集)回读之前的大段输出。对于用户显式创建的 Goal，提交完成前还要[独立核对交付证据](#goal-验收与修复状态机)。
+Runtime 用三个机制处理长任务。模型可以通过 [`run_code`](#程序执行协议) 组合已获准的工具调用，通过[工具结果引用](#工具结果与原文回读)回读之前的大段输出。对于用户显式创建的 Goal，提交完成前还要[独立核对交付证据](#goal-验收与修复状态机)。
 
 ## 程序执行协议
 
@@ -34,11 +34,11 @@ store('inspection', pages);
 text(pages.map(page => ({ call: page.tool_call_id, excerpt: page.content.slice(0, 500) })));
 ```
 
-## 工具观察工作集
+## 工具结果与原文回读
 
-统一输出边界保存至少约 1024 token 的中型结果和超限结果。模型窗口超过 40K token 或可用对话窗口的 70% 时，从旧到新把可读取的成功结果投影为 `result_id` 信封；最近六个结果、错误、附件、本地存储已截断的结果、用户消息、assistant 内容和原生推理不动。本地截断只保存前缀，保留原消息才能保住无法回读的可见尾部。缺失/淘汰/读取失败的引用不能取代已有正文。
+工具结果首次返回时按工具的可见上限处理。超限结果在消息中保留首尾，原文保存成功时附上 `result_id`，可用 `read_tool_result` 分页读取。触及本地单条存储上限时，只保存前缀，并用 `locally_truncated` 标记。[工具输出限长与存储](../../core/runtime/tools-and-capabilities.md)
 
-每次采样将原始对话来源与模型投影分开；下一轮保留正文，必要时再用持久 transcript 快照恢复已有引用，然后检查存储可用性和投影预算。后续输出触发配额淘汰或临时采样快照读取失败时，仍保留原始可见内容。保留 tool call ID 和消息顺序，重新校准投影后的预算，再进入既有摘要/原生压缩流程。压缩事件落盘前恢复所有工具引用的正文，包括归档为 transcript 的消息；投影只用于模型窗口，不覆盖持久历史。引用内容是历史观察，不能替代当前工作区检查。
+后续采样沿用工具消息首次可见的正文。请求超过自动压缩阈值时，运行时直接压缩当前对话历史。线程存储配额淘汰旧原文后，已写入消息的内容仍可用于采样和压缩。[上下文压缩](context-compaction.md)
 
 ## Goal 验收与修复状态机
 
@@ -57,7 +57,7 @@ text(pages.map(page => ({ call: page.tool_call_id, excerpt: page.content.slice(0
 | 改动涉及什么 | 怎么复核 |
 | --- | --- |
 | 工具审批、并发、取消或打包 | [程序执行集成测试](../../../packages/desktop-runtime/test/integration/adapters/tool-program.test.ts)在实际 Worker 中验证取消与线程隔离。[打包测试](../../../scripts/test/tool-program-bundle.test.ts)用生产 esbuild 配置生成 CJS Worker 并加载内嵌 WASM。跨平台交付还要检查对应平台的 release gate。 |
-| 工具原文丢失或窗口仍过大 | [工作集投影测试](../../../packages/desktop-runtime/test/loop/context/tool-result-working-set.test.ts)检查存储内容缺失或只保留前缀时能否保住可见原文，以及错误和附件能否保留；对照[投影实现](../../../packages/desktop-runtime/src/loop/context/tool-result-working-set.ts)核对读取与预算。 |
+| 工具原文丢失或窗口仍过大 | 核对首次超限后的原文回读，以及连续采样和自动压缩使用的工具结果。[Shell 输出回读测试](../../../packages/desktop-runtime/test/integration/agent-loop/shell-output-recovery.test.ts) · [工具结果与压缩集成测试](../../../packages/desktop-runtime/test/integration/agent-loop/tool-catalog-and-results.test.ts) |
 | Goal 在无证据、取消或目标已编辑时完成 | [验收集成测试](../../../packages/desktop-runtime/test/integration/agent-loop/goal-verification.test.ts)与[并发验收测试](../../../packages/desktop-runtime/test/integration/agent-loop/goal-verification-concurrency.test.ts)核对修复上限、最终计量和迟到结论。 |
 
 运行方式见[定向测试命令](../../development/testing.md#定向测试)。要衡量真实任务的完成率、费用和耗时，按[任务对照评测](../../development/testing.md#harness-任务对照评测)复核。

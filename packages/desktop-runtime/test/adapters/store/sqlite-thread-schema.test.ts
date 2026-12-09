@@ -57,7 +57,7 @@ describe('SQLite thread schema', () => {
         DELETE FROM threads WHERE id = 'thread_1';
       `);
       expect(database.prepare('SELECT * FROM feature_projection_checkpoints').all()).toEqual([]);
-      expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 8 });
+      expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 9 });
     } finally {
       database.close();
     }
@@ -80,7 +80,7 @@ describe('SQLite thread schema', () => {
 
       ensureSqliteThreadSchema(database);
 
-      expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 8 });
+      expect(database.prepare('PRAGMA user_version').get()).toMatchObject({ user_version: 9 });
       const columns = database.prepare('PRAGMA table_info(threads)').all()
         .map((row) => (row as { name: string }).name);
       expect(columns).toEqual(expect.arrayContaining([

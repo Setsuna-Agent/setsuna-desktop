@@ -187,6 +187,11 @@ export async function activateBuiltinRuntimeFeatures(
       provideHostCapability(notificationsRuntimeHostCapability, {
         subscribe: (listener) => runtime.eventBus.subscribeAll(listener),
         getThread: (threadId: string) => runtime.threadStore.getThread(threadId),
+        isApprovalPending: async (approvalId: string) => {
+          const { approvals } = await runtime.approvalGate.listApprovals();
+          return approvals.some((approval) => approval.id === approvalId && approval.status === 'pending'
+            && runtime.agentLoop.activeTurnId(approval.threadId) === approval.turnId);
+        },
       }),
       provideHostCapability(automationRuntimeHostCapability, createAutomationRuntimeHost(runtime)),
       provideHostCapability(assistantsRuntimeHostCapability, createAssistantsRuntimeHost(runtime)),

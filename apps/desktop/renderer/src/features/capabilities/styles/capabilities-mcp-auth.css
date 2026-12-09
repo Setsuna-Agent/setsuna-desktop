@@ -25,9 +25,11 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--app-border);
   border-radius: 10px;
-  background: var(--app-bg);
+}
+
+.desktop-mcp-auth-dialog .sd-settings-dialog__title-icon {
+  color: var(--sd-palette-blue);
 }
 
 .desktop-mcp-connection__identity {
@@ -39,7 +41,7 @@
 
 .desktop-mcp-connection__identity strong {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -101,7 +103,7 @@
 .desktop-mcp-device-authorization__instructions {
   margin: 0;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 21px;
 }
 
@@ -124,7 +126,7 @@
   color: var(--app-text);
   font-family: var(--app-code-font-family);
   font-size: clamp(18px, 3vw, 26px);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   font-variant-numeric: tabular-nums;
   line-height: 32px;
   letter-spacing: 2px;
@@ -171,5 +173,5 @@
 
 .desktop-mcp-device-authorization__preparing {
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }

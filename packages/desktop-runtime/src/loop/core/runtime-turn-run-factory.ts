@@ -45,6 +45,7 @@ export type RuntimeTurnExecutionOptions = {
   inputKind?: RuntimeMessage['inputKind'];
   modelInput?: string;
   promptSource?: RuntimeMessage['promptSource'];
+  userInputReply?: RuntimeMessage['userInputReply'];
   publishUserMessage?: boolean;
   queuedInputId?: string;
   review?: {
@@ -120,6 +121,7 @@ export class RuntimeTurnRunFactory {
     await this.options.turnTasks.waitForFinalizingRegularTurn(threadId);
 
     const thread = await this.requireThread(threadId);
+    const userInputReply = thread.queuedTurnInputs?.find((item) => item.id === execution.queuedInputId)?.userInputReply;
     const turnModel = await this.resolveTurnModel(thread, input.modelSelection);
     await this.options.inputGuard.assertAttachmentsSupported(attachments, turnModel?.model);
     attachments = await this.options.claimAttachments(threadId, attachments);
@@ -143,6 +145,10 @@ export class RuntimeTurnRunFactory {
       options: {
         clientId: input.clientId,
         queuedInputId: execution.queuedInputId,
+        ...(userInputReply ? {
+          promptSource: 'runtime_context' as const,
+          userInputReply,
+        } : {}),
         unattended: execution.unattended,
         automationTask: execution.automationTask ? { ...execution.automationTask } : undefined,
         runtimeContextMessages: execution.unattended ? unattendedTurnContext(turnId, this.options.clock.now().toISOString()) : undefined,
@@ -401,6 +407,7 @@ export class RuntimeTurnRunFactory {
     const legacySkills = legacyChildResumeSkills(originalThread, originalMessage);
     const selectedSkillIds = input.skillIds ?? legacySkills?.skillIds;
     const inheritedSkillIds = legacySkills && input.skillIds !== undefined ? [] : legacySkills?.inheritedSkillIds;
+    const userInputReply = originalMessage.userInputReply ?? await this.legacyUserInputReply(threadId, originalMessage);
     if (
       text !== originalMessage.content
       || input.attachments !== undefined
@@ -444,12 +451,25 @@ export class RuntimeTurnRunFactory {
       turnId,
       options: {
         ...(reviewRequest ? reviewTurnOptions(reviewRequest, turnId, this.options.clock.now().toISOString()) : {}),
-        userMessage,
+        userMessage: userInputReply ? { ...userMessage, userInputReply, visibility: undefined } : userMessage,
         publishUserMessage: false,
         taskKind,
       },
     }));
     return { turnId, taskKind, done: run.done };
+  }
+
+  private async legacyUserInputReply(threadId: string, message: RuntimeMessage): Promise<RuntimeMessage['userInputReply']> {
+    if (!message.turnId || (message.promptSource !== 'runtime_context' && message.promptSource !== 'collaboration')) return;
+    // Older messages only linked the queued form through their creation event.
+    const created = await this.options.threadStore.listEvents(threadId, 0, { turnId: message.turnId, types: ['message.created'] });
+    const event = created.find((item) => item.type === 'message.created' && item.payload.message.id === message.id);
+    const queuedId = event?.type === 'message.created' ? event.payload.queuedInputId : undefined;
+    if (!queuedId) return;
+    const queued = await this.options.threadStore.listEvents(threadId, 0, { types: ['turn.input_queued'] });
+    for (const item of queued) {
+      if (item.type === 'turn.input_queued' && item.payload.input.id === queuedId) return item.payload.input.userInputReply;
+    }
   }
 
   private async requireThread(threadId: string): Promise<RuntimeThread> {

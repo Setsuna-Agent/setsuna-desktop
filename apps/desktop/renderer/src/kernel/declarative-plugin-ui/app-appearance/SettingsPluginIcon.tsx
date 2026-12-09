@@ -5,6 +5,7 @@ import { DefaultPluginIcon, PluginIcon, type PluginIconFallback } from '../../..
 import type { IconColor } from '../../../shared/ui/icon-colors.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { PresetAvatar } from '../../../shared/ui/icon-avatars/PresetAvatar.js';
+import { resolvePluginIconPreset } from '../../../shared/ui/plugin-icon-presets.js';
 import { usePluginAppAppearance } from './usePluginAppAppearance.js';
 import './plugin-icon.css';
 
@@ -39,11 +40,13 @@ function EditablePluginIcon({ children, pluginId, renderDefault }: Readonly<{
   </>;
 }
 
-function InstalledAppIcon({ appContributionId, className, pluginId, variant = 'card', color }: SettingsPluginIconProps & {
+function InstalledAppIcon({ appContributionId, className, name, pluginId, variant = 'card', color }: SettingsPluginIconProps & {
   appContributionId: string;
   pluginId: string;
   color?: IconColor;
 }) {
   const { appearance } = usePluginAppAppearance(pluginId, appContributionId);
-  return <PresetAvatar avatar={appearance.avatar} color={color ?? appearance.avatarColor} className={className} variant={variant} />;
+  const avatarColor = color ?? appearance.avatarColor ?? resolvePluginIconPreset(name, pluginId).color;
+  return <PresetAvatar avatar={appearance.avatar} color={avatarColor} variant={variant}
+    className={['desktop-plugin-icon', className].filter(Boolean).join(' ')} />;
 }

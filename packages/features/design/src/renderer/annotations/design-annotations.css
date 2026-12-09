@@ -98,7 +98,7 @@
   background: var(--design-annotation-fill);
   box-shadow: 0 0 0 calc(1px * var(--design-annotation-scale)) light-dark(#ffffff, #1b1b1b), var(--app-shadow-card);
   font-size: calc(var(--design-marker-size) / 2);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

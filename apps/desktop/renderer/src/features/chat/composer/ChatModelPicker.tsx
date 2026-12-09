@@ -67,23 +67,23 @@ export function ChatModelPicker({
     },
     { key: 'thinking-divider', type: 'divider' },
   );
+  const modelMenu = createModelMenu({
+    options, query, translate: t,
+    emptyLabel: t(config ? 'chat.model.noMatch' : 'chat.model.notConfigured'),
+    onSelect: (option, event) => {
+      // Keep the model and its thinking options together until the user finishes choosing.
+      event.preventDefault();
+      if (disabled || !config) return;
+      onSelect(option.provider.id, option.model.id);
+      setQuery('');
+    },
+  });
   items.push({
     key: 'models',
     label: t('chat.model.label'),
     extra: <span className="chat-model-menu__current-model">{modelLabel}</span>,
-    submenuClassName: 'model-picker-menu sd-menu-surface--neutral',
-    submenuInitialFocusRef: searchRef,
-    children: createModelMenu({
-      options, query, onQueryChange: setQuery, searchRef, translate: t,
-      emptyLabel: t(config ? 'chat.model.noMatch' : 'chat.model.notConfigured'),
-      onSelect: (option, event) => {
-        // Keep the model and its thinking options together until the user finishes choosing.
-        event.preventDefault();
-        if (disabled || !config) return;
-        onSelect(option.provider.id, option.model.id);
-        setQuery('');
-      },
-    }),
+    submenuSearch: { inputRef: searchRef, label: t('chat.model.search'), value: query, onChange: setQuery, navigation: modelMenu.navigation },
+    children: modelMenu.items,
   });
 
   return (

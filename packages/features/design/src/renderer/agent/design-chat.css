@@ -33,13 +33,13 @@
   background: var(--app-surface);
 }
 
-.design-chat-sidebar:not([data-fullscreen]) {
-  --design-chat-font-size: calc(var(--app-font-size, 14px) - 1px);
-  font-size: var(--design-chat-font-size);
+.design-chat-sidebar:not([data-fullscreen]),
+.design-chat-sidebar:not([data-fullscreen]) .chat-prompt__input {
+  font-size: var(--app-sidebar-font-size, 13px);
 }
 
-.design-chat-sidebar:not([data-fullscreen]) :is(.chat-markdown, .chat-prompt__input) {
-  font-size: var(--design-chat-font-size);
+.design-chat-sidebar:not([data-fullscreen]) .chat-markdown {
+  font-size: calc(var(--app-markdown-font-size, 14px) - 1px);
 }
 
 .design-chat-sidebar > .desktop-chat-panel--side {
@@ -144,8 +144,8 @@
   border-radius: 6px;
   background: transparent;
   color: var(--app-text-secondary);
-  font-size: var(--design-control-font-size);
-  font-weight: 500;
+  font-size: var(--app-sidebar-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -168,7 +168,7 @@
   --app-menu-item-height: 24px;
   padding: 4px;
   border-radius: var(--app-radius-md);
-  font-size: 13px;
+  font-size: var(--app-sidebar-font-size, 13px);
 }
 
 .design-chat-sidebar__history-menu .sd-select-menu__option {
@@ -218,12 +218,12 @@
   min-height: 34px;
   padding-inline: 10px;
   border-radius: var(--app-radius-md);
-  font-size: 13px;
+  font-size: var(--app-sidebar-font-size, 13px);
   text-align: start;
 }
 
 .design-chat-sidebar__new.sd-button {
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 :is(.design-chat-sidebar__new, .design-chat-sidebar__entry) .sd-button__icon {
@@ -285,7 +285,7 @@
 
 .design-chat-sidebar__entry.sd-button[aria-current='true'] {
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-chat-sidebar__entry[aria-current='true'] .sd-button__icon {

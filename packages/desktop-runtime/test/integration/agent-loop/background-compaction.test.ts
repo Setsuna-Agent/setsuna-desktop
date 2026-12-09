@@ -14,8 +14,17 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 describe('agent loop background compaction', () => {
   it('finishes the foreground answer before generation and installs only at the next sampling boundary', async () => {
     const { loop, store, thread, requests, release, compactionStarted } = await fixture();
+    await store.appendEvent(thread.id, {
+      id: 'form-event', threadId: thread.id, createdAt: thread.createdAt, type: 'message.created', payload: { message: {
+        id: 'form', role: 'user', createdAt: thread.createdAt, content: 'Private form instruction.',
+        userInputReply: { questionMessageId: 'question', resultMessageId: 'answer', modelInput: 'Public form instruction.' },
+      } },
+    });
     await loop.sendTurn(thread.id, { input: 'Continue the task' });
     await compactionStarted;
+    const summaryInput = requests.find((request) => request.usageContext?.source === 'compaction')?.messages.map((message) => message.content).join('\n');
+    expect(summaryInput).toContain('Public form instruction.');
+    expect(summaryInput).not.toContain('Private form instruction.');
     const answered = await store.getThread(thread.id);
     expect(answered?.messages.at(-1)?.content).toBe('Completed answer');
     expect(answered?.activeTurnId).toBeNull();

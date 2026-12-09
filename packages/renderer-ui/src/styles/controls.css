@@ -25,8 +25,8 @@
   background: var(--app-surface);
   color: var(--app-text);
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
   text-decoration: none;
   white-space: nowrap;
@@ -92,7 +92,7 @@
 }
 
 .sd-button--small {
-  font-size: 12px;
+  font-size: calc(var(--app-ui-font-size, 13px) - 1px);
 }
 
 :where(.sd-button--large) {
@@ -108,11 +108,13 @@
 }
 
 .sd-segmented-control {
-  --sd-segment-step: 100%;
+  --sd-segment-gap: 0px;
+  --sd-segment-step: calc(100% + var(--sd-segment-gap));
   position: relative;
   isolation: isolate;
   display: inline-grid;
   grid-template-columns: repeat(var(--sd-segment-count), minmax(0, 1fr));
+  column-gap: var(--sd-segment-gap);
   justify-self: start;
   padding: 2px;
   border-radius: var(--app-radius-sm);
@@ -125,7 +127,7 @@
   position: absolute;
   inset-block: 2px;
   inset-inline-start: 2px;
-  width: calc((100% - 4px) / var(--sd-segment-count));
+  width: calc((100% - 4px - var(--sd-segment-gap) * (var(--sd-segment-count) - 1)) / var(--sd-segment-count));
   border-radius: var(--app-radius-xs);
   background: var(--app-segment-selected-bg);
   box-shadow: var(--app-segment-selected-shadow);
@@ -135,7 +137,7 @@
 }
 
 .sd-segmented-control:dir(rtl) {
-  --sd-segment-step: -100%;
+  --sd-segment-step: calc(-100% - var(--sd-segment-gap));
 }
 
 .sd-segmented-control > .sd-button {
@@ -224,7 +226,7 @@
 
 .sd-field, .sd-textarea {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -343,7 +345,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   color: var(--app-text);
 }
 
@@ -432,7 +434,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .sd-checkbox__native-mark {

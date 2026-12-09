@@ -54,6 +54,7 @@
 
   --font-sans: var(--app-font-family);
   --font-mono: var(--app-code-font-family);
+  --font-weight-medium: var(--app-font-weight, 500);
 
   /* Component geometry follows the host tokens; OS window clipping is separate. */
   --radius-chip: var(--app-radius-xs);

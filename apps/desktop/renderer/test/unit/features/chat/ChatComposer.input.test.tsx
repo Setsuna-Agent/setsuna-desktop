@@ -597,6 +597,25 @@ it.each(['', ' extra'])('replaces old Skill references in a remounted editor whe
   expect(send).toHaveBeenCalledExactlyOnceWith(queued.input, expect.objectContaining({ skillIds: [] }));
 });
 
+it('keeps a form reply in the queue while busy and sends it by its original ID when idle', async () => {
+  const reply: RuntimeQueuedTurnInput = { id: 'form-reply', input: 'Continue with the form response.', createdAt: '',
+    userInputReply: { questionMessageId: 'question', resultMessageId: 'answer' } };
+  const actions: ChatQueuedTurnActions = {
+    deleteQueuedTurnInput: vi.fn(), reorderQueuedTurnInputs: vi.fn(),
+    sendQueuedTurnInputNow: vi.fn(async () => true), retrieveQueuedTurnInput: vi.fn(),
+  };
+  const props = { queuedTurnInputs: [reply], queuedTurnActions: actions };
+  const view = render(<Harness {...props} activeTurnId="running" />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '等待当前轮次结束' }));
+  expect(actions.retrieveQueuedTurnInput).not.toHaveBeenCalled();
+  expect(actions.sendQueuedTurnInputNow).not.toHaveBeenCalled();
+
+  view.rerender(<Harness {...props} activeTurnId={null} />);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '立即发送' })); });
+  expect(actions.sendQueuedTurnInputNow).toHaveBeenCalledExactlyOnceWith(reply.id);
+});
+
 it('waits for queue retrieval before sending through the active-turn footer or keyboard', async () => {
   const queued: RuntimeQueuedTurnInput = { id: 'queued-1', input: 'Retrieved draft', createdAt: '' };
   let resolveRetrieve!: (input: RuntimeQueuedTurnInput) => void;

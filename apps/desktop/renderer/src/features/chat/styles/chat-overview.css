@@ -1,6 +1,6 @@
 .chat-conversation-overview {
   position: absolute;
-  top: 10px;
+  top: 4px;
   right: 10px;
   z-index: 8;
   max-width: min(var(--chat-overview-panel-width, 284px), calc(100% - 20px));
@@ -73,7 +73,7 @@
   min-height: 22px;
   padding: 0 0 0 10px;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -104,7 +104,7 @@
   color: var(--app-text);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   text-align: left;
 }
@@ -157,7 +157,7 @@
 
 .chat-conversation-overview-panel__label {
   color: var(--app-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-conversation-overview-panel__plan-popover {
@@ -176,7 +176,7 @@
   margin: 0 6px 2px;
   color: var(--app-text-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-conversation-overview-panel__artifacts > div {
@@ -230,7 +230,7 @@
   min-width: 0;
   overflow: hidden;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -316,8 +316,8 @@
   gap: 7px;
   min-height: 22px;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 

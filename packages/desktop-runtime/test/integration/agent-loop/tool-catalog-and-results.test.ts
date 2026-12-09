@@ -198,12 +198,15 @@ describe('agent loop tool catalog and stored results', () => {
     expect(pages.map(pageContent).join('')).toBe(original);
   });
 
-  it.each(['projection', 'compaction'] as const)('preserves original evidence after %s and subsequent quota eviction', async mode => {
+  it.each([
+    { windowTokens: 128_000, shouldCompact: false },
+    { windowTokens: 64_000, shouldCompact: true },
+  ])('retains tool evidence across quota eviction and applies the $windowTokens-token window budget', async ({ windowTokens, shouldCompact }) => {
     const ids = new RandomIdGenerator();
     const dataDir = await mkDataDir();
     const threadStore = createTestThreadStore(dataDir, systemClock, ids);
-    const thread = await threadStore.createThread({ title: 'Evicted working-set evidence' });
-    const resultBytes = mode === 'compaction' ? 32_000 : 16_000;
+    const thread = await threadStore.createThread({ title: 'Stored tool evidence' });
+    const resultBytes = 16_000;
     const toolResultStore = new FileToolResultStore(dataDir, resultBytes, 12 * resultBytes);
     const originals: RuntimeMessage[] = [];
     for (let index = 0; index < 12; index++) {
@@ -225,7 +228,7 @@ describe('agent loop tool catalog and stored results', () => {
     const requests: ModelRequest[] = [];
     const compactionRequests: ModelRequest[] = [];
     const loop = new AgentLoop({ ids, threadStore, toolResultStore, clock: systemClock, eventBus: new InMemoryEventBus(),
-      configStore: mode === 'compaction' ? new ContextWindowConfigStore(32_000) : undefined,
+      configStore: new ContextWindowConfigStore(windowTokens),
       toolHost: { listTools: async () => [{ name: 'read_file', description: 'Read evidence', inputSchema: { type: 'object' } }],
         runTool: async () => ({ content: 'New evidence: '.padEnd(resultBytes, 'y') }) },
       modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
@@ -248,11 +251,8 @@ describe('agent loop tool catalog and stored results', () => {
     await loop.sendTurn(thread.id, { input: 'Inspect one more result and compare it with the earliest evidence.' });
     expect(requests).toHaveLength(2);
     expect(await toolResultStore.read(thread.id, 'result_00', 0, 1)).toBeNull();
-    if (mode === 'projection') {
-      expect(requests[0].messages.find(message => message.id === originals[0].id)?.content).toContain('[Stored tool observation]');
-      expect(requests[1].messages.find(message => message.id === originals[0].id)).toMatchObject(originals[0]);
-    } else {
-      expect(compactionRequests.some(request => request.messages.some(message => message.content.includes('[Stored tool observation]')))).toBe(false);
+    if (shouldCompact) {
+      expect(requests[0].messages.some(message => message.contextCompaction)).toBe(true);
       const source = compactionRequests.map(request => request.messages[1]!.content
         .split('<untrusted_older_history>\n')[1]!.split('\n</untrusted_older_history>')[0]).join('');
       expect(source).toContain(originals[0]!.content);
@@ -261,12 +261,18 @@ describe('agent loop tool catalog and stored results', () => {
       for (const event of compactions) {
         expect(event.payload.messages.find(message => message.id === originals[0].id)).toMatchObject(originals[0]);
       }
+    } else {
+      expect(compactionRequests).toHaveLength(0);
+      for (const request of requests) {
+        expect(request.messages.filter(message => message.role === 'tool').slice(0, originals.length)).toMatchObject(originals);
+      }
     }
     await loop.shutdown();
     await threadStore.close();
     const restoredStore = createTestThreadStore(dataDir, systemClock, ids);
     const saved = await restoredStore.getThread(thread.id);
     for (const original of originals) expect(saved?.messages.find(message => message.id === original.id)).toMatchObject(original);
+    await restoredStore.close();
   });
 
   it('persists current-turn evidence during compaction even when sampling snapshots cannot be read', async () => {
@@ -284,7 +290,6 @@ describe('agent loop tool catalog and stored results', () => {
         runTool: async (_name, args) => ({ content: originals[(args as { index: number }).index] }) },
       modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
         if (request.messages.some(message => message.id === 'context_compaction_system')) {
-          expect(request.messages.some(message => message.content.includes('[Stored tool observation]'))).toBe(false);
           summarySources.push(request.messages[1]!.content.split('<untrusted_older_history>\n')[1]!.split('\n</untrusted_older_history>')[0]!);
           yield { type: 'text_delta', text: JSON.stringify({ summary: 'Inspected the requested evidence.', decisions: [], open_items: [] }) };
           yield { type: 'done', finishReason: 'stop' };

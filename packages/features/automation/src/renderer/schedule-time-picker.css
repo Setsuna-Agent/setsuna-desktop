@@ -3,7 +3,7 @@
   align-items: center;
   width: 100%;
   min-width: 0;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   font-variant-numeric: tabular-nums;
 }
 

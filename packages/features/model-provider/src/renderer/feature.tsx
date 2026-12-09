@@ -39,10 +39,8 @@ export const modelProviderRendererFeature = defineRendererFeature({
         location: 'settings',
         navigationGroupId: 'models-and-usage',
         order: 100,
-        layout: 'wide',
         pageHeading: 'view',
         titleKey: 'feature.modelProvider.title',
-        descriptionKey: 'feature.modelProvider.description',
         icon: HardDrive,
         render: ({ translate, ui }) => (
           <ModelProviderSettingsView

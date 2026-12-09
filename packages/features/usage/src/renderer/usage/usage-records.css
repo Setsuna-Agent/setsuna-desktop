@@ -16,7 +16,7 @@
   background: var(--app-surface-subtle);
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-settings-panel .settings-usage-records .sd-table__content td {
@@ -64,7 +64,7 @@
 .desktop-settings-panel .settings-usage-records__identity strong {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -94,8 +94,8 @@
 }
 
 .desktop-settings-panel .settings-usage-records__total {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .desktop-settings-panel .settings-usage-records__result {

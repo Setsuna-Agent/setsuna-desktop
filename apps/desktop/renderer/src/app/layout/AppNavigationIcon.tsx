@@ -1,4 +1,4 @@
-import { Blocks, Clock3, createLucideIcon, Home, Settings, SwatchBook } from 'lucide-react';
+import { Blocks, createLucideIcon, Home, Settings, SwatchBook } from 'lucide-react';
 
 // One path joins the arrowhead to the branch so its tip can reach toward the target commit.
 const PullRequestShortcutIcon = createLucideIcon('PullRequestShortcut', [
@@ -8,11 +8,17 @@ const PullRequestShortcutIcon = createLucideIcon('PullRequestShortcut', [
   ['path', { d: 'M19 15V8a2 2 0 0 0-2-2H12 M15 3L12 6L15 9', className: 'app-navigation-pr__arrow', key: 'arrow' }],
 ]);
 
+const AutomationShortcutIcon = createLucideIcon('AutomationShortcut', [
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'face' }],
+  ['path', { d: 'M12 12V6', className: 'app-navigation-clock__minute-hand', key: 'minute' }],
+  ['path', { d: 'M12 12h4.5', className: 'app-navigation-clock__hour-hand', key: 'hour' }],
+]);
+
 const outlineIcons = {
   chat: Home,
   design: SwatchBook,
   'pull-requests': PullRequestShortcutIcon,
-  automation: Clock3,
+  automation: AutomationShortcutIcon,
   capabilities: Blocks,
   settings: Settings,
 };

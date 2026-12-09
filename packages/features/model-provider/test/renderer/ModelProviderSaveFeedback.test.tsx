@@ -5,9 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { ModelProviderSettingsState } from '../../src/contracts/index.js';
 import { ModelProviderRendererProvider } from '../../src/renderer/context.js';
 import { ModelProviderSaveFeedback } from '../../src/renderer/ModelProviderSaveFeedback.js';
-import { ModelProviderSettingsView } from '../../src/renderer/ModelProviderSettingsView.js';
 import { ModelProviderRendererStateService } from '../../src/renderer/service.js';
-import { clientFixture, deferred, stateFromInput, testUi, translate } from './settings-test-support.js';
+import { ModelProviderTestPage, clientFixture, deferred, stateFromInput, translate } from './settings-test-support.js';
 
 afterEach(cleanup);
 
@@ -18,8 +17,7 @@ it('retains failed changes after leaving settings and retries them without publi
   const initial = await service.refresh();
   const tree = (settings: boolean) => <ModelProviderRendererProvider service={service}><ToastProvider>
     <ModelProviderSaveFeedback translate={translate} />
-    {settings ? <ModelProviderSettingsView service={service} translate={translate} ui={testUi}
-      host={{ BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null }} /> : null}
+    {settings ? <ModelProviderTestPage service={service} /> : null}
   </ToastProvider></ModelProviderRendererProvider>;
   const view = render(tree(true));
   const edited = { ...initial, providers: initial.providers.map((provider) => ({ ...provider, name: 'Unsaved provider' })) };

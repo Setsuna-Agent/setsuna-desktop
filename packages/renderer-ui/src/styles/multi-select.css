@@ -60,7 +60,7 @@
   min-height: 32px;
   padding: 6px 8px;
   border-radius: var(--app-menu-item-radius);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .sd-multi-select-menu__option:not(.is-disabled):is(:hover, :focus-within) {

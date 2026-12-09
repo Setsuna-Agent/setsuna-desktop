@@ -7,7 +7,7 @@
   background: var(--app-surface);
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
   white-space: nowrap;
 }
@@ -28,7 +28,7 @@
   padding: 4px;
   border-radius: var(--app-radius-group);
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }

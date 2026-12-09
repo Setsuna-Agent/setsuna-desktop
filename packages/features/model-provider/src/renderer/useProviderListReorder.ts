@@ -6,7 +6,7 @@ const PROVIDER_DRAG_TYPE = 'application/x-setsuna-model-provider';
 type DropTarget = { id: string; position: 'before' | 'after' };
 type ProviderDrag = { id: string; orderKey: string; target: DropTarget | null };
 
-export function useProviderRailReorder({ providers, visibleProviders, onReorder }: {
+export function useProviderListReorder({ providers, visibleProviders, onReorder }: {
   providers: readonly ProviderConfigState[];
   visibleProviders: readonly ProviderConfigState[];
   onReorder(providers: ProviderConfigState[]): void;

@@ -1,9 +1,15 @@
+import { createHash } from 'node:crypto';
+import { extractWWWAuthenticateParams } from '@modelcontextprotocol/sdk/client/auth.js';
 import { mcpDeviceOAuthProvider } from './mcp-device-oauth-provider.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { RuntimeMcpServerInput } from '@setsuna-desktop/contracts';
 import type { McpNetworkEnvironment } from '../../../contracts/control.js';
 import type { McpOAuthCoordinator } from './mcp-oauth-coordinator.js';
+
+const DEFAULT_TIMEOUT_MS = 120_000;
+const MIN_TIMEOUT_MS = 1_000;
+const MAX_TIMEOUT_MS = 30 * 60 * 1000;
 
 const RESERVED_HTTP_HEADERS = new Set([
   'accept',
@@ -14,6 +20,7 @@ const RESERVED_HTTP_HEADERS = new Set([
 ]);
 
 export type ManagedMcpTransport = StdioClientTransport | StreamableHTTPClientTransport;
+export type McpOAuthChallenge = ReturnType<typeof extractWWWAuthenticateParams>;
 export type FetchImpl = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export async function createMcpTransport(
@@ -21,6 +28,8 @@ export async function createMcpTransport(
   oauth: McpOAuthCoordinator,
   fetchImpl: FetchImpl,
   resolveNetworkEnvironment: () => Promise<McpNetworkEnvironment>,
+  useOAuth: boolean,
+  onAuthRequired: (challenge: McpOAuthChallenge) => void,
 ): Promise<ManagedMcpTransport> {
   if (normalizedMcpTransport(server) === 'stdio') {
     const command = server.command?.trim();
@@ -43,11 +52,21 @@ export async function createMcpTransport(
   }
   const headers = resolvedMcpHttpHeaders(server);
   const hasAuthorization = Object.keys(headers).some((name) => name.toLowerCase() === 'authorization');
-  const deviceProvider = mcpDeviceOAuthProvider(server);
+  const oauthEnabled = useOAuth && !hasAuthorization;
+  const deviceProvider = oauthEnabled && mcpDeviceOAuthProvider(server);
+  const send = !oauthEnabled ? fetchImpl : deviceProvider ? oauth.deviceFetchFor(server) : oauth.fetchFor(server.key);
   return new StreamableHTTPClientTransport(url, {
     requestInit: { headers },
-    fetch: hasAuthorization ? fetchImpl : deviceProvider ? oauth.deviceFetchFor(server) : oauth.fetchFor(server.key),
-    ...(!hasAuthorization && !deviceProvider ? { authProvider: oauth.providerFor(server) } : {}),
+    fetch: async (input, init) => {
+      const response = await send(input, init);
+      // Capture the MCP endpoint's challenge before the SDK handles OAuth discovery.
+      if (!hasAuthorization && (response.status === 401 || response.status === 403) && init?.method === 'POST' && String(input) === url.href) {
+        const challenge = extractWWWAuthenticateParams(response);
+        if (response.status === 401 || challenge.error === 'insufficient_scope') onAuthRequired(challenge);
+      }
+      return response;
+    },
+    ...(oauthEnabled && !deviceProvider ? { authProvider: oauth.providerFor(server) } : {}),
     reconnectionOptions: {
       initialReconnectionDelay: 500,
       maxReconnectionDelay: 10_000,
@@ -109,6 +128,41 @@ export function resolvedMcpHttpHeaders(server: RuntimeMcpServerInput): Record<st
 export function normalizedMcpTransport(server: RuntimeMcpServerInput): 'stdio' | 'streamableHttp' {
   if (server.transport === 'stdio' || server.transport === 'streamableHttp') return server.transport;
   return server.command ? 'stdio' : 'streamableHttp';
+}
+
+export function connectionFingerprint(server: RuntimeMcpServerInput): string {
+  // In-memory cache identity for detecting configuration changes, never a stored password verifier.
+  const connectionConfig = {
+    transport: normalizedMcpTransport(server),
+    command: server.command?.trim(),
+    args: server.args ?? [],
+    cwd: server.cwd?.trim(),
+    url: server.url?.trim(),
+    env: server.env ?? {},
+    headers: normalizedMcpTransport(server) === 'streamableHttp' ? resolvedMcpHttpHeaders(server) : {},
+    timeoutMs: timeoutMilliseconds(server.timeoutMs),
+    startupTimeoutMs: timeoutMilliseconds(server.startupTimeoutMs),
+    toolTimeoutMs: timeoutMilliseconds(server.toolTimeoutMs),
+    oauthClientId: server.oauthClientId,
+    oauthResource: server.oauthResource,
+  };
+  return createHash('sha256').update(stableJson(connectionConfig)).digest('hex');
+}
+
+export function timeoutMilliseconds(value: number | undefined): number {
+  const timeout = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_TIMEOUT_MS;
+  return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(timeout)));
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
 }
 
 function sameExecutable(left: string, right: string): boolean {

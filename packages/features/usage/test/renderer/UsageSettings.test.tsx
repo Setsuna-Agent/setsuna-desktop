@@ -115,7 +115,9 @@ describe('UsageSettings', () => {
       providers: [],
       usage: Object.keys(input).length
         ? usageResponse(42)
-        : usageResponse(100, [usageDay(localDateKey(new Date()), 100)], [], [usageDay('Provider A', 100)], [usageDay('model-a', 100)]),
+        : usageResponse(100, [usageDay(localDateKey(new Date()), 100)], [],
+          [usageDay('Provider B', 70), usageDay('Provider A', 30)],
+          [usageDay('model-b', 70), usageDay('model-a', 30)]),
     }));
     const service = usageService(query);
     render(
@@ -139,17 +141,26 @@ describe('UsageSettings', () => {
     expect(activeDays()).toBe('1 天');
     expect(screen.getAllByText('过去 4 小时').length).toBeGreaterThan(0);
 
-    // 厂商与模型在已选时段上叠加；选项来自全量分桶，选中后其他选项仍可见。
-    await user.selectOptions(screen.getByRole('combobox', { name: '厂商' }), 'Provider A');
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'model-a');
+    // 搜索只筛选候选项，选择后才在已选时段上叠加用量筛选。
+    await user.click(screen.getByRole('button', { name: '厂商' }));
+    await user.type(await screen.findByRole('textbox', { name: '搜索厂商' }), ' PROVIDER A ');
+    expect(screen.queryByRole('menuitem', { name: 'Provider B' })).toBeNull();
+    expect(query).toHaveBeenCalledTimes(2);
+    await user.keyboard('{Enter}');
+
+    await user.click(screen.getByRole('button', { name: '模型' }));
+    await user.type(await screen.findByRole('textbox', { name: '搜索模型' }), 'MODEL-A');
+    expect(screen.queryByRole('menuitem', { name: 'model-b' })).toBeNull();
+    expect(query).toHaveBeenCalledTimes(3);
+    await user.click(screen.getByRole('menuitem', { name: 'model-a' }));
     await waitFor(() => expect(query).toHaveBeenCalledTimes(4));
     expect(query.mock.calls[3][0]).toMatchObject({ provider: 'Provider A', model: 'model-a' });
     expect(query.mock.calls[3][0].from).toBeTruthy();
 
     // 全部清空后回到基线快照，最后一步不再发起查询。
     await user.selectOptions(screen.getByRole('combobox', { name: '统计时段' }), 'all');
-    await user.selectOptions(screen.getByRole('combobox', { name: '厂商' }), '');
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), '');
+    await chooseUsageFilterOption(user, '厂商', '全部厂商');
+    await chooseUsageFilterOption(user, '模型', '全部模型');
     expect((await screen.findAllByText('100')).length).toBeGreaterThan(0);
     expect(query).toHaveBeenCalledTimes(6);
   });
@@ -172,8 +183,8 @@ describe('UsageSettings', () => {
     ));
 
     await user.selectOptions(screen.getByRole('combobox', { name: '统计时段' }), '7d');
-    await user.selectOptions(screen.getByRole('combobox', { name: '厂商' }), 'Provider A');
-    await user.selectOptions(screen.getByRole('combobox', { name: '模型' }), 'model-a');
+    await chooseUsageFilterOption(user, '厂商', 'Provider A');
+    await chooseUsageFilterOption(user, '模型', 'model-a');
 
     expect(onQueryUsage).toHaveBeenCalledTimes(3);
     const query = onQueryUsage.mock.calls[2][0];
@@ -187,8 +198,8 @@ describe('UsageSettings', () => {
     expect(screen.queryByText('64')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '统计时段' }).value).toBe('7d');
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '厂商' }).value).toBe('Provider A');
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '模型' }).value).toBe('model-a');
+    expect(screen.getByRole('button', { name: '厂商' }).textContent).toBe('Provider A');
+    expect(screen.getByRole('button', { name: '模型' }).textContent).toBe('model-a');
   });
 
   it('keeps the base provider catalog when filtered queries omit it', async () => {
@@ -346,6 +357,11 @@ function usageResponse(
       byModel,
     },
   };
+}
+
+async function chooseUsageFilterOption(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(screen.getByRole('button', { name: label }));
+  await user.click(await screen.findByRole('menuitem', { name: option }));
 }
 
 function usageRecord(index: number, model = `model-${index}`): RuntimeUsageRecord {

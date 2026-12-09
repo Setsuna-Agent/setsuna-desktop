@@ -1,16 +1,7 @@
-.desktop-settings-panel .renderer-plugin-inspector {
-  margin-top: 0;
-}
-
-.desktop-settings-panel .renderer-plugin-inspector[open] {
-  padding-bottom: 0;
-}
-
 .renderer-plugin-inspector__body {
   display: grid;
   min-width: 0;
   gap: 10px;
-  margin: 0 10px 10px;
 }
 
 .renderer-plugin-inspector__toolbar {

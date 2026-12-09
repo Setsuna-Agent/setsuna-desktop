@@ -39,7 +39,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   box-shadow: none;
 }
 

@@ -14,7 +14,9 @@
 
 Skill 列表、详情、命令菜单和聊天引用统一通过 `shared/ui/SkillIcon` 展示固定的魔杖图标，插件来源的 Skill 也沿用同一图标。`SettingsViewUi.SkillIcon` 只接收尺寸变体和样式类名，不接收 Skill 或插件元数据。
 
-插件默认头像与内置应用复用 `shared/ui/IconAvatar` 的线条图标和尺寸变体。默认图案继承所在控件的文字颜色，背景透明。显式选用彩色的图标在列表、详情与编辑器带同色浅底，在应用导航中显示彩色线条。应用图标尺寸和描边与内置导航一致。`plugin-icon-presets.ts` 集中维护内置插件的图标与配色，未知插件使用继承文字色的 Box 图标。用户的插件图标覆盖优先于插件提供的图片和默认图标。未覆盖时，设置页使用已有内置应用的头像回退。
+插件、Skill 和 MCP 在目录主区和详情使用 `plugin-icons.css` 的纯白底。侧栏、菜单、应用导航和聊天引用中的图标使用透明底。线条采用浅亮色，Skill 使用亮紫色，MCP 使用亮蓝色。插件图片优先使用浅色主题图稿，侧栏功能入口图标使用中性色。
+
+插件默认头像与内置应用复用 `shared/ui/IconAvatar` 的线条图标和尺寸变体。`plugin-icon-presets.ts` 集中维护内置插件的图标与配色，未知插件使用紫色的 Box 图标。用户的插件图标覆盖优先于插件提供的图片和默认图标。未覆盖时，设置页使用已有内置应用的头像回退，并优先使用该应用选择的颜色。
 
 已安装插件的详情页图标可点击编辑，复用 `shared/ui/icon-avatars/` 的图库、配色与图片上传控件，编辑器按需加载。`shared/preferences/pluginIconAppearance.ts` 按稳定插件 ID 保存本机偏好，`PluginIcon` 统一订阅同窗口通知及跨窗口 storage 事件，因此目录、聊天引用与工具归属图标同步更新。插件覆盖与内置应用按页面保存的外观相互独立；保存、取消和恢复默认不修改 Bundle、信任哈希或业务数据，插件更新也不会覆盖用户选择。
 
@@ -43,6 +45,8 @@ Skill 列表、详情、命令菜单和聊天引用统一通过 `shared/ui/Skill
 | 设置表单和模型选择 | `SettingsViewUi.PageLayout` 提供导航，`SelectField`、`MultiSelectField` 和 `ModelPicker` 接收受控值。候选范围、字段校验和保存归各功能。 |
 | 文件树、面包屑与工具栏 | `FileTreeSurface`、`FileTreeRow`、`FilePathBreadcrumb` 与 [panel-toolbar.css](../../../packages/renderer-ui/src/styles/panel-toolbar.css) 提供展示和键盘交互。目录加载、选择、拖放和 Git 操作由对应 Feature 维护。 |
 | Markdown 与图表 | `DocumentMarkdown` 提供工作区和 SDK 的通用排版，聊天持有流式块与文件动作。`MermaidDiagram` 按需串行渲染并丢弃过期结果；采用 strict 模式，SVG 以图片显示。HTML 导出复用同一渲染器。 |
+
+厂商和模型选择共用 `Dropdown` 的搜索框、滚动列表与键盘交互。滚动条使用菜单右侧留白，搜索框与列表行共用内容宽度。各功能提供候选项和筛选规则，设置页的模型字段通过 `SettingsViewUi.ModelPicker` 接入。
 
 共用样式读取宿主 token，OpenUI 通过 [openui-theme.ts](../../../packages/renderer-ui/src/openui-theme.ts) 映射基础字号和字体。页面缩放已处理应用密度，组件无需再乘一次比例。控件用法、反馈和无障碍约定见[界面设计规范](../../design.md)。
 

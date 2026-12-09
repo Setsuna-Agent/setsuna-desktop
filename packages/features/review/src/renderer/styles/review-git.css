@@ -37,7 +37,7 @@
 }
 
 .chat-git-commit-popover__message::placeholder {
-  color: color-mix(in srgb, var(--app-text-muted) 78%, transparent);
+  color: var(--app-text-subtle);
 }
 
 .chat-git-commit-branch-menu__label {
@@ -60,7 +60,7 @@
   color: var(--app-text);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   text-align: left;
 }
 
@@ -165,7 +165,7 @@
   color: var(--app-text-muted);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .chat-git-commit-popover__branch:not(:disabled):is(:hover, [data-overlay-open]) {
@@ -187,7 +187,7 @@
   gap: 8px;
   min-height: 26px;
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -212,7 +212,7 @@
   color: var(--app-text);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   text-align: left;
 }
 
@@ -274,8 +274,8 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .git-settings__model-row,
@@ -285,7 +285,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .git-settings__model-row > :last-child {

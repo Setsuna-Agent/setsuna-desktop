@@ -9,21 +9,22 @@
   font-feature-settings: 'kern';
   font-kerning: normal;
   font-optical-sizing: auto;
-  font-size: var(--app-font-size, 14px);
+  font-size: var(--app-markdown-font-size, 14px);
   font-weight: var(--app-font-weight);
-  line-height: 1.72;
+  line-height: 1.65;
+  letter-spacing: -0.015em;
   overflow-wrap: break-word;
   text-rendering: optimizeLegibility;
 }
 
 .chat-markdown :where(p, ul, ol, blockquote, pre) {
-  margin: 0 0 var(--chat-markdown-block-gap, 0.9em);
+  margin: 0 0 var(--chat-markdown-block-gap, 0.8em);
 }
 
 .chat-markdown :where(h1, h2, h3, h4, h5, h6) {
   margin: 1.45em 0 0.58em;
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 1.35;
   letter-spacing: -0.012em;
 }
@@ -48,7 +49,7 @@
 
 .chat-markdown :where(strong, b) {
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .chat-markdown :where(ul, ol) {
@@ -70,7 +71,7 @@
 
 .chat-markdown :where(ol > li)::marker {
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .chat-markdown :where(ul > li)::marker {
@@ -102,12 +103,12 @@
 .chat-markdown .sd-markdown-alert__title {
   margin-bottom: 0.35em;
   color: var(--sd-markdown-alert-color);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 /* Collapsible HTML blocks keep inline summary text and draw a chevron in the hanging indent. */
 .chat-markdown details {
-  margin: 0 0 var(--chat-markdown-block-gap, 0.9em);
+  margin: 0 0 var(--chat-markdown-block-gap, 0.8em);
   padding-left: 1.15em;
 }
 
@@ -181,6 +182,10 @@
   text-decoration-color: currentColor;
 }
 
+.chat-markdown :where(pre, code, .katex) {
+  letter-spacing: normal;
+}
+
 .chat-markdown code:not(pre code) {
   padding: 0.14em 0.4em;
   border: 0;
@@ -248,7 +253,7 @@
   border-bottom: 1px solid color-mix(in srgb, var(--app-border) 86%, transparent);
   color: var(--app-text);
   background: transparent;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   text-align: left;
   white-space: nowrap;
 }

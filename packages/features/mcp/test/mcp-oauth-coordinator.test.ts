@@ -3,7 +3,9 @@ import { FeatureOperationCancelledError } from '@setsuna-desktop/feature-core/st
 import { describe, expect, it, vi } from 'vitest';
 import { McpOAuthCoordinator, McpOAuthLoginRequiredError } from '../src/runtime/adapters/sdk/mcp-oauth-coordinator.js';
 import { SdkMcpConnectionManager } from '../src/runtime/adapters/sdk/sdk-mcp-connection-manager.js';
-import { InMemoryMcpHost } from './support/in-memory-mcp-host.js';
+import { SdkMcpProtocolAdapter } from '../src/runtime/adapters/sdk/sdk-mcp-protocol-adapter.js';
+import { McpControlService } from '../src/runtime/mcp-control-service.js';
+import { InMemoryMcpHost, InMemoryMcpStore } from './support/in-memory-mcp-host.js';
 
 
 function createCoordinator(
@@ -14,14 +16,109 @@ function createCoordinator(
   return new McpOAuthCoordinator(host, (url) => host.openExternal(url), now, fetchImpl);
 }
 
-function createManager(host: InMemoryMcpHost): SdkMcpConnectionManager {
+function createManager(host: InMemoryMcpHost, fetchImpl?: typeof globalThis.fetch): SdkMcpConnectionManager {
   return new SdkMcpConnectionManager({
     credentials: host,
     openExternal: (url) => host.openExternal(url),
+    fetchImpl,
   });
 }
 
 describe('McpOAuthCoordinator', () => {
+  it('connects to public HTTP MCP and saves its tools without starting OAuth', async () => {
+    const fixture = await createOAuthServer({ requireAuthorization: false });
+    const host = new InMemoryMcpHost();
+    const manager = createManager(host);
+    const store = new InMemoryMcpStore([{ key: 'docs', transport: 'streamableHttp', url: `${fixture.baseUrl}/mcp` }]);
+    const control = new McpControlService(store, new SdkMcpProtocolAdapter(manager));
+
+    try {
+      await expect(control.authStatus('docs')).resolves.toEqual({ status: 'unknown' });
+      expect(fixture.requests).toEqual([]);
+      await control.login('docs');
+      await expect(control.listServers({ includeAuthStatus: true })).resolves.toMatchObject({
+        servers: [{ key: 'docs', authStatus: 'unsupported', tools: [{ name: 'search_docs' }] }],
+      });
+      expect(new Set(fixture.requests)).toEqual(new Set(['/mcp']));
+      expect(host.openedUrls).toEqual([]);
+    } finally {
+      await manager.shutdown();
+      await fixture.close();
+    }
+  });
+
+  it.each([404, 403])('reports HTTP %s without a login challenge or exposing the endpoint body', async (status) => {
+    const host = new InMemoryMcpHost();
+    const fetch = vi.fn(async () => new Response('<!DOCTYPE html><title>Denied</title>', {
+      status, headers: { 'WWW-Authenticate': 'Bearer error="access_denied"' },
+    }));
+    const manager = createManager(host, fetch);
+    try {
+      await expect(manager.login({ key: 'docs', url: 'https://example.com/mcp' }))
+        .rejects.toMatchObject({ message: `MCP connection failed (HTTP ${status}).` });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(host.openedUrls).toEqual([]);
+    } finally {
+      await manager.shutdown();
+    }
+  });
+
+  it.each([undefined, 'docs:read'])('can authorize a publicly listed tool on reconnect (required scope %s)', async (requiredScope) => {
+    const fixture = await createOAuthServer({ requireAuthorization: 'tools/call', requiredScope });
+    const host = new AutoCallbackNativeBridge();
+    const manager = createManager(host);
+    const server = { key: 'docs', url: `${fixture.baseUrl}/mcp` };
+    const context = { scopeId: 'thread:docs' };
+    try {
+      await manager.login(server);
+      await expect(manager.callTool(server, 'search_docs', {}, context)).rejects.toThrow();
+      expect(host.openedUrls).toHaveLength(0);
+      await expect(manager.authStatus(server)).resolves.toMatchObject({ status: 'notLoggedIn' });
+
+      await manager.login(server);
+      expect(host.openedUrls).toHaveLength(1);
+      if (requiredScope) expect(new URL(host.openedUrls[0]!).searchParams.get('scope')).toBe(requiredScope);
+      await expect(manager.callTool(server, 'search_docs', {}, context)).resolves.toMatchObject({
+        content: [{ type: 'text', text: 'Private document' }], isError: false,
+      });
+    } finally {
+      await manager.shutdown();
+      await fixture.close();
+    }
+  });
+
+  it('requests new consent for a protected tool even when the old authorization can be refreshed', async () => {
+    const fixture = await createOAuthServer({ requireAuthorization: 'tools/call', requiredScope: 'docs:write' });
+    const host = new AutoCallbackNativeBridge();
+    const server = { key: 'docs', url: `${fixture.baseUrl}/mcp` };
+    const context = { scopeId: 'thread:docs' };
+    const oldGrant = { access_token: 'read-only', refresh_token: 'refresh-read', token_type: 'Bearer', scope: 'docs:read' };
+    const manager = createManager(host, async (input, init) => {
+      const grant = new URLSearchParams(String(init?.body)).get('grant_type');
+      if (String(input) === `${fixture.baseUrl}/token` && grant === 'refresh_token') return Response.json(oldGrant);
+      return globalThis.fetch(input, init);
+    });
+    try {
+      const provider = createCoordinator(host).providerFor(server);
+      await provider.saveTokens({ ...oldGrant, issuer: fixture.baseUrl });
+      await expect(manager.listTools(server, context)).resolves.toMatchObject([{ name: 'search_docs' }]);
+      await expect(manager.callTool(server, 'search_docs', {}, context)).rejects.toThrow();
+      expect(host.openedUrls).toHaveLength(0);
+
+      vi.spyOn(host, 'openExternal').mockRejectedValueOnce(new Error('User closed authorization.'));
+      await expect(manager.login(server)).rejects.toThrow('User closed authorization.');
+      await expect(provider.tokens()).resolves.toMatchObject(oldGrant);
+      await manager.login(server);
+      expect(new URL(host.openedUrls[0]!).searchParams.get('scope')).toBe('docs:write');
+      await expect(manager.callTool(server, 'search_docs', {}, context)).resolves.toMatchObject({
+        content: [{ type: 'text', text: 'Private document' }], isError: false,
+      });
+    } finally {
+      await manager.shutdown();
+      await fixture.close();
+    }
+  });
+
   it('reports authentication failures but does not retain a cancelled retry as an auth error', async () => {
     const oauthServer = await createOAuthServer();
     const host = new InMemoryMcpHost();
@@ -111,8 +208,11 @@ describe('McpOAuthCoordinator', () => {
       .rejects.toBeInstanceOf(McpOAuthLoginRequiredError);
   });
 
-  it('registers a URL-only OAuth client on login and authenticates MCP connections', async () => {
-    const oauthServer = await createOAuthServer();
+  it.each([
+    { requireAuthorization: true as const, requiredScope: undefined },
+    { requireAuthorization: 'tools/list' as const, requiredScope: 'docs:list' },
+  ])('authorizes a URL-only server during anonymous discovery ($requireAuthorization)', async (options) => {
+    const oauthServer = await createOAuthServer(options);
     const nativeBridge = new AutoCallbackNativeBridge();
     const manager = createManager(nativeBridge);
     const server = {
@@ -132,7 +232,12 @@ describe('McpOAuthCoordinator', () => {
         token_endpoint_auth_method: 'none',
         redirect_uris: [expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback$/u)],
       })]);
-      expect(new URL(nativeBridge.openedUrls[0]).searchParams.get('client_id')).toBe('setsuna-dynamic-client');
+      const authorization = new URL(nativeBridge.openedUrls[0]).searchParams;
+      expect(authorization.get('client_id')).toBe('setsuna-dynamic-client');
+      if (options.requiredScope) {
+        expect(authorization.get('scope')).toBe(options.requiredScope);
+        expect(oauthServer.requests).toContain('/docs/resource-metadata');
+      }
       await expect(manager.listTools(server, { scopeId: 'thread:test' })).resolves.toMatchObject([
         { name: 'search_docs' },
       ]);
@@ -203,7 +308,10 @@ class AutoCallbackNativeBridge extends InMemoryMcpHost {
   }
 }
 
-async function createOAuthServer() {
+async function createOAuthServer({ requireAuthorization = true, requiredScope }: {
+  requireAuthorization?: boolean | 'tools/call' | 'tools/list';
+  requiredScope?: string;
+} = {}) {
   let baseUrl = '';
   const requests: string[] = [];
   const registrations: Record<string, unknown>[] = [];
@@ -211,9 +319,13 @@ async function createOAuthServer() {
     const url = new URL(request.url ?? '/', baseUrl || 'http://127.0.0.1');
     requests.push(url.pathname);
     if (url.pathname === '/mcp') {
-      if (request.headers.authorization !== 'Bearer access-token') {
-        response.writeHead(401, {
-          'WWW-Authenticate': `Bearer resource_metadata="${baseUrl}/.well-known/oauth-protected-resource/mcp"`,
+      const message: { id?: string | number; method?: string; params?: { protocolVersion?: string } } =
+        request.method === 'POST' ? JSON.parse(await requestText(request)) : {};
+      if ((requireAuthorization === true || requireAuthorization === message.method) && request.headers.authorization !== 'Bearer access-token') {
+        response.writeHead(requiredScope ? 403 : 401, {
+          'WWW-Authenticate': requiredScope
+            ? `Bearer error="insufficient_scope", scope="${requiredScope}", resource_metadata="${baseUrl}/docs/resource-metadata"`
+            : `Bearer resource_metadata="${baseUrl}/.well-known/oauth-protected-resource/mcp"`,
         });
         response.end();
         return;
@@ -228,7 +340,10 @@ async function createOAuthServer() {
         response.end();
         return;
       }
-      const message = JSON.parse(await requestText(request)) as { id?: string | number; method?: string; params?: { protocolVersion?: string } };
+      if (message.method === 'tools/call') {
+        json(response, { jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'Private document' }] } });
+        return;
+      }
       if (message.method === 'notifications/initialized') {
         response.writeHead(202);
         response.end();
@@ -247,7 +362,7 @@ async function createOAuthServer() {
       });
       return;
     }
-    if (url.pathname === '/.well-known/oauth-protected-resource/mcp'
+    if (url.pathname === '/docs/resource-metadata' || url.pathname === '/.well-known/oauth-protected-resource/mcp'
       || url.pathname === '/.well-known/oauth-protected-resource') {
       json(response, {
         resource: `${baseUrl}/mcp`,

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 
 import type { ProviderRequestHeaders } from '@setsuna-desktop/contracts';
-import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
@@ -9,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultProviderRequestHeaders } from '../../src/contracts/index.js';
 import { ProviderRequestHeadersField } from '../../src/renderer/ProviderRequestHeadersField.js';
 import { modelProviderMessages } from '../../src/renderer/messages.js';
+import { testUi as ui } from './settings-test-support.js';
 
 afterEach(cleanup);
 
@@ -66,6 +66,20 @@ describe('request header row editor', () => {
     }
   });
 
+  it('preserves an explicitly empty JSON override across a provider preset change', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const view = render(<Editor onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: 'JSON 编辑' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '应用' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({});
+    view.rerender(<Editor catalogProviderId="opencode-go" onChange={onChange} />);
+    expect((screen.getByLabelText('请求头名称 1') as HTMLInputElement).value).toBe('');
+    await user.click(screen.getByRole('button', { name: '恢复默认' }));
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('discards an unfinished draft when external provider settings change', () => {
     const onChange = vi.fn();
     const onValidityChange = vi.fn();
@@ -92,14 +106,3 @@ const translate: ComponentProps<typeof ProviderRequestHeadersField>['translate']
   const template = modelProviderMessages.messages['zh-CN']?.[key] ?? key;
   return template.replace(/\{(\w+)\}/gu, (match, name: string) => String(params?.[name] ?? match));
 };
-
-const ui = {
-  Button: ({ children, icon: _icon, variant: _variant, ...props }: ComponentProps<SettingsViewUi['Button']>) => (
-    <button type="button" {...props}>{children}</button>
-  ),
-  IconButton: ({ children, label, variant: _variant, ...props }: ComponentProps<SettingsViewUi['IconButton']>) => (
-    <button type="button" aria-label={label} {...props}>{children}</button>
-  ),
-  TextField: (props: ComponentProps<SettingsViewUi['TextField']>) => <input {...props} />,
-  Tooltip: ({ children }: ComponentProps<SettingsViewUi['Tooltip']>) => children,
-} as unknown as SettingsViewUi;

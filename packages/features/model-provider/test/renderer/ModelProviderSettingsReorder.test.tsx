@@ -2,9 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ModelProviderSettingsInput } from '../../src/contracts/index.js';
-import { ModelProviderSettingsView } from '../../src/renderer/ModelProviderSettingsView.js';
 import { ModelProviderRendererStateService } from '../../src/renderer/service.js';
-import { clientFixture, modelFixture, providerInputFixture, stateFromInput, testUi, translate } from './settings-test-support.js';
+import { ModelProviderTestPage, clientFixture, modelFixture, providerInputFixture, stateFromInput } from './settings-test-support.js';
 
 const services: ModelProviderRendererStateService[] = [];
 afterEach(() => { cleanup(); services.splice(0).forEach((service) => service.dispose()); });
@@ -25,11 +24,10 @@ async function setup() {
   const service = new ModelProviderRendererStateService({ ...client, read: async () => stored, save }, null);
   services.push(service);
   service.start();
-  const view = render(<ModelProviderSettingsView service={service} ui={testUi} translate={translate}
-    host={{ BrandIcon: () => null, BrandIconPicker: () => null, networkProxyBridge: null }} />);
-  const rail = within(await screen.findByRole('navigation', { name: '模型服务' }));
-  await waitFor(() => expect((screen.getByLabelText('显示名称') as HTMLInputElement).value).toBe('Hidden'));
-  return { ...view, service, save, rail, order: () => service.snapshot().state!.providers.map((provider) => provider.id) };
+  const view = render(<ModelProviderTestPage service={service} />);
+  await screen.findByRole('navigation', { name: '模型服务' });
+  const list = () => within(screen.getByRole('navigation', { name: '模型服务' }));
+  return { ...view, service, save, list, order: () => service.snapshot().state!.providers.map((provider) => provider.id) };
 }
 
 function transfer() {
@@ -49,19 +47,22 @@ function drag(type: string, target: HTMLElement, dataTransfer: ReturnType<typeof
   fireEvent(target, event);
 }
 
-it('commits only on drop and preserves the selected service, active model and unsaved credentials', async () => {
+it('commits only on drop and preserves the active model and key draft across provider detail navigation', async () => {
   const view = await setup();
+  fireEvent.click(view.list().getByRole('button', { name: /Hidden/ }));
   fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'sk-unsaved-draft' } });
+  fireEvent.click(screen.getByRole('button', { name: '模型服务' }));
   const data = transfer();
-  const source = view.rail.getByRole('button', { name: /Match Gamma/ });
+  const source = view.list().getByRole('button', { name: /Match Gamma/ });
   fireEvent.dragStart(source, { dataTransfer: data });
-  drag('dragover', view.rail.getByRole('button', { name: /Match Alpha/ }), data, -1);
+  drag('dragover', view.list().getByRole('button', { name: /Match Alpha/ }), data, -1);
   expect(view.order()).toEqual(['a', 'b', 'c', 'd']);
   // Drop over the moved placeholder, as in the app sidebar, without losing its target.
   drag('dragover', source, data, -1);
   drag('drop', source, data, -1);
   expect(view.order()).toEqual(['c', 'a', 'b', 'd']);
-  expect((screen.getByLabelText('显示名称') as HTMLInputElement).value).toBe('Hidden');
+  fireEvent.click(view.list().getByRole('button', { name: /Hidden/ }));
+  expect((screen.getByLabelText('API Key') as HTMLInputElement).value).toBe('sk-unsaved-draft');
   act(() => view.service.flushScheduledSave());
   await waitFor(() => expect(view.save).toHaveBeenCalledWith(expect.objectContaining({
     activeProviderId: 'b', providers: [
@@ -78,8 +79,8 @@ it('reorders filtered results within the full list without removing hidden servi
   const view = await setup();
   fireEvent.change(screen.getByRole('textbox', { name: '搜索模型服务' }), { target: { value: 'Match' } });
   const data = transfer();
-  fireEvent.dragStart(view.rail.getByRole('button', { name: /Match Alpha/ }), { dataTransfer: data });
-  drag('drop', view.rail.getByRole('button', { name: /Match Gamma/ }), data, 1);
+  fireEvent.dragStart(view.list().getByRole('button', { name: /Match Alpha/ }), { dataTransfer: data });
+  drag('drop', view.list().getByRole('button', { name: /Match Gamma/ }), data, 1);
   expect(view.order()).toEqual(['b', 'c', 'a', 'd']);
   act(() => view.service.flushScheduledSave());
   await waitFor(() => expect(view.save).toHaveBeenCalledOnce());
@@ -88,8 +89,8 @@ it('reorders filtered results within the full list without removing hidden servi
 
 it('does not save cancelled, external, mismatched or no-op drops', async () => {
   const view = await setup();
-  const source = view.rail.getByRole('button', { name: /Match Alpha/ });
-  const target = view.rail.getByRole('button', { name: /Other/ });
+  const source = view.list().getByRole('button', { name: /Match Alpha/ });
+  const target = view.list().getByRole('button', { name: /Other/ });
   const data = transfer();
   fireEvent.dragStart(source, { dataTransfer: data });
   drag('dragover', target, data, 1);
@@ -111,14 +112,14 @@ it('does not save cancelled, external, mismatched or no-op drops', async () => {
 it('invalidates a drag when providers change and supports keyboard reordering through the same save path', async () => {
   const view = await setup();
   const data = transfer();
-  fireEvent.dragStart(view.rail.getByRole('button', { name: /Match Alpha/ }), { dataTransfer: data });
+  fireEvent.dragStart(view.list().getByRole('button', { name: /Match Alpha/ }), { dataTransfer: data });
   const state = view.service.snapshot().state!;
   const next = { ...state, providers: [...state.providers].reverse() };
   act(() => view.service.stage({ ...next, providers: next.providers.map(providerInputFixture) }, next));
-  drag('drop', view.rail.getByRole('button', { name: /Match Gamma/ }), data, -1);
+  drag('drop', view.list().getByRole('button', { name: /Match Gamma/ }), data, -1);
   expect(view.order()).toEqual(['d', 'c', 'b', 'a']);
   expect(view.save).not.toHaveBeenCalled();
-  fireEvent.keyDown(view.rail.getByRole('button', { name: /Hidden/ }), { altKey: true, key: 'ArrowUp' });
+  fireEvent.keyDown(view.list().getByRole('button', { name: /Hidden/ }), { altKey: true, key: 'ArrowUp' });
   expect(view.order()).toEqual(['d', 'b', 'c', 'a']);
   act(() => view.service.flushScheduledSave());
   await waitFor(() => expect(view.save).toHaveBeenCalledOnce());

@@ -94,14 +94,14 @@ export class McpControlService implements McpControl {
       // Only inventory belongs to this step; retain current credentials and tool permissions.
       const current = await this.requireServer(serverKey);
       if (current.url !== server.url || current.oauthClientId !== server.oauthClientId) {
-        throw new Error('MCP connection changed during sign-in.');
+        throw new Error('MCP connection changed during tool discovery.');
       }
       await this.store.updateServer(serverKey, { tools: inventory.tools });
     } catch {
       options?.signal?.throwIfAborted();
       throw new FeatureOperationFailure({
         code: 'MCP_TOOL_SYNC_FAILED',
-        message: 'Signed in successfully, but tools could not be synced. Retry fetching tools.',
+        message: 'MCP tools could not be synced. Retry fetching tools.',
         retryable: true,
       });
     }

@@ -10,6 +10,7 @@ import type { RuntimeSamplingContextBuilder } from '../core/runtime-sampling-con
 import { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
 import { createRuntimeContextCompactionCandidate, reserveRuntimeContextCompactionBudget } from './context-compaction.js';
 import { nativeCompactionMatchesModel, restoreNativeCompactionHistory } from './context-compaction-history.js';
+import { projectFormContinuationHistory } from './form-continuation.js';
 import { contextCompactionBudgetForConfig, HookStoppedTurnError, reservedOutputTokensForConfig } from './runtime-context-compactor.js';
 
 type RuntimeCompactionTurnCoordinatorOptions = {
@@ -48,7 +49,7 @@ export class RuntimeCompactionTurnCoordinator {
     const messages = restoreNativeCompactionHistory(thread.messages, (message) => Boolean(turnModel && nativeCompactionMatchesModel(message, runtimeConfig, {
       providerId: turnModel.binding.providerId, model: turnModel.binding.modelCode,
     })));
-    const candidate = createRuntimeContextCompactionCandidate({ budget, force, messages });
+    const candidate = createRuntimeContextCompactionCandidate({ budget, force, messages: projectFormContinuationHistory(messages) });
     if (!candidate) return thread;
     const turnId = this.options.ids.id('turn');
     const run = this.options.turnTasks.run<RuntimeThread>({

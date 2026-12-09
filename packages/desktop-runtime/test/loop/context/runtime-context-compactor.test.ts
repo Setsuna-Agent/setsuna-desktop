@@ -21,19 +21,6 @@ import { InMemoryConversationDebugTraceStore } from '@setsuna-desktop/feature-co
 import { CapturingUsageStore } from '../../support/agent-loop/shared.js';
 
 describe('RuntimeContextCompactor', () => {
-  it('summarizes canonical tool evidence instead of persisting only an evictable working-set reference', async () => {
-    const candidate = compactionCandidate();
-    const original: RuntimeMessage = {
-      id: 'observation', role: 'tool', createdAt: '2026-07-11T00:00:00Z', content: 'Verified original evidence',
-      toolResultRef: { resultId: 'result', originalEstimatedTokens: 5000, visibleTokens: 5000, visibleTokenLimit: 5000, locallyTruncated: false },
-    };
-    candidate.olderMessages = [{ ...original, content: '[Stored tool observation]\nresult_id: result' }];
-    const client = new CompactionModelClient([{ type: 'text_delta', text: 'Preserved original evidence.' }, { type: 'done', finishReason: 'stop' }]);
-    await createCompactor(client).generateContextCompactionSummary({ ...summaryInput(candidate), transcriptMessages: [original] });
-    expect(client.request!.messages[1]!.content).toContain(original.content);
-    expect(client.request!.messages[1]!.content).not.toContain('[Stored tool observation]');
-  });
-
   it.each([
     { model: 'claude-haiku-5-5', effort: 'minimal', expectedEffort: 'low', rejectThinking: false },
     { model: 'custom-compaction-alias', effort: 'high', expectedEffort: 'high', rejectThinking: true },

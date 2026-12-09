@@ -3,6 +3,9 @@
 }
 
 .app-sidebar-slot[data-sidebar-preview] {
+  /* The sidebar header and navigation footer inherit the preview surface. */
+  --app-sidebar-bg: var(--app-surface-overlay);
+
   /* Anchor to the workbench, independent of the collapsed, zero-width grid track. */
   position: absolute;
   grid-area: auto;
@@ -13,7 +16,7 @@
   flex-direction: column;
   padding-block-start: 6px;
   z-index: 35;
-  border-radius: var(--app-radius-container);
+  border-radius: var(--app-radius-md);
   background: var(--app-sidebar-bg);
   box-shadow: var(--app-shadow-overlay);
 }
@@ -40,10 +43,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .app-sidebar-slot[data-sidebar-preview] {
-    transition: opacity 140ms ease, translate 160ms var(--app-sidebar-motion-easing);
+    transition-property: opacity, translate;
+    transition-duration: 240ms;
   }
 
   .desktop-agent-page--sidebar-collapsed .app-sidebar-slot:not([data-sidebar-preview='open']) {
-    translate: -8px 0;
+    translate: -4px 0;
   }
 }

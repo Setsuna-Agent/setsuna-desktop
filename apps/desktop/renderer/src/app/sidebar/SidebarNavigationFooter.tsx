@@ -72,8 +72,10 @@ export function SidebarNavigationFooter({ items, menu }: {
     const viewport = viewportRef.current;
     const first = itemsRef.current?.firstElementChild;
     if (!viewport || !(first instanceof HTMLElement)) return;
+    const next = first.nextElementSibling;
+    const step = next instanceof HTMLElement ? Math.abs(next.offsetLeft - first.offsetLeft) : first.offsetWidth;
     viewport.scrollBy({
-      left: direction * first.offsetWidth,
+      left: direction * step,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   };

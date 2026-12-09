@@ -48,7 +48,7 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--app-bg) 76%, var(--app-surface));
   font-size: 10px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   letter-spacing: -0.03em;
 }
 

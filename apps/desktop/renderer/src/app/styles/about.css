@@ -28,7 +28,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 21px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 28px;
   letter-spacing: -0.3px;
 }

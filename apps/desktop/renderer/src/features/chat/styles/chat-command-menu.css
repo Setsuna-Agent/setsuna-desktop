@@ -73,7 +73,7 @@
   padding: 7px;
   border-radius: var(--app-radius-sm);
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -111,7 +111,7 @@
 .chat-command-menu__item-icon {
   width: 15px;
   height: 15px;
-  color: var(--app-text-muted);
+  color: var(--desktop-icon-tile-foreground, var(--app-text-muted));
 }
 
 .chat-command-menu__item-main {
@@ -128,7 +128,7 @@
 }
 
 .chat-command-menu__item-title {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -169,18 +169,18 @@
 
 .chat-skill-command-menu .chat-command-menu__item-title {
   max-width: 100%;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-skill-command-menu .chat-command-menu__item-desc {
   width: 100%;
   text-align: right;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
 .chat-skill-command-menu .chat-command-menu__item-scope {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -194,7 +194,7 @@
   min-height: 28px;
   padding: 4px 8px;
   border-radius: var(--app-radius-full);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .chat-project-entry-command-menu .chat-command-menu__item-icon {
@@ -222,7 +222,7 @@
 
 .chat-project-entry-command-menu .chat-command-menu__item-desc {
   flex: 0 1 auto;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -268,7 +268,7 @@
 .chat-command-popover .chat-command-menu__title {
   padding: 6px 8px 4px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-command-popover .chat-command-menu__section {
@@ -290,7 +290,7 @@
   min-height: 30px;
   padding: 5px 8px;
   border-radius: var(--app-radius-xs);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   transition: background-color 100ms ease-out, color 100ms ease-out;
 }
 
@@ -305,7 +305,7 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: var(--app-text-secondary);
+  color: var(--desktop-icon-tile-foreground, var(--app-text-secondary));
 }
 
 .chat-command-popover .chat-command-menu__item-main {
@@ -317,7 +317,7 @@
 .chat-command-popover .chat-command-menu__item-title {
   flex: 0 0 auto;
   max-width: 75%;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-command-popover .chat-command-menu__item-title:only-child {

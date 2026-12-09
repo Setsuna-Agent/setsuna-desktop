@@ -37,7 +37,7 @@
   border-bottom: 1px solid var(--app-border);
   background: var(--app-surface-muted);
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .sd-table__row {

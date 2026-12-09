@@ -26,6 +26,58 @@ import {
 } from '../../support/agent-loop/shared.js';
 
 describe('agent loop context compaction', () => {
+  it('rebuilds an automatic summary when an older form is answered during generation', async () => {
+    const ids = new RandomIdGenerator();
+    const store = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const thread = await store.createThread({ title: 'Form answered during compaction' });
+    const base = { threadId: thread.id, turnId: 'prior', createdAt: thread.createdAt };
+    const form = { id: 'form_call', name: 'request_user_input', arguments: '{}' };
+    await store.appendEvents(thread.id, [{
+      ...base, id: 'old_input', type: 'message.created', payload: { message: {
+        id: 'input', role: 'user', turnId: base.turnId, createdAt: base.createdAt, status: 'complete', content: 'older context '.repeat(6000),
+      } },
+    }, {
+      ...base, id: 'old_form', type: 'message.created', payload: { message: {
+        id: 'question', role: 'assistant', turnId: base.turnId, createdAt: base.createdAt, status: 'complete', content: '', toolCalls: [form],
+        toolRuns: [{ ...form, status: 'pending_approval', approvalStatus: 'pending', approvalId: 'approval', interruptedUserInput: true,
+          userInput: { message: 'Which release?', requestedSchema: { type: 'object', properties: {} } } }],
+      } },
+    }]);
+    const answer = 'Use release A17.';
+    let answered = false;
+    const summaries: string[] = [];
+    const loop = new AgentLoop({
+      threadStore: store, ids, eventBus: new InMemoryEventBus(), clock: systemClock, configStore: new ContextWindowConfigStore(16_000),
+      modelClient: { stream: async function* (request): AsyncGenerator<ModelStreamEvent> {
+        if (request.messages.some((message) => message.id === 'context_compaction_system')) {
+          const history = request.messages.map((message) => message.content).join('\n');
+          summaries.push(history);
+          if (!answered) {
+            answered = true;
+            await store.appendEvents(thread.id, [{
+              ...base, id: 'resolved', type: 'approval.resolved', payload: { approvalId: 'approval', messageId: 'question', decision: 'approve', source: 'user' },
+            }, {
+              ...base, id: 'recorded_reply', type: 'message.created', payload: { message: {
+                id: 'answer', role: 'tool', turnId: base.turnId, createdAt: base.createdAt, status: 'complete', content: answer, toolName: form.name, toolCallId: form.id,
+              } },
+            }]);
+          }
+          yield { type: 'text_delta', text: history.includes(answer) ? answer : 'The question is pending.' };
+        } else {
+          yield { type: 'text_delta', text: 'Continued current turn.' };
+        }
+        yield { type: 'done', finishReason: 'stop' };
+      } },
+    });
+    await loop.sendTurn(thread.id, { input: 'Continue working.' });
+    expect(summaries[0]).not.toContain(answer);
+    expect(summaries.at(-1)).toContain(answer);
+    const saved = await store.getThread(thread.id);
+    expect(saved?.turns?.at(-1)?.status).toBe('completed');
+    expect(saved?.messages.find((message) => message.id === 'question')?.toolRuns?.[0]?.interruptedUserInput).toBeUndefined();
+    expect((await store.listEvents(thread.id)).filter((event) => event.type === 'thread.context_compacted')).toHaveLength(1);
+  });
+
   it.each(['manual', 'automatic'] as const)('records both failed summary attempts during %s compaction', async (mode) => {
     const ids = new RandomIdGenerator();
     const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);

@@ -1,5 +1,6 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
+import { SettingsDisclosure } from '@setsuna-desktop/renderer-ui';
 import { Braces, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useRendererPluginInspection } from '../../kernel/renderer-plugins/RendererKernelProvider.js';
@@ -61,20 +62,11 @@ export function RendererPluginInspectorSettings({
 
   return (
     <ui.Section className="renderer-plugin-inspector-section" featureId="core.renderer-inspector">
-      <details className="chat-user-settings__section-block chat-user-settings__advanced-disclosure renderer-plugin-inspector">
-        <summary className="chat-user-settings__advanced-summary">
-          <span className="chat-user-settings__advanced-icon" aria-hidden="true">
-            <Braces size={16} />
-          </span>
-          <span className="chat-user-settings__advanced-copy">
-            <strong>{translate('feature.rendererInspector.title')}</strong>
-            <small>{translate('feature.rendererInspector.description')}</small>
-          </span>
-          <span className="chat-user-settings__advanced-toggle" aria-hidden="true">
-            <ChevronRight className="chat-user-settings__advanced-chevron" size={15} />
-          </span>
-        </summary>
-
+      <SettingsDisclosure
+        title={translate('feature.rendererInspector.title')}
+        description={translate('feature.rendererInspector.description')}
+        icon={<Braces size={16} />}
+      >
         <div className="renderer-plugin-inspector__body">
           <div className="renderer-plugin-inspector__toolbar">
             <ui.TextField
@@ -135,7 +127,7 @@ export function RendererPluginInspectorSettings({
             ) : null}
           </div>
         </div>
-      </details>
+      </SettingsDisclosure>
     </ui.Section>
   );
 }

@@ -9,7 +9,7 @@
   padding: 26px;
   border: 0;
   color: light-dark(#1f1f1f, var(--app-text));
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   box-shadow: 0 18px 48px light-dark(rgb(15 18 24 / 35%), rgb(0 0 0 / 65%)),
     inset 0 0 0 1px light-dark(transparent, var(--app-border));
 }
@@ -96,7 +96,7 @@
 
 .runtime-full-access-dialog__capability-copy strong {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 1.2;
 }
 
@@ -122,7 +122,7 @@
 .runtime-full-access-dialog__risk strong {
   display: block;
   margin-block-start: 3px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .runtime-full-access-dialog > .sd-dialog__footer {
@@ -149,5 +149,5 @@
   --app-primary-hover: color-mix(in srgb, var(--app-primary) 85%, black);
   --app-primary-text: white;
   border: 0;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }

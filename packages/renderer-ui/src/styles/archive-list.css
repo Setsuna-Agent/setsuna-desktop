@@ -12,8 +12,8 @@
 .sd-archive__header h2 {
   margin: 0;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -67,8 +67,8 @@
 
 .sd-archive-row__copy strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 

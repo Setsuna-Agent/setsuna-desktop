@@ -60,13 +60,13 @@
 }
 
 .desktop-browser-address-suggestions__title {
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-browser-address-suggestions__url,
 .desktop-browser-address-suggestions__search {
   color: var(--app-text-muted);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .desktop-browser-address-suggestions__search {

@@ -2,22 +2,20 @@ import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
 import { CopyFeedbackIcon } from '@setsuna-desktop/renderer-ui';
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function ProviderApiKeyField({
-  apiKey, apiKeyPreview, apiKeySet, className = '', onChange, onClear, onCopy, translate, ui,
+  apiKey, apiKeyPreview, apiKeySet, onChange, onClear, onCopy, translate, ui,
 }: Readonly<{
   apiKey: string;
   apiKeyPreview: string;
   apiKeySet: boolean;
-  className?: string;
   onChange(value: string): void;
   onClear(): void;
   onCopy(): Promise<void>;
   translate: RendererTranslate;
   ui: SettingsViewUi;
 }>) {
-  const inputId = useId();
   const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'error'>('idle');
   const requestRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
@@ -45,6 +43,7 @@ export function ProviderApiKeyField({
     ? 'feature.modelProvider.apiKeyCopied'
     : 'feature.modelProvider.copyApiKey');
   const clearLabel = translate('feature.modelProvider.clearApiKey');
+  const apiKeyLabel = translate('feature.modelProvider.apiKey');
   const resetCopy = () => {
     requestRef.current += 1;
     clearTimeout(timerRef.current);
@@ -52,14 +51,10 @@ export function ProviderApiKeyField({
   };
 
   return (
-    <div className={`model-provider-settings__field ${className}`}>
-      <label htmlFor={inputId}>
-        {translate('feature.modelProvider.apiKey')}
-        {apiKeySet ? <em>{apiKeyPreview}</em> : null}
-      </label>
+    <ui.Row label={apiKeyLabel} description={apiKeySet ? apiKeyPreview : undefined}>
       <div className="model-provider-settings__api-key-input">
         <ui.TextField
-          id={inputId}
+          aria-label={apiKeyLabel}
           autoComplete="off"
           placeholder={translate(apiKeySet ? 'feature.modelProvider.keepApiKey' : 'feature.modelProvider.enterApiKey')}
           type="password"
@@ -99,6 +94,6 @@ export function ProviderApiKeyField({
         </div>
       </div>
       {status === 'error' ? <ui.Toast message={translate('feature.modelProvider.copyApiKeyFailed')} tone="error" /> : null}
-    </div>
+    </ui.Row>
   );
 }

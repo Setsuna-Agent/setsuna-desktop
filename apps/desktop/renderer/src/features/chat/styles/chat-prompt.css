@@ -37,7 +37,7 @@
   overflow-wrap: anywhere;
   color: var(--app-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--app-font-size, 14px);
   line-height: 24px;
   caret-color: var(--app-primary);
   outline: none;
@@ -51,7 +51,7 @@
   content: attr(data-placeholder);
   position: absolute;
   pointer-events: none;
-  color: light-dark(color-mix(in srgb, var(--app-text-muted) 40%, transparent), var(--app-text-muted));
+  color: var(--app-text-muted);
 }
 
 .chat-prompt__tag {

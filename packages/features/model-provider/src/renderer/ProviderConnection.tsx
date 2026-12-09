@@ -3,21 +3,19 @@ import type {
   DesktopNetworkProxyServerState,
   ModelProviderKind,
   ProviderConfigState,
-  } from '@setsuna-desktop/contracts';
-import type { RendererTranslate,
-} from '@setsuna-desktop/feature-core/renderer';
-import type {
-  SettingsViewUi,
-} from '@setsuna-desktop/renderer-contracts/settings';
-import { ChevronRight, LoaderCircle, PlugZap, Server, SlidersHorizontal } from 'lucide-react';
-import { useId, useState } from 'react';
+} from '@setsuna-desktop/contracts';
+import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
+import type { SettingsViewUi } from '@setsuna-desktop/renderer-contracts/settings';
+import { SettingsDisclosure } from '@setsuna-desktop/renderer-ui';
+import { LoaderCircle, PlugZap, Settings } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { ModelProviderCatalog } from '../contracts/index.js';
 import type { ModelProviderRendererHost } from './capabilities.js';
 import { ProviderApiKeyField } from './ProviderApiKeyField.js';
 import { ProviderRequestHeadersField } from './ProviderRequestHeadersField.js';
+import { ProviderVendorPicker } from './ProviderVendorPicker.js';
 import { useProviderConnectionTest, type ProviderConnectionTester } from './useProviderConnectionTest.js';
 import {
-  CUSTOM_PROVIDER_ID,
   catalogPlanForConfig,
   catalogProviderForConfig,
   detachCatalogProvider,
@@ -35,6 +33,7 @@ export function ProviderConnection({
   onChange,
   onTestConnection,
   provider,
+  providerIcon,
   proxyServers,
   translate,
   ui,
@@ -48,6 +47,7 @@ export function ProviderConnection({
   onChange(provider: ProviderConfigState): void;
   onTestConnection: ProviderConnectionTester;
   provider: ProviderConfigState;
+  providerIcon: ReactNode;
   proxyServers: readonly DesktopNetworkProxyServerState[];
   translate: RendererTranslate;
   ui: SettingsViewUi;
@@ -55,116 +55,91 @@ export function ProviderConnection({
   const catalogProvider = catalogProviderForConfig(provider, catalog);
   const plan = catalogPlanForConfig(provider, catalogProvider);
   const custom = !catalogProvider;
-  const catalogProvidersById = new Map(catalog.providers.map((candidate) => [candidate.id, candidate]));
-  const advancedId = useId();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [headersValid, setHeadersValid] = useState(true);
   const { testing, result, runTest } = useProviderConnectionTest(provider, apiKey, onTestConnection);
+  const nameLabel = translate('feature.modelProvider.name');
+  const planLabel = translate('feature.modelProvider.plan');
+  const protocolLabel = translate('feature.modelProvider.protocol');
+  const baseUrlLabel = translate('feature.modelProvider.baseUrl');
+  const developerRoleLabel = translate('feature.modelProvider.developerRole');
+  const proxyLabel = translate('feature.modelProvider.proxy');
+  const baseUrlField = (
+    <ui.Row label={baseUrlLabel}>
+      <ui.TextField aria-label={baseUrlLabel} value={provider.baseUrl}
+        onChange={(event) => onChange({ ...provider, baseUrl: event.target.value })} />
+    </ui.Row>
+  );
   return (
-    <section className="model-provider-settings__card model-provider-settings__connection">
-      <header className="model-provider-settings__section-head">
-        <span><strong>{translate('feature.modelProvider.connection')}</strong></span>
-      </header>
-      <div className="model-provider-settings__primary-fields">
-        <Field label={translate('feature.modelProvider.name')}>
-          <ui.TextField value={provider.name} onChange={(event) => onChange({ ...provider, name: event.target.value })} />
-        </Field>
-        <Field label={translate('feature.modelProvider.vendor')}>
-          <ui.SelectField
-            value={catalogProvider?.id ?? CUSTOM_PROVIDER_ID}
-            renderOptionIcon={(value) => {
-              const candidate = catalogProvidersById.get(value);
-              // Catalog choices use the vendor identity, not the edited service's custom name or icon.
-              return candidate ? <BrandIcon size="compact" provider={{
-                name: candidate.name,
-                catalogProviderId: candidate.id,
-                baseUrl: candidate.plans[0]?.baseUrl ?? '',
-              }} /> : <Server size={16} />;
-            }}
-            onValueChange={(value) => {
-              const next = catalog.providers.find((candidate) => candidate.id === value);
-              if (next) onChange(selectCatalogProvider(provider, next));
-              else onChange(detachCatalogProvider(provider));
-            }}
+    <>
+      <ui.Group
+        className="model-provider-settings__connection"
+        title={translate('feature.modelProvider.connection')}
+        action={(
+          <ui.Button
+            disabled={testing || !headersValid || !provider.baseUrl.trim()}
+            icon={testing ? <LoaderCircle className="is-spinning" size={14} /> : <PlugZap size={14} />}
+            onClick={() => void runTest()}
           >
-            {catalog.providers.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
-            ))}
-            <option value={CUSTOM_PROVIDER_ID}>{translate('feature.modelProvider.customProvider')}</option>
-          </ui.SelectField>
-        </Field>
+            {translate(testing ? 'feature.modelProvider.testingConnection' : 'feature.modelProvider.testConnection')}
+          </ui.Button>
+        )}
+      >
+        <ui.Toggle checked={provider.enabled} description={null} label={translate('feature.modelProvider.enabled')}
+          onChange={(enabled) => onChange({ ...provider, enabled })} />
+        <ui.Row label={nameLabel}>
+          <div className="model-provider-settings__provider-name-input">
+            {providerIcon}
+            <ui.TextField aria-label={nameLabel} value={provider.name}
+              onChange={(event) => onChange({ ...provider, name: event.target.value })} />
+          </div>
+        </ui.Row>
+        <ui.Row label={translate('feature.modelProvider.vendor')}>
+          <ProviderVendorPicker BrandIcon={BrandIcon} providers={catalog.providers} selected={catalogProvider}
+            translate={translate}
+            onChange={(next) => onChange(next ? selectCatalogProvider(provider, next) : detachCatalogProvider(provider))} />
+        </ui.Row>
         {catalogProvider && catalogProvider.plans.length > 1 ? (
-          <Field className="is-wide" label={translate('feature.modelProvider.plan')}>
-            <ui.SelectField
-              value={plan?.id ?? ''}
-              onValueChange={(value) => {
-                const next = catalogProvider.plans.find((candidate) => candidate.id === value);
-                if (next) onChange(selectCatalogPlan(provider, next, plan));
-              }}
-            >
+          <ui.Row label={planLabel}>
+            <ui.SelectField aria-label={planLabel} value={plan?.id ?? ''} onValueChange={(value) => {
+              const next = catalogProvider.plans.find((candidate) => candidate.id === value);
+              if (next) onChange(selectCatalogPlan(provider, next, plan));
+            }}>
               {catalogProvider.plans.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
               ))}
             </ui.SelectField>
-          </Field>
+          </ui.Row>
         ) : null}
         {custom ? (
           <>
-            <Field label={translate('feature.modelProvider.protocol')}>
-              <ProtocolField provider={provider.provider} ui={ui} onChange={(next) => onChange({ ...provider, provider: next })} />
-            </Field>
-            <Field label={translate('feature.modelProvider.baseUrl')}>
-              <ui.TextField value={provider.baseUrl} onChange={(event) => onChange({ ...provider, baseUrl: event.target.value })} />
-            </Field>
+            <ui.Row label={protocolLabel}>
+              <ui.SelectField aria-label={protocolLabel} value={provider.provider}
+                onValueChange={(value) => onChange({ ...provider, provider: providerKind(value) })}>
+                <option value="openai-compatible">OpenAI Chat Completions</option>
+                <option value="openai-responses">OpenAI Responses</option>
+                <option value="anthropic">Anthropic Messages</option>
+              </ui.SelectField>
+            </ui.Row>
+            {baseUrlField}
           </>
         ) : null}
-        <ProviderApiKeyField
-          apiKey={apiKey}
-          apiKeyPreview={provider.apiKeyPreview}
-          apiKeySet={provider.apiKeySet}
-          className="is-wide"
-          translate={translate}
-          ui={ui}
-          onChange={onApiKeyChange}
-          onClear={onClearApiKey}
-          onCopy={onCopyApiKey}
-        />
-      </div>
-      <div className="model-provider-settings__connection-actions">
-        <ui.Button
-          aria-controls={advancedId}
-          aria-expanded={advancedOpen}
-          className="model-provider-settings__advanced-trigger"
-          icon={<SlidersHorizontal size={13} />}
-          variant="ghost"
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >
-          {translate('feature.modelProvider.advanced')}
-          <ChevronRight className={advancedOpen ? 'is-open' : undefined} size={13} />
-        </ui.Button>
-        <ui.Button
-          disabled={testing || !headersValid || !provider.baseUrl.trim()}
-          icon={testing ? <LoaderCircle className="is-spinning" size={13} /> : <PlugZap size={13} />}
-          onClick={() => void runTest()}
-        >
-          {translate(testing ? 'feature.modelProvider.testingConnection' : 'feature.modelProvider.testConnection')}
-        </ui.Button>
-      </div>
-      <div className="model-provider-settings__advanced" hidden={!advancedOpen} id={advancedId}>
-        <div className="model-provider-settings__advanced-fields">
+        <ProviderApiKeyField apiKey={apiKey} apiKeyPreview={provider.apiKeyPreview} apiKeySet={provider.apiKeySet}
+          translate={translate} ui={ui} onChange={onApiKeyChange} onClear={onClearApiKey} onCopy={onCopyApiKey} />
+      </ui.Group>
+      <SettingsDisclosure title={translate('feature.modelProvider.advanced')} icon={<Settings size={16} />}>
+        <ui.Group className="model-provider-settings__connection">
           {!custom ? (
             <>
-              <Field label={translate('feature.modelProvider.protocol')}>
-                <ui.TextField disabled value={plan?.name ?? ''} />
-              </Field>
-              <Field label={translate('feature.modelProvider.baseUrl')}>
-                <ui.TextField value={provider.baseUrl} onChange={(event) => onChange({ ...provider, baseUrl: event.target.value })} />
-              </Field>
+              <ui.Row label={protocolLabel}>
+                <ui.TextField aria-label={protocolLabel} disabled value={plan?.name ?? ''} />
+              </ui.Row>
+              {baseUrlField}
             </>
           ) : null}
           {provider.provider === 'openai-compatible' ? (
-            <Field label={translate('feature.modelProvider.developerRole')}>
+            <ui.Row label={developerRoleLabel}>
               <ui.SelectField
+                aria-label={developerRoleLabel}
                 value={provider.supportsDeveloperRole === undefined ? 'auto' : String(provider.supportsDeveloperRole)}
                 onValueChange={(value) => onChange({
                   ...provider,
@@ -175,13 +150,11 @@ export function ProviderConnection({
                 <option value="true">{translate('feature.modelProvider.developerRoleEnabled')}</option>
                 <option value="false">{translate('feature.modelProvider.developerRoleDisabled')}</option>
               </ui.SelectField>
-            </Field>
+            </ui.Row>
           ) : null}
-          <Field
-            className={provider.provider === 'openai-compatible' ? '' : 'is-wide'}
-            label={translate('feature.modelProvider.proxy')}
-          >
+          <ui.Row label={proxyLabel}>
             <ui.SelectField
+              aria-label={proxyLabel}
               value={routeValue(provider.proxyRoute)}
               onValueChange={(value) => onChange({ ...provider, proxyRoute: routeFromValue(value) })}
             >
@@ -190,7 +163,7 @@ export function ProviderConnection({
               <option value="direct">{translate('feature.modelProvider.proxyDirect')}</option>
               {proxyServers.map((server) => <option key={server.id} value={`proxy:${server.id}`}>{server.name}</option>)}
             </ui.SelectField>
-          </Field>
+          </ui.Row>
           <ProviderRequestHeadersField
             catalogProviderId={provider.catalogProviderId}
             requestHeaders={provider.requestHeaders}
@@ -199,8 +172,8 @@ export function ProviderConnection({
             onChange={(requestHeaders) => onChange({ ...provider, requestHeaders })}
             onValidityChange={setHeadersValid}
           />
-        </div>
-      </div>
+        </ui.Group>
+      </SettingsDisclosure>
       {result ? (
         <ui.Toast
           message={result.ok
@@ -209,34 +182,7 @@ export function ProviderConnection({
           tone={result.ok ? 'success' : 'error'}
         />
       ) : null}
-    </section>
-  );
-}
-
-function Field({ children, className = '', label }: Readonly<{
-  children: React.ReactNode;
-  className?: string;
-  label: string;
-}>) {
-  return (
-    <label className={`model-provider-settings__field ${className}`}>
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function ProtocolField({ onChange, provider, ui }: Readonly<{
-  onChange(provider: ModelProviderKind): void;
-  provider: ModelProviderKind;
-  ui: SettingsViewUi;
-}>) {
-  return (
-    <ui.SelectField value={provider} onValueChange={(value) => onChange(providerKind(value))}>
-      <option value="openai-compatible">OpenAI Chat Completions</option>
-      <option value="openai-responses">OpenAI Responses</option>
-      <option value="anthropic">Anthropic Messages</option>
-    </ui.SelectField>
+    </>
   );
 }
 

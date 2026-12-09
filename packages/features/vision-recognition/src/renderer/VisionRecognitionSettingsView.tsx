@@ -97,6 +97,7 @@ export function VisionRecognitionSettingsView({
           disabled={saving || testing || !state}
           models={state?.availableModels ?? []}
           value={state?.selection ?? null}
+          defaultKind="empty"
           defaultLabel={translate('feature.visionRecognition.settings.modelPlaceholder')}
           unavailableLabel={translate('feature.visionRecognition.settings.modelUnavailable')}
           onChange={(selection) => void selectModel(selection)}

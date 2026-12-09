@@ -12,6 +12,7 @@ export function summaryFromRow(row: SqliteThreadRow): RuntimeThreadSummary {
     featureId: nullableStringColumn(row, 'feature_id'),
     origin: parseOptionalJson(row, 'origin_json'),
     activeTurnId: nullableStringColumn(row, 'active_turn_id'),
+    ...(numberColumn(row, 'has_interrupted_user_input') === 1 ? { hasInterruptedUserInput: true } : {}),
     forkedFromId: nullableStringColumn(row, 'forked_from_id'),
     parentThreadId: nullableStringColumn(row, 'parent_thread_id'),
     projectId: nullableStringColumn(row, 'project_id'),

@@ -45,6 +45,8 @@ export type RuntimeDynamicToolCallResult = {
 
 export type RuntimeToolCall = {
   id: string;
+  /** Original transaction ID when a retained model window needed a unique wire ID. */
+  originalId?: string;
   name: string;
   arguments: string;
   /** Return this diagnostic as the tool result without executing the call. */

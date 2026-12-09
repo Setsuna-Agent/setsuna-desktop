@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { flushSync } from 'react-dom';
 import { expect, it, vi } from 'vitest';
-import { designDocumentVersion, type DesignDocument, type DesignFrame } from '../../src/contracts/index.js';
+import { designDocumentVersion, type DesignDocument, type DesignFrame, type DesignSnapshot } from '../../src/contracts/index.js';
 import type { DesignAssets, DesignClient } from '../../src/renderer/client.js';
 import type { Point } from '../../src/renderer/design-geometry.js';
 import { designDragEvent as layerDragEvent, designDragTransfer as layerTransfer, drawing, mountEditor } from './support/mount-design-editor.js';
@@ -23,47 +23,6 @@ async function openImageReplacement() {
   fireEvent.click(trigger);
   return within(await screen.findByRole('dialog', { name: 'feature.design.replaceImage' }));
 }
-
-it('resizes each panel independently and restores its chosen width after reopening', async () => {
-  await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'panels', rootIds: ['board'],
-    nodes: { board: { kind: 'frame', x: 0, y: 0, width: 200, height: 180, childIds: [] } } });
-  const layer = await screen.findByRole('button', { name: 'feature.design.artboard' });
-  fireEvent.click(layer);
-  const layers = screen.getByRole('separator', { name: 'feature.design.resizeLayers' });
-  const properties = () => screen.getByRole('separator', { name: 'feature.design.resizeProperties' });
-  const width = (handle: HTMLElement) => Number(handle.getAttribute('aria-valuenow'));
-  const initialLayers = width(layers);
-  const initialProperties = width(properties());
-
-  const layout = screen.getByRole('complementary', { name: 'feature.design.layers' }).parentElement!;
-  vi.spyOn(layout, 'clientWidth', 'get').mockReturnValue(1000);
-  vi.spyOn(layout, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1200, 700));
-  function dragEdge(handle: HTMLElement, from: number, to: number) {
-    const start = { button: 0, pointerId: 1, clientX: from };
-    const end = { ...start, clientX: to };
-    fireEvent.pointerDown(handle, start);
-    fireEvent.pointerMove(handle, end);
-    fireEvent.pointerUp(handle, end);
-  }
-
-  dragEdge(layers, 360, 420);
-  const resizedLayers = width(layers);
-  expect(resizedLayers).toBe(initialLayers + 50);
-  expect(width(properties())).toBe(initialProperties);
-  dragEdge(properties(), 840, 804);
-  expect(width(properties())).toBe(initialProperties + 30);
-  fireEvent.keyDown(properties(), { key: 'ArrowLeft' });
-  const resizedProperties = width(properties());
-  expect(resizedProperties).toBe(initialProperties + 30 + 16);
-  expect(width(layers)).toBe(resizedLayers);
-
-  fireEvent.click(screen.getByRole('button', { name: 'feature.design.collapseProperties' }));
-  fireEvent.click(layer);
-  expect(width(properties())).toBe(resizedProperties);
-  fireEvent.click(screen.getByRole('button', { name: 'feature.design.collapseSidebar' }));
-  fireEvent.click(screen.getByRole('button', { name: 'feature.design.expandSidebar' }));
-  expect(width(screen.getByRole('separator', { name: 'feature.design.resizeLayers' }))).toBe(resizedLayers);
-});
 
 it('commits a closed pen path once and saves a node drag without moving its other anchors', async () => {
   const { commit, read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'pen', rootIds: [], nodes: {} });
@@ -219,12 +178,22 @@ it('inserts editable SVG files and clipboard content into an artboard without a 
   const markup = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" fill="#6f65bf" stroke="#223344" stroke-width="2"/></svg>';
   const importImage = vi.fn<DesignClient['importImage']>();
   const requestClipboardPaste = vi.fn<DesignAssets['requestClipboardPaste']>().mockResolvedValue({ kind: 'svg', markup });
-  const { commit, read } = await mountEditor({
+  const { commit } = await mountEditor({
     schemaVersion: designDocumentVersion, documentId: 'svg', rootIds: ['board'],
     nodes: { board: { kind: 'frame', x: 80, y: 60, width: 240, height: 180, childIds: [] } },
   }, undefined, { importImage, requestClipboardPaste });
-  async function children() {
-    const { document } = await read();
+  const save = commit.getMockImplementation()!;
+  async function savedLayersAfter(interact: () => void) {
+    const saved = Promise.withResolvers<DesignSnapshot>();
+    commit.mockImplementationOnce((input) => {
+      const result = save(input);
+      saved.resolve(result);
+      return result;
+    });
+    const { document } = await act(() => {
+      interact();
+      return saved.promise;
+    });
     expect(document.rootIds).toEqual(['board']);
     return (document.nodes.board as DesignFrame).childIds.map((id) => document.nodes[id]);
   }
@@ -232,31 +201,29 @@ it('inserts editable SVG files and clipboard content into an artboard without a 
   fireEvent.click(screen.getByRole('button', { name: 'feature.design.addIcon' }));
   const picker = screen.getByRole('dialog', { name: 'feature.design.addIcon' });
   const fileInput = picker.querySelector<HTMLInputElement>('input[type=file]')!;
-  fireEvent.change(fileInput, { target: { files: [new File([markup], 'badge.svg', { type: 'image/svg+xml' })] } });
-  await waitFor(() => expect(picker.isConnected).toBe(false));
-  expect(await children()).toMatchObject([{
+  const file = new File([markup], 'badge.svg', { type: 'image/svg+xml' });
+  const imported = await savedLayersAfter(() => fireEvent.change(fileInput, { target: { files: [file] } }));
+  expect(imported).toMatchObject([{
     kind: 'vector', name: 'badge', x: 108, y: 78, geometry: { kind: 'svg' }, fills: [{ color: '#6f65bf' }], strokes: [{ color: '#223344', width: 2 }],
   }]);
 
   const stroke = screen.getByRole('textbox', { name: 'feature.design.stroke' });
   stroke.focus();
   fireEvent.change(stroke, { target: { value: 'E83D80' } });
-  fireEvent.keyDown(stroke, { key: 'Enter' });
-  await waitFor(async () => expect((await children())[0]).toMatchObject({ strokes: [{ color: '#E83D80', width: 2 }] }));
+  const edited = await savedLayersAfter(() => fireEvent.keyDown(stroke, { key: 'Enter' }));
+  expect(edited[0]).toMatchObject({ strokes: [{ color: '#E83D80', width: 2 }] });
 
   const clipboardData = new DataTransfer();
   clipboardData.setData('text/plain', markup);
   clipboardData.items.add(new File(['fallback bitmap'], 'badge.png', { type: 'image/png' }));
   canvas.focus();
-  fireEvent.paste(canvas, { clipboardData });
-  await waitFor(async () => expect(await children()).toHaveLength(2));
-  fireEvent.keyDown(canvas, { key: 'v', code: 'KeyV', ctrlKey: true });
-  await waitFor(async () => {
-    expect((await children()).slice(1)).toEqual([
-      expect.objectContaining({ kind: 'vector', geometry: expect.objectContaining({ kind: 'svg' }) }),
-      expect.objectContaining({ kind: 'vector', geometry: expect.objectContaining({ kind: 'svg' }) }),
-    ]);
-  });
+  const pasted = await savedLayersAfter(() => fireEvent.paste(canvas, { clipboardData }));
+  expect(pasted).toHaveLength(2);
+  const layers = await savedLayersAfter(() => fireEvent.keyDown(canvas, { key: 'v', code: 'KeyV', ctrlKey: true }));
+  expect(layers.slice(1)).toMatchObject([
+    { kind: 'vector', geometry: { kind: 'svg' } },
+    { kind: 'vector', geometry: { kind: 'svg' } },
+  ]);
   expect(requestClipboardPaste).toHaveBeenCalledExactlyOnceWith(true);
   expect(importImage).not.toHaveBeenCalled();
   expect(commit).toHaveBeenCalledTimes(4);

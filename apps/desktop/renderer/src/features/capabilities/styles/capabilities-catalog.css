@@ -37,7 +37,7 @@
 .desktop-capability-catalog__section h3 {
   color: var(--app-text);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 22px;
 }
 
@@ -97,22 +97,13 @@ button.desktop-capability-list-item__identity:is(:hover, :active):not(:disabled)
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
   border-radius: var(--app-radius-lg);
-  color: var(--app-text-muted);
-  background: color-mix(in srgb, var(--app-surface) 94%, #ffffff);
-  box-shadow:
-    var(--app-shadow-card);
 }
 
 .desktop-capability-list-item__icon > svg {
   width: 60%;
   height: 60%;
   stroke-width: 2;
-}
-
-.desktop-capability-list-item__icon[data-kind='mcp'] {
-  color: var(--app-primary);
 }
 
 .desktop-capability-list-item__copy {
@@ -131,8 +122,8 @@ button.desktop-capability-list-item__identity:is(:hover, :active):not(:disabled)
 
 .desktop-capability-list-item__copy strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 19px;
 }
 

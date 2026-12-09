@@ -82,7 +82,7 @@
 .chat-message-rail__preview > strong {
   display: block;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

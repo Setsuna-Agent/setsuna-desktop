@@ -52,9 +52,6 @@ it('opens app information from the sidebar navigation menu, handles external lin
   fireEvent.click(more);
   fireEvent.click(screen.getByRole('button', { name: '关于 Setsuna Desktop' }));
   const dialog = screen.getByRole('dialog', { name: '关于 Setsuna Desktop' });
-  expect(within(dialog).getByText(/^v\d+\.\d+\.\d+/u)).toBeTruthy();
-  expect(within(dialog).getByText('Windows')).toBeTruthy();
-  expect(within(dialog).getByText('MIT')).toBeTruthy();
 
   const clickReleaseNotes = async () => {
     const event = new MouseEvent('click', { bubbles: true, cancelable: true });

@@ -22,7 +22,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 26px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   letter-spacing: -0.02em;
   line-height: 1.5;
   text-align: center;
@@ -157,8 +157,8 @@
 
 .chat-starter__model-setup-notice-title {
   color: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 19px;
 }
 
@@ -213,11 +213,11 @@
   padding: 2px 6px;
   border: 0;
   border-radius: var(--app-radius-sm);
-  color: color-mix(in srgb, var(--app-text-muted) 86%, transparent);
+  color: var(--app-text-muted);
   background: transparent;
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   list-style: none;
   text-align: left;
@@ -306,7 +306,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  font-size: 12.5px;
+  font-size: calc(var(--app-markdown-font-size, 14px) - 1.5px);
   line-height: 1.6;
 }
 
@@ -353,7 +353,7 @@
   color: color-mix(in srgb, var(--app-text) 52%, transparent);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   text-align: left;
   appearance: none;
@@ -464,8 +464,8 @@
   width: 100%;
   max-width: 100%;
   min-height: 24px;
-  color: color-mix(in srgb, var(--app-text-muted) 76%, transparent);
-  font-size: 13px;
+  color: var(--app-text-muted);
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   /* 与工具记录行一致，属于状态行；也避免双击插件名时选中前面的状态文字。 */
   user-select: none;
@@ -540,8 +540,8 @@ button.chat-plugin-use:focus-visible {
   width: fit-content;
   max-width: 100%;
   min-height: 24px;
-  color: color-mix(in srgb, var(--app-text-muted) 88%, transparent);
-  font-size: 13px;
+  color: var(--app-text-muted);
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -592,7 +592,7 @@ button.chat-plugin-use:focus-visible {
   border-radius: var(--app-radius-lg);
   color: var(--app-text);
   background: var(--app-surface);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   overflow-wrap: anywhere;
 }

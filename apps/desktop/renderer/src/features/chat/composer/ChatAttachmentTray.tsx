@@ -1,8 +1,8 @@
-import { IconButton, ImagePreview, ImagePreviewGroup } from '@setsuna-desktop/renderer-ui';
+import { CloseIcon, IconButton, ImagePreview, ImagePreviewGroup } from '@setsuna-desktop/renderer-ui';
 import { isRuntimeInlineMessageAttachment, isRuntimeStoredMessageAttachment } from '@setsuna-desktop/contracts';
 import { useEffect, useState } from 'react';
 
-import { LoaderCircle, TriangleAlert, X } from 'lucide-react';
+import { LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { WorkspaceFileIcon } from '../../workspace/WorkspaceFileIcon.js';
 import {
@@ -96,7 +96,7 @@ function ComposerAttachmentCard({
         disabled={disabled || removing}
         onClick={() => onRemove(item.key)}
       >
-        <X size={12} />
+        <CloseIcon size={12} />
       </IconButton>
     </div>
   );

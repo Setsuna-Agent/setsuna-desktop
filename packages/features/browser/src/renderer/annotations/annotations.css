@@ -34,7 +34,7 @@
   background: #6366f1;
   color: #fff;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   font-variant-numeric: tabular-nums;
 }
 
@@ -69,7 +69,7 @@
   color: var(--app-text);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 1.6;
 }
 

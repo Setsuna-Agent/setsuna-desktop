@@ -18,7 +18,7 @@
 .desktop-mcp-detail h3 {
   margin: 0;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 
@@ -148,8 +148,8 @@
 }
 
 .desktop-mcp-detail__tool strong {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
   overflow-wrap: anywhere;
 }
@@ -203,7 +203,7 @@
   margin: 0;
   padding: 32px 16px;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   text-align: center;
 }
 

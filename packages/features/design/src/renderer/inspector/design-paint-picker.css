@@ -134,7 +134,7 @@
 .design-gradient-stops__header {
   justify-content: space-between;
   color: var(--app-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .design-gradient-fields .sd-icon-button:not(.sd-color-picker__trigger) {

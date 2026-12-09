@@ -35,10 +35,10 @@ import {
   requestToolApproval,
   type ToolApprovalLifecycleEvents,
 } from './tool-approval-lifecycle.js';
+import { filterToolResult } from './tool-result-filter.js';
 import { ToolApprovalStore } from './tool-approval-store.js';
 import {
   additionalSandboxPermissionsForTool,
-  appendHookAdditionalContexts,
   applyHookUpdatedInput,
   effectiveToolCallFor,
   emptyRequestPermissionProfile,
@@ -552,53 +552,13 @@ export class ToolOrchestrator {
     }
     throwIfAborted(context.signal);
 
-    let content = result.content;
-    const postHookOutcome = await this.options.hookRunner?.runPostToolUse({
-      approvalPolicy,
-      context,
-      environment,
-      events: this.hookEvents(),
-      parsedArguments,
-      result,
-      toolCall,
+    const { content, blocked } = await filterToolResult({
+      approvalPolicy, context, environment, events: this.hookEvents(), parsedArguments, result, toolCall,
+    }, {
+      hookRunner: this.options.hookRunner, extensions: this.options.extensions,
+      plugin: runOptions.plugin, additionalContexts: preHookAdditionalContexts,
     });
-    const modelVisibleHookFeedback = postHookOutcome?.feedbackMessage
-      ?? (postHookOutcome?.shouldBlock ? 'PostToolUse hook blocked the tool result.' : undefined);
-    if (modelVisibleHookFeedback) content = modelVisibleHookFeedback;
-    const postExtensionOutcome = await this.options.extensions?.dispatch('tool.after', {
-      ...(context.unattended ? { unattended: true } : {}),
-      threadId: context.threadId,
-      turnId: context.turnId,
-      projectId: context.projectId,
-      toolCallId: toolCall.id,
-      cwd: environment.cwd,
-      ...(context.features ? { features: context.features } : {}),
-      signal: context.signal,
-      payload: {
-        tool: { id: toolCall.id, name: toolCall.name },
-        input: parsedArguments,
-        result: {
-          content: result.content,
-          ...(result.preview ? { preview: result.preview } : {}),
-          ...(result.data !== undefined ? { data: result.data } : {}),
-        },
-        ...(runOptions.plugin ? { plugin: runOptions.plugin } : {}),
-      },
-    });
-    const extensionFeedback = postExtensionOutcome?.feedback
-      ?? (postExtensionOutcome?.block ? postExtensionOutcome.reason || 'Extension blocked the tool result.' : undefined);
-    if (extensionFeedback) content = extensionFeedback;
-    const hookAdditionalContexts = [
-      ...preHookAdditionalContexts,
-      ...(postHookOutcome?.additionalContexts ?? []),
-      ...(postExtensionOutcome?.context ?? []),
-    ];
-    if (hookAdditionalContexts.length) {
-      content = appendHookAdditionalContexts(content, hookAdditionalContexts);
-    }
-    const resultBlocked = Boolean(postHookOutcome?.shouldBlock || postExtensionOutcome?.block);
-    if (resultBlocked) await this.options.toolHost.toolResultFailed?.(toolCall.name, context);
-    if (resultBlocked) content = `Tool execution completed, but post-execution validation blocked the result. The execution was not rolled back.\n${content}`;
+    if (blocked) await this.options.toolHost.toolResultFailed?.(toolCall.name, context);
     await Promise.all(outputDeltaPublishes);
     await this.options.events.publishToolCompleted(toolCall, parsedArguments, 'success', result.preview ?? content, {
       data: result.data,
@@ -606,7 +566,7 @@ export class ToolOrchestrator {
       startedAtMs,
     });
     // The UI records the actual execution; the model must also see a failed validation.
-    return { content, processed: true, result, status: resultBlocked ? 'error' : 'success' };
+    return { content, processed: true, result, status: blocked ? 'error' : 'success' };
   }
 
   private async completeRetryOutcome({

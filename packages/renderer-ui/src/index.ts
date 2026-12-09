@@ -56,6 +56,7 @@ export { renderMermaidDiagram } from './mermaid-renderer.js';
 export { PageSessionProvider, usePageSessionState, usePageScrollRestoration } from './navigation/page-session.js';
 export { SettingsPageNavigationProvider, useSettingsPageNavigation, type SettingsPageNavigation } from './navigation/settings-navigation.js';
 export { SettingsAutosave, type SettingsSaveTiming } from './settings/autosave.js';
+export { SettingsDisclosure } from './settings/settings-disclosure.js';
 
 export { Disclosure } from './disclosure/disclosure.js';
 export { HtmlFilePreview, type HtmlFilePreviewResource } from './html-file-preview/html-file-preview.js';

@@ -27,6 +27,29 @@ describe('conditional context checkpoint installation', () => {
     await expect(windows.capture(thread.id, thread.messages)).rejects.toThrow('Context changed before compaction');
   });
 
+  it('rejects compaction based on an interrupted form after its answer is recorded', async () => {
+    const { store, thread, append, writer, windows } = await fixture();
+    const call = { id: 'choose', name: 'request_user_input', arguments: '{}' };
+    await append({
+      ...message('question', 'assistant', ''), turnId: 'ask', toolCalls: [call],
+      toolRuns: [{ id: call.id, name: call.name, status: 'pending_approval', approvalStatus: 'pending',
+        approvalId: 'form', userInput: { message: 'Choose a release', requestedSchema: { type: 'object', properties: {} } } }],
+    });
+    await writer.append(thread.id, { id: 'interrupted', threadId: thread.id, turnId: 'ask', createdAt: now,
+      type: 'turn.cancelled', payload: { interruptedByRuntime: true } });
+    const pending = (await store.getThread(thread.id))!;
+    const captured = await windows.capture(thread.id, pending.messages, undefined, pending.lastSeq);
+    const checkpoint = compaction(thread.id, pending.messages);
+    await writer.append(thread.id, { id: 'answer', threadId: thread.id, turnId: 'ask', createdAt: now,
+      type: 'approval.resolved', payload: { messageId: 'question', approvalId: 'form', decision: 'approve', source: 'user' } });
+
+    await expect(windows.commit(thread.id, captured, checkpoint, new AbortController().signal)).resolves.toBeNull();
+    await expect(windows.capture(thread.id, pending.messages, undefined, pending.lastSeq)).rejects.toThrow('Context changed before compaction');
+    const saved = (await store.getThread(thread.id))!;
+    expect(saved.messages.find((entry) => entry.id === 'question')?.toolRuns?.[0]).toMatchObject({ status: 'success', approvalStatus: 'approved' });
+    expect(saved.hasInterruptedUserInput).toBeUndefined();
+  });
+
   it('preserves appended corrections and tool transactions through commit, event replay and restart', async () => {
     const { store, directory, thread, append, windows, published } = await fixture();
     const expected = await windows.capture(thread.id, thread.messages);

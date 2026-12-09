@@ -167,7 +167,7 @@ function CapabilitiesCreateMenu({
                 item.onSelect();
               }}
             >
-              <span className="desktop-capabilities-create-menu__icon">{item.icon}</span>
+              <span className="desktop-capabilities-create-menu__icon desktop-icon-tile" aria-hidden="true">{item.icon}</span>
               <span className="desktop-capabilities-create-menu__content">
                 <strong>{item.title}</strong>
                 <span>{item.description}</span>

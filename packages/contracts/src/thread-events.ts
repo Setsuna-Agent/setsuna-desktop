@@ -149,8 +149,12 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
     next.contextCompaction = undefined;
     next.contextBudgetInvalidatedAtSeq = event.seq;
     delete next.pendingHookRuns;
+    delete next.hasInterruptedUserInput;
     next.turns = [];
     next.messages = [];
+    if (next.queuedTurnInputs?.some((input) => input.userInputReply)) {
+      next.queuedTurnInputs = next.queuedTurnInputs.filter((input) => !input.userInputReply);
+    }
     next.messageCount = 0;
     next.lastMessagePreview = '';
     return next;
@@ -191,6 +195,7 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
     };
     // 压缩事件带的是新的模型窗口，reducer 负责把旧可见历史降级为 transcript。
     next.messages = mergeCompactedMessages(next.messages, event.payload.messages, event.payload.sourceMessageIds);
+    clearInterruptedUserInputFlagIfEmpty(next);
     if (pendingHookRuns?.length) {
       next.pendingHookRuns = pendingHookRuns;
       attachPendingHookRunsToMessages(next, event.createdAt);
@@ -209,6 +214,7 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
       ...(next.queuedTurnInputs ?? []),
       {
         ...event.payload.input,
+        userInputReply: event.payload.input.userInputReply ? { ...event.payload.input.userInputReply } : undefined,
         kind: normalizeRuntimeQueuedTurnInputKind(event.payload.input.kind),
         attachments: event.payload.input.attachments?.map((attachment) => ({ ...attachment })),
         skillIds: event.payload.input.skillIds ? [...event.payload.input.skillIds] : undefined,
@@ -334,6 +340,19 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
   if (event.type === 'message.updated') {
     const message = draft.mutableMessageById(event.payload.messageId);
     if (message) {
+      if (event.payload.userInputReply) {
+        // A prepared compaction may still contain the previous prompt hook decision.
+        next.contextBudgetInvalidatedAtSeq = event.seq;
+        message.userInputReply = { ...event.payload.userInputReply };
+        if (typeof message.userInputReply.modelInput === 'string' && message.visibility === 'transcript') {
+          // Explicit regeneration makes this archived form the current model input again.
+          delete message.visibility;
+        }
+      } else if (message.userInputReply && message.content !== event.payload.content) {
+        // An edited continuation must pass the prompt hooks again before it can enter model history.
+        next.contextBudgetInvalidatedAtSeq = event.seq;
+        message.userInputReply = { ...message.userInputReply, modelInput: null };
+      }
       message.content = event.payload.content;
       if (event.payload.attachments !== undefined) {
         message.attachments = event.payload.attachments.map((attachment) => ({ ...attachment }));
@@ -512,9 +531,12 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
   }
 
   if (event.type === 'approval.resolved') {
-    const message = draft.mutableMessage(assistantMessageForTurn(next.messages, event.turnId));
+    const message = event.payload.messageId
+      ? draft.mutableMessageById(event.payload.messageId)
+      : draft.mutableMessage(assistantMessageForTurn(next.messages, event.turnId));
     const run = message?.toolRuns?.find((item) => item.approvalId === event.payload.approvalId);
     if (run) {
+      const interrupted = run.interruptedUserInput;
       const rejected = event.payload.decision === 'reject';
       const cancelled = event.payload.decision === 'cancel';
       run.approvalStatus = cancelled ? 'cancelled' : rejected ? 'rejected' : 'approved';
@@ -526,7 +548,14 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
       if (event.payload.assessment !== undefined) {
         run.approvalReviewAssessment = event.payload.assessment;
       }
-      if (!rejected && !cancelled) {
+      if (interrupted) {
+        // The answer changes an existing message. An older compaction must not reinstall its pending form.
+        next.contextBudgetInvalidatedAtSeq = event.seq;
+        delete run.interruptedUserInput;
+        run.status = cancelled ? 'cancelled' : rejected ? 'rejected' : 'success';
+        run.completedAt = event.createdAt;
+        clearInterruptedUserInputFlagIfEmpty(next);
+      } else if (!rejected && !cancelled) {
         run.status = 'running';
       } else {
         run.status = cancelled ? 'cancelled' : 'rejected';
@@ -590,7 +619,9 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
   }
 
   if (event.type === 'tool.completed') {
-    const message = draft.mutableMessage(assistantMessageForTurn(next.messages, event.turnId));
+    const message = event.payload.messageId
+      ? draft.mutableMessageById(event.payload.messageId)
+      : draft.mutableMessage(assistantMessageForTurn(next.messages, event.turnId));
     if (message) {
       upsertToolRun(message, {
         id: event.payload.toolCallId,
@@ -643,7 +674,7 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
     }
     completeActivePendingHookRuns(next, event.turnId, event.createdAt, event.payload.message);
     for (const item of draft.mutableMessagesForTurn(event.turnId)) {
-      completeActiveToolRuns(item, event.createdAt, event.payload.message, 'error');
+      completeActiveToolRuns(item, event.createdAt, event.payload.message, { status: 'error' });
       completeActiveMessageHookRuns(item, event.createdAt, event.payload.message);
     }
     const message = draft.mutableMessage(assistantMessageForTurn(next.messages, event.turnId));
@@ -667,12 +698,16 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
       completeActiveTurnItems(turn);
     }
     for (const message of draft.mutableMessagesForTurn(event.turnId)) {
-      if (message.status === 'streaming' || (message.role === 'assistant' && hasActiveToolRun(message))) {
+      const wasActive = message.status === 'streaming' || (message.role === 'assistant' && hasActiveToolRun(message));
+      const preserved = completeActiveToolRuns(message, event.createdAt, reason, {
+        preserveUserInput: event.payload.interruptedByRuntime === true,
+      });
+      if (preserved) next.hasInterruptedUserInput = true;
+      if (wasActive) {
         message.status = 'complete';
         message.completedAt = event.createdAt;
-        if (message.role === 'assistant' && !message.content.trim()) message.error = reason;
+        if (!preserved && message.role === 'assistant' && !message.content.trim()) message.error = reason;
       }
-      completeActiveToolRuns(message, event.createdAt, reason);
       completeActiveMessageHookRuns(message, event.createdAt, reason);
     }
     completeActivePendingHookRuns(next, event.turnId, event.createdAt, reason);
@@ -719,7 +754,12 @@ function removeThreadMessages(thread: RuntimeThread, ids: Set<string>): void {
   }
   const previous = thread.messages;
   thread.messages = removeMessagesWithNativeCompaction(previous, ids);
+  clearInterruptedUserInputFlagIfEmpty(thread);
   const remainingIds = new Set(thread.messages.map((message) => message.id));
+  if (thread.queuedTurnInputs?.some((input) => input.userInputReply)) {
+    thread.queuedTurnInputs = thread.queuedTurnInputs.filter(({ userInputReply }) => !userInputReply
+      || (remainingIds.has(userInputReply.questionMessageId) && remainingIds.has(userInputReply.resultMessageId)));
+  }
   const removedTurnIds = new Set(previous
     .filter((message) => message.turnId && !remainingIds.has(message.id))
     .map((message) => message.turnId!));
@@ -728,6 +768,12 @@ function removeThreadMessages(thread: RuntimeThread, ids: Set<string>): void {
   }
   pruneRemovedTurns(thread, removedTurnIds);
   refreshThreadSummary(thread);
+}
+
+function clearInterruptedUserInputFlagIfEmpty(thread: RuntimeThread): void {
+  if (thread.hasInterruptedUserInput && !thread.messages.some((message) =>
+    message.toolRuns?.some((run) => run.interruptedUserInput),
+  )) delete thread.hasInterruptedUserInput;
 }
 
 function appendMessageStreamPart(

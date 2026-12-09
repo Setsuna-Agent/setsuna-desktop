@@ -46,7 +46,7 @@
   padding-inline: 0;
   border: 0;
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .design-inspector__section,
@@ -90,7 +90,7 @@
   box-shadow: var(--design-inspector-control-shadow, none);
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 16px;
   white-space: normal;
 }
@@ -113,8 +113,8 @@
   align-items: center;
   gap: 5px;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   letter-spacing: -0.01em;
 }
@@ -139,7 +139,7 @@
   color: var(--app-text);
   font-size: var(--design-inspector-value-font-size, 12px);
   line-height: 18px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   letter-spacing: -0.01em;
 }
 
@@ -253,7 +253,7 @@
   background: var(--design-control);
   box-shadow: var(--design-inspector-control-shadow, none);
   font-size: var(--design-inspector-value-font-size);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 1.45;
   resize: vertical;
 }
@@ -293,8 +293,8 @@
   align-items: center;
   flex: 0 0 auto;
   font-size: 11px;
-  font-weight: 500;
-  color: color-mix(in srgb, var(--app-text-muted) 84%, transparent);
+  font-weight: var(--app-font-weight, 500);
+  color: var(--app-text-muted);
 }
 
 .design-inspector__number-drag {
@@ -325,7 +325,7 @@
   box-shadow: none;
   background: transparent;
   font-size: var(--design-inspector-value-font-size, 12px);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -396,7 +396,7 @@
   padding-inline: 1px;
   color: var(--app-text-secondary);
   font-size: var(--design-inspector-value-font-size, 12px);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 16px;
 }
 
@@ -542,8 +542,8 @@
 }
 
 .design-inspector__identity .sd-field {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   letter-spacing: -0.01em;
 }
@@ -708,7 +708,7 @@
   background-color: var(--design-control);
   box-shadow: var(--design-inspector-control-shadow, none);
   font-size: var(--design-inspector-value-font-size, 12px);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 :is(.design-inspector, .design-paint-picker) .sd-select-field__chevron {
@@ -805,7 +805,7 @@
   margin: 0;
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 15px;
 }
 
@@ -876,7 +876,7 @@
 
 .design-inspector__section > .design-icon-picker__trigger.sd-button {
   background-color: var(--design-control);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .design-artboard-preset-trigger.sd-button {
@@ -890,7 +890,7 @@
   box-shadow: var(--design-inspector-control-shadow, none);
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .design-inspector__size-fields > .design-artboard-preset-trigger {

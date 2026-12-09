@@ -2,7 +2,7 @@
   display: grid;
   gap: 16px;
   color: var(--app-text-secondary);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 1.7;
 }
 
@@ -10,7 +10,7 @@
   margin: 0 0 4px;
   color: var(--app-text);
   font-size: inherit;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .assistant-qq-guide p { margin: 0; }
@@ -23,7 +23,7 @@
 }
 
 .assistant-qq-guide__steps > li { padding-inline-start: 4px; }
-.assistant-qq-guide__steps > li::marker { color: var(--app-text-muted); font-weight: 500; }
+.assistant-qq-guide__steps > li::marker { color: var(--app-text-muted); font-weight: var(--app-font-weight, 500); }
 
 .assistant-qq-guide__notice {
   display: grid;

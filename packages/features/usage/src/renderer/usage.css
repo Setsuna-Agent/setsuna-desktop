@@ -106,7 +106,7 @@
   overflow: hidden;
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   letter-spacing: 0.06em;
   line-height: 16px;
   text-overflow: ellipsis;
@@ -172,7 +172,7 @@
 .desktop-settings-panel .settings-usage-hero__figure strong {
   overflow: hidden;
   font-size: 56px;
-  font-weight: 250;
+  font-weight: var(--app-font-weight-regular, 400);
   letter-spacing: -0.045em;
   line-height: 56px;
   text-overflow: ellipsis;
@@ -182,7 +182,7 @@
 .desktop-settings-panel .settings-usage-hero__figure span {
   color: var(--app-text-muted);
   font-size: 22px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   letter-spacing: -0.02em;
 }
 
@@ -220,7 +220,7 @@
   color: var(--app-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   letter-spacing: -0.02em;
   line-height: 24px;
   white-space: nowrap;
@@ -287,7 +287,7 @@
 .desktop-settings-panel .settings-usage-composition__legend strong {
   color: var(--app-text);
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-settings-panel .settings-usage-composition__legend small {
@@ -318,7 +318,7 @@
 .desktop-settings-panel .settings-usage-trend__header > span:first-child {
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   letter-spacing: 0.06em;
   line-height: 16px;
   text-transform: uppercase;
@@ -444,7 +444,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--app-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -461,7 +461,7 @@
 .desktop-settings-panel .settings-usage-breakdown__tokens {
   color: var(--app-text);
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   text-align: right;
   white-space: nowrap;
 }

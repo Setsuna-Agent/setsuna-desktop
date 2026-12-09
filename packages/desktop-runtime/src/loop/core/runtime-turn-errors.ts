@@ -19,6 +19,8 @@ export class TurnCancelledError extends Error {
   }
 }
 
+export class RuntimeShutdownError extends TurnCancelledError {}
+
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw abortReason(signal);
 }

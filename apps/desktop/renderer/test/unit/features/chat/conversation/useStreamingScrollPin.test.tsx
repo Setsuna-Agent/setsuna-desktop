@@ -37,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   frames.clear();
   observers.clear();
   vi.restoreAllMocks();
@@ -162,11 +163,35 @@ describe('streaming overflow scroll pin', () => {
     flushFrames();
     expect(viewport.scrollTop).toBe(400);
   });
+});
+
+describe('thinking disclosure', () => {
+  it('shares the expansion choice and restores it for newly mounted thinking records', () => {
+    const view = render(<>
+      <ChatThinkingDisclosure active content="Active thinking" scrollStateKey="active" />
+      <ChatThinkingDisclosure active={false} content="Prior thinking" scrollStateKey="prior" />
+    </>);
+    const disclosures = view.container.querySelectorAll('details');
+    expect(disclosures.item(1).open).toBe(false);
+    fireEvent.click(disclosures.item(0).querySelector('summary')!);
+    expect(disclosures.item(1).open).toBe(true);
+    expect(localStorage.getItem('setsuna.chat.thinkingDisclosure')).toBe('expanded');
+    view.unmount();
+
+    const nextView = render(<ChatThinkingDisclosure active content="New thinking" scrollStateKey="new" />);
+    const nextDisclosure = nextView.container.querySelector('details')!;
+    expect(nextDisclosure.open).toBe(true);
+    fireEvent.click(nextDisclosure.querySelector('summary')!);
+    expect(localStorage.getItem('setsuna.chat.thinkingDisclosure')).toBe('collapsed');
+    nextView.unmount();
+
+    const lastView = render(<ChatThinkingDisclosure active content="Later thinking" scrollStateKey="later" />);
+    expect(lastView.container.querySelector('details')!.open).toBe(false);
+  });
 
   it.each([false, true])('preserves the open thinking viewport when streaming completes (paused: %s)', (paused) => {
     const view = render(<ChatThinkingDisclosure active content="Thinking" scrollStateKey="record" />);
-    const disclosure = view.container.querySelector('details')!;
-    act(() => { disclosure.open = true; fireEvent(disclosure, new Event('toggle')); });
+    fireEvent.click(view.container.querySelector('summary')!);
     const readViewport = () => view.container.querySelector<HTMLDivElement>('.chat-thinking-disclosure__content')!;
     const viewport = readViewport();
     const metrics = mockScrollMetrics(viewport);

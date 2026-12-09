@@ -25,7 +25,7 @@
   color: var(--app-text);
   background: var(--app-surface);
   box-shadow: var(--app-shadow-popover);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
   pointer-events: auto;
 }

@@ -30,8 +30,8 @@
 
 .desktop-settings-panel .chat-user-settings__prompt-title {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -112,7 +112,7 @@
 
 .desktop-settings-panel .chat-user-settings__memory-preview-summary strong {
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
@@ -158,8 +158,8 @@
   min-width: 0;
   overflow: hidden;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;

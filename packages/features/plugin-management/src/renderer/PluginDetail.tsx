@@ -238,7 +238,7 @@ export function PluginDetail({
           {localExtension ? (
             <section className="desktop-capabilities-plugin-detail__extension">
               <div className="desktop-capabilities-plugin-detail__extension-copy">
-                <span className={`desktop-capabilities-plugin-detail__extension-icon${extensionTrusted ? ' is-trusted' : ''}`}>
+                <span className={`desktop-capabilities-plugin-detail__extension-icon desktop-icon-tile${extensionTrusted ? ' is-trusted' : ''}`}>
                   {extensionTrusted
                     ? <ShieldCheck aria-hidden="true" size={19} />
                     : <AlertTriangle aria-hidden="true" size={19} />}

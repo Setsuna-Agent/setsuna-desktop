@@ -25,6 +25,11 @@
   overflow: hidden;
 }
 
+.desktop-workspace-panel-slot .sd-panel-toolbar {
+  min-height: calc(var(--desktop-panel-toolbar-height) + 8px);
+  padding-block-start: 4px;
+}
+
 .desktop-workspace-panel-slot[hidden] {
   display: none;
 }

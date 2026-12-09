@@ -17,9 +17,10 @@ import {
 import { assertSafeRuntimeId } from '../../security/runtime-id.js';
 import { readJsonFile, writeJsonFile } from './json-file.js';
 
+type IndexedToolResult = StoredToolResultRecord & { pendingFor?: string };
 type ToolResultIndex = {
   version: 1;
-  results: StoredToolResultRecord[];
+  results: IndexedToolResult[];
 };
 
 const EMPTY_INDEX: ToolResultIndex = { version: 1, results: [] };
@@ -49,61 +50,77 @@ export class FileToolResultStore implements ToolResultStore {
 
   save(input: StoredToolResultInput): Promise<{ locallyTruncated: boolean }> {
     return this.enqueueMutation(async () => {
-      const safeThreadId = assertSafeRuntimeId(input.threadId, 'Thread id');
-      const resultId = assertSafeRuntimeId(input.resultId, 'Tool result id');
-      const fullBuffer = Buffer.from(input.fullText, 'utf8');
-      const locallyTruncated = input.locallyTruncated || fullBuffer.byteLength > this.hardCapBytes;
-      const storedBuffer = locallyTruncated
-        ? fullBuffer.subarray(0, utf8CharEnd(fullBuffer, this.hardCapBytes))
-        : fullBuffer;
-
-      const index = await this.readIndex();
-      const threadResults = index.results.filter((record) => record.threadIds.includes(safeThreadId));
-      const threadBytes = threadResults.reduce((sum, record) => sum + record.sizeBytes, 0);
-      let evictedForThread = new Set<string>();
-      if (threadBytes + storedBuffer.byteLength > this.threadQuotaBytes) {
-        const evictTarget = threadBytes + storedBuffer.byteLength - this.threadQuotaBytes;
-        const evictionCandidates = [...threadResults]
-          .sort((left, right) => createdAtMs(left) - createdAtMs(right) || left.resultId.localeCompare(right.resultId));
-        let freedBytes = 0;
-        const toEvict: string[] = [];
-        for (const record of evictionCandidates) {
-          if (freedBytes >= evictTarget) break;
-          toEvict.push(record.resultId);
-          freedBytes += record.sizeBytes;
-        }
-        evictedForThread = new Set(toEvict);
-      }
-      const orphanedResultIds: string[] = [];
-      const retained = index.results.flatMap((record) => {
-        if (!evictedForThread.has(record.resultId)) return [record];
-        const threadIds = record.threadIds.filter((threadId) => threadId !== safeThreadId);
-        if (threadIds.length) return [{ ...record, threadIds }];
-        orphanedResultIds.push(record.resultId);
-        return [];
-      });
-      const record: StoredToolResultRecord = {
-        resultId,
-        threadIds: [safeThreadId],
-        toolCallId: input.toolCallId,
-        toolName: input.toolName,
-        originalEstimatedTokens: input.originalEstimatedTokens,
-        visibleTokenLimit: input.visibleTokenLimit,
-        locallyTruncated,
-        sizeBytes: storedBuffer.byteLength,
-        createdAt: new Date().toISOString(),
-      };
-      await mkdir(this.filesRoot, { recursive: true });
-      await writeFile(this.filePath(resultId), storedBuffer, { flag: 'wx', mode: 0o600 });
-      try {
-        await this.writeIndex({ version: 1, results: [...retained, record] });
-      } catch (error) {
-        await rm(this.filePath(resultId), { force: true }).catch(() => undefined);
-        throw error;
-      }
-      await Promise.all(orphanedResultIds.map((id) => rm(this.filePath(id), { force: true }).catch(() => undefined)));
-      return { locallyTruncated };
+      const { record } = await this.writeResult(input, 'published');
+      return { locallyTruncated: record.locallyTruncated };
     });
+  }
+
+  /** Keep quota victims recoverable until the event batch that references the new result is durable. */
+  withPendingResult(publish: (store: Pick<ToolResultStore, 'save'>) => Promise<void>, isPublished: () => Promise<boolean>): Promise<void> {
+    return this.enqueueMutation(async () => {
+      let pending: Awaited<ReturnType<FileToolResultStore['writeResult']>> | undefined;
+      try {
+        await publish({ save: async (input) => {
+          if (pending) throw new Error('Only one tool result can be published at a time.');
+          pending = await this.writeResult(input, 'pending');
+          return { locallyTruncated: pending.record.locallyTruncated };
+        } });
+      } catch (error) {
+        // Notifications can fail after SQLite commits. An unreadable commit outcome stays pending for recovery.
+        if (!await isPublished()) {
+          if (pending) {
+            await this.writeIndex(pending.index);
+            await rm(this.filePath(pending.record.resultId), { force: true });
+          }
+          throw error;
+        }
+      }
+      // Publication is durable. Keep the reply dispatchable even if its quota cleanup needs recovery.
+      if (pending) await this.commitResult(pending.index, pending.record).catch((error: unknown) => {
+        console.warn('[desktop-runtime] Deferred published tool result quota cleanup until recovery.', error);
+      });
+    });
+  }
+
+  private async writeResult(input: StoredToolResultInput, publication: 'published' | 'pending') {
+    const safeThreadId = assertSafeRuntimeId(input.threadId, 'Thread id');
+    const resultId = assertSafeRuntimeId(input.resultId, 'Tool result id');
+    const fullBuffer = Buffer.from(input.fullText, 'utf8');
+    const locallyTruncated = input.locallyTruncated || fullBuffer.byteLength > this.hardCapBytes;
+    const storedBuffer = locallyTruncated
+      ? fullBuffer.subarray(0, utf8CharEnd(fullBuffer, this.hardCapBytes))
+      : fullBuffer;
+    const index = await this.readIndex();
+    const record: StoredToolResultRecord = {
+      resultId,
+      threadIds: [safeThreadId],
+      toolCallId: input.toolCallId,
+      toolName: input.toolName,
+      originalEstimatedTokens: input.originalEstimatedTokens,
+      visibleTokenLimit: input.visibleTokenLimit,
+      locallyTruncated,
+      sizeBytes: storedBuffer.byteLength,
+      createdAt: new Date().toISOString(),
+    };
+    await mkdir(this.filesRoot, { recursive: true });
+    await writeFile(this.filePath(resultId), storedBuffer, { flag: 'wx', mode: 0o600 });
+    try {
+      if (publication === 'pending') {
+        await this.writeIndex({ version: 1, results: [...index.results, { ...record, pendingFor: safeThreadId }] });
+      } else {
+        await this.commitResult(index, record);
+      }
+    } catch (error) {
+      await rm(this.filePath(resultId), { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { index, record };
+  }
+
+  private async commitResult(index: ToolResultIndex, record: StoredToolResultRecord): Promise<void> {
+    const { results, orphaned } = enforceThreadQuota([...index.results, record], record.threadIds[0]!, this.threadQuotaBytes);
+    await this.writeIndex({ version: 1, results });
+    await Promise.all(orphaned.map((id) => rm(this.filePath(id), { force: true }).catch(() => undefined)));
   }
 
   async read(threadId: string, resultId: string, offset: number, limit: number): Promise<StoredToolResultPage | null> {
@@ -184,22 +201,30 @@ export class FileToolResultStore implements ToolResultStore {
     });
   }
 
-  async recover(validThreadIds: string[]): Promise<void> {
+  async recover(validThreadIds: string[], referencedResults: (threadId: string) => Promise<ReadonlySet<string>>): Promise<void> {
     const validThreads = new Set(validThreadIds.map((id) => assertSafeRuntimeId(id, 'Thread id')));
     await this.enqueueMutation(async () => {
       await mkdir(this.filesRoot, { recursive: true });
       const index = await this.readIndex();
-      const removedIds: string[] = [];
-      const results = index.results.flatMap((record) => {
-        const threadIds = record.threadIds.filter((id) => validThreads.has(id));
-        if (!threadIds.length) {
-          removedIds.push(record.resultId);
-          return [];
+      const references = new Map<string, ReadonlySet<string>>();
+      const committedThreads = new Set<string>();
+      let results: IndexedToolResult[] = [];
+      for (const { pendingFor, ...record } of index.results) {
+        let threadIds = record.threadIds.filter((id) => validThreads.has(id));
+        if (pendingFor && threadIds.includes(pendingFor)) {
+          // Only interrupted publications need a transcript lookup. An uncommitted answer cannot evict prior output.
+          let ids = references.get(pendingFor);
+          if (!ids) {
+            ids = await referencedResults(pendingFor);
+            references.set(pendingFor, ids);
+          }
+          if (ids.has(record.resultId)) committedThreads.add(pendingFor);
+          else threadIds = threadIds.filter((id) => id !== pendingFor);
         }
-        return [{ ...record, threadIds }];
-      });
+        if (threadIds.length) results.push({ ...record, threadIds });
+      }
+      for (const threadId of committedThreads) results = enforceThreadQuota(results, threadId, this.threadQuotaBytes).results;
       await this.writeIndex({ version: 1, results });
-      await Promise.all(removedIds.map((id) => rm(this.filePath(id), { force: true }).catch(() => undefined)));
 
       const retainedIds = new Set(results.map((record) => record.resultId));
       const files = await readdir(this.filesRoot, { withFileTypes: true });
@@ -234,6 +259,31 @@ export class FileToolResultStore implements ToolResultStore {
   }
 }
 
+function enforceThreadQuota(results: IndexedToolResult[], threadId: string, quota: number) {
+  const owned = results.filter((item) => item.threadIds.includes(threadId) && item.pendingFor !== threadId);
+  let excess = owned.reduce((sum, item) => sum + item.sizeBytes, 0) - quota;
+  const orphaned: string[] = [];
+  if (excess <= 0) return { results, orphaned };
+  // Always retain the latest admission. Shared results only lose this thread's ownership.
+  const candidates = owned.slice(0, -1).sort((a, b) => createdAtMs(a) - createdAtMs(b) || a.resultId.localeCompare(b.resultId));
+  const evicted = new Set<string>();
+  for (const record of candidates) {
+    if (excess <= 0) break;
+    evicted.add(record.resultId);
+    excess -= record.sizeBytes;
+  }
+  return {
+    results: results.flatMap((record) => {
+      if (!evicted.has(record.resultId)) return [record];
+      const threadIds = record.threadIds.filter((id) => id !== threadId);
+      if (threadIds.length) return [{ ...record, threadIds }];
+      orphaned.push(record.resultId);
+      return [];
+    }),
+    orphaned,
+  };
+}
+
 function createdAtMs(record: StoredToolResultRecord): number {
   const parsed = Date.parse(record.createdAt);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -241,7 +291,7 @@ function createdAtMs(record: StoredToolResultRecord): number {
 
 function normalizeIndex(value: ToolResultIndex): ToolResultIndex {
   if (!value || value.version !== 1 || !Array.isArray(value.results)) return EMPTY_INDEX;
-  const results = value.results.flatMap<StoredToolResultRecord>((record) => {
+  const results = value.results.flatMap<IndexedToolResult>((record) => {
     if (!record || typeof record !== 'object') return [];
     try {
       const resultId = assertSafeRuntimeId(String(record.resultId ?? ''), 'Tool result id');
@@ -259,6 +309,7 @@ function normalizeIndex(value: ToolResultIndex): ToolResultIndex {
       return [{
         resultId,
         threadIds,
+        ...(record.pendingFor && threadIds.includes(record.pendingFor) ? { pendingFor: record.pendingFor } : {}),
         toolCallId: typeof record.toolCallId === 'string' ? record.toolCallId : '',
         toolName: record.toolName,
         originalEstimatedTokens: finiteNonNegative(record.originalEstimatedTokens),
@@ -266,7 +317,7 @@ function normalizeIndex(value: ToolResultIndex): ToolResultIndex {
         locallyTruncated: record.locallyTruncated === true,
         sizeBytes: finiteNonNegative(record.sizeBytes),
         createdAt: record.createdAt,
-      } satisfies StoredToolResultRecord];
+      } satisfies IndexedToolResult];
     } catch {
       return [];
     }

@@ -1,34 +1,34 @@
 .automation-sidebar { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 8px; overflow: hidden; }
 .automation-sidebar__header { display: flex; flex: 0 0 calc(var(--app-control-height) + 12px); align-items: center; justify-content: space-between; min-height: 0; padding: 0 8px 12px; }
-.automation-sidebar__header h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.automation-sidebar__header h2 { margin: 0; font-size: 15px; font-weight: var(--app-font-weight-semibold, 600); }
 .automation-sidebar-row { box-sizing: border-box; width: 100%; min-width: 0; border: 0; border-radius: 8px; }
 /* Let short task lists size to their content while keeping activity visible for long lists. */
 .automation-sidebar__tasks { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow-y: auto; }
 .automation-sidebar-row { display: flex; align-items: center; height: 32px; padding: 0 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .automation-sidebar-row:is(:hover, [data-overlay-open], .is-active) { background: var(--desktop-agent-sidebar-hover-bg); }
-.automation-sidebar-row__title { min-width: 0; font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-sidebar-row__title { min-width: 0; font-size: var(--app-ui-font-size, 13px); line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .automation-sidebar__activity { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; margin-top: 16px; }
-.automation-sidebar__activity h3 { flex-shrink: 0; margin: 0 8px 8px; color: var(--app-text-muted); font-size: 12px; font-weight: 500; }
+.automation-sidebar__activity h3 { flex-shrink: 0; margin: 0 8px 8px; color: var(--app-text-muted); font-size: 12px; font-weight: var(--app-font-weight, 500); }
 .automation-sidebar__runs { flex: 1; min-height: 0; overflow-y: auto; }
 .automation-starter.chat-starter__title { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; }
-.automation-starter h1 { margin: 0; font: inherit; font-weight: 500; }
-.automation-starter p { margin: 0; color: var(--app-text-muted); font-size: 14px; font-weight: 400; line-height: 1.6; letter-spacing: normal; }
+.automation-starter h1 { margin: 0; font: inherit; font-weight: var(--app-font-weight, 500); }
+.automation-starter p { margin: 0; color: var(--app-text-muted); font-size: 14px; font-weight: var(--app-font-weight-regular, 400); line-height: 1.6; letter-spacing: normal; }
 .automation-starter__suggestions { display: flex; flex-direction: column; gap: 6px; width: min(560px, 100%); }
-.automation-starter__suggestion.sd-button { justify-content: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--app-radius-control); font-weight: 400; text-align: left; white-space: normal; }
-.automation-loading { display: grid; place-content: center; color: var(--app-text-muted); font-size: 13px; }
+.automation-starter__suggestion.sd-button { justify-content: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--app-radius-control); font-weight: var(--app-font-weight-regular, 400); text-align: left; white-space: normal; }
+.automation-loading { display: grid; place-content: center; color: var(--app-text-muted); font-size: var(--app-ui-font-size, 13px); }
 .automation-form .sd-textarea { min-height: 96px; max-height: 240px; }
 .automation-form__days { display: flex; gap: 6px; }
-.automation-form__day.sd-button { flex: 1; min-width: 0; padding-inline: 0; font-weight: 400; }
+.automation-form__day.sd-button { flex: 1; min-width: 0; padding-inline: 0; font-weight: var(--app-font-weight-regular, 400); }
 .automation-form__day.sd-button[aria-pressed='true'] { border-color: var(--app-primary); color: var(--app-primary); background: color-mix(in srgb, var(--app-primary) 8%, var(--app-surface)); }
 .automation-form__advanced { display: grid; gap: 10px; }
-.automation-form__advanced summary { display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; list-style: none; color: var(--app-text-secondary); font-size: 12px; font-weight: 500; }
+.automation-form__advanced summary { display: flex; align-items: center; gap: 6px; width: fit-content; cursor: pointer; list-style: none; color: var(--app-text-secondary); font-size: 12px; font-weight: var(--app-font-weight, 500); }
 .automation-form__advanced summary:hover { color: var(--app-text); }
 .automation-form__advanced summary::-webkit-details-marker { display: none; }
 .automation-form__advanced summary > svg { transition: transform 140ms ease; }
 .automation-form__advanced[open] summary > svg { transform: rotate(90deg); }
-.automation-error { color: var(--app-danger); font-size: 13px; padding: 8px 16px; }
+.automation-error { color: var(--app-danger); font-size: var(--app-ui-font-size, 13px); padding: 8px 16px; }
 .automation-result-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--app-border); border-radius: var(--app-radius-group); margin: 12px 0; }
 .automation-result-card__icon { display: grid; place-content: center; width: 38px; height: 38px; border-radius: 10px; background: var(--desktop-agent-sidebar-hover-bg); color: var(--app-text-muted); }
-.automation-result-card > div { display: flex; flex: 1; flex-direction: column; gap: 4px; font-size: 13px; }
-.automation-result-card strong { font-weight: 500; }
+.automation-result-card > div { display: flex; flex: 1; flex-direction: column; gap: 4px; font-size: var(--app-ui-font-size, 13px); }
+.automation-result-card strong { font-weight: var(--app-font-weight, 500); }
 .automation-result-card > div > span { color: var(--app-text-muted); font-size: 12px; }

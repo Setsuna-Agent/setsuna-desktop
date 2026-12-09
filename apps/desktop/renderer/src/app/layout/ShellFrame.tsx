@@ -1,5 +1,5 @@
-import { CloseIcon, NewChatIcon } from '@setsuna-desktop/renderer-ui';
-import { Copy, Minus, PanelLeft, Square } from 'lucide-react';
+import { CloseIcon } from '@setsuna-desktop/renderer-ui';
+import { Copy, Minus, PanelLeft, Square, SquarePen } from 'lucide-react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -141,7 +141,7 @@ function TitlebarNavigation({
       {onNewChat ? (
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')}>
           <IconButton title="" label={t('app.newChat')} className="app-shell-icon-control" onClick={onNewChat}>
-            <NewChatIcon size={15} />
+            <SquarePen size={15} aria-hidden="true" />
           </IconButton>
         </ShortcutTooltip>
       ) : null}

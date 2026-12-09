@@ -61,7 +61,7 @@ import { RuntimeModelSampler } from './runtime-model-sampler.js';
 import { RuntimeModelStreamEventPublisher } from './runtime-model-stream-event-publisher.js';
 import { RuntimeSamplingContextBuilder } from './runtime-sampling-context-builder.js';
 import { createRuntimeThreadTitleGenerationHost } from './runtime-thread-title-generation-host.js';
-import { ThreadBusyError, ThreadNotArchivedError, TurnCancelledError } from './runtime-turn-errors.js';
+import { RuntimeShutdownError, ThreadBusyError, ThreadNotArchivedError, TurnCancelledError } from './runtime-turn-errors.js';
 import { RuntimeTurnRunFactory, type RuntimeMailboxExecutionOptions, type RuntimeRegularTurnExecutionOptions } from './runtime-turn-run-factory.js';
 import { ThreadMutationAdmissions } from './thread-mutation-admissions.js';
 
@@ -337,14 +337,14 @@ export class AgentLoop {
     this.featureControls.collaboration.shutdown();
     this.featureControls.goals.shutdown();
     this.queuedTurns.shutdown();
-    const error = new TurnCancelledError(reason);
+    const error = new RuntimeShutdownError(reason);
     const tasks = this.turnTasks.cancelAll(error);
     this.options.approvalGate?.rejectPending?.(error);
     this.toolExecutor.shutdown(error);
     const memoryDrained = this.featureControls.memory.shutdown(timeoutMs);
     const compactionDrained = this.samplingContexts.shutdown(timeoutMs);
     await Promise.allSettled(tasks.map((task) =>
-      this.turnTermination.publishCancelledOnce(task.threadId, task.turnId, task.taskKind, reason, { marker: true }),
+      this.turnTermination.publishCancelledOnce(task.threadId, task.turnId, task.taskKind, reason, { marker: true, interruptedByRuntime: true }),
     ));
     const drained = await this.turnTasks.drain(timeoutMs);
     // Drain Goal observers before flushing so accounting cannot arrive after shutdown.
@@ -711,10 +711,11 @@ export class AgentLoop {
     }));
   }
 
-  async sendQueuedTurnInputNow(
-    threadId: string,
-    inputId: string,
-  ): Promise<QueuedTurnInputResponse> {
+  commitFormReply(threadId: string, commit: () => Promise<string | undefined>): Promise<void> {
+    return this.withThreadMutation(threadId, () => this.queuedTurns.commitFormReply(threadId, commit));
+  }
+
+  async sendQueuedTurnInputNow(threadId: string, inputId: string): Promise<QueuedTurnInputResponse> {
     return this.withThreadMutation(threadId, () => this.queuedTurns.sendNow(threadId, inputId));
   }
 

@@ -1,10 +1,10 @@
-import { ToastNotice } from '@setsuna-desktop/renderer-ui';
+import { SettingsDisclosure, ToastNotice } from '@setsuna-desktop/renderer-ui';
 import {
   RUNTIME_IMAGE_COMPRESSION_LEVELS,
   normalizeRuntimeImageCompression,
   type RuntimeConfigState,
 } from '@setsuna-desktop/contracts';
-import { ChevronRight, FileJson2, Plus, ShieldCheck } from 'lucide-react';
+import { FileJson2, Plus, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { localizedRuntimeAccessModeOptions } from '../../../shared/i18n/runtimeAccessModeCopy.js';
@@ -169,19 +169,11 @@ export function RuntimeAdvancedSettings({
 
   return (
     <div className="chat-user-settings__section chat-user-settings__runtime-advanced-section">
-      <details className="chat-user-settings__section-block chat-user-settings__advanced-disclosure">
-        <summary className="chat-user-settings__advanced-summary">
-          <span className="chat-user-settings__advanced-icon" aria-hidden="true">
-            <ShieldCheck size={16} />
-          </span>
-          <span className="chat-user-settings__advanced-copy">
-            <strong>{t('settings.runtime.advanced')}</strong>
-            <small>{t('settings.runtime.advancedDescription')}</small>
-          </span>
-          <span className="chat-user-settings__advanced-toggle" aria-hidden="true">
-            <ChevronRight className="chat-user-settings__advanced-chevron" size={15} />
-          </span>
-        </summary>
+      <SettingsDisclosure
+        title={t('settings.runtime.advanced')}
+        description={t('settings.runtime.advancedDescription')}
+        icon={<ShieldCheck size={16} />}
+      >
         <div className="chat-user-settings__group chat-user-settings__runtime-card chat-user-settings__runtime-advanced">
           <SettingsToggle
             checked={config.desktopSettings?.showThinkingInTranscript === true}
@@ -247,7 +239,7 @@ export function RuntimeAdvancedSettings({
           </div>
         </div>
         {advancedError ? <ToastNotice message={advancedError} /> : null}
-      </details>
+      </SettingsDisclosure>
     </div>
   );
 }

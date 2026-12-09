@@ -15,7 +15,7 @@
   background: transparent;
   color: var(--app-text);
   font-family: var(--app-font-family);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   font-weight: var(--app-font-weight);
   line-height: 18px;
 }

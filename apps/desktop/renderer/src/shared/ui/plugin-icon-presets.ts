@@ -11,7 +11,7 @@ const pluginIconPresets = {
   'app-builder': { Icon: AppWindow, color: ICON_PALETTE.purple },
   'plugin-builder': { Icon: Box, color: ICON_PALETTE.purple },
   context7: { Icon: Braces, color: ICON_PALETTE.green },
-  'openai-docs': { Icon: BookOpenText, color: 'text' },
+  'openai-docs': { Icon: BookOpenText, color: ICON_PALETTE.blue },
   pdf: { Icon: FileText, color: ICON_PALETTE.red },
   documents: { Icon: FileText, color: ICON_PALETTE.blue },
   'image-generation': { Icon: Sparkles, color: ICON_PALETTE.purple },
@@ -33,7 +33,7 @@ const pluginIconById: Partial<Record<string, PluginIconName>> = {
   'openai-vision-recognition': 'vision-recognition',
 };
 
-const fallbackPluginIcon: PluginIconPreset = { Icon: Box, color: 'text' };
+const fallbackPluginIcon: PluginIconPreset = { Icon: Box, color: ICON_PALETTE.purple };
 
 export function resolvePluginIconPreset(name?: string, pluginId?: string): PluginIconPreset {
   return findPreset(name) ?? findPreset(pluginId) ?? findPreset(pluginIconById[pluginId ?? '']) ?? fallbackPluginIcon;
