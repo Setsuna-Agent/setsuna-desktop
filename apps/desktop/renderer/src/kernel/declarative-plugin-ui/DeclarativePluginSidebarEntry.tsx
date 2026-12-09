@@ -65,7 +65,7 @@ export function DeclarativePluginSidebarEntry({ active, contribution, entryId, m
             { type: 'divider' },
             { key: 'delete', label: t('common.delete'), icon: <Trash2 size={14} />, danger: true, onClick: () => setDeleting(true) },
           ] }}>
-            <Button variant="ghost" className={`app-navigation__button${active ? ' is-active' : ''}`}
+            <Button variant="ghost" className={`app-navigation__button sd-menu__item${active ? ' is-active' : ''}`}
               {...dragProps}
               onClick={onOpen} aria-label={label} aria-current={active ? 'page' : undefined} type="button">
               <PresetAvatar avatar={appearance.avatar} color={appearance.avatarColor} />

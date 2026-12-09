@@ -29,7 +29,7 @@ import type {
 } from '../contracts/index.js';
 import type { PluginManagementTranslate } from './messages.js';
 import { PluginDetail } from './PluginDetail.js';
-import { PluginDetailSection, PluginRepositoryLink } from './PluginDetailPrimitives.js';
+import { PluginDetailItemIcon, PluginDetailSection, PluginRepositoryLink } from './PluginDetailPrimitives.js';
 import {
   installedPluginCatalogId,
   pluginIconProps,
@@ -491,7 +491,7 @@ function LegacyHooksDetail({
               const trusted = hook.trustStatus === 'trusted';
               return (
                 <div className="desktop-capabilities-plugin-detail__item is-static" key={hook.managementId}>
-                  <span className="desktop-capabilities-plugin-detail__item-icon"><Workflow size={16} /></span>
+                  <PluginDetailItemIcon><Workflow size={16} /></PluginDetailItemIcon>
                   <span className="desktop-capabilities-plugin-detail__item-body"><strong>{hook.eventName}{hook.matcher ? ` · ${hook.matcher}` : ''}</strong><small>{hook.command ?? hook.statusMessage ?? hook.source}</small></span>
                   <span className="desktop-capabilities-legacy-hooks__actions">
                     {pending ? <Loader2 className="is-spinning" size={14} /> : (

@@ -11,11 +11,12 @@ export function IconAvatar({ Icon, color, className, variant = 'menu' }: Readonl
   className?: string;
   variant?: SettingsPluginIconProps['variant'];
 }>) {
+  const colored = color !== 'text';
   return (
     <span
-      className={['desktop-icon-avatar', `desktop-icon-avatar-size--${variant}`, className].filter(Boolean).join(' ')}
+      className={['desktop-icon-avatar', colored && 'desktop-icon-tile', `desktop-icon-avatar-size--${variant}`, className].filter(Boolean).join(' ')}
       aria-hidden="true"
-      style={color === 'text' ? undefined : { '--desktop-icon-avatar-color': iconColorCssValue(color) } as CSSProperties}
+      style={colored ? { '--desktop-icon-avatar-color': iconColorCssValue(color) } as CSSProperties : undefined}
     >
       <Icon strokeWidth={1.9} />
     </span>

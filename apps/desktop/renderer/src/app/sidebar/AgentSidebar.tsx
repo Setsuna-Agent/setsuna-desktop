@@ -123,7 +123,7 @@ export function AgentSidebar({
           checked: !byProject, onClick: () => changeSortMode('recent'),
         },
       ] }}>
-        <IconButton className="agent-sidebar-icon-button desktop-agent-sidebar__sort-button" label={sortLabel} title="">
+        <IconButton className="agent-sidebar-icon-button" label={sortLabel} title="">
           <ArrowDownWideNarrow size={14} aria-hidden="true" />
         </IconButton>
       </Dropdown>

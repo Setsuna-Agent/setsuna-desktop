@@ -1,3 +1,20 @@
+:where(.desktop-icon-tile, .desktop-plugin-icon) {
+  --desktop-icon-tile-foreground: color-mix(in srgb, var(--desktop-icon-avatar-color, var(--sd-palette-blue)) 88%, #ffffff);
+  color: var(--desktop-icon-tile-foreground);
+  background: #ffffff;
+}
+
+/* 侧栏、菜单与内联图标直接显示图案。 */
+:where(
+  .desktop-icon-avatar-size--inline,
+  .desktop-icon-avatar-size--menu,
+  .desktop-skill-icon--inline,
+  .desktop-skill-icon--menu,
+  .desktop-capabilities-create-menu__icon
+) {
+  background: transparent;
+}
+
 .desktop-plugin-icon {
   display: inline-flex;
   flex: 0 0 auto;
@@ -12,22 +29,8 @@
   object-fit: contain;
 }
 
-.desktop-plugin-icon__artwork.is-dark-variant {
-  display: none;
-}
-
-@scope (:root[data-theme='dark'], [data-ui-theme='dark']) to ([data-ui-theme]) {
-  .desktop-plugin-icon__artwork.is-light-variant {
-    display: none;
-  }
-
-  .desktop-plugin-icon__artwork.is-dark-variant {
-    display: block;
-  }
-}
-
 .desktop-skill-icon {
-  --desktop-skill-icon-color: var(--sd-palette-purple);
+  --desktop-icon-avatar-color: var(--sd-palette-purple);
 
   position: relative;
   display: inline-flex;
@@ -35,12 +38,6 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
-  color: var(--desktop-skill-icon-color);
-  background: color-mix(in srgb, var(--app-surface) 94%, #ffffff);
-  box-shadow:
-    0 1px 2px color-mix(in srgb, #000000 8%, transparent),
-    0 3px 10px color-mix(in srgb, #000000 4%, transparent);
 }
 
 .desktop-skill-icon > svg {
@@ -69,11 +66,7 @@
 
 .desktop-skill-icon.desktop-skill-icon--unframed {
   overflow: visible;
-  border: 0;
   border-radius: 0;
-  color: inherit;
-  background: transparent;
-  box-shadow: none;
 }
 
 .desktop-skill-icon.desktop-skill-icon--unframed > svg {

@@ -134,7 +134,7 @@
   overflow: hidden;
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -251,7 +251,7 @@
   border: 1px dashed color-mix(in srgb, var(--app-border) 82%, transparent);
   border-radius: var(--app-radius-md);
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .desktop-capabilities-skill-editor,
@@ -276,8 +276,8 @@
 
 .desktop-capabilities-skill-form label > span {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -331,8 +331,8 @@
 
 .desktop-capabilities-mcp-field > span {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -388,8 +388,8 @@
 
 .desktop-capabilities-mcp-tools strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 

@@ -48,7 +48,7 @@
   color: var(--app-text-muted);
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-agent-search-popover__list {
@@ -66,7 +66,7 @@
   height: 40px;
   padding: 0 10px;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .desktop-agent-search-result {
@@ -132,9 +132,9 @@
 
 .desktop-agent-search-result__title {
   color: currentColor;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-agent-search-result__match {
@@ -205,7 +205,7 @@
 }
 
 .desktop-agent-search-popover__category {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .desktop-agent-search-popover__category.is-active {

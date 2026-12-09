@@ -79,6 +79,7 @@ it('switches between all four destinations from a single open menu until dismiss
     await user.click(destination('PR'));
     expect(menu().getByRole('button', { current: 'page' })).toBe(destination('PR'));
     await user.tab();
+    await user.tab();
     await user.keyboard('{Enter}');
     expect(menu().getByRole('button', { current: 'page' })).toBe(destination('插件'));
     for (const name of ['自动化', '对话']) {
@@ -93,14 +94,15 @@ it('switches between all four destinations from a single open menu until dismiss
   }
 });
 
-it('restores core destinations from old preferences and persists pins only for optional shortcuts', () => {
+it('keeps the old default pins and restores pin changes across restarts', () => {
   const onOpenSettings = vi.fn();
   const onToggleTheme = vi.fn();
   const footer = document.createElement('div');
   document.body.append(footer);
-  localStorage.setItem('setsuna-floating-sidebar-navigation', JSON.stringify({ enabled: true }));
-  localStorage.setItem('setsuna-hidden-navigation-entries', JSON.stringify(['pull-requests', 'capabilities', 'automation']));
-  localStorage.setItem('setsuna-pinned-navigation-entries', JSON.stringify(['create-app', 'theme']));
+  localStorage.setItem('setsuna-pinned-navigation-entries', JSON.stringify(['create-app']));
+  const routes = ['PR', '插件', '自动化'];
+  const themeLabel = '切换到深色模式';
+  const themePinLabel = `固定「${themeLabel}」到底栏`;
   const mount = () => mountNavigation(footer, { onOpenSettings, onToggleTheme });
   const dock = within(footer);
   const openMenu = () => {
@@ -110,25 +112,38 @@ it('restores core destinations from old preferences and persists pins only for o
   try {
     const first = mount();
     const menu = openMenu();
-    for (const name of ['对话', 'PR', '插件', '自动化']) {
+    for (const name of routes) {
       expect(dock.getByRole('button', { name })).toBeTruthy();
-      expect(menu.queryByRole('button', { name: `固定「${name}」到底栏` })).toBeNull();
-    }
-    for (const name of ['创建内置应用', '切换到深色模式']) {
-      expect(menu.getByRole('button', { name })).toBeTruthy();
-      expect(menu.queryByRole('button', { name: `固定「${name}」到底栏` })).toBeNull();
+      fireEvent.click(menu.getByRole('button', { name: `固定「${name}」到底栏` }));
       expect(dock.queryByRole('button', { name })).toBeNull();
     }
+    expect(dock.getByRole('button', { name: '对话' })).toBeTruthy();
+    expect(menu.queryByRole('button', { name: '固定「创建应用」到底栏' })).toBeNull();
+    expect(dock.queryByRole('button', { name: '创建应用' })).toBeNull();
+    expect(dock.queryByRole('button', { name: themeLabel })).toBeNull();
+    fireEvent.click(menu.getByRole('button', { name: themePinLabel }));
+    expect(onToggleTheme).not.toHaveBeenCalled();
     fireEvent.click(menu.getByRole('button', { name: '固定「打开设置」到底栏' }));
     expect(onOpenSettings).not.toHaveBeenCalled();
-    fireEvent.click(menu.getByRole('button', { name: '切换到深色模式' }));
-    expect(onToggleTheme).toHaveBeenCalledOnce();
     first.unmount();
 
     mount();
+    fireEvent.click(dock.getByRole('button', { name: themeLabel }));
+    expect(onToggleTheme).toHaveBeenCalledOnce();
     fireEvent.click(dock.getByRole('button', { name: '打开设置' }));
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    fireEvent.click(openMenu().getByRole('button', { name: '固定「打开设置」到底栏' }));
+    const reopenedMenu = openMenu();
+    for (const name of routes) {
+      expect(dock.queryByRole('button', { name })).toBeNull();
+      const destination = reopenedMenu.getByRole('button', { name });
+      fireEvent.click(destination);
+      expect(reopenedMenu.getByRole('button', { current: 'page' })).toBe(destination);
+    }
+    fireEvent.click(reopenedMenu.getByRole('button', { name: '固定「PR」到底栏' }));
+    expect(dock.getByRole('button', { name: 'PR' })).toBeTruthy();
+    fireEvent.click(reopenedMenu.getByRole('button', { name: themePinLabel }));
+    expect(dock.queryByRole('button', { name: themeLabel })).toBeNull();
+    fireEvent.click(reopenedMenu.getByRole('button', { name: '固定「打开设置」到底栏' }));
     expect(dock.queryByRole('button', { name: '打开设置' })).toBeNull();
   } finally {
     cleanup();

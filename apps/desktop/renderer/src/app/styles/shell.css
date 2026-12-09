@@ -67,9 +67,15 @@
   grid-row: 1 / -1;
   justify-self: start;
   z-index: 41;
-  width: 1px;
+  box-sizing: border-box;
+  width: var(--app-radius-md);
   translate: var(--app-sidebar-track-width) 0;
-  background: var(--app-pane-edge-color);
+  border-inline-start: 1px solid var(--app-pane-edge-color);
+  border-start-start-radius: var(--app-radius-md);
+  border-end-start-radius: var(--app-radius-md);
+  /* 用侧栏底色填充圆角外侧，让标题栏和主内容区共用这条边界。 */
+  box-shadow: 0 0 0 var(--app-radius-md) var(--app-sidebar-bg);
+  clip-path: inset(0);
   pointer-events: none;
   content: '';
 }
@@ -111,7 +117,7 @@
   align-items: center;
   min-width: 0;
   gap: var(--app-topbar-item-gap);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .app-topbar__brand {
@@ -120,7 +126,7 @@
   color: var(--app-sidebar-text);
   background: linear-gradient(to right,
     var(--app-sidebar-bg) var(--app-topbar-leading-width), transparent var(--app-topbar-leading-width));
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   overflow: hidden;
 }
 
@@ -264,8 +270,8 @@
   margin-right: auto;
   overflow: hidden;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -602,7 +608,7 @@ body.desktop-terminal-resizing .app-workbench {
   position: relative;
   min-width: 0;
   min-height: 0;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   /* Clip to the live grid track, including sidebars first mounted during a route change. */
   overflow: hidden;
 }

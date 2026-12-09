@@ -55,11 +55,13 @@
 }
 
 .app-navigation__pinned-items.sd-segmented-control {
+  --sd-segment-gap: 2px;
   --app-segment-track-bg: transparent;
   --app-segment-selected-bg: var(--app-surface-overlay);
   --app-segment-selected-shadow: var(--app-shadow-card);
   display: grid;
   width: 100%;
+  max-width: calc(44px * var(--sd-segment-count) + 4px);
   /* Keep the full track measurable when extra pins need scroll arrows. */
   min-width: max-content;
 }
@@ -84,10 +86,19 @@
 }
 
 .app-navigation__pinned-item .app-navigation__button.sd-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  min-width: 36px;
+  min-width: calc(36px - var(--sd-segment-gap));
   height: 28px;
+  padding: 0;
+  border: 0;
   border-radius: var(--app-radius-xs);
+  color: var(--app-sidebar-text-secondary);
+  background: transparent;
 }
 
 .app-navigation__pinned-item .app-navigation__button > svg {
@@ -96,59 +107,22 @@
 }
 
 .app-navigation-popover.sd-popover {
-  width: 304px;
+  width: 232px;
   max-width: calc(var(--radix-popover-content-available-width, calc(100vw - 16px)) * var(--app-page-scale-inverse, 1));
   max-height: calc(var(--radix-popover-content-available-height, 70vh) * var(--app-page-scale-inverse, 1));
-  padding: 8px;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
-.app-navigation__menu {
-  container: navigation-menu / inline-size;
-  display: grid;
-  gap: 8px;
-}
-
-.app-navigation__destinations {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(max-content, 1fr));
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--app-radius-md);
-  background: var(--app-segment-track-bg);
-}
-
 .app-navigation__section {
+  display: grid;
   min-width: 0;
-}
-
-.app-navigation__section + .app-navigation__section {
-  padding-block-start: 6px;
-  border-block-start: 1px solid var(--app-border);
-}
-
-.app-navigation__section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 26px;
-  padding-inline-start: 8px;
-}
-
-.app-navigation__section-heading h2 {
-  margin: 0;
-  color: var(--app-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
 }
 
 .app-navigation__app-order {
   --desktop-icon-avatar-color: var(--app-text-secondary);
   position: relative;
   display: grid;
-  gap: 2px;
   max-block-size: 180px;
   overflow-y: auto;
 }
@@ -157,28 +131,16 @@
   display: none;
 }
 
-.app-navigation__system-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 6px;
-}
-
 .app-navigation__menu-row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
   min-width: 0;
-  padding-inline-end: 2px;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-menu-item-radius);
 }
 
-.app-navigation__menu-row:is(:hover, :has(> :focus-visible, > [data-overlay-open])) {
-  background: var(--app-toolbar-control-hover-bg);
-}
-
-.app-navigation__menu-row:has(> .app-navigation__button.is-active) {
-  background: var(--app-toolbar-control-active-bg);
+.app-navigation__menu-row:is(:hover, :has(> :focus-visible, > [data-overlay-open], > .app-navigation__button.is-active)) {
+  background: var(--app-menu-highlight-bg);
 }
 
 .app-navigation__entry-label {
@@ -187,23 +149,25 @@
   overflow-wrap: anywhere;
 }
 
+.app-navigation__shortcut {
+  max-inline-size: 60%;
+  margin-inline-start: auto;
+  color: var(--app-text-muted);
+  font: inherit;
+  line-height: 16px;
+  text-align: end;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.app-navigation__menu-row:hover .app-navigation__shortcut {
+  visibility: hidden;
+}
+
 .app-navigation__app-order .app-navigation__entry-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.app-navigation__button.sd-button {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  color: var(--app-sidebar-text-secondary);
-  background: transparent;
 }
 
 .app-navigation__shortcuts .app-navigation__button.sd-button:is(:hover, [data-overlay-open]):not(:disabled) {
@@ -224,11 +188,8 @@
   flex: 1 1 auto;
   justify-content: flex-start;
   min-width: 0;
-  min-height: 32px;
-  height: auto;
-  padding: 4px 8px;
-  gap: 8px;
-  color: var(--app-text);
+  border: 0;
+  background: transparent;
   text-align: start;
 }
 
@@ -240,78 +201,25 @@
   flex-shrink: 0;
 }
 
-.app-navigation__destinations .app-navigation__menu-row {
-  padding: 0;
-}
-
-.app-navigation__destinations .app-navigation__button.sd-button {
-  flex-direction: column;
-  align-self: stretch;
-  justify-content: center;
-  min-height: 44px;
-  gap: 2px;
-  padding: 4px 2px;
-  color: var(--app-text-secondary);
-  font-size: 11px;
-  line-height: 15px;
-  text-align: center;
-}
-
-.app-navigation__destinations .app-navigation__button > svg {
-  width: 16px;
-  height: 16px;
-}
-
-.app-navigation__destinations .app-navigation__menu-row:has(> [aria-current='page']) {
-  background: var(--app-segment-selected-bg);
-  box-shadow: var(--app-segment-selected-shadow);
-}
-
-.app-navigation__destinations .app-navigation__button[aria-current='page'] {
-  color: var(--app-text);
-  font-weight: 600;
-}
-
-.app-navigation__section-heading .app-navigation__button.sd-button {
-  min-width: 28px;
-  min-height: 28px;
-  padding-inline: 8px;
-  gap: 6px;
-  color: var(--app-text-secondary);
-  font-size: 12px;
-}
-
-.app-navigation__section-heading .app-navigation__button > svg {
+.app-navigation__menu-row > .app-navigation__button > :is(svg, .desktop-icon-avatar, .desktop-icon-avatar-image) {
   width: 14px;
   height: 14px;
 }
 
-.app-navigation__app-order .app-navigation__button.sd-button {
-  min-height: 34px;
-  gap: 10px;
-}
-
-.app-navigation__system-actions .app-navigation__button > svg {
-  width: 16px;
-  height: 16px;
-}
-
-@container navigation-menu (max-width: 280px) {
-  .app-navigation__destinations {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .app-navigation__system-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.app-navigation__menu-row .desktop-icon-avatar > svg {
+  width: 100%;
+  height: 100%;
 }
 
 .app-navigation__pin.sd-button {
-  flex: 0 0 22px;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
   width: 22px;
   height: 22px;
   min-width: 0;
   min-height: 0;
+  margin-block: auto;
   padding: 0;
   border: 0;
   color: var(--app-text-muted);
@@ -320,9 +228,15 @@
   transition: opacity 120ms ease, color 120ms ease;
 }
 
-.app-navigation__menu-row:is(:hover, :focus-within):not(:has(> [data-dragging='true'])) > .app-navigation__pin.sd-button {
-  opacity: 1;
-  pointer-events: auto;
+.app-navigation__menu-row:is(:hover, :focus-within):not(:has(> [data-dragging='true'])) {
+  &:has(> .app-navigation__pin) > .app-navigation__button.sd-button {
+    padding-inline-end: 32px;
+  }
+
+  & > .app-navigation__pin.sd-button {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .app-navigation__pin.sd-button[aria-pressed='true'] {

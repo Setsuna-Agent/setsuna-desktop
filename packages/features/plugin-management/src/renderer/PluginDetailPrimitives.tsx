@@ -86,7 +86,7 @@ export function PluginDetailItemIcon({
   return (
     <span
       aria-hidden="true"
-      className="desktop-capabilities-plugin-detail__item-icon"
+      className="desktop-capabilities-plugin-detail__item-icon desktop-icon-tile"
       data-kind={kind}
     >
       {children}

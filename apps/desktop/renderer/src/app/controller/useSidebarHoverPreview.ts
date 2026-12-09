@@ -3,6 +3,7 @@ import type { ChatComposerTargetIdentity } from '../../features/chat/session/cha
 import type { MainView } from '../types.js';
 
 type PreviewPhase = 'open' | 'closing' | null;
+const SIDEBAR_PREVIEW_EXIT_MS = 240; // Match the transition duration in sidebar-preview.css.
 
 export function useSidebarHoverPreview(enabled: boolean, view: MainView, chatTarget: ChatComposerTargetIdentity) {
   const [phase, setPhase] = useState<PreviewPhase>(null);
@@ -30,7 +31,7 @@ export function useSidebarHoverPreview(enabled: boolean, view: MainView, chatTar
     if (phase !== 'closing') return;
     // Keep the footer's portal mounted through the panel's exit.
     const exit = window.setTimeout(() => setPhase(null),
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160);
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SIDEBAR_PREVIEW_EXIT_MS);
     return () => window.clearTimeout(exit);
   }, [phase]);
 

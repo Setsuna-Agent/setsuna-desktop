@@ -15,7 +15,7 @@ export function PluginIcon({ renderDefault, ...props }: PluginIconProps & { rend
   const { appearance } = usePluginIconAppearance(props.pluginId);
   if (appearance.avatar) {
     return <PresetAvatar avatar={appearance.avatar} color={appearance.avatarColor}
-      className={props.className} variant={props.variant ?? 'card'} />;
+      className={['desktop-plugin-icon', props.className].filter(Boolean).join(' ')} variant={props.variant ?? 'card'} />;
   }
   return renderDefault ? renderDefault(appearance.avatarColor) : <DefaultPluginIcon {...props} color={appearance.avatarColor} />;
 }
@@ -47,20 +47,11 @@ export function DefaultPluginIcon({
     >
       <img
         alt=""
-        className={`desktop-plugin-icon__artwork${light && dark ? ' is-light-variant' : ''}`}
+        className="desktop-plugin-icon__artwork"
         draggable={false}
         src={imageSource}
         onError={() => setFailedImages((failed) => [...failed, imageSource])}
       />
-      {light && dark ? (
-        <img
-          alt=""
-          className="desktop-plugin-icon__artwork is-dark-variant"
-          draggable={false}
-          src={dark}
-          onError={() => setFailedImages((failed) => [...failed, dark])}
-        />
-      ) : null}
     </span>
   );
 }
