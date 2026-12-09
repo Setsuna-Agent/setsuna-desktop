@@ -3,97 +3,36 @@
   display: grid;
   gap: 10px;
   width: min(760px, 100%);
+  min-width: 0;
 }
 
-.chat-review-summary-card__panel {
+.chat-review-summary-card .review-finding-priority {
+  flex: none;
+}
+
+.chat-review-summary-card .review-finding-title {
+  min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-}
-
-.chat-review-summary-card__header {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 12px;
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-/* Rows sit on an inset list so hover reads as a rounded pill, not a full-bleed band. */
-.chat-review-summary-card__findings {
-  display: grid;
-  gap: 1px;
-  padding: 0 4px 4px;
-}
-
-.chat-review-summary-card__finding.sd-button,
-.chat-review-summary-card__finding {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  color: var(--app-text);
-  background: transparent;
-  font-size: 13px;
-  font-weight: 400;
-  text-align: left;
-}
-
-.chat-review-summary-card__finding:is(:hover, :focus-visible, [data-overlay-open]):not(:disabled) {
-  background: var(--desktop-agent-control-hover-bg);
-}
-
-.chat-review-summary-card__finding--static {
-  cursor: default;
-}
-
-.chat-review-summary-card__title {
-  overflow: hidden;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chat-review-summary-card__location {
-  max-width: 180px;
+  min-width: 0;
+  max-width: 55%;
+  margin-left: auto;
   overflow: hidden;
-  color: var(--app-text-subtle);
-  font-family: var(--app-code-font-family);
-  font-size: 11px;
+  color: var(--app-text-secondary);
+  font-size: calc(var(--app-ui-font-size, 14px) - 1px);
+  font-weight: var(--app-font-weight-regular, 400);
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Priority chips share the review severity scale: P0/P1 urgent, P2 moderate, P3 minor. */
-.chat-review-summary-card__priority {
-  --chat-review-priority: var(--app-text-muted);
-  flex: 0 0 auto;
-  min-width: 22px;
-  padding: 0 5px;
-  border-radius: var(--app-radius-xs);
-  color: var(--chat-review-priority);
-  background: color-mix(in srgb, var(--chat-review-priority) 12%, transparent);
-  font-family: var(--app-code-font-family);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
-}
-
-.chat-review-summary-card__priority:is([data-priority='P0'], [data-priority='P1']) {
-  --chat-review-priority: var(--app-danger);
-}
-
-.chat-review-summary-card__priority[data-priority='P2'] {
-  --chat-review-priority: var(--app-warning);
+.chat-review-summary-card__finding--static {
+  cursor: default;
 }
 
 /* Hover detail: full title, location and the finding body. It opens below the row and
@@ -128,54 +67,12 @@
 
 .chat-review-finding-detail__content {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   padding: 10px 12px;
 }
 
-.chat-review-finding-detail__heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-}
-
-.chat-review-finding-detail__heading strong {
-  color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 19px;
-  overflow-wrap: anywhere;
-}
-
-.chat-review-finding-detail__heading .chat-review-summary-card__priority {
-  margin-top: 0.5px;
-}
-
-.chat-review-finding-detail__location {
-  overflow: hidden;
-  color: var(--app-text-muted);
-  font-family: var(--app-code-font-family);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-review-finding-detail__body {
+.chat-review-finding-detail__content > .review-finding-body {
   padding-top: 8px;
   border-top: 1px solid var(--app-border);
-}
-
-/* `.chat-markdown` pins its own size, line height and color to the chat transcript scale,
-   so the body must be sized on the markdown root itself: same 13px as the title, with
-   secondary color carrying the hierarchy instead of a smaller size. */
-.chat-review-finding-detail__body .chat-markdown {
-  --chat-markdown-block-gap: 0.6em;
-  color: var(--app-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.chat-review-finding-detail__body .chat-markdown > :last-child {
-  margin-bottom: 0;
 }

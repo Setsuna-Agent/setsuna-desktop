@@ -1,0 +1,132 @@
+.chat-summary-card {
+  display: grid;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 4px 0;
+  border: 1px solid color-mix(in srgb, var(--app-border) 68%, transparent);
+  background: var(--app-surface);
+  border-radius: var(--app-radius-lg);
+  overflow: hidden;
+  user-select: none;
+}
+
+.chat-summary-card__header,
+.chat-summary-card__summary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.chat-summary-card__header {
+  gap: 10px;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.chat-summary-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: var(--app-radius-lg);
+  color: var(--app-text-muted);
+  background: color-mix(in srgb, var(--app-text) 4%, transparent);
+}
+
+.chat-summary-card__summary {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1 1 auto;
+}
+
+.chat-summary-card__title {
+  /* 长标题不能挤出右侧操作。 */
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: var(--app-font-weight, 500);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-summary-card__list {
+  display: grid;
+  min-width: 0;
+  border-top: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
+}
+
+.chat-summary-card__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  list-style: none;
+}
+
+.chat-summary-card__row:is(:hover, :active):not(:disabled),
+.chat-summary-card__row:focus-visible,
+.chat-summary-card__row[data-context-menu-open],
+.chat-summary-card__row[data-overlay-open] {
+  background: color-mix(in srgb, var(--app-text) 4%, transparent);
+}
+
+.chat-summary-card__row:focus-visible,
+.chat-summary-card__more:focus-visible {
+  /* 通栏按钮的焦点环向内绘制，避免被卡片圆角裁切。 */
+  outline-offset: -2px;
+}
+
+.chat-summary-card__row:disabled {
+  cursor: default;
+}
+
+.chat-summary-card__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  color: var(--app-text-muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--app-ui-font-size, 13px);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.chat-summary-card__more:is(:hover, :active):not(:disabled) {
+  color: var(--app-text);
+  background: transparent;
+}
+
+.chat-summary-card__more-chevron {
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--app-text-muted) 78%, transparent);
+  transition: transform 0.16s ease;
+}
+
+.chat-summary-card__more[aria-expanded='true'] .chat-summary-card__more-chevron {
+  transform: rotate(180deg);
+}

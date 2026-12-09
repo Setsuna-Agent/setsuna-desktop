@@ -1,5 +1,5 @@
 .chat-tool-runs {
-  --chat-tool-run-font-size: 13px;
+  --chat-tool-run-font-size: var(--app-ui-font-size, 13px);
   --chat-tool-run-line-height: 20px;
   --chat-tool-run-row-gap: var(--chat-work-history-item-gap, 8px);
   /* 所有工具运行行（顶层/嵌套/inspection）共用同一行高，保证垂直节奏统一。 */
@@ -14,7 +14,7 @@
 
 .chat-tool-run {
   /* 工具汇总与子项统一使用中性色，图标与文字不按执行结果染色。 */
-  --chat-tool-run-color: color-mix(in srgb, var(--app-text-muted) 76%, transparent);
+  --chat-tool-run-color: var(--app-text-muted);
   --chat-tool-run-title-color: var(--chat-tool-run-color);
   /* 图标独立于标题颜色，悬停时保持中性；每层记录重置，避免染色子项。 */
   --chat-tool-run-icon-color: var(--chat-tool-run-color);
@@ -313,67 +313,6 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   }
 }
 
-.chat-file-changes {
-  display: grid;
-  gap: 0;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  margin: 4px 0;
-  border: 1px solid color-mix(in srgb, var(--app-border) 68%, transparent);
-  background: var(--app-surface);
-  border-radius: var(--app-radius-lg);
-  overflow: hidden;
-  /* 卡片整体是审查入口：标题、计数与按钮相邻，双击按钮不应选中旁边的文字。 */
-  user-select: none;
-}
-
-.chat-file-changes__header,
-.chat-file-changes__summary,
-.chat-file-changes__row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.chat-file-changes__header {
-  gap: 10px;
-  justify-content: space-between;
-  padding: 12px;
-}
-
-.chat-file-changes__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  border-radius: var(--app-radius-lg);
-  color: var(--app-text-muted);
-  background: color-mix(in srgb, var(--app-text) 4%, transparent);
-}
-
-.chat-file-changes__summary {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  flex: 1 1 auto;
-}
-
-.chat-file-changes__title {
-  /* 纵向摘要仍需限制标题宽度，避免长文件名挤出右侧操作。 */
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--app-text);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .chat-file-changes__actions {
   display: inline-flex;
   align-items: center;
@@ -394,8 +333,8 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   color: var(--app-text);
   background: transparent;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   cursor: pointer;
 }
@@ -422,47 +361,8 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   opacity: var(--app-disabled-opacity);
 }
 
-.chat-file-changes__list {
-  display: grid;
-  min-width: 0;
-  border-top: 1px solid color-mix(in srgb, var(--app-border) 70%, transparent);
-}
-
 .chat-file-changes__item {
   min-width: 0;
-}
-
-.chat-file-changes__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  list-style: none;
-}
-
-.chat-file-changes__row:is(:hover, :active):not(:disabled),
-.chat-file-changes__row:focus-visible,
-.chat-file-changes__row[data-context-menu-open] {
-  background: color-mix(in srgb, var(--app-text) 4%, transparent);
-}
-
-.chat-file-changes__row:focus-visible,
-.chat-file-changes__more:focus-visible {
-  /* 通栏按钮的焦点环向内绘制，避免被卡片圆角裁切。 */
-  outline-offset: -2px;
-}
-
-.chat-file-changes__row:disabled {
-  cursor: default;
 }
 
 .chat-file-changes__path {
@@ -481,49 +381,16 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 }
 
 /* 文件行统计与路径对齐，头部统计作为标题下的次级信息。 */
-.chat-file-changes .chat-change-counts {
+.chat-file-changes__item .chat-change-counts {
   --chat-change-count-line-height: 20px;
 
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
-.chat-file-changes__summary .chat-change-counts {
+.chat-summary-card__summary .chat-change-counts {
   --chat-change-count-line-height: 16px;
 
   font-size: 12px;
-}
-
-.chat-file-changes__more {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 0;
-  color: var(--app-text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.chat-file-changes__more:is(:hover, :active):not(:disabled) {
-  color: var(--app-text);
-  background: transparent;
-}
-
-.chat-file-changes__more-chevron {
-  flex: 0 0 auto;
-  color: color-mix(in srgb, var(--app-text-muted) 78%, transparent);
-  transition: transform 0.16s ease;
-}
-
-.chat-file-changes__more[aria-expanded='true'] .chat-file-changes__more-chevron {
-  transform: rotate(180deg);
 }
 
 .chat-tool-run__icon {
@@ -592,7 +459,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 
 .chat-tool-run__status {
   flex: 0 0 auto;
-  color: color-mix(in srgb, var(--app-text-muted) 76%, transparent);
+  color: var(--app-text-muted);
   font-size: var(--chat-tool-run-font-size);
   line-height: var(--chat-tool-run-line-height);
   white-space: nowrap;
@@ -781,7 +648,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run:has(> .chat-tool-run__body > .chat-tool-run__permission-details) > .chat-tool-run__summary .chat-tool-run__title {
   color: var(--app-text);
   background: none;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   animation: none;
 }
 
@@ -817,7 +684,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__permission-details dt {
   padding-top: 3px;
   color: var(--app-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-tool-run__permission-details dd {
@@ -871,7 +738,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__approval-review-label {
   flex: 0 0 auto;
   color: currentColor;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-tool-run__approval-review-detail {
@@ -888,7 +755,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--app-warning) 34%, var(--app-border));
   border-radius: var(--app-radius-sm);
-  color: color-mix(in srgb, var(--app-warning) 78%, var(--app-text));
+  color: var(--app-warning);
   background: color-mix(in srgb, var(--app-warning) 7%, var(--app-surface));
 }
 
@@ -906,7 +773,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__approval-review-details strong {
   margin-right: 4px;
   color: var(--app-text);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-tool-run__elicitation {
@@ -950,7 +817,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__user-input .chat-tool-run__elicitation-header strong {
   color: var(--app-text);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -982,7 +849,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 
 .chat-tool-run__user-input .chat-tool-run__elicitation-message {
   color: var(--app-text-secondary);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -1013,7 +880,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 
 .chat-tool-run__user-input .chat-tool-run__elicitation-field > label {
   color: var(--app-text-secondary);
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .chat-tool-run__elicitation-field em {
@@ -1346,7 +1213,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 }
 
 .chat-plan-card__title {
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   color: var(--app-text);
 }
 

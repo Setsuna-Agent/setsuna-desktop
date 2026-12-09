@@ -123,7 +123,7 @@
 .git-changes-file-navigation__filename {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 18px;

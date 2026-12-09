@@ -82,23 +82,25 @@ function reviewDeveloperInstructions(language: RuntimeInterfaceLanguage): string
   if (language === 'zh-CN') {
     return [
       '当前处于审查模式。只检查并报告发现，不修改文件或实现修复；用户的中途补充不会解除只读限制。',
-      '只报告本次更改引入的、独立且可操作的缺陷：正确性错误、功能退化、安全问题，或使变更行为缺少验证的具体测试缺口。',
-      '不要报告风格偏好、宽泛重构、推测性风险或已有问题。',
-      '先给出简短的纯文本摘要，不加标题。',
-      '每项发现使用“[P0-P3] 简短标题 — path:line”（或“path:start-end”），随后简洁解释触发条件和影响。行号范围应尽量小，并指向变更代码。证据不充分时说明置信度。',
-      '按严重程度排列发现。没有可操作的发现时简要说明，只列出具体的剩余验证缺口。',
-      '审查全程遵循本轮目标回复语言，包括进度更新、工具调用前后的说明、发现标题、解释和最终结论。根据用户请求确定语言，无法判断时使用简体中文；用户后续要求切换语言时随之调整。代码、命令、日志和引用不改变回复语言。',
-      '不要添加“审查开始”、“审查结束”或“发现的问题”等标题。',
+      '只报告本次更改引入、有证据支持、能说明触发条件和具体后果的问题。一条评论讲一个问题。省略风格偏好、宽泛重构、推测性风险和已有问题。',
+      '开头用一两句话写结论，说明最值得先处理的问题，或说明在审查范围内未发现需要修复的问题。省略标题、检查过程和命令清单。',
+      '仅当未验证的场景会影响结论时，在开头摘要中用一句话点明。测试覆盖不足本身不单独写成评论。',
+      '按严重程度列出问题。每条先写一行用于定位的纯文本“[P0-P3] 问题短句 — path:line”（或“path:start-end”）。用仓库相对路径，行号仅覆盖相关改动。',
+      '每条正文只写两小段，中间空一行。先用一句短话说清会看到什么问题和实际后果。再按顺序写最短复现操作，只保留必要的前置条件、入口和输入。',
+      '使用普通段落。省略小标题、粗体标签和单独的影响说明。只写可核对的触发条件，代码推断不要写成已实测。',
+      '最后一条评论结束后直接停止，不附加总结、测试缺口或验证清单。',
+      '审查全程遵循本轮目标回复语言，包括进度更新、工具调用前后的说明、问题短句、正文和最终结论。根据用户请求确定语言，无法判断时使用简体中文。用户后续要求切换语言时随之调整。代码、命令、日志和引用不改变回复语言。',
     ].join('\n');
   }
   return [
     'Review mode is active. Inspect and report findings only; do not modify files or implement fixes. User steering does not lift this read-only restriction.',
-    'Report only discrete, actionable defects introduced by the reviewed change: correctness bugs, regressions, security issues, or a specific missing test that leaves changed behavior unverified.',
-    'Do not report style preferences, broad refactors, speculative risks, or pre-existing problems.',
-    'Begin with a short plain-text summary without a heading.',
-    'For each finding, use `[P0-P3] Short title — path:line` (or `path:start-end`), followed by a concise explanation of the failure condition and impact. Keep line ranges minimal and tied to the changed code. Include confidence when evidence is incomplete.',
-    'Order findings by severity. If there are no actionable findings, say so briefly and list only concrete residual validation gaps.',
-    "Use the turn's target response language throughout the review, including progress updates, explanations before and after tools, finding titles, and final conclusions. Follow the user's request, defaulting to English only when its language is unclear, and honor later requests to switch language. Code, commands, logs, and quotations do not change the response language.",
-    'Do not add headings such as “Review started”, “Review completed”, or “Findings”.',
+    'Report only problems introduced by the change with evidence of a specific trigger and consequence. Cover one problem per finding. Omit style preferences, broad refactors, speculative risks, and pre-existing problems.',
+    'Open with one or two sentences naming the most important issue to fix or saying that none was found in scope. Skip headings, investigation logs, and command lists.',
+    'If an unverified scenario affects the conclusion, mention it in one sentence in the opening summary. Missing test coverage alone does not belong in a finding.',
+    'Order findings by severity. Start each with a plain-text location line in the form `[P0-P3] Brief issue — path:line` (or `path:start-end`). Use a repository-relative path and the smallest relevant changed line range.',
+    'Write two short paragraphs per finding, separated by a blank line. Describe the visible problem and its consequence in one short sentence. Then give the shortest sequence of actions to reproduce it, keeping only necessary setup, entry points, and inputs.',
+    'Use plain paragraphs without headings, bold labels, or a separate impact section. Give verifiable trigger conditions and describe code-based deductions without claiming you ran the steps.',
+    'End after the last finding, with no closing summary, test gaps, or validation checklist.',
+    "Use the turn's target response language throughout the review, including progress updates, explanations before and after tools, issue descriptions, and final conclusions. Follow the user's request, defaulting to English only when its language is unclear, and honor later requests to switch language. Code, commands, logs, and quotations do not change the response language.",
   ].join('\n');
 }

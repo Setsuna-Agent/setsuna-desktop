@@ -2,7 +2,7 @@ import { Button } from '@setsuna-desktop/renderer-ui';
 import { Virtualizer, type DiffLineAnnotation } from '@pierre/diffs/react';
 import { getDocumentPreviewFormat, type RuntimeReviewFinding } from '@setsuna-desktop/contracts';
 import { resolveWorkspaceApp, type DesktopWorkspaceApp } from '@setsuna-desktop/feature-workspace-apps/contracts';
-import { Code2, FileDiff, PanelRightOpen } from 'lucide-react';
+import { Code2, FileDiff, MessageSquare, PanelRightOpen } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -37,7 +37,6 @@ import { canPreviewReviewTextFile, ReviewFileDocument, type ReviewFileViewMode }
 import { ReviewFileIcon, ReviewFilePath } from './ReviewFileVisuals.js';
 import { ReviewDocumentDiff } from './ReviewDocumentDiff.js';
 import {
-  reviewFindingKey,
   reviewPathsMatch,
   resolveReviewFile,
   resolveReviewFindingTarget,
@@ -162,7 +161,6 @@ export function ReviewSummarySection({
       {unanchoredFindingTarget ? (
         <div className="desktop-review-unanchored-findings">
           <ReviewUnanchoredFindingCard
-            focusRequest={focusRequest}
             locationAvailable={Boolean(
               resolveReviewWorkspaceFile(unanchoredFindingTarget.finding.path),
             )}
@@ -316,9 +314,6 @@ const ReviewFileCard = memo(function ReviewFileCard({
       ? focusRequest?.version
       : undefined,
   );
-  const focusedFindingKey = focusRequest?.finding
-    ? reviewFindingKey(focusRequest.finding)
-    : null;
   const visibleLines = file.lines;
   const fileFindingTargets = useMemo(
     () => findingTargets.filter((target) => (
@@ -335,9 +330,6 @@ const ReviewFileCard = memo(function ReviewFileCard({
         metadata: (
           <ReviewFindingAnnotation
             finding={target.finding}
-            focusVersion={focusedFindingKey === target.key
-              ? focusRequest?.version
-              : undefined}
             key={target.key}
             locationAvailable={canOpenFile}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
@@ -352,9 +344,8 @@ const ReviewFileCard = memo(function ReviewFileCard({
       }];
     })
   ), [
+    canOpenFile,
     fileFindingTargets,
-    focusedFindingKey,
-    focusRequest?.version,
     getNavigationTargetRef,
     onOpenWorkspaceFile,
     pathContext.workspaceRoot,
@@ -734,7 +725,6 @@ function reviewImagePreviewSides(
 }
 
 function ReviewUnanchoredFindingCard({
-  focusRequest,
   locationAvailable,
   onOpenWorkspaceFile,
   projectId,
@@ -743,7 +733,6 @@ function ReviewUnanchoredFindingCard({
   targetRef,
   workspaceRoot,
 }: {
-  focusRequest?: DesktopReviewFocusRequest | null;
   locationAvailable: boolean;
   onOpenWorkspaceFile: (filePath: string, line?: number) => void;
   projectId?: string;
@@ -756,7 +745,6 @@ function ReviewUnanchoredFindingCard({
     <div className="desktop-review-unanchored-finding">
       <ReviewFindingAnnotation
         finding={target.finding}
-        focusVersion={focusRequest?.version}
         locationAvailable={locationAvailable}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         projectId={projectId}
@@ -770,7 +758,6 @@ function ReviewUnanchoredFindingCard({
 
 function ReviewFindingAnnotation({
   finding,
-  focusVersion,
   locationAvailable,
   onOpenWorkspaceFile,
   projectId,
@@ -779,7 +766,6 @@ function ReviewFindingAnnotation({
   workspaceRoot,
 }: {
   finding: RuntimeReviewFinding;
-  focusVersion?: number;
   locationAvailable: boolean;
   onOpenWorkspaceFile: (filePath: string, line?: number) => void;
   projectId?: string;
@@ -791,42 +777,42 @@ function ReviewFindingAnnotation({
     translate: t,
     ui: { FindingMarkdown },
   } = useReviewRendererHost();
-  const focusHighlighted = useTransientReviewFocusHighlight(focusVersion);
   const lineLabel = finding.endLine && finding.endLine !== finding.startLine
     ? `${finding.startLine}-${finding.endLine}`
     : String(finding.startLine);
+  const location = `${reviewFilePathParts(finding.path).filename}:${lineLabel}`;
   return (
     <article
-      className={[
-        'desktop-review-finding',
-        focusHighlighted ? 'is-focused' : '',
-      ].filter(Boolean).join(' ')}
+      className="desktop-review-finding"
       data-review-finding-line={finding.startLine}
       data-review-finding-path={normalizeReviewFocusPath(finding.path) ?? finding.path}
       ref={targetRef}
     >
-      <header className="desktop-review-finding__header">
-        <strong>[{finding.priority}] {finding.title}</strong>
+      <header className="desktop-review-finding__meta">
+        <span className="desktop-review-finding__icon" aria-hidden="true">
+          <MessageSquare size={14} />
+        </span>
         {locationAvailable ? (
           <Button variant="ghost"
-            className="desktop-review-finding__location"
+            className="review-finding-location"
             title={`${finding.path}:${lineLabel}`}
             type="button"
             onClick={() => onOpenWorkspaceFile(finding.path, finding.startLine)}
           >
-            {reviewFilePathParts(finding.path).filename}:{lineLabel}
+            {location}
           </Button>
         ) : (
           <span
-            className="desktop-review-finding__location is-unavailable"
+            className="review-finding-location"
             title={`${finding.path}:${lineLabel} · ${t('feature.review.workspace.file.outsideProject')}`}
           >
-            {reviewFilePathParts(finding.path).filename}:{lineLabel}
+            {location}
           </span>
         )}
       </header>
+      <p className="desktop-review-finding__summary">[{finding.priority}]{' '}<span>{finding.title}</span></p>
       {finding.body ? (
-        <div className="desktop-review-finding__body">
+        <div className="review-finding-body">
           <FindingMarkdown
             content={finding.body}
             projectId={projectId}

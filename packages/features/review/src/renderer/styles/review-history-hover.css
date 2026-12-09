@@ -18,7 +18,7 @@
 .git-commit-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-bottom: 4px; color: var(--app-text-muted); }
 .git-commit-card__author,
 .git-commit-card__date { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.git-commit-card__author strong { color: var(--app-text); font-weight: 600; }
+.git-commit-card__author strong { color: var(--app-text); font-weight: var(--app-font-weight-semibold, 600); }
 .git-commit-card svg { flex-shrink: 0; }
 .git-commit-card__message { max-height: 240px; margin: 0; overflow: auto; white-space: pre-wrap; user-select: text; }
 .git-commit-card__stats { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 4px 10px; border-top: 1px solid var(--app-border); font-variant-numeric: tabular-nums; }

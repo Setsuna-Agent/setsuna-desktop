@@ -242,7 +242,7 @@ describe('DesktopReviewPanel interactions', () => {
       </ReviewRendererTestHost>,
     );
 
-    expect(screen.getByText('[P3] 缺少测试脚本')).toBeTruthy();
+    expect(screen.getByText(focusedFinding.title)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'package.json:8' })).toBeNull();
     await waitFor(() => {
       expect(virtualizerScrollTo).toHaveBeenCalledWith({

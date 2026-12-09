@@ -49,29 +49,27 @@ export function CollaborationDispatchApprovalCard({ run, peers, onAnswerApproval
         tabIndex={single ? undefined : 0}>
         {members.map(({ toolCallId, identity, request, task, error, openTask }) => (
           <div className="collaboration-dispatch-approval__member" key={toolCallId}>
-            <header className="collaboration-dispatch-approval__header">
-              <span className="collaboration-dispatch-approval__portrait">
-                <CollaborationFeatureAvatar identity={identity} size={single ? 44 : 36} />
-              </span>
-              <div>
+            <CollaborationFeatureAvatar identity={identity} />
+            <div className="collaboration-dispatch-approval__body">
+              <header className="collaboration-dispatch-approval__header">
                 <h3>{openTask ? (
                   <button type="button" className="collaboration-dispatch-approval__agent" onClick={openTask}>{identity.displayName}</button>
                 ) : identity.displayName}</h3>
                 <p>{request}</p>
-              </div>
-            </header>
-            {task && (
-              <p className="collaboration-dispatch-approval__task" data-expanded={expanded}
-                tabIndex={expanded && single ? 0 : undefined}>{task}</p>
-            )}
-            {error && <ToolPreview label={t('toolRun.preview.error')} value={error} />}
+              </header>
+              {task && (
+                <p className="collaboration-dispatch-approval__task" data-expanded={expanded}
+                  tabIndex={expanded && single ? 0 : undefined}>{task}</p>
+              )}
+              {error && <ToolPreview label={t('toolRun.preview.error')} value={error} />}
+            </div>
           </div>
         ))}
       </div>
       {(pending || overflows) && (
         <footer className="collaboration-dispatch-approval__footer">
           {overflows && (
-            <Button variant="ghost" className="collaboration-dispatch-approval__toggle" aria-expanded={expanded}
+            <Button variant="ghost" size="small" className="collaboration-dispatch-approval__toggle" aria-expanded={expanded}
               aria-controls={listId} onClick={() => setExpanded((value) => !value)}>
               {t(expanded ? 'toolRun.collaboration.hideTask' : 'toolRun.collaboration.showTask')}
               <ChevronDown size={13} aria-hidden="true" />

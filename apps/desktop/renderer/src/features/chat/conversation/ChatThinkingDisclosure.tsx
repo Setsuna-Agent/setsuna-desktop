@@ -1,7 +1,8 @@
 import { Atom as ThinkIcon } from 'lucide-react';
 import { ChevronDown } from 'lucide-react';
-import { memo, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
+import { useThinkingDisclosurePreference } from '../hooks/useThinkingDisclosurePreference.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { LoadingText } from './LoadingText.js';
 import { useStreamingScrollPin } from './useStreamingScrollPin.js';
@@ -16,16 +17,22 @@ export const ChatThinkingDisclosure = memo(function ChatThinkingDisclosure({
   scrollStateKey: string;
 }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useThinkingDisclosurePreference();
   // 首次展开才挂载正文，之后保持挂载，收起时才有内容可供 details-content 高度动画过渡。
-  const [contentMounted, setContentMounted] = useState(false);
+  const [contentMounted, setContentMounted] = useState(expanded);
+  if (expanded && !contentMounted) setContentMounted(true);
   const label = t(active ? 'chat.thinking.active' : 'chat.thinking.completed');
-  const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    if (event.currentTarget.open) setContentMounted(true);
-  };
 
   return (
-    <details className={`chat-thinking-disclosure ${active ? 'is-active' : ''}`} onToggle={handleToggle}>
-      <summary className="chat-thinking-disclosure__summary">
+    <details className={`chat-thinking-disclosure ${active ? 'is-active' : ''}`} open={expanded}>
+      <summary
+        className="chat-thinking-disclosure__summary"
+        onClick={(event) => {
+          // 由点击（含键盘激活）保存选择，其他面板同步 open 时不会回写偏好。
+          event.preventDefault();
+          setExpanded(!expanded);
+        }}
+      >
         <span className="chat-thinking-disclosure__status">
           <span className="chat-thinking-disclosure__icon" aria-hidden="true">
             <ThinkIcon />
