@@ -281,7 +281,7 @@
 .data-root-plan__issue-content p {
   margin: 0;
   color: var(--app-text-secondary);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .data-root-plan__issue-path {
@@ -373,7 +373,7 @@
 
 .data-root-plan__summary strong {
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .data-root-cleanup__active {
@@ -511,7 +511,7 @@
 
 .data-root-backup-settings__heading strong {
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .data-root-backup-settings__heading span {

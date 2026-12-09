@@ -26,5 +26,5 @@
   border-radius: var(--sd-radius-md);
   color: var(--sd-color-text-muted);
   background: var(--sd-color-surface-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }

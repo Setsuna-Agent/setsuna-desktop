@@ -166,7 +166,7 @@
   border: 0;
   color: var(--app-text);
   background: transparent;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   text-align: left;
 }
 
@@ -189,7 +189,7 @@
   min-height: 34px;
   padding: 0 9px;
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .desktop-browser-window-menu__zoom-controls {
@@ -241,7 +241,7 @@
   flex: 0 0 auto;
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-browser-device-toolbar input,
@@ -363,7 +363,7 @@
 
 .desktop-browser-home h1 {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   letter-spacing: -0.02em;
 }
 
@@ -396,7 +396,7 @@
 
 .desktop-browser-home-section__header h2 {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .desktop-browser-home-section__list {
@@ -483,7 +483,7 @@
 
 .desktop-browser-home-section__details strong {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-browser-home-section__details span,
@@ -515,7 +515,7 @@
 .desktop-browser-home-section__empty strong {
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .desktop-browser-home-section__empty span {

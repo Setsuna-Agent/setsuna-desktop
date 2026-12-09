@@ -13,7 +13,7 @@
   padding: 0 6px;
   border: 0;
   border-radius: var(--app-radius-sm);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   text-align: left;
 }
 .pr-thread-list__item > .pr-thread-icon { justify-self: center; }

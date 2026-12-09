@@ -102,7 +102,7 @@
 .design-variable-panel__collection[aria-pressed='true'] {
   background: var(--app-accent-soft);
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-variable-panel__collection:focus-visible {
@@ -181,7 +181,7 @@
   padding-block: 4px;
   background: var(--app-surface-subtle);
   color: var(--app-text-secondary);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-variable-panel__table .design-variable-panel__name {

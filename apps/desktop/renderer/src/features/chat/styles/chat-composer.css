@@ -174,7 +174,7 @@
 
 .chat-attachment__file-name {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -485,39 +485,22 @@
   min-height: var(--chat-composer-control-size, 26px);
   padding: 0 8px !important;
   font-size: 12px;
-  font-weight: 400;
-  line-height: 14px;}
+  line-height: 14px;
+}
 
 .chat-authorization-switch.sd-button:disabled,
 .chat-authorization-switch.sd-button:disabled {
   opacity: 1;}
 
-.chat-authorization-switch.sd-button > span {
+.chat-authorization-switch.sd-button > .runtime-access-mode-trigger__label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 0;
   height: 14px;
-  line-height: 14px;}
-
-.chat-authorization-switch__icon,
-.chat-authorization-switch__arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 13px;
-  height: 13px;
-  color: var(--app-text-muted);
   line-height: 14px;
+  /* Center the visible glyphs against the icon. */
   transform: translateY(0.5px);
-}
-
-.chat-approval-menu__trigger--full-access :where(
-  .chat-authorization-switch__icon,
-  .chat-authorization-switch__label,
-  .chat-authorization-switch__arrow
-) {
-  color: var(--app-warning) !important;
 }
 
 .chat-authorization-menu-root.sd-menu {
@@ -555,15 +538,15 @@
 
 .runtime-access-mode-menu__copy strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
 .runtime-access-mode-menu__copy small {
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 16px;
   white-space: normal;
 }
@@ -591,7 +574,7 @@
   .runtime-access-mode-trigger__icon,
   .runtime-access-mode-trigger__label
 ) {
-  color: var(--app-warning) !important;
+  color: var(--app-warning);
 }
 
 @container side-chat-prompt (max-width: 400px) {
@@ -622,16 +605,6 @@
   .chat-model-selector > svg {
     color: var(--app-text-muted);
   }
-}
-
-.chat-authorization-switch__label {
-  min-width: 0;
-  max-width: 58px;
-  overflow: hidden;
-  line-height: 14px;
-  text-overflow: ellipsis;
-  transform: translateY(0.5px);
-  white-space: nowrap;
 }
 
 .chat-composer-status-fallback {

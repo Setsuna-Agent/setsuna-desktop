@@ -78,7 +78,7 @@
 .design-share-address--primary .design-share-address__host {
   grid-area: address;
   color: var(--app-text);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-share-access-row.sd-button {
@@ -98,7 +98,7 @@
 
 .design-share-access-row__value {
   text-align: end;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   overflow-wrap: anywhere;
 }
 
@@ -110,7 +110,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-share-access-form fieldset {
@@ -146,7 +146,7 @@
 .design-share-password {
   display: grid;
   gap: 6px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .design-share-network-note {

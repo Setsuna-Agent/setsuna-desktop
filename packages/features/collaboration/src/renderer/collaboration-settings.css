@@ -12,8 +12,8 @@
 .collaboration-settings__role-group > h2 {
   margin: 0;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -57,7 +57,7 @@
   max-width: 100%;
   overflow: hidden;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -83,8 +83,8 @@
 .collaboration-role-dialog__field > span,
 .collaboration-role-dialog__field > label {
   color: var(--app-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 

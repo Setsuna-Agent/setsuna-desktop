@@ -44,7 +44,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .app-shortcuts__list {
@@ -69,8 +69,8 @@
 
 .app-shortcuts__group h2 {
   margin: 0 0 4px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 

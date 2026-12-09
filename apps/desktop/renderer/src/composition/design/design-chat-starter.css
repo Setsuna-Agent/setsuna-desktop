@@ -60,7 +60,7 @@
   background: transparent;
   color: var(--app-text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 1.45;
   text-align: start;
   cursor: pointer;

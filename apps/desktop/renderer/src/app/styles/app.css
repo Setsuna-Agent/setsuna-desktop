@@ -19,7 +19,7 @@
   flex: 1;
   place-items: center;
   color: var(--app-text-subtle);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .app-bootstrap-fatal {
@@ -58,13 +58,13 @@
 
 .app-bootstrap-fatal__panel h1 {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 28px;
 }
 
 .app-bootstrap-fatal__panel p,
 .app-bootstrap-fatal__detail {
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 

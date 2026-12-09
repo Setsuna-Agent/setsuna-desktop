@@ -80,7 +80,7 @@
   border: 1px solid var(--design-library-line);
   border-radius: var(--app-radius-sm);
   background: radial-gradient(ellipse at top, var(--design-library-tint), transparent 80%), var(--app-surface-subtle);
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-library__empty:hover:not(:disabled) {
@@ -434,8 +434,8 @@
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

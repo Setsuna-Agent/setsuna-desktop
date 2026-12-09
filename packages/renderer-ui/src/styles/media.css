@@ -37,8 +37,8 @@
 .sd-image-viewer__title {
   margin: 0;
   padding: 16px 64px 16px 24px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
 }
 
 .sd-image-viewer__close {

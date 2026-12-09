@@ -13,7 +13,7 @@
 .feature-image-generation-settings > header h3,
 .feature-image-generation-test > header h4 {
   color: var(--sd-color-text, CanvasText);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 

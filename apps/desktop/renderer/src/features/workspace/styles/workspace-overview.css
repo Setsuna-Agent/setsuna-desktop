@@ -36,8 +36,8 @@
 .desktop-workspace-overview__section-title {
   margin: 0 0 10px;
   color: var(--app-text-muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 20px;
 }
 
@@ -62,7 +62,7 @@
   color: var(--app-text);
   background: color-mix(in srgb, var(--app-surface-muted) 80%, var(--app-surface));
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 1.4;
   text-align: left;
   box-sizing: border-box;

@@ -39,7 +39,7 @@
 .design-image-picker__browser .sd-field-shell--search > .sd-field.sd-field--search {
   padding-inline-start: 34px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .design-image-picker__browser .sd-field-shell--search .sd-field-shell__icon {

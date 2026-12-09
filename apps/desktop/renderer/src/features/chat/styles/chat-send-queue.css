@@ -114,8 +114,8 @@
   margin: 0;
   overflow: hidden;
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;

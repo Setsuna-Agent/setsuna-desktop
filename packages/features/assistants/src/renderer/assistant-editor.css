@@ -27,7 +27,7 @@
   padding: 2px 6px;
   background: transparent;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 26px;
 }
 
@@ -85,7 +85,7 @@
   gap: 8px;
   width: 100%;
   min-height: 32px;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .assistant-editor__panel {
@@ -160,7 +160,7 @@
   min-height: 44px;
   min-width: 0;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .assistant-form__peer-avatar {

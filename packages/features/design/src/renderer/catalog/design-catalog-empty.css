@@ -11,7 +11,7 @@
   margin: 0;
   color: var(--app-text);
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 26px;
 }
 

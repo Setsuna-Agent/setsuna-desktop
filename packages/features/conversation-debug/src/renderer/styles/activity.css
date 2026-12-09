@@ -79,7 +79,7 @@
 .conversation-debug-activity__body strong {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -1,5 +1,5 @@
 .chat-markdown + .chat-markdown {
-  margin-top: var(--chat-markdown-block-start-gap, 0.9em);
+  margin-top: var(--chat-markdown-block-start-gap, 0.8em);
 }
 
 .chat-markdown__block {
@@ -52,7 +52,7 @@
 }
 
 .chat-markdown__link-tooltip-title {
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 a.chat-markdown__file-link {
@@ -158,7 +158,7 @@ a.chat-markdown__file-link:not([data-markdown-link='workspace-tool']):is(:focus-
   overflow: hidden;
   color: var(--app-text-muted);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -178,7 +178,7 @@ a.chat-markdown__file-link:not([data-markdown-link='workspace-tool']):is(:focus-
   background: transparent;
   font-family: var(--app-font-family);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 1;
   cursor: pointer;
   transition:

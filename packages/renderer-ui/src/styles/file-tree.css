@@ -22,9 +22,9 @@
   color: var(--app-text);
   background: transparent;
   font-family: var(--app-font-family);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   text-align: left;
   cursor: pointer;
   transition: background 150ms ease;
@@ -35,7 +35,7 @@
 }
 
 .sd-file-tree__row.is-selected {
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .sd-file-tree__row:focus-visible {

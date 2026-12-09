@@ -28,7 +28,7 @@
   align-items: center;
   gap: 4px;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 

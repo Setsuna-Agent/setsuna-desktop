@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readBrowserStorageValue, writeBrowserStorageValue } from './browserStorage.js';
 
-export const fontSizeOptions = ['80', '85', '90', '95', '100', '105', '110', '115', '120'] as const;
-export type FontSizeMode = typeof fontSizeOptions[number];
+export const pageScaleOptions = ['80', '85', '90', '95', '100', '105', '110', '115', '120'] as const;
+export type PageScaleMode = typeof pageScaleOptions[number];
+
+export const textFontSizeOptions = ['12', '13', '14', '15', '16', '17', '18'] as const;
+export type TextFontSize = typeof textFontSizeOptions[number];
 
 export const fontWeightOptions = [
   { label: '较细', value: '400' },
@@ -224,14 +227,18 @@ export const fontFamilyOptions = [
 export type FontFamilyMode = typeof fontFamilyOptions[number]['value'];
 export type FontFamilyOption = typeof fontFamilyOptions[number];
 
-const fontSizeStorageKey = 'setusna-font-size';
+// Keep the persisted key used before the page-scale preference was renamed.
+const pageScaleStorageKey = 'setusna-font-size';
+const interfaceFontSizeStorageKey = 'setsuna-interface-font-size';
+const markdownFontSizeStorageKey = 'setsuna-markdown-font-size';
 const fontFamilyStorageKey = 'setusna-font-family';
 const fontWeightStorageKey = 'setusna-font-weight';
 const defaultFontFamily: FontFamilyMode = 'system';
 const defaultFontWeight: FontWeightMode = '500';
+const defaultTextFontSize: TextFontSize = '14';
 const appearanceChangeEventName = 'setsuna-appearance-change';
 
-const legacyFontSizeMap: Record<string, FontSizeMode> = {
+const legacyPageScaleMap: Record<string, PageScaleMode> = {
   small: '90',
   medium: '100',
   large: '110',
@@ -250,19 +257,27 @@ const legacyFontFamilyMap: Partial<Record<string, FontFamilyMode>> = {
 };
 
 export function useAppearancePreferences() {
-  const [fontSize, setFontSizeState] = useState<FontSizeMode>(() => getInitialFontSize());
+  const [pageScale, setPageScaleState] = useState(getInitialPageScale);
   const [fontFamily, setFontFamilyState] = useState<FontFamilyMode>(() => getInitialFontFamily());
   const [fontWeight, setFontWeightState] = useState<FontWeightMode>(() => getInitialFontWeight());
+  const [interfaceFontSize, setInterfaceFontSizeState] = useState(getInitialInterfaceFontSize);
+  const [markdownFontSize, setMarkdownFontSizeState] = useState(getInitialMarkdownFontSize);
 
   useEffect(() => {
-    applyAppearance(fontSize, fontFamily, fontWeight);
-  }, [fontFamily, fontSize, fontWeight]);
+    applyAppearance(pageScale, fontFamily, fontWeight);
+  }, [fontFamily, pageScale, fontWeight]);
+
+  useEffect(() => {
+    applyTextFontSizes(interfaceFontSize, markdownFontSize);
+  }, [interfaceFontSize, markdownFontSize]);
 
   useEffect(() => {
     const handleAppearanceChange = () => {
-      setFontSizeState(getInitialFontSize());
+      setPageScaleState(getInitialPageScale());
       setFontFamilyState(getInitialFontFamily());
       setFontWeightState(getInitialFontWeight());
+      setInterfaceFontSizeState(getInitialInterfaceFontSize());
+      setMarkdownFontSizeState(getInitialMarkdownFontSize());
     };
     window.addEventListener(appearanceChangeEventName, handleAppearanceChange);
     window.addEventListener('storage', handleAppearanceChange);
@@ -272,38 +287,71 @@ export function useAppearancePreferences() {
     };
   }, []);
 
-  const setFontSize = useCallback((nextFontSize: FontSizeMode) => {
-    writeBrowserStorageValue(fontSizeStorageKey, nextFontSize);
-    setFontSizeState(nextFontSize);
-    applyAppearance(nextFontSize, getInitialFontFamily(), getInitialFontWeight());
+  const setPageScale = useCallback((nextPageScale: PageScaleMode) => {
+    writeBrowserStorageValue(pageScaleStorageKey, nextPageScale);
+    setPageScaleState(nextPageScale);
+    applyAppearance(nextPageScale, getInitialFontFamily(), getInitialFontWeight());
     window.dispatchEvent(new CustomEvent(appearanceChangeEventName));
   }, []);
 
   const setFontFamily = useCallback((nextFontFamily: FontFamilyMode) => {
     writeBrowserStorageValue(fontFamilyStorageKey, nextFontFamily);
     setFontFamilyState(nextFontFamily);
-    applyAppearance(getInitialFontSize(), nextFontFamily, getInitialFontWeight());
+    applyAppearance(getInitialPageScale(), nextFontFamily, getInitialFontWeight());
     window.dispatchEvent(new CustomEvent(appearanceChangeEventName));
   }, []);
 
   const setFontWeight = useCallback((nextFontWeight: FontWeightMode) => {
     writeBrowserStorageValue(fontWeightStorageKey, nextFontWeight);
     setFontWeightState(nextFontWeight);
-    applyAppearance(getInitialFontSize(), getInitialFontFamily(), nextFontWeight);
+    applyAppearance(getInitialPageScale(), getInitialFontFamily(), nextFontWeight);
     window.dispatchEvent(new CustomEvent(appearanceChangeEventName));
   }, []);
 
-  return { fontFamily, fontSize, fontWeight, setFontFamily, setFontSize, setFontWeight };
+  const setInterfaceFontSize = useCallback((size: TextFontSize) => {
+    if (!writeBrowserStorageValue(interfaceFontSizeStorageKey, size)) {
+      setInterfaceFontSizeState(size);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(appearanceChangeEventName));
+  }, []);
+
+  const setMarkdownFontSize = useCallback((size: TextFontSize) => {
+    if (!writeBrowserStorageValue(markdownFontSizeStorageKey, size)) {
+      setMarkdownFontSizeState(size);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent(appearanceChangeEventName));
+  }, []);
+
+  return {
+    fontFamily, fontWeight, interfaceFontSize, markdownFontSize, pageScale,
+    setFontFamily, setFontWeight, setInterfaceFontSize, setMarkdownFontSize, setPageScale,
+  };
 }
 
 export function initializeAppearancePreference(): void {
-  applyAppearance(getInitialFontSize(), getInitialFontFamily(), getInitialFontWeight());
+  applyAppearance(getInitialPageScale(), getInitialFontFamily(), getInitialFontWeight());
+  applyTextFontSizes(getInitialInterfaceFontSize(), getInitialMarkdownFontSize());
 }
 
-function getInitialFontSize(): FontSizeMode {
-  const saved = readBrowserStorageValue(fontSizeStorageKey);
-  if (fontSizeOptions.includes(saved as FontSizeMode)) return saved as FontSizeMode;
-  return saved ? legacyFontSizeMap[saved] ?? '100' : '100';
+function getInitialPageScale(): PageScaleMode {
+  const saved = readBrowserStorageValue(pageScaleStorageKey);
+  if (pageScaleOptions.includes(saved as PageScaleMode)) return saved as PageScaleMode;
+  return saved ? legacyPageScaleMap[saved] ?? '100' : '100';
+}
+
+function readTextFontSize(key: string): TextFontSize {
+  const saved = readBrowserStorageValue(key);
+  return textFontSizeOptions.find((size) => size === saved) ?? defaultTextFontSize;
+}
+
+function getInitialInterfaceFontSize(): TextFontSize {
+  return readTextFontSize(interfaceFontSizeStorageKey);
+}
+
+function getInitialMarkdownFontSize(): TextFontSize {
+  return readTextFontSize(markdownFontSizeStorageKey);
 }
 
 function getInitialFontFamily(): FontFamilyMode {
@@ -318,15 +366,19 @@ function getInitialFontWeight(): FontWeightMode {
   return defaultFontWeight;
 }
 
-function applyAppearance(fontSize: FontSizeMode, fontFamily: FontFamilyMode, fontWeight: FontWeightMode): void {
+function applyAppearance(pageScale: PageScaleMode, fontFamily: FontFamilyMode, fontWeight: FontWeightMode): void {
   const font = fontFamilyOptions.find((item) => item.value === fontFamily) ?? fontFamilyOptions[0];
-  document.documentElement.dataset.fontSize = fontSize;
+  document.documentElement.dataset.fontSize = pageScale;
   document.documentElement.dataset.fontFamily = fontFamily;
   document.documentElement.dataset.fontWeight = fontWeight;
-  document.documentElement.style.removeProperty('--app-font-size');
   document.documentElement.style.setProperty('--app-font-family', font.css);
   document.documentElement.style.setProperty('--app-font-weight', fontWeight);
-  syncNativeTitlebarScale(Number(fontSize) / 100);
+  syncNativeTitlebarScale(Number(pageScale) / 100);
+}
+
+function applyTextFontSizes(interfaceFontSize: TextFontSize, markdownFontSize: TextFontSize): void {
+  document.documentElement.style.setProperty('--app-ui-font-size', `${interfaceFontSize}px`);
+  document.documentElement.style.setProperty('--app-markdown-font-size', `${markdownFontSize}px`);
 }
 
 function syncNativeTitlebarScale(pageScale: number): void {

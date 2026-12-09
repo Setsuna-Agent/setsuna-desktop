@@ -30,7 +30,7 @@
 .settings-provider-icon-section__head strong {
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
@@ -90,7 +90,7 @@
   max-width: 100%;
   overflow: hidden;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -193,7 +193,7 @@
 .settings-provider-icon-upload__copy strong {
   color: var(--app-text);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 17px;
 }
 

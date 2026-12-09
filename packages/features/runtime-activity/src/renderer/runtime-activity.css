@@ -15,7 +15,7 @@
   min-height: 22px;
   padding: 0 10px 2px;
   color: var(--app-text-muted);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -56,7 +56,7 @@
   overflow: hidden;
   color: var(--app-text);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -148,7 +148,7 @@
   color: var(--app-text-muted);
   background: transparent;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .runtime-activity-tabs > button:hover {
@@ -217,7 +217,7 @@
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .runtime-activity-table__header > span:nth-child(3) {
@@ -288,14 +288,14 @@
 
 .runtime-activity-row__copy strong {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 17px;
 }
 
 .runtime-activity-row__copy small {
   color: var(--app-text-muted);
   font-size: 10px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 15px;
 }
 
@@ -381,8 +381,8 @@
 
 .runtime-activity-empty strong {
   color: var(--app-text);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
 }
 
 .runtime-activity-empty > span {

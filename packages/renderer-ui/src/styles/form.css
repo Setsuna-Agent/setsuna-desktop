@@ -24,7 +24,7 @@
   padding: 0;
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
 }
 
 .sd-form-field-heading {

@@ -1,9 +1,16 @@
 :root {
-  /* 渲染前默认值与外观设置中的系统字体和标准字重保持一致。 */
+  /* 渲染前的字体默认值与外观设置保持一致。 */
   --app-font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif;
   --app-font-weight: 500;
+  /* 较轻层级以 400 起步，用半档差值兼顾小字可读性与字重偏好。 */
+  --app-font-weight-regular: calc((var(--app-font-weight) + 400) / 2);
+  --app-font-weight-semibold: calc(var(--app-font-weight) + 100);
+  --app-font-weight-bold: calc(var(--app-font-weight) + 200);
   --app-code-font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  --app-font-size: 14px;
+  --app-ui-font-size: 14px;
+  --app-markdown-font-size: 14px;
+  --app-font-size: var(--app-ui-font-size);
+  --app-sidebar-font-size: var(--app-ui-font-size);
   --app-visual-viewport-height: 100dvh;
   --app-page-scale: 1;
   --app-page-scale-inverse: 1;
@@ -103,8 +110,9 @@
   --app-segment-selected-shadow: var(--app-shadow-card), 0 0 0 1px color-mix(in srgb, var(--app-text) 6%, transparent);
   /* 等宽数字 chip（diff 统计、优先级徽章等），对齐参考站代码徽章风格。 */
   --app-mono-chip-bg: color-mix(in srgb, var(--app-text) 5%, transparent);
-  --app-success: var(--app-green-active);
-  --app-warning: var(--app-orange-active);
+  /* 状态色也用于紧凑标签，在浅色表面和同色浅底上保持可读。 */
+  --app-success: color-mix(in srgb, var(--app-green-active) 60%, var(--app-text));
+  --app-warning: color-mix(in srgb, var(--app-orange-active) 70%, var(--app-text));
   /* Six vivid lanes share the app's icon palette in both themes. */
   --desktop-git-graph-blue: var(--sd-palette-blue);
   --desktop-git-graph-green: var(--sd-palette-green);
@@ -200,7 +208,6 @@
   /* 共用预设前景生成交互层，使顶部与侧栏的状态填充保持同一色调。 */
   --app-toolbar-control-hover-bg: color-mix(in srgb, var(--app-sidebar-text) 6%, transparent);
   --app-toolbar-control-active-bg: color-mix(in srgb, var(--app-sidebar-text) 10%, transparent);
-  --app-toolbar-tab-active-bg: var(--app-surface);
   --desktop-panel-divider: color-mix(in srgb, var(--app-border) 70%, transparent);
   --desktop-panel-nav-bg: var(--app-bg);
   --app-titlebar-text: var(--app-sidebar-text-secondary);
@@ -309,7 +316,6 @@
   color-scheme: dark;
   --chat-prompt-shadow: var(--app-shadow-low);
   --app-bg: #1b1b1b;
-  --app-toolbar-tab-active-bg: var(--desktop-agent-sidebar-hover-bg);
   --app-sidebar-bg: #262627;
   --app-shell-bg: #212122;
   --app-sidebar-text: #d4d4d4;

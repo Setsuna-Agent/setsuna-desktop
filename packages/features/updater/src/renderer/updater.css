@@ -14,8 +14,8 @@
 
 [data-feature-id='updater'] .updater-settings__value {
   color: var(--sd-color-text, CanvasText);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 18px;
 }
 
@@ -34,8 +34,8 @@
 }
 
 [data-feature-id='updater'] .updater-settings__update-group-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -115,7 +115,7 @@
 [data-feature-id='updater'] .updater-settings__update-heading strong {
   color: var(--sd-color-text, CanvasText);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
 }
 
@@ -140,7 +140,7 @@
   background: transparent;
   font: inherit;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
   text-align: left;
 }
@@ -194,7 +194,7 @@
 
 [data-feature-id='updater'] .updater-settings__download-source-copy strong {
   color: var(--sd-color-text, CanvasText);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
 }
 
@@ -249,7 +249,7 @@
   color: var(--sd-color-text-muted, GrayText);
   background: color-mix(in srgb, currentColor 10%, var(--sd-color-surface, Canvas));
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 1;
   white-space: nowrap;
 }

@@ -250,7 +250,7 @@
 
 .chat-guidance-marker {
   justify-self: start;
-  color: color-mix(in srgb, var(--app-text-muted) 88%, transparent);
+  color: var(--app-text-muted);
   font-size: 12px;
   line-height: 20px;
   user-select: none;
@@ -344,7 +344,7 @@
   max-width: min(100%, 32ch);
   color: var(--app-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 16px;
 }
 
@@ -561,7 +561,7 @@
 
 .chat-user-message-file__name {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--app-font-weight, 500);
   line-height: 18px;
 }
 
@@ -707,7 +707,7 @@
   border-radius: var(--app-radius-full);
   color: var(--app-text);
   background: var(--app-surface);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
   line-height: 28px;
 }
 
@@ -765,7 +765,7 @@
   gap: 6px;
   min-width: 0;
   color: var(--app-text);
-  font-size: 13px;
+  font-size: var(--app-ui-font-size, 13px);
 }
 
 .chat-selection-bar__count {

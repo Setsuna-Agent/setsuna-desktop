@@ -54,7 +54,7 @@
   padding-inline: 2px 5px;
   overflow: hidden;
   font-size: var(--design-inspector-value-font-size, 12px);
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;

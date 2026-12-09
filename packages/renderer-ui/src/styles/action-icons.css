@@ -14,7 +14,7 @@
   /* SquarePen's second path is its nib. Leave the paper outline anchored. */
   button:enabled:is(:hover, :focus-visible) .sd-new-chat-icon > path + path {
     transform-origin: 9px 16px;
-    animation: sd-pen-stroke 200ms ease-out;
+    animation: sd-pen-stroke 320ms ease-in-out;
   }
 
   button:enabled:is(:hover, :focus-visible) .sd-search-action-icon {

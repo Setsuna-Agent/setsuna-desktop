@@ -94,13 +94,13 @@
   color: var(--app-text);
   margin: 0;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 24px;
 }
 
 .design-workspace-home__header--topbar .design-workspace-home__title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -139,7 +139,7 @@
   background: var(--app-accent-soft);
   color: var(--app-text);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 1;
 }
 
@@ -168,14 +168,14 @@
   margin: 0 0 12px;
   color: var(--app-text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 15px;
 }
 
 .design-workspace-home__heading > span {
   color: var(--design-home-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
 }
 
 .design-workspace-home__files {
@@ -245,7 +245,7 @@
 
 .design-workspace-home__file-label > strong {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--app-font-weight-semibold, 600);
   line-height: 15px;
 }
 
@@ -253,7 +253,7 @@
 .design-workspace-home__file time {
   color: var(--design-home-muted);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: var(--app-font-weight-regular, 400);
   line-height: 14px;
   white-space: nowrap;
 }
