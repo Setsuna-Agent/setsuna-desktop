@@ -1,4 +1,4 @@
-import { useNativeDragPreview } from '@setsuna-desktop/renderer-ui';
+import { SegmentedControlTrack, useNativeDragPreview } from '@setsuna-desktop/renderer-ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -6,9 +6,8 @@ import { IconButton } from '../../shared/ui/primitives.js';
 import { useSidebarOrder } from './SidebarOrderProvider.js';
 import { useSidebarReorder } from './useSidebarReorder.js';
 
-// One shortcut with its insets and both scroll arrows.
 export function SidebarNavigationFooter({ items, menu }: {
-  items: readonly { id: string; fixed?: boolean; button: ReactNode }[];
+  items: readonly { id: string; fixed?: boolean; current?: boolean; button: ReactNode }[];
   menu: ReactNode;
 }) {
   const { t } = useI18n();
@@ -16,6 +15,8 @@ export function SidebarNavigationFooter({ items, menu }: {
   const movableItems = items.filter((item) => !item.fixed);
   const order = useSidebarOrder('navigation-shortcuts', movableItems);
   const reorder = useSidebarReorder(order.items.map((item) => item.id), order.move, 'horizontal');
+  // The drag preview moves shortcuts before their new order is committed.
+  const selectedIndex = reorder.dragging ? -1 : [...fixedItems, ...order.items].findIndex((item) => item.current);
   const dragPreview = useNativeDragPreview();
   const railRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -23,6 +24,8 @@ export function SidebarNavigationFooter({ items, menu }: {
   const edgeDirection = useRef(0);
   const viewportId = useId();
   const [edges, setEdges] = useState({ overflow: false, left: false, right: false });
+  // The expanded sidebar fits five shortcuts. Ignore its temporary width while opening.
+  const canOverflow = items.length > 5;
 
   const measure = useCallback(() => {
     const rail = railRef.current;
@@ -30,7 +33,7 @@ export function SidebarNavigationFooter({ items, menu }: {
     const items = itemsRef.current;
     if (!rail || !viewport || !items) return;
     // Measure against the whole rail so adding arrows cannot keep them visible once the icons fit.
-    const overflow = items.offsetWidth > rail.clientWidth;
+    const overflow = canOverflow && items.offsetWidth > rail.clientWidth;
     const max = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
     const rtl = getComputedStyle(viewport).direction === 'rtl';
     const position = rtl ? max + viewport.scrollLeft : viewport.scrollLeft;
@@ -38,7 +41,7 @@ export function SidebarNavigationFooter({ items, menu }: {
     setEdges((previous) => previous.overflow === next.overflow && previous.left === next.left && previous.right === next.right
       ? previous
       : next);
-  }, [itemsRef]);
+  }, [canOverflow, itemsRef]);
 
   useLayoutEffect(() => {
     const rail = railRef.current;
@@ -93,7 +96,8 @@ export function SidebarNavigationFooter({ items, menu }: {
         </IconButton>
       ) : null}
       <div className="app-navigation__pinned" id={viewportId} ref={viewportRef} onScroll={measure}>
-        <div className="app-navigation__pinned-items sidebar-reorder-list" ref={itemsRef}>
+        <SegmentedControlTrack ref={itemsRef} className="app-navigation__pinned-items sidebar-reorder-list"
+          count={items.length} selectedIndex={selectedIndex}>
           {fixedItems.map(({ id, button }) => (
             <div key={id} className="app-navigation__pinned-item">
               {button}
@@ -108,7 +112,7 @@ export function SidebarNavigationFooter({ items, menu }: {
               {button}
             </div>
           ))}
-        </div>
+        </SegmentedControlTrack>
       </div>
       {edges.overflow ? (
         <IconButton label={t('sidebar.scrollShortcutsRight')} aria-controls={viewportId} disabled={!edges.right}

@@ -1,6 +1,6 @@
-import { Button } from '@setsuna-desktop/renderer-ui';
+import { Button, PinActionIcon } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
-import { Archive, ArrowDown, ArrowUp, LoaderCircle, MessageCircleQuestion, Pin, ShieldQuestion } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, LoaderCircle, MessageCircleQuestion, ShieldQuestion } from 'lucide-react';
 import { useContext, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ActionTooltip } from '../../shared/ui/primitives.js';
@@ -103,7 +103,7 @@ export function SidebarThreadRow({
           }}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          <Pin size={14} fill={pinned ? 'currentColor' : 'none'} aria-hidden="true" />
+          <PinActionIcon size={14} pinned={pinned} />
         </Button>
       </ActionTooltip>
       {/* 运行状态与归档操作共用同一位置，进行中不挂载归档按钮。 */}
@@ -135,7 +135,7 @@ export function SidebarThreadRow({
     <SidebarThreadHoverCard disabled={hoverDisabled} project={project} thread={thread}>
       <div
         className={className}
-        {...reorder?.rowProps(reorderId)}
+        {...(reorder?.rowProps(reorderId) ?? { 'data-reorder-id': reorderId })}
         data-dragging={threadDrag.dragging || undefined}
         onContextMenu={handleContextMenu}
         onMouseEnter={() => setHovered(!hoverDisabled)}

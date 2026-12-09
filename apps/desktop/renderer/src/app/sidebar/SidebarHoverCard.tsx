@@ -1,6 +1,13 @@
 import { Popover } from '@setsuna-desktop/renderer-ui';
-import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from 'react';
 import { SidebarMenuOpenContext } from './SidebarMenuContext.js';
+
+const ActivePreview = createContext<MutableRefObject<(() => void) | null> | null>(null);
+
+export function SidebarHoverCardGroup({ children }: { children: ReactNode }) {
+  const closeActive = useRef<(() => void) | null>(null);
+  return <ActivePreview.Provider value={closeActive}>{children}</ActivePreview.Provider>;
+}
 
 export function SidebarHoverCard({ children, className, content, disabled }: {
   children: ReactElement;
@@ -9,15 +16,28 @@ export function SidebarHoverCard({ children, className, content, disabled }: {
   disabled: boolean;
 }) {
   const menuOpen = useContext(SidebarMenuOpenContext);
+  const closeActive = useContext(ActivePreview);
   const suppressed = disabled || menuOpen;
   const [open, setOpen] = useState(false);
   const dismissed = useRef(false);
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     // A pending hover/focus delay must not reopen the card after navigation or an action.
     dismissed.current = true;
     setOpen(false);
+  }, []);
+  const enter = () => {
+    if (suppressed) return;
+    // Keep the grace period for crossing into this card, but release the old row on handoff.
+    if (closeActive && closeActive.current !== dismiss) {
+      closeActive.current?.();
+      closeActive.current = dismiss;
+    }
+    dismissed.current = false;
   };
-  useEffect(() => { if (suppressed) setOpen(false); }, [suppressed]);
+  useEffect(() => {
+    if (suppressed) dismiss();
+    return () => { if (closeActive?.current === dismiss) closeActive.current = null; };
+  }, [closeActive, dismiss, suppressed]);
 
   return (
     <Popover
@@ -27,8 +47,8 @@ export function SidebarHoverCard({ children, className, content, disabled }: {
       mouseLeaveDelay={0.15}
       open={open && !suppressed}
       onOpenChange={(next) => setOpen(next && !suppressed && !dismissed.current)}
-      onPointerEnter={() => { dismissed.current = false; }}
-      onFocusCapture={() => { dismissed.current = false; }}
+      onPointerEnter={enter}
+      onFocusCapture={enter}
       onPointerDownCapture={dismiss}
       onClickCapture={dismiss}
       onContextMenuCapture={dismiss}

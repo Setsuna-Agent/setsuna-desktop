@@ -78,6 +78,7 @@ export function AppSidebarSurface({
       pinnedProjects={pinnedProjects}
       onToggleProjectPin={togglePinnedProject}
       onToggleThreadPin={togglePinnedThread}
+      onCloseMenus={navigation.closeNavigationMenus}
       projectActionMenuId={navigation.projectActionMenuId}
       projects={projects}
       projectsCollapsed={navigation.projectsCollapsed}

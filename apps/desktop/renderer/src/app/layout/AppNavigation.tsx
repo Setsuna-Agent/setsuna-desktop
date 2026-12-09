@@ -1,8 +1,7 @@
 import { rendererPluginViewKey, shellSidebarAvatarSlot, shellSidebarPluginEntrySlot, type ShellSidebarPluginEntrySlotProps } from '@setsuna-desktop/renderer-contracts/shell';
-import { Popover } from '@setsuna-desktop/renderer-ui';
-import { Gauge, Info, Keyboard, Moon, Pin, Plus, Search, Sun } from 'lucide-react';
+import { Popover, SearchActionIcon } from '@setsuna-desktop/renderer-ui';
+import { Gauge, Info, Keyboard, Moon, Pin, Plus, Sun } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
 import appIcon from '../../../../../../assets/build/icon.png';
 import { usePluginManagementFeatureSnapshot } from '../../composition/PluginManagementFeatureBoundary.js';
 import { usePluginAppCatalog } from '../../kernel/declarative-plugin-ui/app-appearance/usePluginAppCatalog.js';
@@ -13,6 +12,7 @@ import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { useResolvedThemeMode } from '../../shared/preferences/useThemeTransition.js';
 import type { KeyboardShortcutCommandId } from '../../shared/shortcuts/keyboardShortcutCommands.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
+import { AppSidebarPortal } from '../../shared/ui/AppSidebar.js';
 import { AppTooltip, Button, IconButton } from '../../shared/ui/primitives.js';
 import { PresetAvatar } from '../../shared/ui/icon-avatars/PresetAvatar.js';
 import { CreatePluginAppDialog } from '../app-creation/CreatePluginAppDialog.js';
@@ -28,6 +28,7 @@ const NO_PLUGINS = [] as const;
 
 export function AppNavigation({
   footer,
+  sidebarDocked = Boolean(footer),
   activeView,
   designCanvasOpen = activeView === 'design',
   activeProjectId,
@@ -51,6 +52,7 @@ export function AppNavigation({
   onOpenSettings,
 }: {
   footer: HTMLDivElement | null;
+  sidebarDocked?: boolean;
   activeView: MainView;
   designCanvasOpen?: boolean;
   activeProjectId: string | null;
@@ -121,7 +123,7 @@ export function AppNavigation({
         aria-expanded={searchOpen}
         onClick={() => launch(onToggleSearch)}
       >
-        <Search size={16} aria-hidden="true" />
+        <SearchActionIcon size={16} />
       </IconButton>
     </ShortcutTooltip>
   );
@@ -216,7 +218,7 @@ export function AppNavigation({
         }}>
         <Button ref={runtimeActivityTriggerRef} variant="ghost" className="app-shell-icon-control app-navigation__trigger"
           type="button" aria-label={label}>
-          <span className="app-navigation__avatar" aria-hidden="true">
+          <span className="app-navigation__avatar app-shortcut-avatar" aria-hidden="true">
             <RendererOwnedSingleSlot slot={shellSidebarAvatarSlot} props={{
               renderDefault: () => <img className="app-navigation__logo" src={appIcon} alt="" width={18} height={18} draggable={false} />,
             }} />
@@ -227,18 +229,18 @@ export function AppNavigation({
   );
   // 设计画布、设置和内置应用页需要明确的返回入口；快捷栏收起时也不能把 home 去掉。
   const showTitlebarHome = activeView === 'settings' || designCanvasOpen
-    || (!footer && (activeView === 'design' || activeView === 'plugin'));
+    || (!sidebarDocked && (activeView === 'design' || activeView === 'plugin'));
 
   return <>
     {showTitlebarHome ? renderTitlebarButton(titlebarHome) : null}
     {!designCanvasOpen ? titlebarSearch : null}
-    {footer ? createPortal(
+    {footer ? <AppSidebarPortal container={footer}>
       <SidebarOrderProvider>
         <SidebarNavigationFooter menu={trigger} items={pinnedShortcuts.map((entry) => ({
-          id: entry.id, fixed: entry.id === home.id, button: renderButton(entry, true),
+          id: entry.id, fixed: entry.id === home.id, current: entry.current, button: renderButton(entry, true),
         }))} />
-      </SidebarOrderProvider>, footer,
-    ) : null}
+      </SidebarOrderProvider>
+    </AppSidebarPortal> : null}
     <CreatePluginAppDialog creation={creation} />
     <SidebarUserDialog name={dialog} onClose={() => setDialog(null)} />
   </>;

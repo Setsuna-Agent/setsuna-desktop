@@ -10,7 +10,7 @@ export { ColorPicker, ColorPickerControls, ColorPickerSwatch, type ColorPickerPr
 export { imageFileError, readImageFile, type ImageFileReadOptions } from './icons/image-file.js';
 export { TextField, TextArea, type TextFieldProps, type TextAreaProps } from './fields.js';
 export { parseNumberExpression } from './fields/number-expression.js';
-export { Checkbox, CheckField, SegmentedControl, Switch, type CheckboxProps } from './selection-controls.js';
+export { Checkbox, CheckField, SegmentedControl, SegmentedControlTrack, Switch, type CheckboxProps } from './selection-controls.js';
 export { Dialog, type DialogProps } from './dialog.js';
 export { ExportPreviewDialog, type ExportPreviewAction } from './export-preview/export-preview-dialog.js';
 export {

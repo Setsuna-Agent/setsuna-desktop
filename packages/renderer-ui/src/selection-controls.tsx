@@ -1,6 +1,6 @@
 // Adapted from beUI Switch and Checkbox (MIT), retaining native form semantics.
 import { motion, useReducedMotion } from 'motion/react';
-import { forwardRef, useCallback, useId, type CSSProperties, type InputHTMLAttributes, type MouseEventHandler, type ReactNode } from 'react';
+import { forwardRef, useCallback, useId, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type MouseEventHandler, type ReactNode } from 'react';
 import { Button } from './button.js';
 import { SPRING_PRESS } from './motion.js';
 import { cn } from './utils.js';
@@ -46,6 +46,15 @@ export function Switch({ id: suppliedId, checked, onCheckedChange, disabled, lab
   </button>;
 }
 
+export const SegmentedControlTrack = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & {
+  count: number;
+  selectedIndex: number;
+}>(function SegmentedControlTrack({ count, selectedIndex, className, style, ...props }, ref) {
+  return <div {...props} ref={ref} className={cn('sd-segmented-control', className)}
+    data-selected={selectedIndex >= 0 || undefined}
+    style={{ ...style, '--sd-segment-count': count, '--sd-segment-index': selectedIndex } as CSSProperties} />;
+});
+
 export function SegmentedControl<T extends string>({ label, value, options, iconOnly, disabled, className, onChange }: Readonly<{
   label: string;
   value: T;
@@ -56,11 +65,10 @@ export function SegmentedControl<T extends string>({ label, value, options, icon
   onChange(value: T): void;
 }>) {
   const index = options.findIndex((option) => option.value === value);
-  return <div className={cn('sd-segmented-control', className)} role="group" aria-label={label}
-    data-selected={index >= 0 || undefined} data-icon-only={iconOnly || undefined}
-    style={{ '--sd-segment-count': options.length, '--sd-segment-index': index } as CSSProperties}>
+  return <SegmentedControlTrack className={className} role="group" aria-label={label}
+    count={options.length} selectedIndex={index} data-icon-only={iconOnly || undefined}>
     {options.map((option) => <Button key={option.value} variant="ghost" icon={option.icon} aria-pressed={option.value === value}
       aria-label={iconOnly ? option.label : undefined} title={iconOnly ? option.label : undefined}
       disabled={disabled} onClick={() => onChange(option.value)}>{iconOnly ? null : option.label}</Button>)}
-  </div>;
+  </SegmentedControlTrack>;
 }

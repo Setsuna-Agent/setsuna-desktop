@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { type ComponentProps, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AgentSidebar } from '../../../../src/app/sidebar/AgentSidebar.js';
+import { useSidebarThreadNavigation } from '../../../../src/app/controller/useSidebarThreadNavigation.js';
 import { SidebarOrderProvider, useSidebarOrder } from '../../../../src/app/sidebar/SidebarOrderProvider.js';
 import { SIDEBAR_ORDER_STORAGE_KEY, parseSidebarOrders } from '../../../../src/app/sidebar/sidebarOrder.js';
 import { ToastProvider } from '../../../../src/app/providers/ToastProvider.js';
@@ -32,7 +33,7 @@ function fixture(overrides: Partial<ComponentProps<typeof AgentSidebar>> = {}) {
     threadsByProjectId: new Map([['a', projectChats], ['b', [chat('b1', 'b'), chat('b2', 'b')]]]),
     width: 240, minWidth: 180, maxWidth: 420,
     onArchiveThread: noop, onArchiveProject: noop, onCreateCurrentThread: noop, onCreateGlobalThread: noop,
-    onCreateProjectThread: noop, onOpenDesign: noop,
+    onCreateProjectThread: noop, onOpenDesign: noop, onCloseMenus: noop,
     onEditProject: noop, onRemoveProject: noop, onResizeStep: noop,
     onResizeStart: noop, onCreateProject: noop, onToggleProjectCollapsed: noop, onSelectThread: noop,
     onToggleProjectActions: noop, onToggleProjectsCollapsed: noop,
@@ -63,6 +64,58 @@ function drag(type: string, node: HTMLElement, dataTransfer: DataTransfer, clien
 }
 const button = (name: string) => screen.getByRole('button', { name });
 const saved = () => parseSidebarOrders(localStorage.getItem(SIDEBAR_ORDER_STORAGE_KEY));
+
+it('restores activity sorting across projects and pins, follows new activity, and preserves manual order', async () => {
+  const resumed = { ...chat('resumed', 'a'), createdAt: '2026-10-01', updatedAt: '2026-12-08' };
+  const global = { ...chat('global'), createdAt: '2026-12-06', updatedAt: '2026-12-06' };
+  const pinned = { ...chat('pinned', 'b'), createdAt: '2026-11-01', updatedAt: '2026-12-01' };
+  const newChat = vi.fn();
+  const overrides = {
+    globalThreads: [global], threadsByProjectId: new Map([['a', [resumed]], ['b', [pinned]]]),
+    pinnedThreads: [pinned], pinnedThreadIds: new Set([pinned.id]),
+    pinnedProjects: [projects[0]!], pinnedProjectIds: new Set(['a']), collapsedProjectIds: new Set(['a']),
+    onCreateCurrentThread: newChat,
+  };
+  const manualOrder = { pinned: ['project:a', 'thread:pinned'] };
+  localStorage.setItem(SIDEBAR_ORDER_STORAGE_KEY, JSON.stringify(manualOrder));
+  let view = fixture(overrides);
+  const chooseSort = async (name: string) => {
+    fireEvent.keyDown(button('排序方式'), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name }));
+  };
+  const openThread = vi.fn(async (_id: string) => undefined);
+  const navigation = renderHook((currentThreadId: string | null) => useSidebarThreadNavigation({
+    currentThreadId, onOpenThread: openThread, onError: vi.fn(),
+  }), { initialProps: null as string | null });
+  const nextFrom = async (id: string | null) => {
+    openThread.mockClear();
+    navigation.rerender(id);
+    await act(async () => navigation.result.current.goNext());
+    return openThread.mock.calls[0]?.[0];
+  };
+
+  await chooseSort('按最近工作时间');
+  view.unmount();
+  view = fixture(overrides);
+  expect(await nextFrom(null)).toBe(pinned.id);
+  expect(await nextFrom(pinned.id)).toBe(resumed.id);
+  expect(await nextFrom(resumed.id)).toBe(global.id);
+
+  view.rerender(<ToastProvider><AgentSidebar {...view.props} globalThreads={[{ ...global, updatedAt: '2026-12-09' }]} /></ToastProvider>);
+  expect(await nextFrom(pinned.id)).toBe(global.id);
+  fireEvent.click(button('新建对话'));
+  expect(newChat).toHaveBeenCalledOnce();
+  const data = transfer();
+  drag('dragstart', button(resumed.title), data);
+  drag('drop', button(global.title), data);
+  drag('dragend', button(resumed.title), data);
+  expect(data.effectAllowed).toBe('copy');
+  expect(readThreadReferenceDrag(data)?.id).toBe(resumed.id);
+
+  await chooseSort('按项目');
+  expect(await nextFrom(null)).toBe(pinned.id);
+  expect(saved()).toEqual(manualOrder);
+});
 
 it('commits project order only on drop without opening or collapsing a project', () => {
   const view = fixture();

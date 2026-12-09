@@ -433,6 +433,7 @@ export function useDesktopAppController() {
     activeProjectId,
     activeView,
     chatActions,
+    chatTargetIdentity,
     clearCapabilitySelectionRequest,
     composerKey,
     designCanvasOpen,

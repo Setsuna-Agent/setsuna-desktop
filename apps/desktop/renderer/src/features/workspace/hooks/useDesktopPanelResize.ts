@@ -17,7 +17,8 @@ type DesktopPanelResizeOptions = {
   workspaceVisible?: boolean;
 };
 
-const SIDEBAR_MIN_WIDTH = 232;
+// Fit five 36px footer shortcuts beside the avatar, including both 20px gutters at 80% zoom.
+const SIDEBAR_MIN_WIDTH = 252;
 const SIDEBAR_MAX_WIDTH = 360;
 const SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
 export const WORKBENCH_MAIN_MIN_WIDTH = 420;
@@ -38,7 +39,7 @@ export function useDesktopPanelResize(
     workspaceVisible = true,
   }: DesktopPanelResizeOptions = {},
 ) {
-  const [sidebarWidth, setSidebarWidth] = useState(248);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_MIN_WIDTH);
   const contentSidebarWidth = useCallback((viewportWidth: number) => {
     const fits = canFitWorkbenchSidebar({ sidebarWidth, viewportWidth });
     return !sidebarManuallyCollapsed && (sidebarManuallyExpanded || fits) ? sidebarWidth : 0;
