@@ -1,0 +1,69 @@
+@import './annotation-controls.css';
+
+:root {
+  font: 12px/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #23272d;
+  --surface: #fdfdfc;
+  --accent: #418cde;
+  --shade: rgb(22 22 22 / 48%);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body, #stage, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+html, body { background: transparent; }
+body { user-select: none; }
+#stage { position: absolute; inset: 0; isolation: isolate; cursor: crosshair; touch-action: none; }
+#stage:focus { outline: none; }
+#screen { display: block; pointer-events: none; }
+#selection {
+  position: absolute;
+  outline: 1px solid var(--accent);
+  box-shadow: 0 0 0 100vmax var(--shade);
+}
+#selection.shadow { box-shadow: 0 3px 10px #0008, 0 0 0 100vmax var(--shade); }
+/* A single alpha step keeps transparent areas hit-testable on Windows layered windows. */
+.picking { background: rgb(0 0 0 / 0.4%); }
+.picking #screen { position: absolute; }
+.picking #stage:has(#selection[hidden]) { background: var(--shade); }
+.picking #selection { pointer-events: none; outline-offset: -1px; }
+.region #stage { overflow: visible; }
+.region #selection { outline-offset: -1px; }
+#cursor-color {
+  position: fixed; top: 0; left: 0; z-index: 2; pointer-events: none;
+  display: flex; align-items: center; gap: 9px; width: max-content; padding: 8px 9px;
+  border: 1px solid rgb(255 255 255 / 20%); border-radius: 11px;
+  color: #fafafa; background: rgb(37 39 44 / 96%);
+  box-shadow: 0 3px 12px #0004, 0 1px 3px #0003;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums;
+}
+.sample-swatch { width: 25px; height: 25px; border-radius: 7px; background: var(--sample); box-shadow: inset 0 0 0 1px #ffffff52; }
+.sample-values { display: grid; gap: 3px; width: 104px; }
+.sample-hex { font-size: 13px; line-height: 1; font-weight: 650; letter-spacing: .035em; }
+.sample-rgb { color: #c5c7cd; font-size: 10px; line-height: 1; }
+#cursor-color kbd { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; border: 1px solid #ffffff35; color: #e4e5e9; font-family: inherit; font-size: 11px; line-height: 1; }
+#marks { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.handle {
+  position: absolute; width: 10px; height: 10px;
+  display: grid; place-items: center; transform: translate(-50%, -50%);
+}
+.handle::after { content: ""; width: 4px; height: 4px; background: white; border: 1px solid var(--accent); border-radius: 1px; }
+[data-handle="nw"], [data-handle="w"], [data-handle="sw"] { left: 0; }
+[data-handle="n"], [data-handle="s"] { left: 50%; cursor: ns-resize; }
+[data-handle="ne"], [data-handle="e"], [data-handle="se"] { left: 100%; }
+[data-handle="nw"], [data-handle="n"], [data-handle="ne"] { top: 0; }
+[data-handle="w"], [data-handle="e"] { top: 50%; cursor: ew-resize; }
+[data-handle="sw"], [data-handle="s"], [data-handle="se"] { top: 100%; }
+[data-handle="nw"], [data-handle="se"] { cursor: nwse-resize; }
+[data-handle="ne"], [data-handle="sw"] { cursor: nesw-resize; }
+#stage textarea {
+  position: absolute; margin: 0; padding: 0; min-width: 1ch; max-height: 100%;
+  field-sizing: content; resize: none; border: 0; outline: 1px dashed var(--accent);
+  background: rgb(255 255 255 / 16%); caret-color: currentColor;
+}
+.pinned #stage { cursor: grab; -webkit-app-region: drag; }
+.pinned > button {
+  -webkit-app-region: no-drag; position: absolute; right: 4px; top: 4px;
+  width: 24px; height: 24px; color: #25303a; background: var(--surface); box-shadow: 0 1px 4px #0004;
+  opacity: 0;
+}
+.pinned:hover > button, .pinned > button:focus-visible { opacity: 1; }

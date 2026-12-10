@@ -12,6 +12,10 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ChatComposer } from '../../../../src/features/chat/ChatComposer.js';
+import { UserMessageEditor } from '../../../../src/features/chat/conversation/messages/UserMessageEditor.js';
+import { chatScreenshotShortcutHandlers } from '../../../../src/app/controller/chatScreenshotShortcuts.js';
+import { useAppKeyboardShortcuts } from '../../../../src/app/controller/useAppKeyboardShortcuts.js';
+import { KeyboardShortcutsProvider } from '../../../../src/shared/shortcuts/KeyboardShortcutsProvider.js';
 import { useChatComposerSession, type ChatComposerTargetIdentity } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
 import type { ChatQueuedTurnActions } from '../../../../src/features/chat/hooks/useQueuedTurnInputActions.js';
 import { ChildBrowserMentions, WorkspaceBrowserMentions } from '../../../../src/features/chat/mentions/WorkspaceBrowserMentions.js';
@@ -156,6 +160,83 @@ it('uploads a long paste verbatim as TXT, preserves the draft, and sends the sto
   await waitFor(() => expect(screen.getByRole('button', { name: '发送' }).hasAttribute('disabled')).toBe(false));
   fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(send).toHaveBeenCalledWith('请分析', expect.objectContaining({ attachments: [uploaded] })));
+});
+
+it('attaches a confirmed slash screenshot to the originating draft across a conversation switch', async () => {
+  const png = Uint8Array.of(137, 80, 78, 71);
+  let accept!: () => void;
+  const captureScreenshot = vi.fn(() => new Promise<{ ok: true; data: Uint8Array; type: string }>((resolve) => {
+    accept = () => resolve({ ok: true, data: png, type: 'image/png' });
+  }));
+  vi.stubGlobal('setsunaDesktop', { desktop: { captureScreenshot } });
+  const image = { id: 'image', assetId: 'asset', source: 'runtime' as const, type: 'image/png', name: 'shot.png', size: png.length };
+  const uploadAttachment = vi.fn(async () => image);
+  const client = { uploadAttachment, linkAttachment: vi.fn(async () => null), deleteAttachment: vi.fn() } as unknown as DesktopRuntimeClient;
+  const send = vi.fn(async () => true);
+  try {
+    const view = render(<SessionHarness target="thread:A" client={client} send={send} />);
+    const input = screen.getByRole('textbox');
+    paste(input, '原草稿 /隐藏窗口并截图');
+    await screen.findByRole('option', { name: /^隐藏窗口并截图/ });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(captureScreenshot).toHaveBeenCalledExactlyOnceWith(true);
+    view.rerender(<SessionHarness target="thread:B" client={client} send={send} />);
+    await act(async () => { accept(); });
+    expect(uploadAttachment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ data: png, type: 'image/png' }));
+    expect(send).not.toHaveBeenCalled();
+    paste(screen.getByRole('textbox'), '另一个草稿');
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
+    expect(send).toHaveBeenLastCalledWith('另一个草稿', expect.objectContaining({ attachments: [] }));
+    view.rerender(<SessionHarness target="thread:A" client={client} send={send} />);
+    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
+    expect(send).toHaveBeenLastCalledWith(expect.stringMatching(/^原草稿\s*$/u), expect.objectContaining({ attachments: [image] }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['darwin', 'win32'] as const)('captures into the focused draft when a message and a chat are both editable on %s', async (platform) => {
+  const png = Uint8Array.of(137, 80, 78, 71);
+  const captureScreenshot = vi.fn(async (hideWindow: boolean) => hideWindow ? { ok: true, data: png, type: 'image/png' } : null);
+  vi.stubGlobal('setsunaDesktop', { desktop: { captureScreenshot, onKeyboardShortcutInput: () => () => {} } });
+  const image = { id: 'shot', assetId: 'shot', source: 'runtime' as const, name: 'shot.png', type: 'image/png', size: png.length };
+  const client = { uploadAttachment: vi.fn(async () => image), deleteAttachment: vi.fn(async () => ({ deleted: true })),
+    linkAttachment: vi.fn(async () => null) };
+  const send = vi.fn(async () => false);
+  const edit = vi.fn(async () => false);
+  const pressShortcut = async (input: HTMLElement, shiftKey: boolean) => {
+    const event = new KeyboardEvent('keydown', { code: 'KeyS', key: 's', altKey: true, shiftKey,
+      metaKey: platform === 'darwin', ctrlKey: platform === 'win32', bubbles: true, cancelable: true });
+    // happy-dom reports ordinary Alt as AltGraph. This input uses the left Alt/Option key.
+    Object.defineProperty(event, 'getModifierState', { value: () => false });
+    await act(async () => { input.focus(); input.dispatchEvent(event); });
+  };
+  const handlers = chatScreenshotShortcutHandlers(true);
+  function Shortcuts() { useAppKeyboardShortcuts(handlers); return null; }
+  try {
+    render(<KeyboardShortcutsProvider initialPlatform={platform}>
+      <Shortcuts />
+      <div hidden data-chat-workspace="side"><div data-chat-screenshot-target="draft" /></div>
+      <section data-chat-workspace="side">
+        <Harness initialDraft="主草稿" client={client as unknown as DesktopRuntimeClient} send={send} />
+      </section>
+      <RendererPluginTestHost><UserMessageEditor message={message('old', '修改后的消息')} client={client}
+        disabled={false} submitting={false} plugins={[]} skills={[]} onSearchProjectEntries={vi.fn()} onCancel={vi.fn()} onSubmit={edit} /></RendererPluginTestHost>
+    </KeyboardShortcutsProvider>);
+    const main = screen.getByRole('textbox', { name: /输入消息/ });
+    const inline = screen.getByRole('textbox', { name: '编辑' });
+    await pressShortcut(main, false);
+    // From the canvas, a design workspace routes to its visible chat sidebar.
+    await pressShortcut(document.body, true);
+    await pressShortcut(inline, true);
+    expect(captureScreenshot.mock.calls).toEqual([[false], [true], [true]]);
+    await act(async () => { fireEvent.keyDown(inline, { key: 'Enter' }); });
+    expect(edit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: '修改后的消息', attachments: [image] }));
+    await act(async () => { fireEvent.keyDown(main, { key: 'Enter' }); });
+    expect(send).toHaveBeenCalledExactlyOnceWith('主草稿', expect.objectContaining({ attachments: [image] }));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('links dropped local files through the attachment pipeline and sends them with the existing draft', async () => {

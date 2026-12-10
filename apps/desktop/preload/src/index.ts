@@ -84,6 +84,7 @@ const desktop: SetsunaDesktopBridge['desktop'] = {
   },
   chooseDesignDirectory: () => ipcRenderer.invoke('desktop:choose-design-directory'),
   selectDirectory: (options) => ipcRenderer.invoke('desktop:select-directory', options ?? {}),
+  captureScreenshot: (hideWindow) => ipcRenderer.invoke('desktop:capture-screenshot', hideWindow),
   getUserProfile: () => ipcRenderer.invoke('desktop:get-user-profile'),
   copyImageToClipboard: (input) => ipcRenderer.invoke('desktop:copy-image-to-clipboard', input),
   readImageAsset: (assetId) => ipcRenderer.invoke('desktop:read-image-asset', assetId),

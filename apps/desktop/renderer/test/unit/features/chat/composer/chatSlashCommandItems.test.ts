@@ -81,7 +81,7 @@ describe('chat slash command items', () => {
   it('keeps side conversations lightweight by hiding persistent task actions', () => {
     const items = createChatSlashCommandItems(options({ sideConversation: true }));
 
-    expect(items.map((item) => item.key)).toEqual(['attachment', 'model']);
+    expect(items.map((item) => item.key)).toEqual(['attachment', 'screenshot', 'hide-window-screenshot', 'model']);
   });
 });
 

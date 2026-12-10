@@ -2,6 +2,7 @@ import { Button, IconButton } from '@setsuna-desktop/renderer-ui';
 import { Paperclip } from 'lucide-react';
 import { useI18n } from '../../../../shared/i18n/I18nProvider.js';
 import { ChatPromptInput } from '../editor/ChatPromptInput.js';
+import { useChatScreenshotTarget } from '../editor/chatScreenshotTarget.js';
 import { ChatAttachmentTray } from '../ChatAttachmentTray.js';
 import { ChatComposerOverlays } from '../ChatComposerOverlays.js';
 import type { ReactNode } from 'react';
@@ -21,8 +22,9 @@ export function InlineChatInput(props: InlineChatInputProps) {
   const { t } = useI18n();
   const editor = useInlineChatInput(props);
   const { commands, attachments, locked } = editor;
+  const screenshotTarget = useChatScreenshotTarget('inline', locked || attachments.atLimit ? undefined : attachments.captureScreenshot);
   return (
-    <div className="chat-user-edit" {...editor.clipboard}>
+    <div className="chat-user-edit" {...screenshotTarget} {...editor.clipboard}>
       {props.heading}
       <input className="chat-sender__file-input" ref={editor.fileInputRef} type="file" multiple tabIndex={-1} aria-hidden="true"
         disabled={locked || attachments.atLimit}

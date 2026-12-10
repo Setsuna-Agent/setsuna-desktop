@@ -27,6 +27,9 @@ export async function watchElectronDev(root: string, onReload: (reload: DesktopD
     resolve(root, 'packages/desktop-runtime/src'),
     resolve(root, 'apps/desktop/main/src'),
     resolve(root, 'apps/desktop/preload/src'),
+    resolve(root, 'apps/desktop/renderer/src/screenshot'),
+    resolve(root, 'packages/renderer-ui/src/color-picker'),
+    resolve(root, 'packages/renderer-ui/src/drag'),
   ];
   const bundles: DevBundle[] = [];
   const watchers: FSWatcher[] = [];

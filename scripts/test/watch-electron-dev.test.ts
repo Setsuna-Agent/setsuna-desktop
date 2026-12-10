@@ -29,6 +29,9 @@ it('loads Feature sources and publishes a shared change only when both Electron 
       }
     }
     await mkdir(join(root, 'packages/feature-core/src'), { recursive: true });
+    await mkdir(join(root, 'packages/renderer-ui/src/color-picker'), { recursive: true });
+    await mkdir(join(root, 'packages/renderer-ui/src/drag'), { recursive: true });
+    await save('tsconfig.renderer.json', '{}');
     await save(shared, 'export const version = 1, suffix = "v1";');
     await save(feature, 'export const name = "first";');
     await save('apps/desktop/main/src/index.ts', 'import { version } from "@setsuna-desktop/contracts"; console.log(version);');

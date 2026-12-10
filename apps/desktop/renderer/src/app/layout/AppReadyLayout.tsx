@@ -33,6 +33,7 @@ import {
   type AppKeyboardShortcutHandlers,
 } from '../controller/useAppKeyboardShortcuts.js';
 import { workspaceTabShortcutHandlers } from '../controller/workspaceTabShortcuts.js';
+import { chatScreenshotShortcutHandlers } from '../controller/chatScreenshotShortcuts.js';
 import { useAppNavigationHistory, type AppNavigationLocation } from '../controller/useAppNavigationHistory.js';
 import { useSidebarThreadNavigation } from '../controller/useSidebarThreadNavigation.js';
 import { useSidebarHoverPreview } from '../controller/useSidebarHoverPreview.js';
@@ -400,6 +401,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         setFocusComposerRequest((request) => request + 1);
       },
     },
+    ...chatScreenshotShortcutHandlers(isConversationView(activeView) || activeView === 'design'),
     'chat.find': {
       enabled: isConversationView(activeView) && (
         (activeView === 'chat' && Boolean(runtime.currentThread?.messages.length))

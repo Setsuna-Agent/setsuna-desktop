@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { maxDesignPathAnchors, type DesignDocument, type DesignPathAnchor } from '../../contracts/index.js';
-import { trackDesignPointer } from '../canvas/design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import { toLocal, type Point } from '../design-geometry.js';
 import { findDesignFrameAtPoint } from '../design-layer-drop.js';
 import type { DesignScene } from '../design-layout.js';
@@ -115,7 +115,7 @@ export function useDesignPen({ enabled, disabled, document, scene, viewport, rev
       const active: Press = { surface, events: new AbortController(), start: point, screen, before, closing };
       press.current = active;
       publish(closing ? { ...before, cursor: before.anchors[0], closing: true } : placeAnchor(active, screen, point));
-      trackDesignPointer(surface, event.nativeEvent, active.events, {
+      trackPointerDrag(surface, event.nativeEvent, active.events, {
         move: (input) => update.current(active, input, false),
         finish: (input) => update.current(active, input, true),
         cancel() {

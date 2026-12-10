@@ -14,7 +14,7 @@ import type { ChatAttachmentClient } from '../chatAttachmentStore.js';
 import { useChatAttachments } from '../useChatAttachments.js';
 import { useChatCommandController } from '../useChatCommandController.js';
 import { useChatComposerClipboard } from '../useChatComposerClipboard.js';
-import { createChatCapabilityCommandItems, createChatSkillCommandItems } from '../chatSlashCommandItems.js';
+import { createChatAttachmentCommandItems, createChatCapabilityCommandItems, createChatSkillCommandItems } from '../chatSlashCommandItems.js';
 import type { SlashCommandMenuItem } from '../ChatSlashCommandMenu.js';
 import { parseMentionCommand, parseSkillCommand, parseSlashCommand } from '../chatCommandUtils.js';
 import {
@@ -85,13 +85,9 @@ export function useInlineChatInput({
   const selectedSkills = useMemo(() => filterSelectedSkillsBySlots(skills, slots), [skills, slots]);
   const slashEntries = useMemo(() => {
     const query = commands.slashQuery;
-    if (commands.skillCommand) return createChatSkillCommandItems({ query, skills, selectedSkills });
-    const upload: SlashCommandMenuItem = {
-      key: 'attachment', kind: 'action', type: 'attachment', title: t('chat.composer.uploadAttachment'),
-      description: t('chat.composer.uploadAttachmentHint'), disabled: locked || attachments.atLimit,
-    };
+    if (commands.skillCommand) return createChatSkillCommandItems({ query, skills, selectedSkills, plugins });
     return [
-      ...(!query || `${upload.key} ${upload.title} ${upload.description}`.toLowerCase().includes(query) ? [upload] : []),
+      ...createChatAttachmentCommandItems({ query, t, attachmentDisabled: Boolean(locked || attachments.atLimit) }),
       ...createChatCapabilityCommandItems({ query, plugins, skills, selectedSkills,
         selectedPluginIds: parsePluginMentions(draft).map((mention) => mention.pluginId) }),
     ];
@@ -131,6 +127,7 @@ export function useInlineChatInput({
     editorRef.current?.insert(nextSlots, 'cursor', command ? draft.slice(command.start, command.end) : undefined, true);
     commands.acceptSlashSelection();
     if (item.kind === 'action' && item.type === 'attachment') fileInputRef.current?.click();
+    if (item.kind === 'action' && item.type === 'screenshot') attachments.captureScreenshot(item.hideWindow);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (commands.slashMenuOpen) return commands.handleSlashKeyDown(event, slashEntries, selectSlash);

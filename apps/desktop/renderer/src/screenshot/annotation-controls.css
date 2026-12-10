@@ -1,0 +1,125 @@
+:root {
+  --control-ink: #303942;
+  --control-muted: #626a75;
+  --control-line: #dfe2e6;
+  --control-wash: #f0f2f4;
+  --control-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --toolbar-shadow: 0 1px 3px rgb(19 25 34 / 10%), 0 5px 18px -4px rgb(19 25 34 / 24%);
+}
+.bar {
+  color-scheme: light;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px;
+  width: max-content; max-width: calc(100vw - 12px); padding: 5px;
+  border: 1px solid rgb(35 43 54 / 12%); border-radius: 12px;
+  color: var(--control-ink); background: var(--surface); box-shadow: var(--toolbar-shadow);
+}
+#crop-options, #toolbars { position: absolute; }
+#crop-options { min-height: 36px; padding: 4px 12px; gap: 12px; }
+#toolbars { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 12px); }
+#tool-options { anchor-name: --annotation-options; gap: 8px; min-height: 38px; padding: 4px 7px; }
+.dimensions {
+  padding-right: 12px; border-right: 1px solid var(--control-line); white-space: nowrap;
+  font: 600 12px/18px var(--control-mono); font-variant-numeric: tabular-nums;
+}
+.divider { height: 16px; width: 1px; margin-inline: 3px; background: var(--control-line); }
+button {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 8px; color: inherit; background: transparent; cursor: pointer;
+}
+button svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button:hover:enabled { background: var(--control-wash); }
+button:disabled { opacity: .3; cursor: default; }
+:is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#tools button[aria-pressed="true"] { background: var(--control-ink); color: white; }
+.cancel { color: #ac514e; }
+.confirm { color: #136c4b; background: #e2f3e9; }
+.confirm:hover:enabled { background: #cdead9; }
+.grip { width: 16px; color: #8d939b; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.grip svg { width: 14px; stroke-width: 3; }
+.shape-group { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--control-wash); }
+#tool-options button { width: 28px; height: 26px; }
+#tool-options button svg { width: 16px; height: 16px; }
+.shape-group button { border-radius: 6px; color: var(--control-muted); }
+.shape-group button[aria-pressed="true"] { color: var(--control-ink); background: white; box-shadow: 0 1px 3px #2028322e; }
+#tool-options > button[aria-pressed="true"] { background: #e4e8ec; }
+
+.range-field, .shadow-field { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-weight: 500; }
+#tool-options .range-field:not(:first-child) { border-left: 1px solid var(--control-line); padding-left: 10px; }
+.range-field input, .ink-hue {
+  appearance: none; height: 24px; padding: 0; margin: 0; border: 0; border-radius: 6px;
+  background: transparent; cursor: pointer;
+}
+.range-field input { width: 80px; }
+.range-field input::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 3px;
+  background: linear-gradient(to right, #4e5967 var(--progress), #dadee4 var(--progress));
+}
+.range-field input::-webkit-slider-thumb, .ink-hue::-webkit-slider-thumb {
+  appearance: none; width: 13px; height: 13px; margin-top: -5px; border-radius: 50%;
+  border: 1px solid #afb6bf; background: white; box-shadow: 0 1px 3px #20283233;
+}
+.range-field input:active::-webkit-slider-thumb { border-color: #738092; box-shadow: 0 0 0 3px #77889b24; }
+.range-value {
+  display: inline-flex; align-items: baseline; justify-content: center; gap: 2px; min-width: 36px; padding: 3px 4px;
+  border-radius: 6px; background: var(--control-wash); font: 600 11px/15px var(--control-mono); font-variant-numeric: tabular-nums;
+}
+.range-value::after { content: 'px'; color: var(--control-muted); font: 10px/1 -apple-system, 'Segoe UI', sans-serif; }
+.shadow-field { padding-left: 12px; border-left: 1px solid var(--control-line); cursor: pointer; }
+.shadow-field input {
+  appearance: none; display: grid; align-items: center; width: 28px; height: 17px; margin: 0; padding: 2px;
+  border: 0; border-radius: 20px; background: #c6cbd1; cursor: pointer;
+}
+.shadow-field input::before { content: ''; width: 13px; height: 13px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #20283238; }
+.shadow-field input:checked { background: #377c65; }
+.shadow-field input:checked::before { transform: translateX(11px); }
+
+.ink-control { display: flex; border-left: 1px solid var(--control-line); padding-left: 6px; }
+#tool-options .ink-trigger {
+  anchor-name: --annotation-ink; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: 46px; height: 28px; border: 1px solid var(--control-line); border-radius: 8px; background: white;
+}
+.ink-trigger::after { content: ''; width: 5px; height: 5px; margin-top: -3px; border: solid var(--control-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#tool-options .ink-trigger:hover, #tool-options .ink-control:has(:popover-open) .ink-trigger { background: var(--control-wash); border-color: #c2c8d0; }
+.ink-well { width: 17px; height: 17px; border-radius: 50%; background: var(--ink); box-shadow: inset 0 0 0 1px #10182028; }
+.ink-panel {
+  --panel-width: min(232px, calc(100vw - 16px));
+  position: fixed; position-anchor: --annotation-ink; inset: auto; margin: 0;
+  top: calc(anchor(--annotation-options bottom) + 6px);
+  left: clamp(8px, calc(anchor(center) - var(--panel-width) / 2), calc(100vw - var(--panel-width) - 8px));
+  width: var(--panel-width); max-height: calc(100vh - 16px); overflow: auto; padding: 12px;
+  color-scheme: light; color: var(--control-ink); background: var(--surface); border: 1px solid #252d381f;
+  border-radius: 15px; box-shadow: 0 1px 3px #18212e14, 0 9px 24px -5px #18212e3b;
+}
+.ink-panel:popover-open { display: grid; gap: 9px; }
+.ink-spectrum {
+  position: relative; height: 112px; border-radius: 8px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), hsl(var(--hue) 100% 50%);
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.ink-cursor {
+  position: absolute; left: clamp(7px, var(--sat), calc(100% - 7px)); top: clamp(7px, var(--val-y), calc(100% - 7px));
+  transform: translate(-50%, -50%); width: 14px; height: 14px; border: 2px solid white; border-radius: 50%;
+  background: var(--ink); box-shadow: 0 0 0 1px #0003, 0 1px 4px #0005; pointer-events: none;
+}
+.ink-hue { width: 100%; height: 18px; }
+.ink-hue::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(to right, red, #ff0, lime, cyan, blue, magenta, red); }
+.ink-hue::-webkit-slider-thumb { margin-top: -4px; width: 14px; height: 14px; border: 2px solid white; background: hsl(var(--hue) 100% 50%); box-shadow: 0 0 0 1px #0003, 0 1px 3px #0004; }
+.ink-presets { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); align-items: center; }
+#tool-options .ink-presets button { justify-self: center; width: 24px; height: 24px; border-radius: 50%; }
+.ink-presets button::before { content: ''; width: 17px; height: 17px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px #15203026; }
+.ink-presets button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--control-ink); }
+.ink-code {
+  display: flex; align-items: center; gap: 9px; padding: 0 9px; min-height: 32px;
+  border: 1px solid transparent; border-radius: 8px; background: var(--control-wash); cursor: text;
+}
+.ink-code > span { padding-right: 9px; border-right: 1px solid #cbd0d7; color: var(--control-muted); font: 600 10px/1 var(--control-mono); letter-spacing: .06em; }
+.ink-code input { min-width: 0; width: 100%; padding: 0; border: 0; outline: none; color: inherit; background: transparent; font: 500 12px/22px var(--control-mono); }
+.ink-code:focus-within { border-color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar button, .shadow-field input { transition: background-color 100ms ease; }
+  .shadow-field input::before { transition: transform 130ms ease; }
+  .ink-panel:popover-open { animation: ink-appear 110ms ease-out; }
+}
+@keyframes ink-appear { from { opacity: 0; transform: translateY(-2px); } }

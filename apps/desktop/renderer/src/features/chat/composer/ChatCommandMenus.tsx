@@ -38,7 +38,7 @@ export const ChatMentionCommandMenu = memo(function ChatMentionCommandMenu({
   const hasFiles = items.some((item) => item.kind === 'workspace');
   const showSectionTitles = items.some((item) => item.kind !== (compact ? items[0]?.kind : 'workspace'));
   return (
-    <div className="chat-command-menu chat-project-entry-command-menu" role="listbox" aria-label={t('chat.command.mentions')}>
+    <div className="chat-command-menu" role="listbox" aria-label={t('chat.command.mentions')}>
       <div ref={scrollContainerRef} className="chat-command-menu__list">
         {items.map((item, index) => {
           const { icon, name, title, description } = mentionOption(item);

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { trackDesignPointer } from '../canvas/design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import type { Point } from '../design-geometry.js';
 import { toCanvasScreen } from '../use-design-canvas-gestures.js';
 
@@ -37,7 +37,7 @@ export function useDesignAnnotationDrag(
       const y = position.y - start.y;
       return Math.hypot(x, y) >= 3 ? { x: x / scale, y: y / scale } : undefined;
     };
-    trackDesignPointer(event.currentTarget, event.nativeEvent, controller, {
+    trackPointerDrag(event.currentTarget, event.nativeEvent, controller, {
       move: (input) => setDelta(movement(input)),
       finish(input) {
         const result = movement(input);

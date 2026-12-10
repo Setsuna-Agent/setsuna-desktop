@@ -2,6 +2,7 @@ import { useComposerModelSelection } from './composer/preferences/useComposerMod
 import type { ChatPresentation } from './conversation/chat-workspace-types.js';
 import { useDesignSelectionInsertion } from './mentions/DesignSelectionReference.js';
 import { ChatPromptInput } from './composer/editor/ChatPromptInput.js';
+import { useChatScreenshotTarget } from './composer/editor/chatScreenshotTarget.js';
 import type { WorkspaceDraftReference } from './session/chatDraftReferences.js';
 import type { ComposerSlot } from './composer/editor/types.js';
 import type {
@@ -266,6 +267,7 @@ export function ChatComposer({
     atLimit: attachmentLimitReached,
     beginSend: beginAttachmentSend,
     busy: attachmentsBusy,
+    captureScreenshot,
     items: attachmentItems,
     remove: removeAttachment,
     replaceWithExisting: replaceAttachmentsWithExisting,
@@ -313,6 +315,7 @@ export function ChatComposer({
     || submitting
     || queuedTurnEdit.retrieving
     || modeController.reviewModeEnabled;
+  const screenshotTarget = useChatScreenshotTarget('draft', attachmentPickerDisabled ? undefined : captureScreenshot);
   const composerDrop = useChatComposerDrop({
     disabled: submitting || queuedTurnEdit.retrieving || modeController.reviewModeEnabled,
     filesDisabled: attachmentPickerDisabled,
@@ -348,6 +351,7 @@ export function ChatComposer({
   });
   const slashEntries = useMemo(() => commandController.skillCommand ? createChatSkillCommandItems({
     query: commandController.slashQuery,
+    plugins,
     selectedSkills,
     skills,
   }) : createChatSlashCommandItems({
@@ -630,6 +634,10 @@ export function ChatComposer({
       fileInputRef.current?.click();
       return;
     }
+    if (item.type === 'screenshot') {
+      captureScreenshot(item.hideWindow);
+      return;
+    }
     if (item.kind === 'action' && item.type === 'goal') {
       modeController.enableGoalMode();
       commandController.focusComposer();
@@ -726,6 +734,7 @@ export function ChatComposer({
 
   return (
     <div
+      {...screenshotTarget}
       className={`chat-sender ${starter ? 'chat-sender--starter' : ''}`}
       data-drop-active={composerDrop.active || undefined}
       {...composerDrop.handlers}

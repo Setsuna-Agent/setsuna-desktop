@@ -4,7 +4,7 @@ import type { DesignDocument, DesignEdit, DesignLayout, DesignNode, DesignPathAn
 import type { DesignAnnotationEdit } from '../contracts/design-annotations.js';
 import { isDesignAnnotationTool, type DesignAnnotationDrawing, type DesignAnnotationTool } from './annotations/design-annotation-placement.js';
 import { isFreehandTool, type FreehandTool } from './canvas/design-drawing.js';
-import { trackDesignPointer } from './canvas/design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import { designDrawnVector, isSegmentDrawingTool, type VectorDrawingTool } from './canvas/design-shape-drawing.js';
 import { applyDesignSnap, designDrawingBounds, designSnapGuides, designSnapTargets, resizeSnapAnchors, snapDesignBounds,
   type DesignGuide, type DesignSnapTargets } from './canvas/design-snapping.js';
@@ -211,7 +211,7 @@ export function useDesignCanvasGestures({
     surface.focus({ preventScroll: true });
     const active = gesture.current;
     if (!active) return;
-    trackDesignPointer(surface, event.nativeEvent, active.events, {
+    trackPointerDrag(surface, event.nativeEvent, active.events, {
       move: (input) => handlers.current.moveGesture(active, input),
       finish: (input) => handlers.current.finishGesture(active, input),
       cancel,

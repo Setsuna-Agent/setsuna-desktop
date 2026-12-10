@@ -1,7 +1,7 @@
 // `button` indexes `buttons` masks, where the secondary button comes before the middle button.
 const buttonMasks = [1, 4, 2, 8, 16, 32];
 
-export function trackDesignPointer(target: HTMLElement, start: PointerEvent, controller: AbortController, { move, finish, cancel }: Readonly<{
+export function trackPointerDrag(target: HTMLElement, start: PointerEvent, controller: AbortController, { move, finish, cancel }: Readonly<{
   move(event: PointerEvent): void;
   finish(event: PointerEvent, released: boolean): void;
   cancel(): void;
