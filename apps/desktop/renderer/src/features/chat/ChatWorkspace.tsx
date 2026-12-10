@@ -332,7 +332,7 @@ export function ChatWorkspace({
     />
   );
   return (
-    <main className={`chat-main-panel desktop-chat-panel ${variant === 'side' ? 'desktop-chat-panel--side' : ''} ${messenger ? 'desktop-chat-panel--messenger' : ''}`}>
+    <main data-chat-workspace={variant} className={`chat-main-panel desktop-chat-panel ${variant === 'side' ? 'desktop-chat-panel--side' : ''} ${messenger ? 'desktop-chat-panel--messenger' : ''}`}>
       <div className="chat-main-workspace">
         <div className={conversationClassName} ref={conversationRef}>
           {showEmptyStarter ? (

@@ -1,10 +1,9 @@
 .chat-command-menu {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  gap: 2px;
   width: 100%;
   max-height: 280px;
-  padding: 8px;
+  padding: 4px;
   box-sizing: border-box;
   overflow: hidden;
   border: 1px solid var(--desktop-agent-panel-border);
@@ -37,11 +36,8 @@
 }
 
 .chat-command-menu__list {
-  display: grid;
-  grid-auto-rows: max-content;
-  align-content: start;
   position: relative;
-  gap: inherit;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -56,21 +52,12 @@
   line-height: 16px;
 }
 
-.chat-command-menu__section {
-  display: grid;
-  gap: 2px;
-}
-
-.chat-command-menu__section + .chat-command-menu__section {
-  margin-top: 2px;
-}
-
 .chat-command-menu__state {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
-  padding: 7px;
+  min-height: 28px;
+  padding: 4px 8px;
   border-radius: var(--app-radius-sm);
   color: var(--app-text-muted);
   font-size: var(--app-ui-font-size, 13px);
@@ -81,19 +68,20 @@
   animation: chat-command-menu-spin 0.9s linear infinite;
 }
 
-.chat-command-menu__item {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+.chat-command-menu .chat-command-menu__item {
+  display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 38px;
-  padding: 7px 8px;
+  min-height: 28px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-radius-full);
   color: var(--app-text);
   background: transparent;
   text-align: left;
+  font-weight: var(--app-font-weight-regular, 400);
   position: relative;
   z-index: 1;
   transition: none;
@@ -108,128 +96,59 @@
   opacity: var(--app-disabled-opacity);
 }
 
-.chat-command-menu__item-icon {
-  width: 15px;
-  height: 15px;
+.chat-command-menu .chat-command-menu__item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--desktop-icon-tile-foreground, var(--app-text-muted));
 }
 
 .chat-command-menu__item-main {
-  display: grid;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: inherit;
   min-width: 0;
 }
 
 .chat-command-menu__item-title,
-.chat-command-menu__item-desc {
+.chat-command-menu__item-desc,
+.chat-command-menu__item-scope {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.chat-command-menu__item-title {
   font-size: var(--app-ui-font-size, 13px);
   line-height: 18px;
 }
 
-.chat-command-menu__item-desc {
+/* Names use their natural width; long descriptions yield to the trailing source. */
+.chat-command-menu__item-title {
+  flex: none;
+  max-width: 75%;
+}
+
+.chat-command-menu__item-title:only-child {
+  max-width: 100%;
+}
+
+.chat-command-menu__item-desc,
+.chat-command-menu__item-scope {
   color: var(--app-text-subtle);
-  font-size: 11px;
-  line-height: 15px;
+}
+
+/* The system UI font draws Mac modifier symbols at the same cap height as letter keys. */
+kbd.chat-command-menu__item-desc {
+  font-family: system-ui, sans-serif;
 }
 
 .chat-command-menu__item-scope {
-  padding-left: 8px;
-  color: var(--app-text-muted);
-  font-size: 11px;
-  line-height: 15px;
-}
-
-.chat-skill-command-menu .chat-command-menu__item {
-  /* Plugin and Skill menu avatars both occupy 22px. */
-  grid-template-columns: 22px minmax(0, 1fr);
-  min-height: 28px;
-  padding: 5px 8px;
-}
-
-.chat-skill-command-menu .chat-command-menu__item--skill {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-}
-
-.chat-skill-command-menu .chat-command-menu__item-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.chat-skill-command-menu .chat-command-menu__item-main {
-  grid-template-columns: 118px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-}
-
-.chat-skill-command-menu .chat-command-menu__item-title {
-  max-width: 100%;
-  font-weight: var(--app-font-weight, 500);
-}
-
-.chat-skill-command-menu .chat-command-menu__item-desc {
-  width: 100%;
-  text-align: right;
-  font-size: var(--app-ui-font-size, 13px);
-  line-height: 18px;
-}
-
-.chat-skill-command-menu .chat-command-menu__item-scope {
-  font-size: var(--app-ui-font-size, 13px);
-  line-height: 18px;
-}
-
-.chat-command-menu.chat-project-entry-command-menu {
-  gap: 0;
-  padding: 4px;
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item {
-  grid-template-columns: 14px minmax(0, 1fr);
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: var(--app-radius-full);
-  font-weight: var(--app-font-weight-regular, 400);
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item-title {
-  flex: 0 0 auto;
-  max-width: 60%;
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item-title:only-child {
-  max-width: 100%;
-}
-
-.chat-project-entry-command-menu .chat-command-menu__item-desc {
-  flex: 0 1 auto;
-  font-size: var(--app-ui-font-size, 13px);
-  line-height: 18px;
-}
-
-.chat-command-progress-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  flex: none;
+  max-width: 35%;
+  text-align: end;
 }
 
 .chat-command-progress-icon .sd-progress-ring__value {
@@ -256,7 +175,6 @@
 }
 
 .chat-command-popover .chat-command-menu {
-  gap: 0;
   max-height: min(320px, calc(var(--radix-popover-content-available-height, 100vh) * var(--app-page-scale-inverse, 1) - 2px));
   padding: 6px;
   border: 0;
@@ -271,26 +189,12 @@
   font-weight: var(--app-font-weight, 500);
 }
 
-.chat-command-popover .chat-command-menu__section {
-  gap: 0;
-}
-
-.chat-command-popover .chat-command-menu__section + .chat-command-menu__section {
-  margin-top: 4px;
-}
-
 .chat-command-popover .chat-command-menu__state {
-  min-height: 28px;
-  padding: 4px 8px;
   border-radius: 0;
 }
 
 .chat-command-popover .chat-command-menu__item {
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  min-height: 30px;
-  padding: 5px 8px;
   border-radius: var(--app-radius-xs);
-  font-weight: var(--app-font-weight-regular, 400);
   transition: background-color 100ms ease-out, color 100ms ease-out;
 }
 
@@ -300,47 +204,17 @@
 }
 
 .chat-command-popover .chat-command-menu__item-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
   color: var(--desktop-icon-tile-foreground, var(--app-text-secondary));
 }
 
-.chat-command-popover .chat-command-menu__item-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .chat-command-popover .chat-command-menu__item-title {
-  flex: 0 0 auto;
-  max-width: 75%;
   font-weight: var(--app-font-weight, 500);
 }
 
-.chat-command-popover .chat-command-menu__item-title:only-child {
-  max-width: 100%;
-}
-
-.chat-command-popover .chat-command-menu__item-desc {
-  flex: 1;
-  width: auto;
+.chat-command-popover .chat-command-menu__item-desc,
+.chat-command-popover .chat-command-menu__item-scope {
   color: var(--app-text-muted);
   font-size: 12px;
-  line-height: 18px;
-  text-align: left;
-}
-
-.chat-command-popover .chat-command-menu__item-scope {
-  min-width: 0;
-  padding-left: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  line-height: 18px;
 }
 
 @keyframes chat-command-menu-spin {

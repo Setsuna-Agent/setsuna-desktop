@@ -1,5 +1,6 @@
 import type { DesktopActivityPreferences } from './desktop/activity-preferences.js';
 export * from './desktop/activity-preferences.js';
+export type { ScreenshotEditorBridge, ScreenshotFrame, ScreenshotOutput, ScreenshotPick, ScreenshotPoint, ScreenshotRect } from './desktop/screenshot.js';
 import type { RuntimeAttachmentUploadInput, RuntimeStoredMessageAttachment } from './attachments.js';
 import type { RuntimeEventBatch } from './events.js';
 import type { RuntimeRequestInput } from './http.js';
@@ -171,6 +172,8 @@ export type SetsunaDesktopBridge = {
     onKeyboardShortcutInput(callback: (input: DesktopKeyboardShortcutInput) => void): () => void;
     chooseDesignDirectory(): Promise<{ id: string; path: string } | null>;
     selectDirectory(options?: { title?: string }): Promise<string | null>;
+    /** Only confirmation adds the edited PNG to the originating draft. */
+    captureScreenshot(hideWindow: boolean): Promise<DesktopImageDataResult | null>;
     getUserProfile(): Promise<DesktopUserProfile>;
     copyImageToClipboard(input: DesktopImageInput): Promise<DesktopImageActionResult>;
     readImageAsset(assetId: string): Promise<DesktopImageDataResult>;

@@ -6,7 +6,7 @@ import { findDesignFrameAtPoint } from '../design-layer-drop.js';
 import type { DesignScene } from '../design-layout.js';
 import { toCanvasScreen, toCanvasWorld, type CanvasViewport } from '../use-design-canvas-gestures.js';
 import { freehandDesignNode, type DrawingPreview, type DrawingSample, type FreehandInk, type FreehandTool } from './design-drawing.js';
-import { trackDesignPointer } from './design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 
 type Stroke = {
   id: string;
@@ -97,7 +97,7 @@ export function useDesignFreehand(options: FreehandOptions) {
   }
 
   function track(active: Stroke, start: PointerEvent) {
-    trackDesignPointer(active.surface, start, active.events, {
+    trackPointerDrag(active.surface, start, active.events, {
       move(event) {
         if (!addPoint(active, event) || frame.current !== undefined) return;
         frame.current = requestAnimationFrame(() => {

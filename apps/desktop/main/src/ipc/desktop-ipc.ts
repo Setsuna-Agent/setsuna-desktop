@@ -50,6 +50,7 @@ export function registerDesktopIpc({
     'desktop:set-interface-language',
     'desktop:set-keyboard-shortcut-recording',
     'desktop:select-directory',
+    'desktop:capture-screenshot',
     'desktop:get-user-profile',
     'desktop:open-external',
     'desktop:copy-image-to-clipboard',
@@ -131,6 +132,14 @@ export function registerDesktopIpc({
     return result.canceled ? null : result.filePaths[0] ?? null;
   });
   ipcMain.handle('desktop:get-user-profile', async () => getDesktopUserProfile());
+  ipcMain.handle('desktop:capture-screenshot', async (event, hideWindow: unknown) => {
+    const owner = desktopWindows.get(event.sender.id);
+    if (!owner || event.senderFrame !== event.sender.mainFrame || typeof hideWindow !== 'boolean') {
+      return { ok: false, error: 'Invalid desktop screenshot request.' };
+    }
+    const { captureScreenshot } = await import('../screenshot/capture-screenshot.js');
+    return captureScreenshot(owner, hideWindow, interfaceLanguage());
+  });
   ipcMain.handle('desktop:open-external', async (_event, url) => {
     await shell.openExternal(String(url ?? ''));
     return true;

@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+  <title>Setsuna</title>
+  <link rel="stylesheet" href="./editor.css">
+  <script defer src="./editor.js"></script>
+</head>
+<body>
+  <main id="stage" tabindex="-1">
+    <img id="screen" alt="" draggable="false">
+    <div id="selection" hidden><canvas id="marks"></canvas></div>
+  </main>
+  <aside id="cursor-color" hidden>
+    <span class="sample-swatch" aria-hidden="true"></span>
+    <span class="sample-values"><output class="sample-hex"></output><small class="sample-rgb"></small></span>
+    <kbd>C</kbd>
+  </aside>
+  <aside id="crop-options" class="bar" hidden></aside>
+  <div id="toolbars" hidden>
+    <div id="tools" class="bar" role="toolbar"></div>
+    <div id="tool-options" class="bar" role="group" hidden></div>
+  </div>
+  <template id="annotation-color">
+    <div class="ink-control">
+      <button type="button" class="ink-trigger" aria-haspopup="dialog">
+        <span class="ink-well" aria-hidden="true"></span>
+      </button>
+      <div class="ink-panel" role="dialog" popover="auto">
+        <div class="ink-spectrum" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
+          <span class="ink-cursor" aria-hidden="true"></span>
+        </div>
+        <input class="ink-hue" type="range" min="0" max="360" step="1">
+        <div class="ink-presets"></div>
+        <label class="ink-code">
+          <span>HEX</span>
+          <input type="text" maxlength="7" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+    </div>
+  </template>
+</body>
+</html>

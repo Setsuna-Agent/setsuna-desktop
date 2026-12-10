@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { DesignDocument, DesignPathAnchor, DesignPathGeometry } from '../../contracts/index.js';
 import { isStraightDesignPath } from '../../contracts/vector-geometry.js';
-import { trackDesignPointer } from '../canvas/design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import { applyDesignSnap, constrainDesignSegment, designSnapGuides, designSnapTargets, snapDesignBounds,
   type DesignGuide, type DesignSnapTargets } from '../canvas/design-snapping.js';
 import type { DesignCanvasSettings } from '../context/design-canvas-settings.js';
@@ -151,7 +151,7 @@ export function useDesignPathEdit({ id, direct, document, projected, scene, view
         ? designSnapTargets(projected, scene, pose.parentId, [id], designCanvasSnapRange(surface, viewport)) : undefined;
       const active: Press = { id, revision, surface, events: new AbortController(), handle, start, anchors, snap };
       press.current = active;
-      trackDesignPointer(surface, event.nativeEvent, active.events, {
+      trackPointerDrag(surface, event.nativeEvent, active.events, {
         move: (input) => handlers.current.previewDrag(active, input),
         finish: (input) => handlers.current.finishDrag(active, input),
         cancel,

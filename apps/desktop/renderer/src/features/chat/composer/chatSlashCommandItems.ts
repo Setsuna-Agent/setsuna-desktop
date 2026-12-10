@@ -3,6 +3,7 @@ import type {
   RuntimePluginSummary,
 } from '@setsuna-desktop/contracts';
 import type { Translate } from '../../../shared/i18n/I18nProvider.js';
+import { chatZhCN } from '../../../shared/i18n/chatMessages.js';
 import type { SlashCommandMenuItem } from './ChatSlashCommandMenu.js';
 import type { ChatPresentation } from '../conversation/chat-workspace-types.js';
 
@@ -52,14 +53,6 @@ export function createChatSlashCommandItems({
   t,
 }: ChatSlashCommandItemsOptions): SlashCommandMenuItem[] {
   const actions: SlashQuickAction[] = [
-    {
-      key: 'attachment',
-      kind: 'action',
-      type: 'attachment',
-      title: t('chat.composer.uploadAttachment'),
-      description: t('chat.composer.uploadAttachmentHint'),
-      disabled: attachmentDisabled,
-    },
     {
       key: 'model',
       kind: 'model',
@@ -132,17 +125,40 @@ export function createChatSlashCommandItems({
       disabled: Boolean(activeTurnId) || !canClearContext,
     },
   ];
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleActions = actions
-    .filter((action) => presentation !== 'messenger' || action.key === 'attachment')
+  const visibleActions = presentation === 'messenger' ? [] : actions
     .filter((action) => !sideConversation || !SIDE_CONVERSATION_HIDDEN_ACTIONS.has(action.key))
-    .filter((action) => (
-      !normalizedQuery
-      || `${action.key} ${action.title} ${action.description ?? ''}`
-        .toLowerCase()
-        .includes(normalizedQuery)
-    ));
-  return [...visibleActions, ...createChatCapabilityCommandItems({ query, plugins, selectedPluginIds, selectedSkills, skills })];
+    .filter((action) => matchesActionQuery(action, query));
+  return [
+    ...createChatAttachmentCommandItems({ attachmentDisabled, query, t }),
+    ...visibleActions,
+    ...createChatCapabilityCommandItems({ query, plugins, selectedPluginIds, selectedSkills, skills }),
+  ];
+}
+
+export function createChatAttachmentCommandItems({ attachmentDisabled, query, t }: Pick<
+  ChatSlashCommandItemsOptions, 'attachmentDisabled' | 'query' | 't'
+>): SlashQuickAction[] {
+  const actions: SlashQuickAction[] = [
+    {
+      key: 'attachment', kind: 'action', type: 'attachment', disabled: attachmentDisabled,
+      title: t('chat.composer.uploadAttachment'), description: t('chat.composer.uploadAttachmentHint'),
+    },
+    {
+      key: 'screenshot', kind: 'action', type: 'screenshot', hideWindow: false,
+      title: t('chat.composer.screenshot'), disabled: attachmentDisabled,
+    },
+    {
+      key: 'hide-window-screenshot', kind: 'action', type: 'screenshot', hideWindow: true,
+      title: t('chat.composer.hideWindowScreenshot'), disabled: attachmentDisabled,
+    },
+  ];
+  return actions.filter((action) => matchesActionQuery(action, query));
+}
+
+function matchesActionQuery(action: SlashQuickAction, query: string): boolean {
+  const command = action.kind === 'action' && action.type === 'screenshot'
+    ? chatZhCN[action.hideWindow ? 'chat.composer.hideWindowScreenshot' : 'chat.composer.screenshot'] : '';
+  return `${action.key} ${command} ${action.title} ${action.description ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
 }
 
 export function createChatCapabilityCommandItems({ query, plugins = [], selectedPluginIds = [], selectedSkills, skills }: Pick<
@@ -155,11 +171,11 @@ export function createChatCapabilityCommandItems({ query, plugins = [], selected
     .filter((plugin) => !normalizedQuery || `${plugin.id} ${plugin.name} ${plugin.description ?? ''} ${(plugin.tags ?? []).join(' ')}`.toLowerCase().includes(normalizedQuery))
     .map<SlashCommandMenuItem>((plugin) => ({ key: `plugin:${plugin.id}`, kind: 'plugin', plugin }));
 
-  return [...visiblePlugins, ...createChatSkillCommandItems({ query, selectedSkills, skills })];
+  return [...visiblePlugins, ...createChatSkillCommandItems({ query, selectedSkills, skills, plugins })];
 }
 
-export function createChatSkillCommandItems({ query, selectedSkills, skills }: Pick<
-  ChatSlashCommandItemsOptions, 'query' | 'selectedSkills' | 'skills'
+export function createChatSkillCommandItems({ query, selectedSkills, skills, plugins = [] }: Pick<
+  ChatSlashCommandItemsOptions, 'query' | 'selectedSkills' | 'skills' | 'plugins'
 >): SlashCommandMenuItem[] {
   const normalizedQuery = query.trim().toLowerCase();
   const selectedSkillIds = new Set(selectedSkills.map((skill) => skill.id));
@@ -176,6 +192,7 @@ export function createChatSkillCommandItems({ query, selectedSkills, skills }: P
       key: `skill:${skill.id}`,
       kind: 'skill',
       skill,
+      pluginName: skill.pluginId ? plugins.find(plugin => plugin.id === skill.pluginId)?.name : undefined,
     }));
 }
 

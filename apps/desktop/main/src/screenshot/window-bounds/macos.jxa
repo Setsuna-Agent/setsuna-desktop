@@ -1,0 +1,9 @@
+ObjC.import('CoreGraphics');
+// On-screen windows in front-to-back order, excluding the desktop and Dock.
+const list = $.CGWindowListCopyWindowInfo(1 | 16, 0);
+const entries = list ? ObjC.deepUnwrap(ObjC.castRefToObject(list)) : [];
+JSON.stringify(entries.filter(w => w.kCGWindowLayer >= 0 && w.kCGWindowLayer < 20 && w.kCGWindowAlpha > 0)
+  .map(w => {
+    const r = w.kCGWindowBounds;
+    return { id: String(w.kCGWindowNumber), x: r.X, y: r.Y, width: r.Width, height: r.Height };
+  }));

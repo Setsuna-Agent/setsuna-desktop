@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { DesktopRuntimeClient, RuntimeStoredMessageAttachment } from '@setsuna-desktop/contracts';
+import { ToastProvider } from '@setsuna-desktop/renderer-ui';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChatAttachments } from '../../../../../src/features/chat/composer/useChatAttachments.js';
@@ -65,7 +66,7 @@ it('restores independent drafts and attachments after switching threads and open
     initialProps: { target: 'thread:A' as ChatComposerSessionState['targetIdentity'] },
   });
   act(() => view.result.current.setDraft('A: 未发送\n下一行'));
-  const trayA = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }));
+  const trayA = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }), { wrapper: ToastProvider });
   await act(() => trayA.result.current.addFiles([new File(['A'], 'A.txt', { type: 'text/plain' })]));
   trayA.unmount();
 
@@ -79,7 +80,7 @@ it('restores independent drafts and attachments after switching threads and open
 
   view.rerender({ target: 'thread:A' });
   expect(view.result.current.draft).toBe('A: 未发送\n下一行');
-  const restoredTray = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }));
+  const restoredTray = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }), { wrapper: ToastProvider });
   expect(restoredTray.result.current.sendableAttachments.map((item) => item.name)).toEqual(['A.txt']);
   expect(client.deleteAttachment).not.toHaveBeenCalled();
   view.rerender({ target: 'thread:B' });
@@ -99,7 +100,7 @@ it('finishes an upload in its original draft while another conversation is activ
   const view = renderHook(({ target }) => useChatComposerSession(target, client), {
     initialProps: { target: 'thread:A' as ChatComposerSessionState['targetIdentity'] },
   });
-  const tray = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }));
+  const tray = renderHook(() => useChatAttachments({ client, store: view.result.current.attachmentStore }), { wrapper: ToastProvider });
   let pending!: Promise<void>;
   act(() => { pending = tray.result.current.addFiles([new File(['A'], 'A.txt', { type: 'text/plain' })]); });
   tray.unmount();

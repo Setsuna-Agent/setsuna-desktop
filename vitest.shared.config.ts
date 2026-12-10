@@ -41,6 +41,8 @@ export function createVitestConfig(test: VitestTestConfig = {}) {
         '@setsuna-desktop/contracts': resolve(rootDir, 'packages/contracts/src/index.ts'),
         '@setsuna-desktop/feature-core': resolve(rootDir, 'packages/feature-core/src'),
         '@setsuna-desktop/renderer-contracts': resolve(rootDir, 'packages/renderer-contracts/src'),
+        '@setsuna-desktop/renderer-ui/color': resolve(rootDir, 'packages/renderer-ui/src/color-picker/color.ts'),
+        '@setsuna-desktop/renderer-ui/pointer-drag': resolve(rootDir, 'packages/renderer-ui/src/drag/track-pointer-drag.ts'),
         '@setsuna-desktop/renderer-ui/openui-theme': resolve(rootDir, 'packages/renderer-ui/src/openui-theme.ts'),
         '@setsuna-desktop/renderer-ui': resolve(rootDir, 'packages/renderer-ui/src/index.ts'),
         ...createFeaturePackageSourceAliases(rootDir),

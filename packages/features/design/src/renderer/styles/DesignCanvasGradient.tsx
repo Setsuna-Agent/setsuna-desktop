@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { DesignGradient } from '../../contracts/index.js';
-import { trackDesignPointer } from '../canvas/design-pointer.js';
+import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import { rotatePoint, toLocal, toWorld, type Point } from '../design-geometry.js';
 import type { DesignLayerBox } from '../design-layout.js';
 import { colorWithOpacity } from '../design-paint.js';
@@ -135,7 +135,7 @@ export function DesignCanvasGradient({ source, gradient, pose, space, viewport, 
         if (isStop) onSelectStop(grip);
         const active: Press = { events: new AbortController(), grip, origin, offset: isStop ? source.stops[grip].offset : 0 };
         press.current = active;
-        trackDesignPointer(target, event.nativeEvent, active.events, {
+        trackPointerDrag(target, event.nativeEvent, active.events, {
           move: (input) => handlers.current.previewDrag(active, input),
           finish: (input) => handlers.current.finishDrag(active, input),
           cancel: cancelDrag,

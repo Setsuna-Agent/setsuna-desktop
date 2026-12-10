@@ -70,8 +70,21 @@ export function createRuntimeBuildOptions(projectRoot: string): BuildOptions[] {
   ];
 }
 
+export function createScreenshotEditorBuildOptions(projectRoot: string): BuildOptions {
+  const source = resolve(projectRoot, 'apps/desktop/renderer/src/screenshot');
+  const queries = resolve(projectRoot, 'apps/desktop/main/src/screenshot/window-bounds');
+  return {
+    entryPoints: [resolve(source, 'editor.ts'), resolve(source, 'index.html'), resolve(queries, 'macos.jxa'), resolve(queries, 'windows.ps1')],
+    entryNames: '[name]',
+    outdir: resolve(projectRoot, 'dist/electron/screenshot'), loader: { '.html': 'copy', '.jxa': 'copy', '.ps1': 'copy' },
+    tsconfig: resolve(projectRoot, 'tsconfig.renderer.json'),
+    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', minify: true,
+  };
+}
+
 export function createElectronBuildOptions(projectRoot: string): BuildOptions[] {
   return [
+    createScreenshotEditorBuildOptions(projectRoot),
     {
       entryPoints: [resolve(projectRoot, 'apps/desktop/main/src/index.ts')],
       outfile: resolve(projectRoot, 'dist/electron/main/index.js'),
@@ -91,6 +104,11 @@ export function createElectronBuildOptions(projectRoot: string): BuildOptions[] 
       format: 'cjs',
       sourcemap: true,
       external: ['electron'],
+    },
+    {
+      entryPoints: [resolve(projectRoot, 'apps/desktop/preload/src/screenshot-editor.ts')],
+      outfile: resolve(projectRoot, 'dist/electron/preload/screenshot-editor.cjs'),
+      bundle: true, platform: 'node', target: 'node22', format: 'cjs', external: ['electron'],
     },
     {
       entryPoints: [resolve(projectRoot, 'packages/features/browser/src/preload/extension-actions.ts')],

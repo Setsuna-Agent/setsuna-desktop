@@ -12,6 +12,8 @@
       "default": "./dist/index.js"
     },
     "./styles.css": "./src/styles/index.css",
+    "./color": { "types": "./dist/color-picker/color.d.ts", "default": "./dist/color-picker/color.js" },
+    "./pointer-drag": { "types": "./dist/drag/track-pointer-drag.d.ts", "default": "./dist/drag/track-pointer-drag.js" },
     "./openui-theme": { "types": "./dist/openui-theme.d.ts", "default": "./dist/openui-theme.js" }
   },
   "scripts": {

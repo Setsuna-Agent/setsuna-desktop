@@ -1,6 +1,7 @@
 import {
   isRuntimeInlineMessageAttachment,
   isRuntimeStoredMessageAttachment,
+  type DesktopImageDataResult,
   type DesktopRuntimeClient,
   type RuntimeInlineMessageAttachment,
   type RuntimeMessageAttachment,
@@ -51,6 +52,7 @@ export type ChatAttachmentStore = ReturnType<typeof createChatAttachmentStore>;
 export function createChatAttachmentStore(client: ChatAttachmentClient, t: Translate) {
   let items: ChatComposerAttachmentItem[] = [];
   let sending = false;
+  let draftRevision = 0;
   let snapshot = { items, sending };
   const listeners = new Set<() => void>();
   const cancelledKeys = new Set<string>();
@@ -112,6 +114,16 @@ export function createChatAttachmentStore(client: ChatAttachmentClient, t: Trans
         cancelledKeys.delete(item.key);
       }
     }));
+  };
+
+  const addScreenshot = async (capture: () => Promise<DesktopImageDataResult | null>) => {
+    const revision = draftRevision;
+    const result = await capture();
+    // Switching chats retains this store. Replacing or discarding the draft invalidates its open editor.
+    if (revision !== draftRevision || !result) return;
+    if (!result.ok) throw new Error(result.error);
+    const file = new File([new Uint8Array(result.data)], `Screenshot-${Date.now()}.png`, { type: result.type });
+    await addFiles([file]);
   };
 
   const storeInlineImage = (
@@ -179,6 +191,7 @@ export function createChatAttachmentStore(client: ChatAttachmentClient, t: Trans
   };
 
   const clear = () => {
+    draftRevision++;
     const currentItems = items;
     for (const item of currentItems) {
       if (item.status === 'preparing') cancelledKeys.add(item.key);
@@ -251,6 +264,7 @@ export function createChatAttachmentStore(client: ChatAttachmentClient, t: Trans
   return {
     addExistingImage,
     addFiles,
+    addScreenshot,
     beginSend,
     clear,
     dispose: clear,
