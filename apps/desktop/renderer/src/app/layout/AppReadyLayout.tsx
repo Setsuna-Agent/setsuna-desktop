@@ -778,6 +778,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             onWorkspaceResizeStep={handleWorkspaceResizeStep}
             workspaceMaxWidth={workspaceMaxWidth}
             workspaceMinWidth={workspaceMinWidth}
+            workspaceSinglePane={controller.workspaceSinglePane}
             workspaceWidth={workspaceWidth}
           />
         )}

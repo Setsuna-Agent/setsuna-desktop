@@ -27,12 +27,12 @@ body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .des
   transition: none;
 }
 
-.app-conversation-content--active > .desktop-chat-panel {
+.app-conversation-content--active [data-chat-workspace='main'] {
   grid-column: conversation;
 }
 
 .app-shell--chat:not(.desktop-agent-page--workspace-focused):has(
-  .app-conversation-content--active > .desktop-chat-panel .chat-messages:not(.chat-messages--starter)
+  .app-conversation-content--active [data-chat-workspace='main'] .chat-messages:not(.chat-messages--starter)
 ) {
   --chat-titlebar-overlap: 18px;
   --chat-titlebar-fade-depth: 16px;
@@ -49,12 +49,12 @@ body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .des
     background: var(--desktop-agent-main-bg);
   }
 
-  .app-conversation-content--active > .desktop-chat-panel {
+  .app-conversation-content--active [data-chat-workspace='main'] {
     margin-block-start: calc(-1 * var(--chat-titlebar-overlap));
     padding-block-start: var(--chat-titlebar-overlap);
   }
 
-  .app-conversation-content--active > .desktop-chat-panel > .chat-main-workspace > .chat-main-conversation {
+  .app-conversation-content--active [data-chat-workspace='main'] > .chat-main-workspace > .chat-main-conversation {
 
     &::before {
       content: '';
