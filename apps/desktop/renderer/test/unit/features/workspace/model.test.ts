@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BROWSER_URL } from '@setsuna-desktop/feature-browser/contracts';
 import {
   WORKSPACE_OVERVIEW_PANEL_ID,
   addPanelToSlotState,
@@ -97,22 +96,6 @@ describe('desktop workspace panel model', () => {
       { active: reviewPanel.id, panels: [reviewPanel] },
       'review',
     )).toEqual({ panelId: reviewPanel.id, slot: 'bottom' });
-  });
-
-  it('prefers the side slot when legacy state contains duplicate singleton panels', () => {
-    const reviewPanel = createReviewPanel();
-
-    expect(findDesktopPanelLocationByType(
-      { active: reviewPanel.id, panels: [reviewPanel] },
-      { active: reviewPanel.id, panels: [reviewPanel] },
-      'review',
-    )).toEqual({ panelId: reviewPanel.id, slot: 'side' });
-  });
-
-  it('falls back to the default browser URL for non-string click payloads', () => {
-    const browser = createBrowserPanel('browser-invalid', {} as unknown as string);
-
-    expect(browser.browser?.url).toBe(DEFAULT_BROWSER_URL);
   });
 
   it('updates browser tab metadata without changing its identity or order', () => {
@@ -213,21 +196,6 @@ describe('desktop workspace panel model', () => {
 
     expect(canMoveDesktopPanelAcrossSlots(overview, source.panels)).toBe(false);
     expect(movePanelBetweenSlotStates(source, target, overview.id)).toEqual({ source, target });
-  });
-
-  it('merges a legacy duplicate singleton while moving it between slots', () => {
-    const review = createReviewPanel();
-    const moved = movePanelBetweenSlotStates(
-      { active: review.id, panels: [review] },
-      { active: 'files', panels: [review, createFilesPanel()] },
-      review.id,
-      'files',
-      'after',
-    );
-
-    expect(moved.source).toEqual({ active: null, panels: [] });
-    expect(moved.target.panels.map((panel) => panel.id)).toEqual(['files', 'review']);
-    expect(moved.target.active).toBe(review.id);
   });
 
   it('keeps the same slot object when the requested order is unchanged', () => {

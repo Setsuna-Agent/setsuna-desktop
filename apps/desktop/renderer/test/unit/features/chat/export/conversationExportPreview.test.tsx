@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import type { DesktopConversationExportInput, DesktopConversationExportPreviewResult, DesktopConversationExportResult, RuntimeThread } from '@setsuna-desktop/contracts';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { DesktopConversationExportInput, DesktopConversationExportPreviewResult, DesktopConversationExportResult, DesktopRuntimeClient, RuntimeThread } from '@setsuna-desktop/contracts';
+import { act, cleanup, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../../../src/app/providers/ToastProvider.js';
 import { createChatDisplayItems } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
@@ -23,20 +23,23 @@ const prepared = (id: string, format: DesktopConversationExportInput['format'] =
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+function useMessageExport(client: Pick<DesktopRuntimeClient, 'getThread'>, thread: RuntimeThread) {
+  const preview = useConversationExportPreview(client, thread.id);
+  const messages = useChatMessageOperations({
+    activeTurnId: null, composerKey: 'chat', currentThreadId: thread.id,
+    displayItems: createChatDisplayItems(thread.messages), onExportMessages: (ids, format) => preview.prepare(thread.id, format, ids),
+  });
+  return { preview, messages };
+}
+
 it('releases selection immediately when a slow preview closes and allows another format before native rendering finishes', async () => {
   let finishImage!: (result: DesktopConversationExportPreviewResult) => void;
   const image = new Promise<DesktopConversationExportPreviewResult>((resolve) => { finishImage = resolve; });
-  const prepare = vi.fn(async (input: DesktopConversationExportInput) => input.format === 'png' ? image : prepared(input.format, input.format));
+  const prepare = vi.fn(async (input: DesktopConversationExportInput) => prepared(input.format, input.format))
+    .mockImplementationOnce(() => image);
   vi.stubGlobal('setsunaDesktop', { desktop: { prepareConversationExport: prepare } });
   const client = { getThread: async () => snapshot };
-  const view = renderHook(() => {
-    const preview = useConversationExportPreview(client, snapshot.id);
-    const messages = useChatMessageOperations({
-      activeTurnId: null, composerKey: 'chat', currentThreadId: snapshot.id,
-      displayItems: createChatDisplayItems(snapshot.messages), onExportMessages: (ids, format) => preview.prepare(snapshot.id, format, ids),
-    });
-    return { preview, messages };
-  });
+  const view = renderHook(() => useMessageExport(client, snapshot));
   act(() => view.result.current.messages.startExportSelection('reply'));
   let first!: Promise<void>;
   act(() => { first = view.result.current.messages.selection.confirm('png'); });
@@ -57,10 +60,11 @@ it('releases selection immediately when a slow preview closes and allows another
   expect(view.result.current.messages.selection.mode).toBeNull();
 });
 
-it('previews before saving, keeps cancelled saves available and uses the prepared snapshot for copy and save', async () => {
+it('reuses the prepared snapshot for save retries and file actions after cancellation or failure', async () => {
   const getThread = vi.fn(async () => snapshot);
   const prepare = vi.fn(async () => prepared('export'));
-  const save = vi.fn<() => Promise<DesktopConversationExportResult>>().mockResolvedValue({ ok: true, file: { name: 'saved.png', path: '/saved/export.png' } });
+  const save = vi.fn<(id: string) => Promise<DesktopConversationExportResult>>()
+    .mockResolvedValue({ ok: true, file: { name: 'saved.png', path: '/saved/export.png' } });
   const copyImage = vi.fn(async () => ({ ok: true }));
   const open = vi.fn(async () => ({ ok: true }));
   const reveal = vi.fn(async () => ({ ok: true }));
@@ -76,7 +80,9 @@ it('previews before saving, keeps cancelled saves available and uses the prepare
   await act(() => view.result.current.preview.prepare('thread', 'png', ['reply']));
   expect(view.result.current.preview.state?.preview?.file.imageDataUrl).toBe(png);
   expect(save).not.toHaveBeenCalled();
-  getThread.mockResolvedValue({ ...snapshot, messages: [{ id: 'new-reply', role: 'assistant', content: 'changed-after-preview', createdAt: '' }] });
+  getThread.mockResolvedValue({ ...snapshot, messageCount: 3, messages: [
+    ...snapshot.messages, { id: 'new-reply', role: 'assistant', content: 'changed-after-preview', createdAt: '' },
+  ] });
   let cancelSave!: (result: DesktopConversationExportResult) => void;
   save.mockReturnValueOnce(new Promise((resolve) => { cancelSave = resolve; }));
   let pending!: Promise<void>;
@@ -87,37 +93,46 @@ it('previews before saving, keeps cancelled saves available and uses the prepare
   expect(save).toHaveBeenCalledTimes(1);
   await act(async () => { cancelSave({ ok: true, cancelled: true }); await pending; });
   expect(view.result.current.actions.file?.path).toBe('/temporary/export');
+  expect(screen.queryByRole('status')).toBeNull();
+  save.mockResolvedValueOnce({ ok: false, error: 'Disk is full' });
+  await act(() => view.result.current.actions.run('save'));
+  expect(screen.getByRole('alert').textContent).toContain('Disk is full');
   await act(() => view.result.current.actions.run('save'));
   await act(() => view.result.current.actions.run('copy'));
   await act(() => view.result.current.actions.run('open'));
   await act(() => view.result.current.actions.run('reveal'));
   expect(getThread).toHaveBeenCalledOnce();
   expect(prepare).toHaveBeenCalledOnce();
-  expect(save).toHaveBeenLastCalledWith('export');
+  expect(save.mock.calls.map(([id]) => id)).toEqual(['export', 'export', 'export']);
   expect(copyImage).toHaveBeenCalledWith({ dataUrl: png, name: 'saved.png' });
   expect(open).toHaveBeenCalledWith('/saved/export.png');
   expect(reveal).toHaveBeenCalledWith('/saved/export.png');
 });
 
-it.each(['close', 'navigate'])('does not reopen or replace a newer preview after %s during generation', async (action) => {
+it('keeps the new conversation selection and preview when an earlier native export finishes after navigation', async () => {
+  const nextThread: RuntimeThread = { ...snapshot, id: 'next-thread', messageCount: 1, messages: [
+    { id: 'next-reply', role: 'assistant', content: 'Another answer', createdAt: '' },
+  ] };
   const completions: Array<(result: DesktopConversationExportPreviewResult) => void> = [];
   const prepare = vi.fn(() => new Promise<DesktopConversationExportPreviewResult>((resolve) => { completions.push(resolve); }));
   vi.stubGlobal('setsunaDesktop', { desktop: { prepareConversationExport: prepare } });
-  const client = { getThread: vi.fn(async () => snapshot) };
-  const view = renderHook(({ id }) => useConversationExportPreview(client, id), { initialProps: { id: 'first-thread' } });
-  let first!: Promise<{ cancelled?: boolean }>;
-  act(() => { first = view.result.current.prepare('first-thread', 'markdown', ['reply']); });
+  const client = { getThread: async (id: string) => id === snapshot.id ? snapshot : nextThread };
+  const view = renderHook(({ thread }) => useMessageExport(client, thread), { initialProps: { thread: snapshot } });
+  act(() => view.result.current.messages.startExportSelection('reply'));
+  let first!: Promise<void>;
+  act(() => { first = view.result.current.messages.selection.confirm('markdown'); });
   await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
-  if (action === 'close') act(() => view.result.current.close());
-  else view.rerender({ id: 'next-thread' });
-  await act(async () => { expect(await first).toEqual({ cancelled: true }); });
-  let second!: Promise<{ cancelled?: boolean }>;
-  act(() => { second = view.result.current.prepare(action === 'navigate' ? 'next-thread' : 'first-thread', 'markdown', ['reply']); });
+  view.rerender({ thread: nextThread });
+  await act(() => first);
+  act(() => view.result.current.messages.startExportSelection('next-reply'));
+  let second!: Promise<void>;
+  act(() => { second = view.result.current.messages.selection.confirm('markdown'); });
   await waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
-  await act(async () => { completions[0](prepared('old', 'markdown')); expect(await first).toEqual({ cancelled: true }); });
-  expect(view.result.current.state?.preview).toBeNull();
+  await act(async () => { completions[0](prepared('old', 'markdown')); });
+  expect(view.result.current.preview.state?.preview).toBeNull();
+  expect(view.result.current.messages.selection.messageIds).toEqual(['next-reply']);
   await act(async () => { completions[1](prepared('new', 'markdown')); await second; });
-  expect(view.result.current.state?.preview?.file.id).toBe('new');
+  expect(view.result.current.preview.state?.preview?.file.id).toBe('new');
 });
 
 it.each(['markdown', 'html'] as const)('copies selected %s content with the appropriate clipboard representation', async (format) => {

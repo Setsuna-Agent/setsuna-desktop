@@ -39,8 +39,11 @@ describe('remote model catalog', () => {
     }
   });
 
-  it.each([undefined, null, '0.15', NaN, Infinity, -Infinity])('rejects a non-finite or non-numeric price: %s', (input) => {
-    expect(() => parseRemoteCatalog('openrouter', [remoteModel({ cost: { ...remoteModel().cost, input } })]))
+  it.each([
+    '{}', '{"input":null}', '{"input":"0.15"}', '{"input":1e400}', '{"input":-1e400}',
+  ])('rejects a missing, non-numeric or overflowing input price: %s', (price) => {
+    const cost = { output: 0.6, cacheRead: 0, cacheWrite: 0, ...JSON.parse(price) };
+    expect(() => parseRemoteCatalog('opencode-go', [remoteModel({ cost })]))
       .toThrow('Invalid model catalog metadata.');
   });
 

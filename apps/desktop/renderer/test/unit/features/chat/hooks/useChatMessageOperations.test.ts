@@ -9,35 +9,6 @@ import { useChatMessageOperations } from '../../../../../src/features/chat/hooks
 afterEach(cleanup);
 
 describe('useChatMessageOperations', () => {
-  it('deduplicates export submission and keeps a new conversation selection intact when an old save finishes', async () => {
-    const completions: Array<() => void> = [];
-    const onExportMessages = vi.fn(() => new Promise<{ cancelled?: boolean }>((resolve) => {
-      completions.push(() => resolve({}));
-    }));
-    const view = renderHook(({ threadId }) => useChatMessageOperations({
-      activeTurnId: null, composerKey: 'chat', currentThreadId: threadId, onExportMessages,
-      displayItems: createChatDisplayItems([{ id: threadId, role: 'assistant', content: threadId, createdAt: '' }]),
-    }), { initialProps: { threadId: 'thread-a' } });
-    act(() => view.result.current.startExportSelection('thread-a'));
-    let first!: Promise<void>;
-    await act(async () => {
-      first = view.result.current.selection.confirm('png');
-      await view.result.current.selection.confirm('png');
-    });
-    expect(onExportMessages).toHaveBeenCalledTimes(1);
-    view.rerender({ threadId: 'thread-b' });
-    act(() => view.result.current.startExportSelection('thread-b'));
-    let second!: Promise<void>;
-    act(() => { second = view.result.current.selection.confirm('html'); });
-    await act(async () => { completions[0](); await first; });
-    expect(view.result.current.selection.messageIds).toEqual(['thread-b']);
-    expect(view.result.current.selection.loading).toBe(true);
-    await act(async () => { completions[1](); await second; });
-    expect(view.result.current.selection.mode).toBe('export');
-    expect(view.result.current.selection.messageIds).toEqual(['thread-b']);
-    expect(view.result.current.selection.loading).toBe(false);
-  });
-
   it('keeps a new conversation editor intact when an earlier edit finishes after navigation', async () => {
     const message: RuntimeMessage = { id: 'message-a', role: 'user', content: 'Original', createdAt: '2026-10-16T00:00:00Z' };
     let complete!: () => void;
