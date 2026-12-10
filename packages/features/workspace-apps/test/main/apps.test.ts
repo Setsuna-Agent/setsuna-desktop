@@ -76,12 +76,6 @@ describe('desktop workspace app spawning', () => {
       program: '/Applications/IntelliJ IDEA.app/Contents/MacOS/idea',
       args: ['--line', '27', '/Users/tester/project/src/main.ts'],
     });
-    expect(macLineAwareWorkspaceAppLaunchSpec(
-      'terminal',
-      '/Users/tester/project/src/main.ts',
-      27,
-      '/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal',
-    )).toBeNull();
   });
 
   it('opens files at the requested line through the Trae CLI', () => {

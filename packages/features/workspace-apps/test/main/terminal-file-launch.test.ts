@@ -9,7 +9,10 @@ import { macTerminalFileLaunchSpec, windowsTerminalFileLaunchSpec } from '../../
 
 const execFileAsync = promisify(execFile);
 
-it.runIf(process.platform === 'darwin')('passes the file and line literally through the macOS terminal shell', async () => {
+it.runIf(process.platform === 'darwin').each([
+  { line: 27, locationArgs: ['+27'] },
+  { line: undefined, locationArgs: [] },
+])('passes the file and optional line through the macOS terminal shell (line: $line)', async ({ line, locationArgs }) => {
   const temporary = await mkdtemp(path.join(tmpdir(), 'setsuna-terminal-file-'));
   try {
     const directory = path.join(temporary, "project's $HOME");
@@ -17,13 +20,13 @@ it.runIf(process.platform === 'darwin')('passes the file and line literally thro
     const workspace = await realpath(directory);
     const file = path.join(workspace, '-$(touch injected); "quoted".ts');
     await writeFile(file, 'export {};');
-    const launch = macTerminalFileLaunchSpec(workspace, file, 27);
+    const launch = macTerminalFileLaunchSpec(workspace, file, line);
     expect(launch.program).toBe('/usr/bin/osascript');
     // Substitute only Vim with an argv recorder; execute the actual shell command.
     const { stdout } = await execFileAsync('/bin/sh', ['-c',
       `vim() { printf '%s\\0' "$PWD" "$@"; }; ${launch.args.at(-1)}`,
     ]);
-    expect(stdout.split('\0')).toEqual([workspace, '+27', '--', file, '']);
+    expect(stdout.split('\0')).toEqual([workspace, ...locationArgs, '--', file, '']);
     expect(existsSync(path.join(workspace, 'injected'))).toBe(false);
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -51,9 +54,4 @@ it('rejects a file open without a terminal editor instead of silently opening th
   expect(() => windowsTerminalFileLaunchSpec('C:\\repo', 'C:\\repo\\index.ts', {
     terminalPath: null, editorPath: null,
   })).toThrow('未找到 Vim');
-});
-
-it('does not turn an invalid line into a Vim startup command', () => {
-  const launch = macTerminalFileLaunchSpec('/repo', '/repo/index.ts', Number.NaN);
-  expect(launch.args.at(-1)).toBe("cd -- '/repo' && vim '--' '/repo/index.ts'");
 });

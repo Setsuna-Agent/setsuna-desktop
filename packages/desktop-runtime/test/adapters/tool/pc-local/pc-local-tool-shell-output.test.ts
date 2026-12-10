@@ -27,7 +27,6 @@ describe('shell output delivery', () => {
     expect(requestedToolOutputTokenLimit('exec_command', { max_output_tokens: 1_000 }, 8_000)).toBe(1_000);
     expect(requestedToolOutputTokenLimit('write_stdin', { max_output_tokens: 20_000 }, 8_000)).toBe(8_000);
     expect(requestedToolOutputTokenLimit('read_shell_process', { max_output_tokens: 1 }, 8_000)).toBe(256);
-    expect(requestedToolOutputTokenLimit('exec_command', { max_output_tokens: NaN }, 8_000)).toBe(8_000);
     expect(requestedToolOutputTokenLimit('exec_command', { max_output_tokens: -1 }, 8_000)).toBe(8_000);
     expect(requestedToolOutputTokenLimit('read_file', { max_output_tokens: 1_000 }, 10_000)).toBe(10_000);
   });

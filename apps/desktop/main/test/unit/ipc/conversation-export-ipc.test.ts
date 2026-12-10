@@ -99,17 +99,27 @@ it('rejects guests and subframes before opening a native dialog', async () => {
   expect(await readdir(directory)).toEqual([]);
 });
 
-it('does not write on cancellation or accept an unsupported export format', async () => {
+it('rejects unsupported export formats before opening a dialog or writing a preview', async () => {
   const event = sender();
-  mocks.showSaveDialog.mockResolvedValue({ canceled: true, filePath: path.join(directory, 'ignored.md') });
-  await expect(save(event, { title: 'CON', format: 'markdown', content: 'text' })).resolves.toEqual({ ok: true, cancelled: true });
-  expect(mocks.showSaveDialog.mock.calls[0][1].defaultPath).toBe('_CON.md');
-  await expect(save(event, { title: 'bad', format: 'exe', content: 'text' })).resolves.toMatchObject({ ok: false });
-  expect(mocks.showSaveDialog).toHaveBeenCalledOnce();
+  const input = { title: 'bad', format: 'exe', content: 'text' };
+  await expect(prepare(event, input)).resolves.toMatchObject({ ok: false, error: 'Invalid conversation export.' });
+  await expect(save(event, input)).resolves.toMatchObject({ ok: false, error: 'Invalid conversation export.' });
+  expect(mocks.showSaveDialog).not.toHaveBeenCalled();
   expect(await readdir(directory)).toEqual([]);
 });
 
-it('returns a failed save when writing the selected destination fails', async () => {
-  mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: path.join(directory, 'missing', 'export.md') });
-  await expect(save(sender(), { title: 'Conversation', format: 'markdown', content: 'text' })).resolves.toMatchObject({ ok: false });
+it('saves the same prepared file after a cancelled dialog and a failed write', async () => {
+  const event = sender();
+  const { file } = await prepare(event, { title: 'CON', format: 'markdown', content: '原始预览' }) as { file: { id: string } };
+  const destination = path.join(directory, 'saved.md');
+  mocks.showSaveDialog
+    .mockResolvedValueOnce({ canceled: true, filePath: '' })
+    .mockResolvedValueOnce({ canceled: false, filePath: path.join(directory, 'missing', 'export.md') })
+    .mockResolvedValueOnce({ canceled: false, filePath: destination });
+
+  await expect(savePrepared(event, file.id)).resolves.toEqual({ ok: true, cancelled: true });
+  expect(mocks.showSaveDialog.mock.calls[0][1].defaultPath).toBe('_CON.md');
+  await expect(savePrepared(event, file.id)).resolves.toMatchObject({ ok: false, error: expect.stringContaining('ENOENT') });
+  await expect(savePrepared(event, file.id)).resolves.toMatchObject({ ok: true, file: { path: destination } });
+  expect(await readFile(destination, 'utf8')).toBe('原始预览');
 });

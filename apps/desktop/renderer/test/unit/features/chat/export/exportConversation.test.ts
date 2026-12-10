@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import type {
-  DesktopConversationExportInput, DesktopConversationExportResult, RuntimeMessage, RuntimeRequestInput, RuntimeThread,
+  DesktopConversationExportInput, DesktopConversationExportPreviewResult, RuntimeMessage, RuntimeRequestInput, RuntimeThread,
 } from '@setsuna-desktop/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import * as rendererUi from '@setsuna-desktop/renderer-ui';
-import { exportConversation } from '../../../../../src/features/chat/export/exportConversation.js';
+import { prepareConversationExport } from '../../../../../src/features/chat/export/exportConversation.js';
 import { conversationExportHtml } from '../../../../../src/features/chat/export/conversationExportHtml.js';
+import { useConversationExportPreview } from '../../../../../src/features/chat/export/useConversationExportPreview.js';
 import { createChatDisplayItems } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
 import { useChatMessageOperations } from '../../../../../src/features/chat/hooks/useChatMessageOperations.js';
 import { createDesktopRuntimeClient } from '../../../../../src/services/runtime-client/client.js';
@@ -19,59 +20,58 @@ const thread: RuntimeThread = {
 };
 
 function install(snapshot: RuntimeThread) {
-  const save = vi.fn(async (_input: DesktopConversationExportInput): Promise<DesktopConversationExportResult> => ({ ok: true }));
-  const request = vi.fn(async (input: RuntimeRequestInput) => ({ ok: true, value: {
-    ...snapshot, messages: input.path.includes('messageLimit=160') ? snapshot.messages.slice(-160) : snapshot.messages,
-  } }));
-  vi.stubGlobal('setsunaDesktop', { desktop: { saveConversationExport: save }, runtime: { request } });
-  return { client: createDesktopRuntimeClient(), save, request };
+  const prepare = vi.fn(async ({ format }: DesktopConversationExportInput): Promise<DesktopConversationExportPreviewResult> => {
+    const name = `export.${format === 'markdown' ? 'md' : format}`;
+    return { ok: true, file: { id: 'export', format, name, path: `/temporary/${name}` } };
+  });
+  const request = async (input: RuntimeRequestInput) => {
+    const limit = new URL(input.path, 'http://localhost').searchParams.get('messageLimit');
+    const messages = limit === null ? snapshot.messages : snapshot.messages.slice(-Number(limit));
+    return { ok: true, value: { ...snapshot, messageCount: snapshot.messages.length, messages } };
+  };
+  vi.stubGlobal('setsunaDesktop', { desktop: { prepareConversationExport: prepare }, runtime: { request } });
+  return { client: createDesktopRuntimeClient(), prepare };
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('exports only chosen bubbles in transcript order, retaining full replies across pagination and retrying cancelled or failed saves', async () => {
+it('prepares only the selected bubbles in transcript order, including the full reply selected at a page boundary', async () => {
   const messages: RuntimeMessage[] = [
     { id: 'u1', role: 'user', turnId: 't1', content: 'private-question-one', createdAt: '' },
     { id: 'a1-start', role: 'assistant', turnId: 't1', content: 'reply-one-start', createdAt: '' },
+    ...Array.from({ length: 180 }, (_, index): RuntimeMessage => ({
+      id: `progress-${index}`, role: 'assistant', turnId: 't1', phase: 'commentary',
+      content: `private-progress-${index}`, createdAt: '',
+    })),
     { id: 'a1-end', role: 'assistant', turnId: 't1', phase: 'final_answer', content: 'reply-one-end', createdAt: '' },
     { id: 'u2', role: 'user', turnId: 't2', content: 'selected-question-two', createdAt: '' },
     { id: 'a2', role: 'assistant', turnId: 't2', content: 'private-reply-two', createdAt: '' },
     { id: 'u3', role: 'user', turnId: 't3', content: 'private-question-three', createdAt: '' },
     { id: 'a3', role: 'assistant', turnId: 't3', content: 'selected-reply-three', createdAt: '' },
   ];
-  const { client, save } = install({ ...thread, messages });
-  const onDeleteMessages = vi.fn();
-  const view = renderHook(({ loaded }) => useChatMessageOperations({
-    activeTurnId: null, composerKey: 'chat', currentThreadId: thread.id,
-    displayItems: createChatDisplayItems(loaded), onDeleteMessages,
-    onExportMessages: (ids, format) => exportConversation(client, thread.id, format, t, 'zh-CN', ids),
-  }), { initialProps: { loaded: messages.slice(2) } });
-  act(() => view.result.current.startExportSelection('a1-end'));
-  save.mockResolvedValueOnce({ ok: true, cancelled: true });
-  await act(() => view.result.current.selection.confirm('markdown'));
-  expect(save.mock.calls[0][0].content).toContain('reply-one-start');
-  expect(save.mock.calls[0][0].content).toContain('reply-one-end');
-  expect(save.mock.calls[0][0].content).not.toMatch(/private-|selected-/u);
-
-  view.rerender({ loaded: messages });
+  const { client, prepare } = install({ ...thread, messages });
+  const page = await client.getThread(thread.id);
+  expect(page.messages.some((message) => message.id === 'a1-start')).toBe(false);
+  const visibleItems = createChatDisplayItems(page.messages);
+  const view = renderHook(({ displayItems }) => {
+    const preview = useConversationExportPreview(client, thread.id);
+    return useChatMessageOperations({
+      activeTurnId: null, composerKey: 'chat', currentThreadId: thread.id,
+      displayItems, onExportMessages: (ids, format) => preview.prepare(thread.id, format, ids),
+    });
+  }, { initialProps: { displayItems: visibleItems } });
+  act(() => view.result.current.startExportSelection(visibleItems[0].id));
   act(() => {
     view.result.current.selection.toggle('a3', true);
     view.result.current.selection.toggle('u2', true);
   });
-  save.mockResolvedValueOnce({ ok: false, error: 'Disk full' });
-  await act(() => view.result.current.selection.confirm('html'));
-  expect(view.result.current.actionError).toBe('Disk full');
-  expect(view.result.current.selection.selectedCount).toBe(3);
-  await act(() => view.result.current.selection.confirm('png'));
-  const output = save.mock.calls[2][0];
-  expect(output.format).toBe('png');
-  expect(output.content).toContain('reply-one-start');
-  expect(output.content).not.toContain('private-');
-  expect(output.content.indexOf('selected-question-two')).toBeGreaterThan(output.content.indexOf('reply-one-end'));
-  expect(output.content.indexOf('selected-reply-three')).toBeGreaterThan(output.content.indexOf('selected-question-two'));
-  expect(view.result.current.selection.mode).toBe('export');
+  await act(() => view.result.current.selection.confirm('markdown'));
+  const { content } = prepare.mock.calls[0][0];
+  expect(content).toMatch(/reply-one-start.*reply-one-end.*selected-question-two.*selected-reply-three/su);
+  expect(content).not.toContain('private-');
+
+  view.rerender({ displayItems: createChatDisplayItems(messages) });
   expect(view.result.current.selection.messageIds).toEqual(['a1-end', 'u2', 'a3']);
-  expect(onDeleteMessages).not.toHaveBeenCalled();
 });
 
 it.each(['markdown', 'html'] as const)('exports both ends of long histories and excludes model-only content and metadata: %s', async (format) => {
@@ -86,9 +86,9 @@ it.each(['markdown', 'html'] as const)('exports both ends of long histories and 
     { id: 'system', role: 'system', content: 'system-private-marker', createdAt: '' },
     { id: 'hidden', role: 'assistant', visibility: 'model', content: 'model-private-marker', createdAt: '' },
   );
-  const { client, save } = install({ ...thread, messages, messageCount: messages.length });
-  await exportConversation(client, thread.id, format, t, 'zh-CN');
-  const output = save.mock.calls[0][0].content;
+  const { client, prepare } = install({ ...thread, messages });
+  await prepareConversationExport(client, thread.id, format, t, 'zh-CN');
+  const output = prepare.mock.calls[0][0].content;
   expect(output.indexOf('question-0-end')).toBeGreaterThan(-1);
   expect(output.indexOf('answer-0-end')).toBeGreaterThan(output.indexOf('question-0-end'));
   expect(output.indexOf('question-109-end')).toBeGreaterThan(output.indexOf('answer-0-end'));
@@ -97,7 +97,7 @@ it.each(['markdown', 'html'] as const)('exports both ends of long histories and 
 });
 
 it.each(['markdown', 'html'] as const)('retains steering and legacy answers while omitting all execution feedback: %s', async (format) => {
-  const { client, save } = install({ ...thread, messages: [
+  const { client, prepare } = install({ ...thread, messages: [
     { id: 'prompt', role: 'user', turnId: 'turn', content: 'original-question', createdAt: '' },
     { id: 'progress', role: 'assistant', turnId: 'turn', phase: 'commentary', content: '<think>private-reasoning</think>visible-progress', createdAt: '',
       toolRuns: [
@@ -109,8 +109,8 @@ it.each(['markdown', 'html'] as const)('retains steering and legacy answers whil
       { id: 'final-tool', name: 'exec_command', status: 'error', resultPreview: 'final-tool-marker' },
     ] },
   ] });
-  await exportConversation(client, thread.id, format, t, 'zh-CN');
-  const output = save.mock.calls[0][0].content;
+  await prepareConversationExport(client, thread.id, format, t, 'zh-CN');
+  const output = prepare.mock.calls[0][0].content;
   expect(output).toContain('original-question');
   expect(output.split('steering-instruction')).toHaveLength(2);
   expect(output).toContain('legacy-answer');
@@ -127,12 +127,12 @@ it('embeds rendered Mermaid images for offline use and preserves source when one
   const valid = 'flowchart LR\n  A[Input] --> B[Result]';
   const invalid = 'flowchart LR\nA[unfinished';
   const sequence = 'sequenceDiagram\n  Alice->>Bob: Message';
-  const { client, save } = install({ ...thread, messages: [
+  const { client, prepare } = install({ ...thread, messages: [
     { id: 'answer', role: 'assistant', content: [valid, invalid, sequence].map((code) => `\`\`\`mermaid\n${code}\n\`\`\``).join('\n\n'), createdAt: '' },
   ] });
-  await exportConversation(client, thread.id, 'html', t, 'zh-CN');
+  await prepareConversationExport(client, thread.id, 'html', t, 'zh-CN');
   expect(render.mock.calls.map(([code]) => code.trim())).toEqual([valid, invalid, sequence]);
-  const document = new DOMParser().parseFromString(save.mock.calls[0][0].content, 'text/html');
+  const document = new DOMParser().parseFromString(prepare.mock.calls[0][0].content, 'text/html');
   const images = [...document.querySelectorAll('figure img')];
   expect(images).toHaveLength(2);
   for (const image of images) {
@@ -148,25 +148,17 @@ it('embeds rendered Mermaid images for offline use and preserves source when one
 
 it('exports HTML as inert content even when titles, links, attachments and messages contain active payloads', async () => {
   const title = '</title><script>alert("title")</script>';
-  const { client, save } = install({ ...thread, title, messages: [
+  const { client, prepare } = install({ ...thread, title, messages: [
     { id: 'prompt', role: 'user', content: '[unsafe](javascript:alert(1))\n\n<img src=x onerror="alert(1)">\n\n<iframe src="https://example.com"></iframe>', createdAt: '',
       attachments: [{ id: 'attachment', name: '[payload](javascript:alert(1))', size: 0, type: 'text/plain', url: 'javascript:alert(1)' }] },
     { id: 'answer', role: 'assistant', content: '```html\n<script>alert("example")</script>\n```', createdAt: '' },
   ] });
-  await exportConversation(client, thread.id, 'html', t, 'zh-CN');
-  const document = new DOMParser().parseFromString(save.mock.calls[0][0].content, 'text/html');
+  await prepareConversationExport(client, thread.id, 'html', t, 'zh-CN');
+  const document = new DOMParser().parseFromString(prepare.mock.calls[0][0].content, 'text/html');
   expect(document.title).toBe(title);
   expect(document.querySelector('script, iframe, object, embed, [onerror]')).toBeNull();
   expect(document.querySelector('a[href^="javascript:"], img[src^="javascript:"]')).toBeNull();
   expect(document.querySelector('code')?.textContent).toContain('<script>alert("example")</script>');
-});
-
-it('treats save cancellation as normal and propagates write failures to the caller', async () => {
-  const { client, save } = install(thread);
-  save.mockResolvedValueOnce({ ok: true, cancelled: true });
-  await expect(exportConversation(client, thread.id, 'markdown', t, 'zh-CN')).resolves.toEqual({ ok: true, cancelled: true });
-  save.mockResolvedValueOnce({ ok: false, error: 'Disk is full' });
-  await expect(exportConversation(client, thread.id, 'markdown', t, 'zh-CN')).rejects.toThrow('Disk is full');
 });
 
 it.each(['1', '来源'])('keeps footnotes and backreferences within their own message: %s', async (label) => {
