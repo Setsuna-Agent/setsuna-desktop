@@ -21,13 +21,15 @@ const IMAGE_INPUT_FALLBACK_MESSAGE = [
   'Do not mention, restate, translate, or repeat an image-input failure or fallback notice.',
   'Continue using only evidence still present in this request, and do not claim unavailable images were visually verified.',
 ].join(' ');
-const IMAGE_INPUT_FALLBACK_NOTICE_MARKER = '图片视觉检查未能完成：模型供应商拒绝了图片输入。';
-const IMAGE_INPUT_FALLBACK_NOTICE = `${IMAGE_INPUT_FALLBACK_NOTICE_MARKER}本轮将跳过视觉检查，并基于其余文本和工具结果继续。\n\n`;
+const IMAGE_INPUT_FALLBACK_NOTICE = '图片视觉检查未能完成：模型供应商拒绝了图片输入。本轮将跳过视觉检查，并基于其余文本和工具结果继续。\n\n';
 
 /** Resolves opaque, model-visible image assets only for the lifetime of a provider request. */
 export class ImageAssetResolvingModelClient implements ModelClient {
   private readonly imageTransport = new ModelImageTransport();
   private readonly originalImageProviders = new Set<string>();
+  // RuntimeTurnTask owns one signal across tool steps. Weak ownership releases this state
+  // with the execution; transcript text and restored history can never activate it.
+  private readonly imageFallbacks = new WeakMap<AbortSignal, Set<string>>();
   constructor(
     private readonly inner: ModelClient,
     private readonly imageStore: GeneratedImageReader,
@@ -38,7 +40,9 @@ export class ImageAssetResolvingModelClient implements ModelClient {
   ) {}
 
   async *stream(request: ModelRequest) {
-    const input = prepareRequestAfterImageFallback(request);
+    const fallbackScope = imageFallbackScope(request);
+    const input = fallbackScope && this.imageFallbacks.get(fallbackScope.signal)?.has(fallbackScope.key)
+      ? withoutModelVisibleImages(request) : request;
     let resolved = await this.resolveRequest(input);
     let emitted = false;
     for (;;) {
@@ -49,16 +53,23 @@ export class ImageAssetResolvingModelClient implements ModelClient {
         }
         return;
       } catch (error) {
+        request.signal?.throwIfAborted();
         if (!emitted && this.retryOriginalImages(input, resolved.usedWebp, error)) {
           resolved = await this.resolveRequest(input);
           continue;
         }
         if (emitted || request.usageContext?.source === 'compaction'
           || !modelImageCount(resolved.request.messages) || !isRejectedImageInputError(error)) throw error;
+        if (fallbackScope) {
+          const rejected = this.imageFallbacks.get(fallbackScope.signal) ?? new Set<string>();
+          rejected.add(fallbackScope.key);
+          this.imageFallbacks.set(fallbackScope.signal, rejected);
+        }
         // Main-turn requests carry a step snapshot. Emit a deterministic disclosure instead of
         // relying on the fallback model to remember to mention the rejected visual inspection.
         if (request.stepSnapshot) yield { type: 'text_delta' as const, text: IMAGE_INPUT_FALLBACK_NOTICE };
         // Build from the input so the text-only retry also drops the temporary image references.
+        request.signal?.throwIfAborted();
         yield* this.inner.stream(withoutModelVisibleImages(input));
         return;
       }
@@ -69,14 +80,14 @@ export class ImageAssetResolvingModelClient implements ModelClient {
     if (!this.inner.compactConversation) {
       return { kind: 'unsupported' as const };
     }
-    const input = prepareRequestAfterImageFallback(request);
-    let resolved = await this.resolveRequest(input, true);
+    // Compaction must retain all evidence, including images rejected by ordinary sampling.
+    let resolved = await this.resolveRequest(request, true);
     for (;;) {
       try {
         return resolved.references.bind(await this.inner.compactConversation(resolved.request));
       } catch (error) {
-        if (this.retryOriginalImages(input, resolved.usedWebp, error)) {
-          resolved = await this.resolveRequest(input, true);
+        if (this.retryOriginalImages(request, resolved.usedWebp, error)) {
+          resolved = await this.resolveRequest(request, true);
           continue;
         }
         // A checkpoint replaces history. Never make it authoritative after silently removing evidence.
@@ -193,6 +204,17 @@ function imageProviderKey(request: ModelRequest | ModelCompactionRequest): strin
   return JSON.stringify([request.providerId, request.model]);
 }
 
+function imageFallbackScope(request: ModelRequest) {
+  const { signal, stepSnapshot, usageContext } = request;
+  // Only live conversation executions share fallback state. Auxiliary requests and
+  // summary compaction may share a parent signal but must keep their image evidence.
+  if (!signal || !stepSnapshot || (usageContext && usageContext.source !== 'conversation')) return;
+  return {
+    signal,
+    key: JSON.stringify([stepSnapshot.threadId, stepSnapshot.turnId, request.providerId, request.model]),
+  };
+}
+
 function inlineImageData(attachment: RuntimeMessageAttachment, compareImages: boolean, compression: RuntimeImageCompression) {
   if (!isRuntimeInlineMessageAttachment(attachment) || !isModelVisibleImage(attachment)) return null;
   const match = /^data:(image\/[^;,\s]+);base64,([a-z\d+/\s]+(?:=\s*){0,2})$/iu.exec(attachment.url);
@@ -211,53 +233,11 @@ function inlineImageData(attachment: RuntimeMessageAttachment, compareImages: bo
 }
 
 function withoutModelVisibleImages<T extends ModelRequest | ModelCompactionRequest>(request: T): T {
-  return withoutMatchingModelVisibleImages(request, () => true);
-}
-
-function prepareRequestAfterImageFallback<T extends ModelRequest | ModelCompactionRequest>(request: T): T {
-  const noticeIndex = findLatestFallbackNoticeIndex(request.messages);
-  if (noticeIndex < 0) return request;
-  const currentTurnId = 'stepSnapshot' in request ? request.stepSnapshot?.turnId : undefined;
-  const fallbackOccurredInCurrentTurn = Boolean(currentTurnId && request.messages.some((message) => (
-    message.turnId === currentTurnId && isImageFallbackNoticeMessage(message)
-  )));
-
-  // Keep the disclosure in the persisted transcript, but never feed it back to the model.
-  // Otherwise a provider can imitate every historical copy on each following tool step.
-  const messages = request.messages.flatMap((message, messageIndex): RuntimeMessage[] => {
-    const content = isImageFallbackNoticeMessage(message)
-      ? stripImageFallbackNotices(message.content)
-      : message.content;
-    const attachments = message.attachments?.filter((attachment) => !(
-      isModelVisibleImage(attachment)
-      && (fallbackOccurredInCurrentTurn || messageIndex < noticeIndex)
-    ));
-    if (!content && !message.toolCalls?.length && !attachments?.length) return [];
-    if (content === message.content && attachments?.length === message.attachments?.length) return [message];
-    return [{
-      ...message,
-      content,
-      attachments: attachments?.length ? attachments : undefined,
-    }];
-  });
-  return withImageInputFallbackMessage({ ...request, messages });
-}
-
-function withoutMatchingModelVisibleImages<T extends ModelRequest | ModelCompactionRequest>(
-  request: T,
-  shouldRemove: (attachment: RuntimeMessageAttachment, messageIndex: number) => boolean,
-): T {
-  let removed = false;
-  const messages = request.messages.map((message, messageIndex) => {
-    const attachments = message.attachments?.filter((attachment) => {
-      if (!isModelVisibleImage(attachment) || !shouldRemove(attachment, messageIndex)) return true;
-      removed = true;
-      return false;
-    });
+  const messages = request.messages.map((message) => {
+    const attachments = message.attachments?.filter((attachment) => !isModelVisibleImage(attachment));
     if (attachments?.length === message.attachments?.length) return message;
     return { ...message, attachments: attachments?.length ? attachments : undefined };
   });
-  if (!removed) return request;
   return withImageInputFallbackMessage({ ...request, messages });
 }
 
@@ -278,26 +258,6 @@ function withImageInputFallbackMessage<T extends ModelRequest | ModelCompactionR
     visibility: 'model',
   });
   return { ...request, messages };
-}
-
-function findLatestFallbackNoticeIndex(messages: RuntimeMessage[]): number {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message && isImageFallbackNoticeMessage(message)) return index;
-  }
-  return -1;
-}
-
-function isImageFallbackNoticeMessage(message: RuntimeMessage): boolean {
-  return message.role === 'assistant' && message.content.includes(IMAGE_INPUT_FALLBACK_NOTICE_MARKER);
-}
-
-function stripImageFallbackNotices(content: string): string {
-  return content
-    .split(IMAGE_INPUT_FALLBACK_NOTICE.trim())
-    .join('')
-    .replace(/^\s+/, '')
-    .replace(/\n{3,}/g, '\n\n');
 }
 
 function modelInputAttachments(message: RuntimeMessage) {

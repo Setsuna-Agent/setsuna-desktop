@@ -16,13 +16,13 @@ const IMAGE_INPUT_FALLBACK_NOTICE = '图片视觉检查未能完成：模型供�
 describe('image asset resolving model client', () => {
   it('never retries a checkpoint without its image evidence after image input rejection', async () => {
     const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
-      yield await Promise.reject<ModelStreamEvent>(new Error('Image input is not supported'));
+      yield await Promise.reject<ModelStreamEvent>(new Error('Image input rejected by moderation'));
     });
-    const compactConversation = vi.fn<NonNullable<ModelClient['compactConversation']>>(async () => { throw new Error('Image input is not supported'); });
+    const compactConversation = vi.fn<NonNullable<ModelClient['compactConversation']>>(async () => { throw new Error('Image input rejected by moderation'); });
     const client = new ImageAssetResolvingModelClient({ stream, compactConversation }, { read: vi.fn() });
     const request = { ...imageRequest(ONE_PIXEL_PNG), usageContext: { source: 'compaction' as const, threadId: 'thread', turnId: 'turn' } };
-    await expect(client.stream(request).next()).rejects.toThrow('Image input is not supported');
-    await expect(client.compactConversation(request)).rejects.toThrow('Image input is not supported');
+    await expect(client.stream(request).next()).rejects.toThrow('Image input rejected by moderation');
+    await expect(client.compactConversation(request)).rejects.toThrow('Image input rejected by moderation');
     expect(stream).toHaveBeenCalledOnce();
     expect(compactConversation).toHaveBeenCalledOnce();
   });
@@ -191,17 +191,18 @@ describe('image asset resolving model client', () => {
     expect(requests[2]?.messages).toEqual(requests[1]?.messages);
   });
 
-  it('never retries an image-format error after the provider has emitted output', async () => {
-    const stream = vi.fn(async function* () {
-      yield { type: 'text_delta' as const, text: 'partial' };
-      throw new Error('Unsupported image format: image/webp');
+  it.each(['Unsupported image format: image/webp', 'Image input rejected by moderation'])(
+    'never retries after provider output followed by %s', async (error) => {
+      const stream = vi.fn(async function* () {
+        yield { type: 'text_delta' as const, text: 'partial' };
+        throw new Error(error);
+      });
+      const client = new ImageAssetResolvingModelClient({ stream }, { read: vi.fn() });
+      const iterator = client.stream(imageRequest(await largePng()));
+      expect((await iterator.next()).value).toEqual({ type: 'text_delta', text: 'partial' });
+      await expect(iterator.next()).rejects.toThrow(error);
+      expect(stream).toHaveBeenCalledOnce();
     });
-    const client = new ImageAssetResolvingModelClient({ stream }, { read: vi.fn() });
-    const iterator = client.stream(imageRequest(await largePng()));
-    expect((await iterator.next()).value).toEqual({ type: 'text_delta', text: 'partial' });
-    await expect(iterator.next()).rejects.toThrow('Unsupported image format');
-    expect(stream).toHaveBeenCalledOnce();
-  });
 
   it('hydrates visible managed images only in the provider request', async () => {
     const inner = new CapturingModelClient();
@@ -264,12 +265,13 @@ describe('image asset resolving model client', () => {
     expect(JSON.stringify(request)).not.toContain(ONE_PIXEL_PNG.toString('base64'));
   });
 
-  it('retries a rejected image request and suppresses further images and notices in the same turn', async () => {
+  it('remembers a real rejection within a turn even when the notice leaves context, then restores images next turn', async () => {
     const inner = new RejectFirstImageModelClient();
     const read = vi.fn(async () => ({ name: 'page.png', type: 'image/png', data: ONE_PIXEL_PNG }));
     const client = new ImageAssetResolvingModelClient(inner, { read });
     const request: ModelRequest = {
       model: 'vision-model',
+      signal: new AbortController().signal,
       stepSnapshot: {
         threadId: 'thread_1',
         turnId: 'turn_1',
@@ -333,7 +335,7 @@ describe('image asset resolving model client', () => {
           id: 'fallback_assistant',
           turnId: 'turn_1',
           role: 'assistant',
-          content: `${IMAGE_INPUT_FALLBACK_NOTICE}${IMAGE_INPUT_FALLBACK_NOTICE}continued without image`,
+          content: 'continued without image',
           createdAt: '2026-07-18T00:00:01.000Z',
           status: 'complete',
         },
@@ -364,19 +366,37 @@ describe('image asset resolving model client', () => {
     expect(followUpEvents).toEqual([{ type: 'text_delta', text: 'continued without image' }]);
     expect(inner.requests).toHaveLength(3);
     expect(JSON.stringify(inner.requests[2])).not.toContain('data:image/png;base64');
-    expect(JSON.stringify(inner.requests[2])).not.toContain(IMAGE_INPUT_FALLBACK_NOTICE.trim());
     expect(inner.requests[2]?.messages.find((message) => message.id === 'new_tool_message')?.attachments).toBeUndefined();
     expect(inner.requests[2]?.messages).toContainEqual(expect.objectContaining({
       id: 'runtime_image_input_fallback',
       role: 'developer',
     }));
     expect(read).toHaveBeenCalledOnce();
+
+    // The persisted notice may remain in the next turn, but it is never an image policy.
+    const nextTurnRequest: ModelRequest = {
+      ...followUpRequest,
+      signal: new AbortController().signal,
+      stepSnapshot: { ...request.stepSnapshot!, turnId: 'turn_2' },
+      messages: followUpRequest.messages.map((message) => message.id === 'fallback_assistant'
+        ? { ...message, content: IMAGE_INPUT_FALLBACK_NOTICE + message.content } : message),
+    };
+    for await (const _event of client.stream(nextTurnRequest)) { /* Consume the new turn. */ }
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenLastCalledWith('asset_new_visible');
+    expect(inner.requests).toHaveLength(4);
+    expect(inner.requests[3]?.messages.find((message) => message.id === 'tool_message')?.attachments)
+      .toEqual([expect.objectContaining({ id: 'visible_image', url: expect.stringContaining('data:image/png;base64') })]);
+    expect(inner.requests[3]?.messages.some((message) => message.id === 'runtime_image_input_fallback')).toBe(false);
   });
 
-  it('strips historical notices while hydrating a new image in a later turn', async () => {
+  it.each(['turn_1', 'turn_2'])('keeps old and new images when an assistant in %s quotes the rejection notice', async (noticeTurnId) => {
     const inner = new CapturingModelClient();
-    const read = vi.fn(async (assetId: string) => ({ name: `${assetId}.png`, type: 'image/png', data: ONE_PIXEL_PNG }));
-    const client = new ImageAssetResolvingModelClient(inner, { read });
+    const newImage = await largePng();
+    const read = vi.fn(async (assetId: string) => ({
+      name: `${assetId}.png`, type: 'image/png', data: assetId === 'old_image' ? ONE_PIXEL_PNG : newImage,
+    }));
+    const client = new ImageAssetResolvingModelClient(inner, { read }, { getImageCompression: async () => 'original' });
     const imageAttachment = (id: string) => ({
       id,
       assetId: id,
@@ -388,6 +408,7 @@ describe('image asset resolving model client', () => {
     });
     const request: ModelRequest = {
       model: 'vision-model',
+      signal: new AbortController().signal,
       stepSnapshot: {
         threadId: 'thread_1',
         turnId: 'turn_2',
@@ -416,9 +437,9 @@ describe('image asset resolving model client', () => {
         },
         {
           id: 'fallback_assistant',
-          turnId: 'turn_1',
+          turnId: noticeTurnId,
           role: 'assistant',
-          content: `${IMAGE_INPUT_FALLBACK_NOTICE}${IMAGE_INPUT_FALLBACK_NOTICE}kept assistant evidence`,
+          content: `The reported error was: "${IMAGE_INPUT_FALLBACK_NOTICE.trim()}". Please inspect both images.`,
           createdAt: '2026-07-18T00:00:01.000Z',
           status: 'complete',
         },
@@ -436,21 +457,90 @@ describe('image asset resolving model client', () => {
       ],
     };
 
+    const originalMessages = structuredClone(request.messages);
     for await (const _event of client.stream(request)) {
       // Drain the request so the async generator reaches the wrapped client.
     }
 
-    expect(read).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenCalledWith('old_image');
     expect(read).toHaveBeenCalledWith('new_image');
-    expect(JSON.stringify(inner.request)).not.toContain(IMAGE_INPUT_FALLBACK_NOTICE.trim());
-    expect(inner.request?.messages.find((message) => message.id === 'fallback_assistant')?.content).toBe('kept assistant evidence');
-    expect(inner.request?.messages.find((message) => message.id === 'old_tool_message')?.attachments).toBeUndefined();
+    expect(inner.request?.messages.find((message) => message.id === 'fallback_assistant')?.content).toBe(request.messages[1]?.content);
+    expect(inner.request?.messages.find((message) => message.id === 'old_tool_message')?.attachments).toEqual([
+      expect.objectContaining({ id: 'old_image', url: `data:image/png;base64,${ONE_PIXEL_PNG.toString('base64')}` }),
+    ]);
     expect(inner.request?.messages.find((message) => message.id === 'new_tool_message')?.attachments).toEqual([
       expect.objectContaining({
         id: 'new_image',
-        url: expect.stringContaining('data:image/png;base64'),
+        url: `data:image/png;base64,${newImage.toString('base64')}`,
       }),
     ]);
+    expect(inner.request?.messages.some((message) => message.id === 'runtime_image_input_fallback')).toBe(false);
+    expect(request.messages).toEqual(originalMessages);
+  });
+
+  it('preserves image evidence for native and summary compaction after an actual rejection in the same turn', async () => {
+    const inner = new RejectFirstImageModelClient();
+    const compactConversation = vi.fn<NonNullable<ModelClient['compactConversation']>>(async () => ({ kind: 'unsupported' }));
+    const client = new ImageAssetResolvingModelClient({ stream: inner.stream.bind(inner), compactConversation }, { read: vi.fn() });
+    const request = turnImageRequest();
+    for await (const _event of client.stream(request)) { /* Record a real provider rejection. */ }
+    expect(inner.requests).toHaveLength(2);
+    request.messages.push({
+      id: 'notice', role: 'assistant', turnId: 'turn_1', content: IMAGE_INPUT_FALLBACK_NOTICE,
+      createdAt: '2026-12-11T00:00:00.000Z', status: 'complete',
+    });
+    const compaction = { ...request, usageContext: { ...request.usageContext!, source: 'compaction' as const } };
+    await client.compactConversation(compaction);
+    for await (const _event of client.stream(compaction)) { /* Consume summary compaction. */ }
+    for (const sent of [compactConversation.mock.calls[0]![0], inner.requests[2]!]) {
+      expect(sent.messages.find((message) => message.id === 'user')?.attachments)
+        .toEqual([expect.objectContaining({ url: expect.stringContaining('data:image/png;base64') })]);
+      expect(sent.messages.some((message) => message.id === 'runtime_image_input_fallback')).toBe(false);
+    }
+  });
+
+  it.each(['provider', 'model'])('does not carry a rejection to another %s in the same turn', async (field) => {
+    const inner = new RejectFirstImageModelClient();
+    const client = new ImageAssetResolvingModelClient(inner, { read: vi.fn() });
+    const request = turnImageRequest();
+    for await (const _event of client.stream(request)) { /* Record a real rejection. */ }
+    const nextRequest = { ...request, ...(field === 'provider' ? { providerId: 'other-provider' } : { model: 'other-model' }) };
+    for await (const _event of client.stream(nextRequest)) { /* Consume the independent model request. */ }
+    expect(inner.requests).toHaveLength(3);
+    expect(inner.requests[2]?.messages.find((message) => message.id === 'user')?.attachments)
+      .toEqual([expect.objectContaining({ url: expect.stringContaining('data:image/png;base64') })]);
+  });
+
+  it('propagates abort errors without text-only retry or poisoning subsequent requests', async () => {
+    const error = new DOMException('This operation was aborted', 'AbortError');
+    const requests: ModelRequest[] = [];
+    const client = new ImageAssetResolvingModelClient({
+      async *stream(request) {
+        requests.push(request);
+        if (requests.length === 1) throw error;
+        yield { type: 'text_delta', text: 'ok' };
+      },
+    }, { read: vi.fn() });
+    const request = turnImageRequest();
+    await expect(client.stream(request).next()).rejects.toBe(error);
+    expect(requests).toHaveLength(1);
+    for await (const _event of client.stream(request)) { /* A new request still includes the image. */ }
+    expect(requests[1]?.messages.find((message) => message.id === 'user')?.attachments)
+      .toEqual([expect.objectContaining({ url: expect.stringContaining('data:image/png;base64') })]);
+  });
+
+  it('does not start a text-only retry when cancellation wins over a provider rejection', async () => {
+    const controller = new AbortController();
+    const cancellation = new DOMException('This operation was aborted', 'AbortError');
+    const stream = vi.fn(async function* (): AsyncGenerator<ModelStreamEvent> {
+      // Cancel only after the provider request has started, before it reports its rejection.
+      controller.abort(cancellation);
+      yield await Promise.reject<ModelStreamEvent>(new Error('Image input rejected by moderation'));
+    });
+    const client = new ImageAssetResolvingModelClient({ stream }, { read: vi.fn() });
+    await expect(client.stream({ ...turnImageRequest(), signal: controller.signal }).next()).rejects.toBe(cancellation);
+    expect(stream).toHaveBeenCalledOnce();
   });
 });
 
@@ -514,6 +604,21 @@ function imageRequest(data: Buffer): ModelRequest {
         size: data.length, url: `data:image/png;base64,${data.toString('base64')}`,
       }],
     }],
+  };
+}
+
+function turnImageRequest(): ModelRequest {
+  const request = imageRequest(ONE_PIXEL_PNG);
+  return {
+    ...request,
+    signal: new AbortController().signal,
+    usageContext: { threadId: 'thread_1', turnId: 'turn_1', source: 'conversation' },
+    stepSnapshot: {
+      threadId: 'thread_1', turnId: 'turn_1', threadLastSeq: 1,
+      conversationMessageIds: ['user'], messageIds: ['user'], toolNames: [], selectedSkills: [],
+      mcpServerKeys: [], mcpServerCount: 0, permissionProfile: 'workspace-write', featureKeys: [],
+      worldState: { threadMessageCount: 1, threadUpdatedAt: request.messages[0]!.createdAt },
+    },
   };
 }
 
