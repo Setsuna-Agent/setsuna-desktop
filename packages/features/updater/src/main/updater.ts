@@ -11,7 +11,7 @@ import { UPDATER_IPC_CHANNELS } from '../contracts/index.js';
 import { app, autoUpdater, BrowserWindow, shell } from 'electron';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { MacUpdateInstaller } from './mac-update-installer.js';
 import {
@@ -239,28 +239,22 @@ export class DesktopUpdater {
         progress: null,
       });
 
-      this.setState({
-        status: 'downloading',
-        progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 },
-        assetName: asset.name,
-        downloadedFilePath: undefined,
-        downloadedAt: undefined,
-      });
-
       const downloadSource = this.sourceStore.getActiveSource();
-      const downloadedFilePath = await this.downloadAsset(asset, availableVersion, downloadSource, transferController.signal);
+      const downloadedFilePath = await this.ensureDownloadedAsset(asset, availableVersion, downloadSource, transferController.signal);
+      const { mtime } = await lstat(downloadedFilePath);
       this.ensureSourceUnchanged(sourceRevision);
+      transferController.signal.throwIfAborted();
       this.downloadedSha256 = asset.sha256;
       this.setState({
         status: 'downloaded',
         downloadedVersion: availableVersion,
         downloadedFilePath,
-        downloadedAt: new Date().toISOString(),
+        downloadedAt: mtime.toISOString(),
         progress: { percent: 100, transferred: 0, total: 0, bytesPerSecond: 0 },
         error: undefined,
       });
     } catch (error) {
-      if (error instanceof UpdateDownloadSourceChangedError) return this.getState();
+      if (sourceRevision !== this.sourceRevision) return this.getState();
       this.setState({
         status: 'error',
         error: error instanceof Error ? error.message : String(error),
@@ -302,11 +296,17 @@ export class DesktopUpdater {
     return release;
   }
 
-  private async downloadAsset(asset: ReleaseAsset, version: string, source: DesktopUpdateDownloadSource, signal: AbortSignal): Promise<string> {
+  private async ensureDownloadedAsset(asset: ReleaseAsset, version: string, source: DesktopUpdateDownloadSource, signal: AbortSignal): Promise<string> {
     const versionDir = path.join(this.downloadsDir, version.replace(/[^\w.-]/gu, '_'));
-    await mkdir(versionDir, { recursive: true });
-
     const destination = path.join(versionDir, asset.name);
+    // A completed installer survives a restart. Trust it only after checking the current release digest.
+    if (await matchesReleaseDigest(destination, asset.sha256, signal)) return destination;
+    signal.throwIfAborted();
+    this.setState({
+      status: 'downloading',
+      progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 },
+    });
+    await mkdir(versionDir, { recursive: true });
     const tempDestination = `${destination}.download`;
     await rm(tempDestination, { force: true });
 
@@ -319,7 +319,7 @@ export class DesktopUpdater {
           this.setState({ status: 'downloading', progress });
         },
       });
-      if (await sha256File(tempDestination) !== asset.sha256) {
+      if (await sha256File(tempDestination, signal) !== asset.sha256) {
         throw new Error(`Downloaded update checksum mismatch for ${asset.name}.`);
       }
       signal.throwIfAborted();
@@ -352,11 +352,19 @@ export class DesktopUpdater {
     if (revision !== this.sourceRevision) throw new UpdateDownloadSourceChangedError();
   }
 
+  private async verifyInstaller(filePath: string): Promise<void> {
+    // Downloads is user-writable between the ready notification and the actual install.
+    if (!this.downloadedSha256 || !await matchesReleaseDigest(filePath, this.downloadedSha256)) {
+      throw new Error('The downloaded update has changed. Check for updates to download it again.');
+    }
+  }
+
   private async openReadyUpdate(): Promise<DesktopUpdateActionResult> {
     const downloadedFilePath = this.state.downloadedFilePath;
     if (!downloadedFilePath) return { ok: false, action: 'none', state: this.getState(), error: 'No downloaded update path is available.' };
 
     if (process.platform === 'win32') {
+      await this.verifyInstaller(downloadedFilePath);
       const error = await shell.openPath(downloadedFilePath);
       if (error) return { ok: false, action: 'opened-installer', state: this.getState(), error };
       setTimeout(() => app.quit(), 800);
@@ -366,10 +374,7 @@ export class DesktopUpdater {
     if (process.platform === 'darwin') {
       if (this.state.installMode === 'native-mac' && this.macInstaller) {
         this.setState({ status: 'installing', error: undefined });
-        // The archive lives in Downloads and may have changed since download.
-        if (!this.downloadedSha256 || await sha256File(downloadedFilePath) !== this.downloadedSha256) {
-          throw new Error('The downloaded macOS update has changed. Check for updates to download it again.');
-        }
+        await this.verifyInstaller(downloadedFilePath);
         await this.macInstaller.prepare(downloadedFilePath, this.state.downloadedVersion!);
         const installing = await this.installUpdate(() => this.macInstaller!.quitAndInstall());
         if (!installing) {
@@ -423,9 +428,19 @@ function requestInit(signal: AbortSignal, accept = '*/*'): RequestInit {
   };
 }
 
-async function sha256File(filePath: string): Promise<string> {
+async function matchesReleaseDigest(filePath: string, digest: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const file = await lstat(filePath);
+    return file.isFile() && await sha256File(filePath, signal) === digest;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function sha256File(filePath: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(filePath)) hash.update(chunk);
+  for await (const chunk of createReadStream(filePath, { signal })) hash.update(chunk);
   return hash.digest('hex');
 }
 

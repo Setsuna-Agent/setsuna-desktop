@@ -125,10 +125,6 @@
   color: var(--app-text-secondary);
 }
 
-.sd-select-menu__option[data-state="checked"] {
-  font-weight: var(--app-font-weight, 500);
-}
-
 .sd-select-menu__option[data-disabled] {
   color: var(--app-text-subtle);
   cursor: default;

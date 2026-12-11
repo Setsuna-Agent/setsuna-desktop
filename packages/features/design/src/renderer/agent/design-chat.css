@@ -285,7 +285,6 @@
 
 .design-chat-sidebar__entry.sd-button[aria-current='true'] {
   color: var(--app-text);
-  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-chat-sidebar__entry[aria-current='true'] .sd-button__icon {

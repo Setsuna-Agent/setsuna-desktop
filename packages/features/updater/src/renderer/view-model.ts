@@ -103,14 +103,9 @@ function updateStatusText(
       : t('feature.updater.text.downloading');
   }
   if (status === 'available') {
-    if (state?.canUpdate === false) {
-      return updateVersion
-        ? t('feature.updater.text.availableVersionManual', { version: updateVersion })
-        : t('feature.updater.title.available');
-    }
     return updateVersion
       ? t('feature.updater.text.availableVersion', { version: updateVersion })
-      : t('feature.updater.text.available');
+      : t('feature.updater.title.available');
   }
   if (status === 'checking' || checking) return t('feature.updater.text.checking');
   if (status === 'not-available') return t('feature.updater.text.latest');

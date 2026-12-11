@@ -626,8 +626,7 @@
   user-select: none;
 }
 
-.design-layer-list > ul > .design-layer-item > .design-layer > .design-layer__select,
-.design-layer[data-selected='true'] > .design-layer__select {
+.design-layer-list > ul > .design-layer-item > .design-layer > .design-layer__select {
   font-weight: var(--app-font-weight-semibold, 600);
 }
 

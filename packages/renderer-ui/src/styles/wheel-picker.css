@@ -50,7 +50,6 @@
 
 .sd-wheel-picker__item.is-active {
   color: var(--app-text);
-  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 /* 中间选中行的横向高亮，参考 iOS 转轮。 */

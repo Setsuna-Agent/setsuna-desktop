@@ -256,6 +256,11 @@
   flex: 0 0 auto;
 }
 
+/* Give a labeled primary action room before the compact panel controls. */
+.app-topbar__actions > .sd-button--primary + .sd-shortcut-tooltip-target {
+  margin-inline-start: var(--app-topbar-item-gap);
+}
+
 :is(.app-shell--inspector-open, .desktop-agent-page--workspace-closing):not(.desktop-agent-page--workspace-focused) .app-topbar__workspace:not(:empty) {
   border-inline-start: 1px solid var(--app-pane-edge-color);
 }
