@@ -21,6 +21,7 @@ import {
 } from './download-sources.js';
 import {
   isNewerVersion,
+  parseGitHubRelease,
   parseReleaseManifest,
   selectUpdateAsset,
   type ReleaseAsset,
@@ -273,17 +274,30 @@ export class DesktopUpdater {
   }
 
   private async fetchLatestRelease(signal: AbortSignal): Promise<ReleaseInfo> {
+    let manifest: unknown;
+    try {
+      manifest = await this.fetchReleaseJson(this.manifestUrl, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (this.sourceStore.getActiveSource().builtIn) throw error;
+      // The release CDN may be blocked even when the official API and the selected mirror are reachable.
+      const apiUrl = `https://api.github.com/repos/${this.repository}/releases/latest`;
+      return parseGitHubRelease(await this.fetchReleaseJson(apiUrl, signal), this.repository);
+    }
+    return parseReleaseManifest(manifest, this.repository);
+  }
+
+  private async fetchReleaseJson(url: string, signal: AbortSignal): Promise<unknown> {
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(MANIFEST_TIMEOUT_MS)]);
-    // Always obtain hashes from the release, even when the package comes from a custom mirror.
-    const response = await this.fetchImpl(this.manifestUrl, {
+    const response = await this.fetchImpl(url, {
       ...requestInit(requestSignal, 'application/json'),
       cache: 'no-cache',
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error(`Failed to fetch update.json: HTTP ${response.status}.`);
+      throw new Error(`Failed to fetch release metadata: HTTP ${response.status}.`);
     }
-    const release = parseReleaseManifest(await response.json(), this.repository);
+    const release: unknown = await response.json();
     requestSignal.throwIfAborted();
     return release;
   }

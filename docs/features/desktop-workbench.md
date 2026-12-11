@@ -130,7 +130,7 @@ idle → checking → available → downloading → downloaded → installing（
              └──────────────→ error/cancelled
 ```
 
-更新器直接读取最新正式 Release 的 `update.json`，按清单中的版本、平台和架构选择安装包。安装包从用户所选下载源获取，通过清单中的 SHA-256 校验后才进入就绪状态。切换源会取消当前请求。发布步骤见[构建与发布](../development/build-and-release.md#release-下载清单)。
+更新器优先读取最新正式 Release 的 `update.json`，按版本、平台和架构选择安装包。使用自定义下载源且清单请求失败时，版本和摘要改从 GitHub 官方 Releases API 获取。安装包从用户所选下载源获取，通过官方 SHA-256 校验后才进入就绪状态。切换源会取消当前请求。发布步骤见[构建与发布](../development/build-and-release.md#release-下载清单)。
 
 打包版默认自动检查与下载。开发环境可手动检查版本；启用 `SETSUNA_DESKTOP_ENABLE_UPDATES=1` 才会开放自动检查、下载和安装。Renderer 分别通过 `canCheckForUpdates` 和 `canUpdate` 判断可用操作，实际下载和安装由 Main 执行。
 

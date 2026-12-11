@@ -127,6 +127,24 @@ describe('development update checks', () => {
 });
 
 describe('desktop update installation', () => {
+  it.each([true, false])('uses an official API digest when only the mirror can reach assets (valid digest: %s)', async (valid) => {
+    const { updater, fetch, name, base } = await fixture();
+    await updater.addDownloadSource({ name: 'mirror', urlTemplate: 'https://mirror.example/{url}' });
+    const digest = createHash('sha256').update(valid ? 'signed update fixture' : 'different installer').digest('hex');
+    fetch.mockRejectedValueOnce(new Error('Release CDN unavailable')).mockResolvedValueOnce(Response.json({
+      tag_name: RELEASE_TAG, assets: [{ name, browser_download_url: `${base}/${name}`, digest: `sha256:${digest}` }],
+    }));
+    const state = await updater.checkAndDownload();
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      MANIFEST_URL, 'https://api.github.com/repos/Setsuna-Agent/setsuna-desktop/releases/latest', `https://mirror.example/${base}/${name}`,
+    ]);
+    if (valid) expect(await readFile(state.downloadedFilePath!, 'utf8')).toBe('signed update fixture');
+    else {
+      expect(state.status).toBe('error');
+      expect((await updater.installReady()).ok).toBe(false);
+    }
+  });
+
   it.each(['valid', 'wrong'] as const)('verifies a mirrored Windows installer against the release manifest (checksum: %s)', async (checksum) => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     const { updater, fetch, name, base } = await fixture({ extension: 'exe', checksum });
