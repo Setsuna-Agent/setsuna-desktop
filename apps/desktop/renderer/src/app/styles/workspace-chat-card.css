@@ -85,7 +85,6 @@
 }
 
 .workspace-chat-dock[data-state] .chat-prompt:not(.chat-prompt--inline) {
-  container: side-chat-prompt / inline-size;
   border-radius: var(--app-radius-container);
   box-shadow: var(--app-shadow-card);
 }

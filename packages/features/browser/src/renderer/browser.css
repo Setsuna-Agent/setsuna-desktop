@@ -52,23 +52,22 @@
 .desktop-browser-navigation {
   position: relative;
   z-index: 3;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .desktop-browser-navigation__controls {
   flex: 0 0 auto;
 }
 
-.desktop-browser-navigation__actions {
-  flex-wrap: wrap;
-  max-width: 100%;
+.desktop-browser-navigation__tools {
+  display: contents;
 }
 
 .desktop-browser-navigation__button:disabled {
   opacity: var(--app-disabled-opacity);
 }
 
-.desktop-browser-navigation form {
+.desktop-browser-navigation .desktop-browser-address-form {
   flex: 1 1 160px;
   min-width: 120px;
 }
@@ -137,6 +136,47 @@
   box-shadow: var(--app-focus-ring);
 }
 
+.desktop-browser-navigation[data-compact] {
+  --browser-toolbar-inset: 6px;
+  gap: 4px;
+  padding-inline: var(--browser-toolbar-inset);
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-navigation__tools {
+  display: inline-flex;
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-navigation__actions {
+  display: contents;
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-address-form {
+  flex-basis: 64px;
+  min-width: 0;
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-address-form,
+.desktop-browser-navigation[data-compact] .browser-passwords {
+  position: static;
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-address-suggestions {
+  inset-inline: var(--browser-toolbar-inset);
+}
+
+.desktop-browser-navigation[data-compact] .browser-passwords__popover {
+  right: var(--browser-toolbar-inset);
+  max-width: calc(100% - 2 * var(--browser-toolbar-inset));
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-address-bar input {
+  padding-inline: 8px;
+}
+
+.desktop-browser-navigation[data-compact] .desktop-browser-address-bar__external {
+  display: none;
+}
+
 .desktop-browser-window-menu {
   position: relative;
   display: inline-flex;
@@ -157,6 +197,8 @@
 .desktop-browser-window-menu__popover {
   display: grid;
   width: 220px;
+  max-height: calc(var(--radix-popover-content-available-height, 100vh) * var(--app-page-scale-inverse, 1));
+  overflow-y: auto;
 }
 
 .desktop-browser-window-menu__popover > button {
@@ -168,6 +210,7 @@
   background: transparent;
   font-size: var(--app-ui-font-size, 13px);
   text-align: left;
+  white-space: normal;
 }
 
 .desktop-browser-window-menu__popover > button:disabled {

@@ -11,7 +11,6 @@ import {
   type BrowserReloadShortcutBindings,
   type BrowserWindowOpenMode,
 } from '../contracts/index.js';
-import { ArrowLeft, ArrowRight, House, RefreshCw, SquareDashedMousePointer, X } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -27,7 +26,7 @@ import { BrowserDeviceToolbar } from './BrowserDeviceToolbar.js';
 import { BrowserDeviceViewport } from './BrowserDeviceViewport.js';
 import { BrowserHomePage } from './BrowserHomePage.js';
 import { BrowserLoadErrorPage } from './load-error/BrowserLoadErrorPage.js';
-import { BrowserWindowMenu } from './BrowserWindowMenu.js';
+import { BrowserToolbar } from './BrowserToolbar.js';
 import { BrowserPasswords } from './passwords/BrowserPasswords.js';
 import { BrowserExtensions } from './extensions/BrowserExtensions.js';
 import { useBrowserExtensionPanelSlot } from './extensions/useBrowserExtensionPanelSlot.js';
@@ -74,7 +73,6 @@ import { useBrowserSettingsNavigation } from './settings/context.js';
 import { BrowserRecordsToolbar } from './records/BrowserRecordsToolbar.js';
 import { BrowserRecordsManager } from './records/BrowserRecordsManager.js';
 import { useBrowserRecordsPanel } from './records/useBrowserRecordsPanel.js';
-import { BrowserFavoritesIcon } from './records/recordIcons.js';
 import { BrowserFindBar } from './find/BrowserFindBar.js';
 import { useBrowserFind, type BrowserFindWebview } from './find/useBrowserFind.js';
 
@@ -165,7 +163,7 @@ export function BrowserPanel({
   translate: BrowserTranslate;
   windowOpenMode?: BrowserWindowOpenMode;
 }) {
-  const panelRef = useBrowserBackgroundViewport(hidden);
+  const { panelRef, toolbarLayout } = useBrowserBackgroundViewport(hidden);
   const annotationSurfaceRef = useRef<HTMLDivElement>(null);
   const bookmarkIcon = useRef<SVGSVGElement>(null);
   const browserContentRef = useRef<HTMLDivElement>(null);
@@ -187,6 +185,7 @@ export function BrowserPanel({
   const settingsNavigation = useBrowserSettingsNavigation();
   const records = useBrowserRecordsPanel(hidden);
   const showingNewTab = tab.showingHome || isExtensionNewTab(tab.url, extensions.newTabUrl);
+  const externalUrl = showingNewTab || tab.url.startsWith('chrome-extension:') ? null : tab.url;
   const resolveNewTab = useCallback((extension: BrowserExtension | null) => {
     const url = extension?.newTabUrl ?? BROWSER_HOME_URL;
     setTab((current) => ({
@@ -457,33 +456,22 @@ export function BrowserPanel({
       {placement === 'side' ? (
         resizeHandle
       ) : null}
-      <header className="desktop-browser-navigation sd-panel-toolbar">
-        <div className="desktop-browser-navigation__controls sd-panel-toolbar__surface">
-          <Button variant="ghost" className="desktop-browser-navigation__button" type="button" disabled={!tab.canGoBack} aria-label={translate('feature.browser.back')} onClick={() => navigateHistory('back')}>
-            <ArrowLeft size={14} />
-          </Button>
-          <Button variant="ghost" className="desktop-browser-navigation__button" type="button" disabled={!tab.canGoForward} aria-label={translate('feature.browser.forward')} onClick={() => navigateHistory('forward')}>
-            <ArrowRight size={14} />
-          </Button>
-          <Button variant="ghost" className="desktop-browser-navigation__button" type="button" disabled={tab.showingHome} aria-label={translate(tab.loading ? 'feature.browser.stop' : 'feature.browser.refresh')} onClick={reload} onContextMenu={showReloadMenu}
-            data-overlay-open={contextMenu.reloadMenuOpen ? '' : undefined}>
-            {tab.loading ? <X size={13} /> : <RefreshCw size={13} />}
-          </Button>
-          {preferences.showHomeButton ? <Button variant="ghost"
-            aria-label={translate('feature.browser.home')}
-            aria-pressed={showingNewTab}
-            className={`desktop-browser-navigation__button ${showingNewTab ? 'is-active' : ''}`}
-            title={translate('feature.browser.home')}
-            type="button"
-            onClick={showBrowserHome}
-          >
-            <House size={13} />
-          </Button> : null}
-        </div>
-        <BrowserAddressBar
+      <BrowserToolbar
+        compact={toolbarLayout.compact}
+        navigationInMenu={toolbarLayout.navigationInMenu}
+        tabId={tab.id}
+        navigation={{
+          canGoBack: tab.canGoBack, canGoForward: tab.canGoForward, loading: tab.loading, reloadDisabled: tab.showingHome,
+          reloadMenuOpen: contextMenu.reloadMenuOpen, onHistory: navigateHistory, onReload: reload, onReloadMenu: showReloadMenu,
+          home: preferences.showHomeButton ? { active: showingNewTab, onOpen: showBrowserHome } : undefined,
+        }}
+        bookmark={{ active: activePageBookmarked, disabled: showingNewTab, url: tab.url, iconRef: bookmarkIcon, onToggle: toggleActivePageBookmark }}
+        annotation={{ open: annotations.open, disabled: tab.showingHome || tab.loading || annotations.sending, onToggle: annotations.toggle }}
+        onOpenExternal={externalUrl && openExternal ? () => openExternal(externalUrl) : undefined}
+        addressBar={<BrowserAddressBar
           showFullUrl={preferences.showFullUrl}
           searchEngine={preferences.searchEngine}
-          externalUrl={showingNewTab || tab.url.startsWith('chrome-extension:') ? null : tab.url}
+          externalUrl={externalUrl}
           hidden={hidden}
           history={browserHistory}
           bookmarks={browserBookmarks}
@@ -495,57 +483,23 @@ export function BrowserPanel({
           onRefreshHistory={refreshBrowserHistory}
           onRefreshBookmarks={refreshBrowserBookmarks}
           onRemoveHistory={removeBrowserHistoryEntry}
-        />
-        <div className="desktop-browser-navigation__actions sd-panel-toolbar__surface sd-panel-toolbar__actions">
-          <Button variant="ghost"
-            aria-label={translate(activePageBookmarked ? 'feature.browser.removeBookmark' : 'feature.browser.addBookmark')}
-            aria-pressed={activePageBookmarked}
-            className={`desktop-browser-navigation__button ${activePageBookmarked ? 'is-active' : ''}`}
-            disabled={showingNewTab}
-            title={translate(activePageBookmarked ? 'feature.browser.removeBookmark' : 'feature.browser.addBookmark')}
-            type="button"
-            onClick={toggleActivePageBookmark}
-          >
-            <BrowserFavoritesIcon key={tab.url} ref={bookmarkIcon} aria-hidden="true" fill={activePageBookmarked ? 'currentColor' : 'none'} size={13} />
-          </Button>
-          <Button variant="ghost" type="button" className={`desktop-browser-navigation__button${annotations.open ? ' is-active' : ''}`}
-            aria-label={translate('feature.browser.annotation.label')} title={translate('feature.browser.annotation.label')}
-            aria-pressed={annotations.open} disabled={tab.showingHome || tab.loading || annotations.sending}
-            onClick={annotations.toggle}><SquareDashedMousePointer size={13} /></Button>
-          <BrowserPasswords bridge={bridge} tabId={tab.id} active={!tab.showingHome} hidden={hidden} notify={notify} translate={translate} />
-        </div>
-        <div className="desktop-browser-navigation__actions sd-panel-toolbar__surface sd-panel-toolbar__actions">
-          <BrowserExtensions extensions={extensions} hidden={hidden} translate={translate}
-            onOpenSettings={settingsNavigation?.openExtensionSettings} onOpenStore={() => navigateToUrl(BROWSER_WEB_STORE_URL)} />
-          <BrowserRecordsToolbar state={records} hidden={hidden} menuButtonRef={menuButtonRef}
-            translate={translate} onNavigate={navigateToUrl}
-            currentPage={showingNewTab ? undefined : { title: tab.title, url: tab.url }} />
-          <BrowserWindowMenu
-            hidden={hidden}
-            menuButtonRef={menuButtonRef}
-            onOpenRecords={records.open}
-            onOpenSettings={settingsNavigation ? () => settingsNavigation.openSettings('browser') : undefined}
-            capturingScreenshot={screenshotCapturing}
-            deviceToolbarVisible={tab.deviceEmulation.enabled}
-            disabled={tab.showingHome}
-            suspended={pageSleep.suspended}
-            sleepDisabled={pageSleep.pending || Boolean(tab.error)}
-            onToggleSleep={() => void pageSleep.change(!pageSleep.suspended)}
-            key={tab.id}
-            loading={tab.loading}
-            zoomFactor={tab.zoomFactor}
-            onOpenDevTools={openActivePageDevTools}
-            onCaptureScreenshot={() => void captureScreenshot()}
-            onPrint={printActivePage}
-            onReload={reload}
-            onToggleDeviceToolbar={toggleActiveDeviceToolbar}
-            onZoomIn={() => changeActivePageZoom('in')}
-            onZoomOut={() => changeActivePageZoom('out')}
-            onZoomReset={() => changeActivePageZoom('reset')}
-            translate={translate}
-          />
-        </div>
-      </header>
+        />}
+        passwords={<BrowserPasswords bridge={bridge} tabId={tab.id} active={!tab.showingHome} hidden={hidden} notify={notify} translate={translate} />}
+        extensions={<BrowserExtensions extensions={extensions} hidden={hidden} pinnedShortcutLimit={toolbarLayout.pinnedShortcutLimit} translate={translate}
+          onOpenSettings={settingsNavigation?.openExtensionSettings} onOpenStore={() => navigateToUrl(BROWSER_WEB_STORE_URL)} />}
+        records={<BrowserRecordsToolbar state={records} hidden={hidden} menuButtonRef={menuButtonRef}
+          translate={translate} onNavigate={navigateToUrl} currentPage={showingNewTab ? undefined : { title: tab.title, url: tab.url }} />}
+        menu={{
+          hidden, menuButtonRef, translate, onOpenRecords: records.open,
+          onOpenSettings: settingsNavigation ? () => settingsNavigation.openSettings('browser') : undefined,
+          capturingScreenshot: screenshotCapturing, deviceToolbarVisible: tab.deviceEmulation.enabled,
+          disabled: tab.showingHome, suspended: pageSleep.suspended, sleepDisabled: pageSleep.pending || Boolean(tab.error),
+          onToggleSleep: () => void pageSleep.change(!pageSleep.suspended), loading: tab.loading, zoomFactor: tab.zoomFactor,
+          onOpenDevTools: openActivePageDevTools, onCaptureScreenshot: () => void captureScreenshot(), onPrint: printActivePage,
+          onToggleDeviceToolbar: toggleActiveDeviceToolbar,
+          onZoomIn: () => changeActivePageZoom('in'), onZoomOut: () => changeActivePageZoom('out'), onZoomReset: () => changeActivePageZoom('reset'),
+        }}
+      />
       {!tab.showingHome && tab.deviceEmulation.enabled ? (
         <BrowserDeviceToolbar
           selectField={selectField}
