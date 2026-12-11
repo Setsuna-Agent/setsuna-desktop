@@ -755,11 +755,6 @@ body.desktop-terminal-resizing {
   }
 }
 
-/* Maximizing gives the workspace the full track. Its conversation floats above it. */
-.desktop-agent-page--workspace-focused .app-workbench {
-  grid-template-columns: 0 0 minmax(0, 1fr);
-}
-
 .desktop-agent-page--workspace-focused .app-topbar__right,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel__resize-handle {
   visibility: hidden;
@@ -769,7 +764,6 @@ body.desktop-terminal-resizing {
 .desktop-agent-page--workspace-focused .app-topbar__workspace,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel-slot,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel:not(.desktop-workspace-panel--bottom-floating) {
-  grid-column: 3;
   width: 100%;
   border-inline-start: 0;
 }

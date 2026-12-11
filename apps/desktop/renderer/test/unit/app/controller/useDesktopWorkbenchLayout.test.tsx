@@ -81,6 +81,36 @@ it('fits an explicitly reopened sidebar and restores the wider workspace prefere
   expect(result.current.workspaceWidth).toBe(preferredWidth);
 });
 
+it('keeps the sidebar independent of a maximized workspace and restores the previous split', () => {
+  const flushFrames = mockAnimationFrames();
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1400);
+  const { result } = renderHook(() => useDesktopWorkbenchLayout(useRef<HTMLDivElement | null>(null), {
+    activeView: 'chat', workspaceVisible: true, bottomPanelVisible: false,
+  }));
+  flushFrames();
+  act(() => result.current.handleWorkspaceResizeStep(30));
+  const splitWidth = result.current.workspaceWidth;
+
+  act(() => result.current.toggleWorkspaceMaximized());
+  flushFrames();
+  expect(result.current.workspaceSinglePane).toBe(true);
+  expect(result.current.sidebarCollapsed).toBe(false);
+
+  for (const collapsed of [true, false]) {
+    act(() => result.current.setSidebarCollapsed((previous) => !previous));
+    flushFrames();
+    expect(result.current.sidebarCollapsed).toBe(collapsed);
+    expect(result.current.workspaceSinglePane).toBe(true);
+    expect(result.current.workspaceLayoutWidth).toBe(window.innerWidth - (collapsed ? 0 : result.current.sidebarWidth));
+  }
+
+  act(() => result.current.toggleWorkspaceMaximized());
+  flushFrames();
+  expect(result.current.workspaceSinglePane).toBe(false);
+  expect(result.current.sidebarCollapsed).toBe(false);
+  expect(result.current.workspaceWidth).toBe(splitWidth);
+});
+
 it('keeps a manual sidebar choice across window resizes and workbench routes', () => {
   const flushFrames = mockAnimationFrames();
   const viewportWidth = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1400);
