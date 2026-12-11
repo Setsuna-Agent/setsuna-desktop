@@ -129,9 +129,9 @@ export function ChatConversationSurface({
     focusComposerRequest, findInChatRequest, imageAttachmentRequest?.requestId,
     workspaceMentionRequest?.requestId, capabilitySelectionRequest?.requestId,
   ], [focusComposerRequest, findInChatRequest, imageAttachmentRequest, workspaceMentionRequest, capabilitySelectionRequest]);
-  return <WorkspaceChatDock floating={model.workspaceSinglePane} title={model.currentThread?.title}
+  return <WorkspaceChatDock floating={model.workspaceSinglePane} title={model.currentThread?.title} projectName={model.activeWorkspace?.name}
     running={Boolean(model.activeTurnId)} revealRequests={revealRequests}>
-    {({ visible, focusOnReveal }) => <MarkdownNavigationProvider
+    {({ visible, focusOnReveal, placeStarterControls }) => <MarkdownNavigationProvider
       onOpenInAppBrowser={model.onOpenBrowser}
       onOpenWebLink={model.onOpenMarkdownWebLink}
       workspaceRoot={model.activeWorkspace?.path}
@@ -142,6 +142,7 @@ export function ChatConversationSurface({
       onSearchWorkspaceEntries={model.onSearchProjectEntries}
     >
       <ChatWorkspace
+        compact={model.workspaceSinglePane}
         conversationInfo={model.conversationInfo}
         composerHeader={model.composerHeader}
         presentation={model.presentation}
@@ -170,7 +171,7 @@ export function ChatConversationSurface({
         plugins={model.plugins}
         queuedTurnActions={model.queuedTurnActions}
         reviewControls={reviewControls}
-        starterControls={starterControls}
+        starterControls={placeStarterControls(starterControls)}
         starterPresentation={model.starterPresentation}
         reviewError={model.reviewError}
         reviewState={model.reviewState}

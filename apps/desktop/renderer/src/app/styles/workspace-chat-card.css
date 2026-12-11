@@ -1,0 +1,152 @@
+.workspace-chat-dock__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 2px 8px 2px var(--dock-padding);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.workspace-chat-dock__title {
+  flex: 1;
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight-semibold);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-chat-dock__minimize.sd-icon-button {
+  width: 28px;
+  height: 28px;
+  color: var(--app-text-muted);
+}
+
+.workspace-chat-dock__project-slot {
+  min-width: 0;
+  max-width: 46%;
+}
+
+.workspace-chat-dock__project-slot:empty { display: none; }
+
+.workspace-chat-dock__project.sd-button {
+  gap: 4px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 5px;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: var(--app-font-weight-regular);
+}
+
+.workspace-chat-dock__project > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-chat-dock__project > svg { flex: none; }
+
+.workspace-chat-dock__project[aria-expanded='true'] > svg { rotate: 180deg; }
+
+.workspace-chat-dock__project-options:not([hidden]) { display: contents; }
+
+.workspace-chat-dock[data-state] .workspace-chat-dock__project-options .chat-starter-workspace {
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-chat-dock[data-state] .workspace-chat-dock__panel > .desktop-chat-panel {
+  flex: 1 1 auto;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.workspace-chat-dock[data-state] .chat-main-conversation--with-bottom-sender {
+  --chat-message-bottom-gap: 16px;
+
+  > .chat-messages { padding-block: 8px; }
+  /* A short panel can scroll the composer itself, including its send/stop action. */
+  > .chat-sender {
+    flex: none;
+    justify-content: flex-start;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+  }
+  > .chat-sender > :is(.chat-composer-stack, .chat-prompt) { flex: none; }
+}
+
+.workspace-chat-dock[data-state] .chat-prompt:not(.chat-prompt--inline) {
+  container: side-chat-prompt / inline-size;
+  border-radius: var(--app-radius-container);
+  box-shadow: var(--app-shadow-card);
+}
+
+.workspace-chat-dock[data-state] .workspace-chat-dock__panel:has([data-compact-starter]) {
+  width: min(100%, var(--dock-width, 368px));
+  height: var(--dock-height, auto);
+  border-radius: var(--app-radius-container);
+  background: linear-gradient(155deg, var(--app-surface-overlay) 45%, var(--app-accent-subtle));
+
+  :is(.desktop-chat-panel, .chat-main-workspace, .chat-main-conversation) { background: transparent; }
+
+  .chat-prompt:not(.chat-prompt--inline) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  &:has(.chat-sender[data-drop-active]) { outline: 2px solid var(--app-primary); }
+}
+
+/* Keep a one-line draft and the toolbar together; the editor grows with its content. */
+.chat-messages[data-compact-starter] {
+  padding: 0 var(--dock-padding) 8px;
+  scrollbar-gutter: auto;
+
+  .chat-starter { flex: 1 0 auto; min-height: 0; padding: 0; }
+  .chat-starter__stage { gap: 4px; margin: auto 0 0; padding: 0; }
+  .chat-starter__title { display: none; }
+  .chat-starter__notice, .chat-starter__composer, .chat-starter__context { margin: 0; }
+  .chat-starter__reveal { animation: none; }
+  .chat-prompt__input {
+    min-height: 26px;
+    max-height: calc(var(--prompt-max-rows) * 20px + 6px);
+    margin: 0;
+    padding: 3px 0;
+    font-size: var(--app-ui-font-size, 13px);
+    line-height: 20px;
+  }
+  .chat-prompt__footer { padding: 0; }
+}
+
+.workspace-chat-dock[data-state] .chat-prompt__submit {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+
+  &:disabled {
+    color: var(--app-text-muted);
+    background: color-mix(in srgb, var(--app-text) 8%, transparent);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-chat-dock__project > svg { transition: rotate 150ms var(--app-ease-out); }
+
+  .workspace-chat-dock[data-state] .chat-prompt__submit {
+    transition: background-color 150ms ease, color 150ms ease, scale 150ms var(--app-ease-out);
+
+    &:enabled:active { scale: 0.92; }
+  }
+}

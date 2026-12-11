@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatScreenshotShortcutHandlers } from '../../../../src/app/controller/chatScreenshotShortcuts.js';
 import { ChatConversationSurface, type ChatConversationSurfaceModel } from '../../../../src/app/layout/ChatConversationSurface.js';
+import { ChatStarterWorkspace } from '../../../../src/features/chat/conversation/ChatStarterWorkspace.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
 
 beforeEach(() => {
@@ -14,6 +15,62 @@ beforeEach(() => {
   vi.stubGlobal('CSS', { highlights: new Map() });
 });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+
+it('keeps a dragged bubble closed and lets the next click resume and submit a new conversation draft', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn<ChatConversationSurfaceModel['onSend']>().mockResolvedValue(false);
+  const request = 'Keep the filters visible';
+  render(<Harness floating send={send} currentThread={null} />);
+  await user.click(screen.getByRole('button', { name: '展开当前对话' }));
+  await user.paste(request);
+  await user.click(screen.getByRole('button', { name: '收起对话小窗' }));
+
+  const bubble = screen.getByRole('button', { name: '展开当前对话' });
+  await user.pointer([
+    { target: bubble, coords: { x: 220, y: 320 }, keys: '[MouseLeft>]' },
+    { target: bubble, coords: { x: 220, y: 160 } },
+    { target: bubble, keys: '[/MouseLeft]' },
+  ]);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await user.click(bubble);
+  expect(screen.getByRole('textbox').textContent).toBe(request);
+  await user.keyboard('{Enter}');
+  expect(send).toHaveBeenCalledExactlyOnceWith(request, expect.objectContaining({ clientId: expect.any(String) }));
+  expect(screen.getByRole('textbox').textContent).toBe(request);
+});
+
+it('keeps a pending project change locked across minimizing and withdraws the controls during the first send', async () => {
+  const user = userEvent.setup();
+  let finishSelection!: () => void;
+  const select = vi.fn(() => new Promise<void>(resolve => { finishSelection = resolve; }));
+  const project = { id: 'docs', name: 'Docs', path: '/work/docs', createdAt: '', updatedAt: '' };
+  const controls = <ChatStarterWorkspace projects={[project]} onSelectProject={select} onCreateProject={noop} />;
+  let finish!: (sent: boolean) => void;
+  const send = vi.fn<ChatConversationSurfaceModel['onSend']>(() => new Promise(resolve => { finish = resolve; }));
+  render(<Harness floating send={send} currentThread={null} starterControls={controls} />);
+  await user.click(screen.getByRole('button', { name: '展开当前对话' }));
+  await user.click(screen.getByRole('button', { name: '项目与工作位置' }));
+  await user.click(await screen.findByRole('button', { name: '切换项目' }));
+  await user.click(await screen.findByRole('button', { name: 'Docs' }));
+  expect(select).toHaveBeenCalledExactlyOnceWith('docs');
+  await user.click(screen.getByRole('button', { name: '收起对话小窗' }));
+  await user.click(screen.getByRole('button', { name: '展开当前对话' }));
+  await user.click(screen.getByRole('button', { name: '项目与工作位置' }));
+  const switchProject = screen.getByRole<HTMLButtonElement>('button', { name: '切换项目' });
+  expect(switchProject.disabled).toBe(true);
+  await act(async () => { finishSelection(); });
+  expect(switchProject.disabled).toBe(false);
+
+  const editor = screen.getByRole('textbox', { name: '发送消息' });
+  await user.click(editor);
+  await user.paste('Update the docs');
+  await user.keyboard('{Enter}');
+  expect(send).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: '项目与工作位置' })).toBeNull();
+  await act(async () => { finish(false); });
+  expect(screen.getByRole('textbox').textContent).toBe('Update the docs');
+  expect(screen.getByRole('button', { name: '项目与工作位置' })).toBeTruthy();
+});
 
 it('retains an in-flight request across minimizing and restoring, then retries the failed draft', async () => {
   const user = userEvent.setup();
@@ -115,8 +172,9 @@ const slots: RendererOwnedSlotRenderer = {
 const noop = () => undefined;
 const client = { listThreadMessages: vi.fn() } as unknown as DesktopRuntimeClient;
 
-function Harness({ floating, send, runtimeClient = client }: {
+function Harness({ floating, send, runtimeClient = client, currentThread = thread, starterControls }: {
   floating: boolean; send: ChatConversationSurfaceModel['onSend']; runtimeClient?: DesktopRuntimeClient;
+  currentThread?: RuntimeThread | null; starterControls?: ReactNode;
 }) {
   const [draft, setDraft] = useState('');
   const [focus, setFocus] = useState(0);
@@ -124,10 +182,10 @@ function Harness({ floating, send, runtimeClient = client }: {
   return <RendererPluginTestHost slots={slots}>
     <button onClick={() => setFind(id => id + 1)}>Find in chat</button>
     <button onClick={() => setFocus(id => id + 1)}>Focus composer</button>
-    <ChatConversationSurface imageAttachmentRequest={null} workspaceMentionRequest={null} onImageAttachmentRequestConsumed={noop}
+    <ChatConversationSurface starterControls={starterControls} imageAttachmentRequest={null} workspaceMentionRequest={null} onImageAttachmentRequestConsumed={noop}
       onOpenWorkspaceFileContextMenu={noop} onWorkspaceMentionRequestConsumed={noop}
       model={{
-        workspaceSinglePane: floating, currentThread: thread, composerKey: thread.id, activeTurnId: null,
+        workspaceSinglePane: floating, currentThread, composerKey: currentThread?.id ?? 'new', activeTurnId: null,
         conversationOverviewVisibility: 'auto', config: null, contextCompacting: false, canClearContext: true,
         runtimeClient, draft, onDraftChange: setDraft, onSend: send,
         focusComposerRequest: focus, onFocusComposerRequestConsumed: () => setFocus(0),
