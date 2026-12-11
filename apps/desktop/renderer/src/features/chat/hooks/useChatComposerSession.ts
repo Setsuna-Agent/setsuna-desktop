@@ -117,10 +117,10 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
   const session = sessions.entries.get(targetIdentity)!;
   const sessionId = session.sessionId;
 
-  const persistedSessionsRef = useRef(sessions);
+  const committedSessionsRef = useRef(sessions);
   useEffect(() => {
-    const previous = persistedSessionsRef.current;
-    persistedSessionsRef.current = sessions;
+    const previous = committedSessionsRef.current;
+    committedSessionsRef.current = sessions;
     if (previous.windowKey !== windowKey) return;
     for (const [identity, entry] of sessions.entries) {
       const old = previous.entries.get(identity);
@@ -212,6 +212,12 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     };
   }, [sessionId, targetIdentity]);
 
+  const resolveNewChatDraftId = useCallback((projectId: string | null) => {
+    const slot = committedSessionsRef.current.entries.get(chatComposerTargetIdentity(null, projectId));
+    // Ordinary new chats restore the default draft. A first send still owns its text, attachments and lock.
+    return slot?.attachments.getSnapshot().sending ? crypto.randomUUID() : null;
+  }, []);
+
   const initializeNewThreadDraft = useCallback((projectId: string | null, draft: string, worktree?: WorkspaceWorktree) => {
     const sessionId = nextSessionIdRef.current++;
     const draftId = crypto.randomUUID();
@@ -269,6 +275,7 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     draftWorkspaceReferences: session.workspaceReferences,
     discardThread,
     initializeNewThreadDraft,
+    resolveNewChatDraftId,
     reset,
     setDraft,
   };

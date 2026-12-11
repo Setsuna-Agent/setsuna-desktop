@@ -6,8 +6,13 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatScreenshotShortcutHandlers } from '../../../../src/app/controller/chatScreenshotShortcuts.js';
+import { useDesktopNavigation } from '../../../../src/app/controller/useDesktopNavigation.js';
 import { ChatConversationSurface, type ChatConversationSurfaceModel } from '../../../../src/app/layout/ChatConversationSurface.js';
 import { ChatStarterWorkspace } from '../../../../src/features/chat/conversation/ChatStarterWorkspace.js';
+import { chatComposerTargetIdentity, useChatComposerSession } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
+import { useChatStarterLocation } from '../../../../src/features/chat/hooks/useChatStarterLocation.js';
+import { useChatSubmissionQueue } from '../../../../src/features/chat/hooks/useChatSubmissionQueue.js';
+import { useChatTurnActions } from '../../../../src/features/chat/hooks/useChatTurnActions.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
 
 beforeEach(() => {
@@ -15,6 +20,41 @@ beforeEach(() => {
   vi.stubGlobal('CSS', { highlights: new Map() });
 });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+
+it.each([false, true])('starts another conversation while its first send is creating a thread (floating: %s)', async (floating) => {
+  const user = userEvent.setup();
+  const first = { ...thread, id: 'first', messages: [], messageCount: 0 };
+  const second = { ...first, id: 'second' };
+  let finishCreation!: (value: RuntimeThread) => void;
+  const createThread = vi.fn<DesktopRuntimeClient['createThread']>()
+    .mockImplementationOnce(() => new Promise(resolve => { finishCreation = resolve; })).mockResolvedValueOnce(second);
+  const sendTurn = vi.fn<DesktopRuntimeClient['sendTurn']>().mockResolvedValue({ accepted: true, turnId: 'turn' });
+  const runtimeClient = { createThread, sendTurn, getThread: vi.fn().mockResolvedValue(first) } as unknown as DesktopRuntimeClient;
+  render(<NewChatHarness client={runtimeClient} floating={floating} />);
+  if (floating) await user.click(screen.getByRole('button', { name: '展开当前对话' }));
+  await user.click(screen.getByRole('textbox'));
+  await user.paste('你好');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(createThread).toHaveBeenCalledOnce());
+  expect(within(await screen.findByLabelText('对话消息')).getByText('你好')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'New chat' }));
+  expect(screen.queryByText('你好')).toBeNull();
+  await user.click(screen.getByRole('textbox'));
+  await user.paste('123');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(sendTurn).toHaveBeenCalledWith(second.id, expect.objectContaining({ input: '123' })));
+  await act(async () => { finishCreation(first); });
+  await waitFor(() => expect(sendTurn).toHaveBeenCalledWith(first.id, expect.objectContaining({ input: '你好' })));
+  const transcript = within(await screen.findByLabelText('对话消息'));
+  expect(transcript.getByText('123')).toBeTruthy();
+  expect(transcript.queryByText('你好')).toBeNull();
+
+  // The runtime can accept the first turn before its message reaches the reopened thread snapshot.
+  await user.click(screen.getByRole('button', { name: 'Open first conversation' }));
+  expect(await screen.findByText('你好')).toBeTruthy();
+  expect(screen.queryByText('123')).toBeNull();
+});
 
 it('keeps a dragged bubble closed and lets the next click resume and submit a new conversation draft', async () => {
   const user = userEvent.setup();
@@ -172,9 +212,37 @@ const slots: RendererOwnedSlotRenderer = {
 const noop = () => undefined;
 const client = { listThreadMessages: vi.fn() } as unknown as DesktopRuntimeClient;
 
-function Harness({ floating, send, runtimeClient = client, currentThread = thread, starterControls }: {
+function NewChatHarness({ client, floating: initialFloating }: { client: DesktopRuntimeClient; floating: boolean }) {
+  const [floating, setFloating] = useState(initialFloating);
+  const [currentThread, setCurrentThread] = useState<RuntimeThread | null>(null);
+  const [draftId, setNewThreadDraftId] = useState<string | null>(null);
+  const composer = useChatComposerSession(chatComposerTargetIdentity(currentThread?.id, null, draftId), client);
+  const navigation = useDesktopNavigation({
+    activeProjectId: null, activeView: 'chat', currentThread, client, projects: [], threadsByProjectId: new Map(),
+    resolveNewChatDraftId: composer.resolveNewChatDraftId, setNewThreadDraftId, setCurrentThread,
+    confirmDiscardProjectFile: async () => true, reloadThreads: async () => [], onError: noop,
+    setActiveView: noop, setActiveProjectId: noop, setProjects: noop, resetNewThreadWorkspacePanels: noop,
+    resetProjectWorkspaceState: noop, resetThreadWorkspacePanels: noop,
+  });
+  const actions = useChatTurnActions({
+    activeProjectId: null, activeTurnId: null, currentThread, client, composerKey: composer.composerKey,
+    draft: composer.draft, setDraft: composer.setDraft, setCurrentThread, setActiveTurnId: noop, setError: noop,
+    claimComposerForThread: (id) => { composer.claimForThread(id); setNewThreadDraftId(null); },
+    reloadThreads: async () => [], terminalTurnIdsRef: { current: new Set() },
+  });
+  const starter = useChatStarterLocation({ identity: composer.composerKey, draftLocation: composer.starterLocation,
+    canCreateWorktree: false, hasThread: Boolean(currentThread), onSend: actions.sendInput });
+  const send = useChatSubmissionQueue({ identity: composer.composerKey, draft: composer.draft, sendInput: starter.sendInput });
+  return <>
+    <button onClick={() => { void navigation.startCurrentThread().then(() => setFloating(false)); }}>New chat</button>
+    <button onClick={() => { void navigation.selectThread('first'); }}>Open first conversation</button>
+    <Harness floating={floating} currentThread={currentThread} send={send} runtimeClient={client} composer={composer} />
+  </>;
+}
+
+function Harness({ floating, send, runtimeClient = client, currentThread = thread, starterControls, composer }: {
   floating: boolean; send: ChatConversationSurfaceModel['onSend']; runtimeClient?: DesktopRuntimeClient;
-  currentThread?: RuntimeThread | null; starterControls?: ReactNode;
+  currentThread?: RuntimeThread | null; starterControls?: ReactNode; composer?: ReturnType<typeof useChatComposerSession>;
 }) {
   const [draft, setDraft] = useState('');
   const [focus, setFocus] = useState(0);
@@ -185,9 +253,9 @@ function Harness({ floating, send, runtimeClient = client, currentThread = threa
     <ChatConversationSurface starterControls={starterControls} imageAttachmentRequest={null} workspaceMentionRequest={null} onImageAttachmentRequestConsumed={noop}
       onOpenWorkspaceFileContextMenu={noop} onWorkspaceMentionRequestConsumed={noop}
       model={{
-        workspaceSinglePane: floating, currentThread, composerKey: currentThread?.id ?? 'new', activeTurnId: null,
+        workspaceSinglePane: floating, currentThread, composerKey: composer?.composerKey ?? currentThread?.id ?? 'new', activeTurnId: null,
         conversationOverviewVisibility: 'auto', config: null, contextCompacting: false, canClearContext: true,
-        runtimeClient, draft, onDraftChange: setDraft, onSend: send,
+        runtimeClient, draft: composer?.draft ?? draft, attachmentStore: composer?.attachmentStore, onDraftChange: composer?.setDraft ?? setDraft, onSend: send,
         focusComposerRequest: focus, onFocusComposerRequestConsumed: () => setFocus(0),
         findInChatRequest: find, onFindInChatRequestConsumed: () => setFind(0),
         plugins: [], skills: [], reviewError: null, reviewState: null, capabilitySelectionRequest: null,

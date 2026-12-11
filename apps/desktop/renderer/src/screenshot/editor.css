@@ -14,6 +14,7 @@ html, body { background: transparent; }
 body { user-select: none; }
 #stage { position: absolute; inset: 0; isolation: isolate; cursor: crosshair; touch-action: none; }
 #stage:focus { outline: none; }
+#stage.crop-locked { cursor: default; }
 #screen { display: block; pointer-events: none; }
 #selection {
   position: absolute;
@@ -47,6 +48,7 @@ body { user-select: none; }
   display: grid; place-items: center; transform: translate(-50%, -50%);
 }
 .handle::after { content: ""; width: 4px; height: 4px; background: white; border: 1px solid var(--accent); border-radius: 1px; }
+.crop-locked .handle { display: none; }
 [data-handle="nw"], [data-handle="w"], [data-handle="sw"] { left: 0; }
 [data-handle="n"], [data-handle="s"] { left: 50%; cursor: ns-resize; }
 [data-handle="ne"], [data-handle="e"], [data-handle="se"] { left: 100%; }

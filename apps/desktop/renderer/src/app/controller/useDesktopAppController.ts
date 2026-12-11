@@ -276,6 +276,7 @@ export function useDesktopAppController() {
     client,
     confirmDiscardProjectFile: projectWorkspace.fileDraft.confirmDiscardAllChanges,
     currentThread,
+    resolveNewChatDraftId: composerSession.resolveNewChatDraftId,
     onNewThreadProjectChange: composerSession.claimForProject,
     onError: toast.error,
     projects,

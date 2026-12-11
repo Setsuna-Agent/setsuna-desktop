@@ -40,6 +40,8 @@
 
 Composer state 由 `useChatComposerSession` 和专用 hooks 管理。应用运行期间，文字草稿、Skill ID 及其未裁剪文本引用范围、已选文件/目录的完整 entry 与引用范围、`chatAttachmentStore` 按 thread / new-thread-slot 独立保留，切换会话、新建会话或切换页面不会清空原草稿。选择空工作区、首次创建 runtime thread 时转移同一份草稿；目标已有文字或附件（包括上传中）时恢复目标草稿，并将来源草稿保留在原位置。恢复编辑器时按已保存的引用与范围重建槽位，未选择的 `@` 搜索文字保留为可编辑文本；发送时再把 Skill 范围换算到裁剪后的文本。附件上传和发送结果仍归原 session，成功发送只清理已提交附件，失败保留文字、Skill 引用和附件以便重试。`useChatAttachments` 只订阅附件状态，输入框卸载不再删除会话持有的附件；显式丢弃草稿或会话状态 owner 卸载时回收未发送资源。队列取回后的内容也按普通草稿保留。
 
+主界面和全屏小窗共用发送状态。点「新对话」通常恢复目标项目的默认草稿。如果它的首条消息还在发送，应用会打开独立草稿，允许立即发送下一条需求。临时气泡先属于发起发送的草稿，确定目标线程后跟随该线程，并通过 `clientId` 与持久消息或排队输入对账。重新打开线程时，已删除或已进入更早分页的消息不会再以临时气泡出现在末尾。
+
 Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 跟随具体 thread surface，Composer 则使用 `variant + composerKey`。首次发送把 new-thread slot claim 为新 thread 时，Composer Slot 不会因 threadId 出现而中途 remount。空白 starter 的可替换 Conversation 内容与宿主 Composer 是同级所有权；Conversation winner 即使完全替换默认内容，也不能让发送入口消失。
 
 主聊天的未发送文字、Skill 与文件/目录引用由 `session/chatDraftRecovery.ts` 跨重启保存，键包含 main 分配的窗口恢复槽位和 composer target。各窗口独立恢复，首次发送/工作区选择时迁移归属，发送清空或显式重置立即删除旧记录。共享 `shared/preferences/sessionStorage.ts` 合并 200 ms 内的写入，窗口隐藏、退出或 owner 卸载时刷新；按访问的会话单条读取，不扫描全部草稿。首版不持久化附件上传资源、文件编辑内容或侧边对话草稿。预填新对话使用 UUID，避免重启后序号复用覆盖旧草稿。

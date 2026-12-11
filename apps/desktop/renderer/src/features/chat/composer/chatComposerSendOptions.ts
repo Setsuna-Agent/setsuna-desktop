@@ -3,10 +3,13 @@ import {
   type RuntimeConfiguredModelReference,
   type RuntimeMessageAttachment,
   type RuntimeSkillReference,
+  type RuntimeThread,
 } from '@setsuna-desktop/contracts';
 
 export type ChatComposerSendOptions = {
   clientId?: string;
+  /** Renderer-only notification of the thread that will receive this submission. */
+  onThreadResolved?(thread: RuntimeThread): void;
   attachments?: RuntimeMessageAttachment[];
   goalMode?: boolean;
   modelSelection?: RuntimeConfiguredModelReference;

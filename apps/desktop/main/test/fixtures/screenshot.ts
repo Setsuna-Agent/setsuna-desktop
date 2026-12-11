@@ -33,9 +33,18 @@ function click(contents: WebContents, label: string, closesWindow = false) {
   // Return before dispatching an action that can destroy its renderer.
   return contents.executeJavaScript(`(() => {
     const button = document.querySelector(${selector});
-    if (!button || button.disabled) throw new Error('Unavailable action: ' + ${selector});
+    if (!button || button.disabled || button.hidden) throw new Error('Unavailable action: ' + ${selector});
     ${closesWindow ? 'setTimeout(() => button.click(), 0)' : 'button.click()'};
   })()`);
+}
+
+async function clickWithPointer(contents: WebContents, label: string) {
+  const selector = JSON.stringify('button[aria-label="' + label + '"]');
+  const point = await contents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => {
+    const { x, y, width, height } = document.querySelector(${selector}).getBoundingClientRect();
+    resolve([x + width / 2, y + height / 2]);
+  }))`);
+  await drag(contents, point, point);
 }
 
 async function press(contents: WebContents, key: string, windowsVirtualKeyCode: number) {
@@ -208,6 +217,54 @@ async function main() {
     assert.equal(await cancel.result, null);
     assert.deepEqual(visibilityAtCapture, [false, true]);
 
+    // This region includes the striped background and the unique cursor pixel, so a moved crop changes the PNG.
+    const editArea = { x: 720, y: 300, width: 600, height: 520 };
+    const edit = await open(false, editArea, false);
+    await click(edit.contents, 'Text');
+    await edit.stroke(32, 24, 32, 24);
+    await edit.contents.debugger.sendCommand('Input.insertText', { text: 'first\nsecond' });
+    // Clicking a tool must commit the text on blur and activate that same tool on release.
+    await clickWithPointer(edit.contents, 'Shapes');
+    await edit.stroke(16, 12, 240, 150);
+    // Select the second line of the text through the hollow rectangle drawn above it.
+    await edit.stroke(42, 86, 42, 86);
+    await press(edit.contents, 'Backspace', 8);
+    await edit.stroke(240, 110, 240, 110);
+    await click(edit.contents, 'Delete selected annotation');
+    // Even with all annotations deleted, dragging the background, an old handle or outside must keep this crop.
+    await edit.stroke(160, 130, 210, 150);
+    await edit.stroke(0, 260, 44, 260);
+    await edit.stroke(-60, 200, 80, 240);
+
+    await click(edit.contents, 'Arrow');
+    await edit.stroke(160, 100, 42, 100);
+    await click(edit.contents, 'Shapes');
+    await click(edit.contents, 'Solid fill');
+    await click(edit.contents, 'Color');
+    await click(edit.contents, '#337fd7');
+    await edit.stroke(100, 100, 200, 160);
+    await edit.stroke(60, 112, 60, 112);
+    await press(edit.contents, 'Delete', 46);
+    await click(edit.contents, 'Undo');
+    // Restoring the older arrow must leave the blue rectangle on top and draggable from their overlap.
+    await edit.stroke(130, 100, 220, 100);
+    await click(edit.contents, 'Undo');
+    await click(edit.contents, 'Redo');
+    await edit.stroke(60, 112, 60, 112);
+    await click(edit.contents, 'Delete selected annotation');
+    await edit.stroke(210, 100, 210, 100);
+    await click(edit.contents, 'Add to draft', true);
+    const editedResult = await edit.result;
+    assert.ok(editedResult?.ok);
+    const edited = nativeImage.createFromBuffer(Buffer.from(editedResult.data));
+    assert.deepEqual(edited.getSize(), { width: editArea.width, height: editArea.height });
+    const expected = fixture.crop(editArea).toBitmap();
+    const blue = Buffer.from([0xd7, 0x7f, 0x33, 255]);
+    for (let y = 100; y < 160; y++) {
+      expected.fill(blue, 4 * (y * editArea.width + 190), 4 * (y * editArea.width + 290));
+    }
+    assert.ok(edited.toBitmap().equals(expected), 'export the original crop with just the moved blue annotation and no selection outline');
+
     const saved = path.join(root, 'saved.png');
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: saved });
     windowState = 'overlapped';
@@ -216,11 +273,7 @@ async function main() {
     await click(save.contents, 'Shapes');
     await click(save.contents, 'Solid fill');
     await click(save.contents, 'Color');
-    const swatchPoint = await save.contents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => {
-      const { x, y, width, height } = document.querySelector('button[aria-label="#337fd7"]').getBoundingClientRect();
-      resolve([x + width / 2, y + height / 2]);
-    }))`);
-    await drag(save.contents, swatchPoint, swatchPoint);
+    await clickWithPointer(save.contents, '#337fd7');
     await save.stroke(80, 80, 320, 190, { transferCapture: true });
     await save.contents.executeJavaScript(`document.querySelector('[aria-label="Radius"]').focus()`);
     for (let step = 0; step < 4; step++) await press(save.contents, 'ArrowRight', 39);
@@ -235,6 +288,13 @@ async function main() {
 
     displays = [external, { ...display, bounds: { ...bounds, x: -bounds.width } }];
     const copy = await open(false, { ...upper, y: 80 }, false);
+    // A zero-area fill paints nothing, so the crop must still accept the resize and move below.
+    await click(copy.contents, 'Mosaic');
+    await copy.stroke(80, 60, 160, 60);
+    await click(copy.contents, 'Shapes');
+    await click(copy.contents, 'Solid fill');
+    await copy.stroke(160, 60, 160, 120);
+    await click(copy.contents, 'Select annotation');
     await copy.stroke(upper.width, upper.height / 2, upper.width + 20, upper.height / 2);
     await copy.stroke(280, 165, 259, 165);
     let copied = nativeImage.createEmpty();

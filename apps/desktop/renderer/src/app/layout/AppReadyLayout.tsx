@@ -226,7 +226,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       } else if (!currentThread && activeProjectId === location.projectId && newThreadDraftId === (location.draftId ?? null)) {
         await navigation.changeView('chat');
       } else if (location.projectId && runtime.projects.some((project) => project.id === location.projectId)) {
-        await navigation.startProjectThread(location.projectId, location.draftId);
+        await navigation.startProjectThread(location.projectId, location.draftId ?? null);
       } else {
         await navigation.startGlobalThread(() => location.draftId);
       }

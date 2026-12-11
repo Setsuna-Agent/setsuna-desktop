@@ -7,8 +7,8 @@ import { useBrowserBookmarks } from '../useBrowserBookmarks.js';
 import { useBrowserHistory } from '../useBrowserHistory.js';
 import type { BrowserPinnedPage } from './browserPinnedPages.js';
 import { useBrowserPinnedPages } from './useBrowserPinnedPages.js';
-import { BrowserQuickLinkIcon, useWebsiteFaviconLoader } from './BrowserQuickLinkIcon.js';
-import type { WebsiteFaviconLoader } from './websiteFaviconLoader.js';
+import { BrowserQuickLinkIcon } from './BrowserQuickLinkIcon.js';
+import { getWebsiteFaviconLoader, type WebsiteFaviconLoader } from './websiteFaviconLoader.js';
 import './quick-links.css';
 
 const maxRecentHistoryEntries = 20;
@@ -24,7 +24,7 @@ export function BrowserQuickLinks({ onNavigate, onError, getWebsiteFavicon, tran
   const history = useBrowserHistory();
   const recentPages = history.entries.slice(0, maxRecentHistoryEntries);
   const pins = useBrowserPinnedPages();
-  const faviconLoader = useWebsiteFaviconLoader(getWebsiteFavicon);
+  const faviconLoader = getWebsiteFavicon ? getWebsiteFaviconLoader(getWebsiteFavicon) : null;
   const pinnedUrls = useMemo(() => new Set(pins.pages.map((page) => page.url)), [pins.pages]);
   const bookmarkPages = useMemo(() => {
     const seen = new Set<string>();

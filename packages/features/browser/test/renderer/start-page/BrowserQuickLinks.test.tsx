@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BrowserQuickLinks } from '../../../src/renderer/start-page/BrowserQuickLinks.js';
 import { translateBrowserMessage, type BrowserTranslate } from '../../../src/renderer/messages.js';
@@ -8,8 +8,56 @@ import { BROWSER_HISTORY_STORAGE_KEY } from '../../../src/renderer/browserHistor
 import { LEGACY_BROWSER_BOOKMARKS_STORAGE_KEY } from '../../../src/renderer/browserBookmarks.js';
 import { readBrowserPinnedPages } from '../../../src/renderer/start-page/browserPinnedPages.js';
 
-afterEach(() => { cleanup(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 const translate: BrowserTranslate = (key) => translateBrowserMessage('en-US', key);
+
+it('shares site lookups across visits and retries a rejected image after the failure cooldown', async () => {
+  const waiting = new Set<() => void>();
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private notify: (entries: { isIntersecting: boolean }[]) => void) {}
+    enter = () => this.notify([{ isIntersecting: true }]);
+    observe() { waiting.add(this.enter); }
+    disconnect() { waiting.delete(this.enter); }
+  });
+  const showCards = () => act(() => { waiting.forEach(enter => enter()); });
+  window.localStorage.setItem(BROWSER_HISTORY_STORAGE_KEY, JSON.stringify([
+    { title: 'Inbox', url: 'https://mail.example/inbox', visitedAt: 1000 },
+  ]));
+  let finish!: (icon: string) => void;
+  const resolve = vi.fn(() => new Promise<string>(done => { finish = done; }));
+  const open = () => render(<BrowserQuickLinks getWebsiteFavicon={resolve} onNavigate={vi.fn()} onError={vi.fn()} translate={translate} />);
+
+  const first = open();
+  expect(resolve).not.toHaveBeenCalled();
+  showCards();
+  await waitFor(() => expect(resolve).toHaveBeenCalledExactlyOnceWith('https://mail.example/'));
+  first.unmount();
+  const second = open();
+  showCards();
+  await act(async () => { finish('data:image/png;base64,iVBORw=='); });
+  second.unmount();
+  const cached = open();
+  expect(waiting.size).toBe(0);
+  showCards();
+  expect(resolve).toHaveBeenCalledOnce();
+
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    // The host recognizes the PNG signature; the image element reports the truncated payload.
+    fireEvent.error(cached.getByRole('button', { name: 'Open Inbox' }).querySelector('img')!);
+    cached.unmount();
+    const coolingDown = open();
+    showCards();
+    expect(resolve).toHaveBeenCalledOnce();
+    coolingDown.unmount();
+    vi.setSystemTime(Date.now() + 60_000);
+    open();
+    showCards();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    const recovered = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=';
+    await act(async () => { finish(recovered); });
+  } finally { vi.useRealTimers(); }
+});
 
 it('opens real history and bookmarks, pins either source and unpins without deleting source data', () => {
   window.localStorage.setItem(BROWSER_HISTORY_STORAGE_KEY, JSON.stringify([{ title: 'Example', url: 'https://example.com/', visitedAt: 1000 }]));

@@ -23,6 +23,7 @@ type DesktopNavigationOptions = {
   client: DesktopRuntimeClient;
   confirmDiscardProjectFile: () => Promise<boolean>;
   currentThread: RuntimeThread | null;
+  resolveNewChatDraftId?: (projectId: string | null) => string | null;
   onNewThreadProjectChange?: (projectId: string | null) => void;
   onError: (message: string) => void;
   projects: WorkspaceProject[];
@@ -48,6 +49,7 @@ export function useDesktopNavigation({
   client,
   confirmDiscardProjectFile,
   currentThread,
+  resolveNewChatDraftId,
   onNewThreadProjectChange,
   onError,
   projects,
@@ -154,6 +156,11 @@ export function useDesktopNavigation({
 
   // New-chat entry points restore draft slots, including browser tabs referenced
   // by the draft. Panel ownership transfers when the first thread is created.
+  const selectDraft = useCallback((projectId: string | null, draft?: string | null | (() => string | null | void)) => {
+    const requested = typeof draft === 'function' ? draft() ?? null : draft;
+    setNewThreadDraftId?.(requested === undefined ? resolveNewChatDraftId?.(projectId) ?? null : requested);
+  }, [resolveNewChatDraftId, setNewThreadDraftId]);
+
   const startCurrentThread = useCallback(async () => {
     const isLatest = navigationRequests.begin();
     if (!await confirmDiscardProjectFile() || !isLatest()) return;
@@ -167,21 +174,20 @@ export function useDesktopNavigation({
     setProjectActionMenuId(null);
     if (currentWorkspaceId !== projectId) resetProjectWorkspaceState();
     setActiveProjectId(projectId);
-    setNewThreadDraftId?.(null);
+    selectDraft(projectId);
     setCurrentThread(null);
     if (projectId) {
       expandProject(projectId);
     } else {
       setSessionsCollapsed(false);
     }
-  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, projects, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId, threadsByProjectId]);
+  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, projects, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread, threadsByProjectId]);
 
   const startGlobalThread = useCallback(async (prepareDraft?: () => string | null | void): Promise<boolean> => {
     const isLatest = navigationRequests.begin();
     if (!await confirmDiscardProjectFile() || !isLatest()) return false;
     // Prepare the unsent destination before exposing it; persistence belongs to first send.
-    const draftId = prepareDraft?.() ?? null;
-    setNewThreadDraftId?.(draftId);
+    selectDraft(null, prepareDraft);
     setActiveView('chat');
     setSessionsCollapsed(false);
     setThreadActionMenuId(null);
@@ -190,24 +196,23 @@ export function useDesktopNavigation({
     setActiveProjectId(null);
     setCurrentThread(null);
     return true;
-  }, [confirmDiscardProjectFile, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId]);
+  }, [confirmDiscardProjectFile, navigationRequests, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread]);
 
   const startProjectThread = useCallback(
-    async (projectId: string, draft: string | (() => string) | null = null) => {
+    async (projectId: string, draft?: string | (() => string) | null) => {
       const isLatest = navigationRequests.begin();
       if (!await confirmDiscardProjectFile() || !isLatest()) return false;
-      const draftId = typeof draft === 'function' ? draft() : draft;
+      selectDraft(projectId, draft);
       setActiveView('chat');
       setThreadActionMenuId(null);
       setProjectActionMenuId(null);
       if (projectId !== currentWorkspaceId) resetProjectWorkspaceState();
       setActiveProjectId(projectId);
-      setNewThreadDraftId?.(draftId);
       expandProject(projectId);
       setCurrentThread(null);
       return true;
     },
-    [confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId],
+    [confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread],
   );
 
   const selectThreadInView = useCallback(
