@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { platform as hostPlatform } from 'node:os';
 import path from 'node:path';
@@ -61,6 +62,16 @@ async function main() {
   const display = { ...screen.getDisplayMatching(owner.getBounds()), bounds, workArea, scaleFactor: 2 };
   const external = { ...display, id: display.id + 1, scaleFactor: 1 };
   let displays = [display];
+  // Synthetic display geometry and events should change together.
+  const displayEvents = new EventEmitter();
+  screen.on = (event, listener) => {
+    displayEvents.on(event, listener);
+    return screen;
+  };
+  screen.off = (event, listener) => {
+    displayEvents.off(event, listener);
+    return screen;
+  };
   screen.getDisplayMatching = () => display;
   screen.getAllDisplays = () => displays;
   screen.getDisplayNearestPoint = () => displays[0];
@@ -346,6 +357,13 @@ async function main() {
     assert.equal(await cancelled.result, null);
     assert.equal(keys.size, 0, 'ordinary C and Escape must be returned to the foreground app');
     assert.ok(visible, 'cancelling selection restores the hidden owner');
+    const interrupted = await startPicker(true);
+    displayEvents.emit('display-metrics-changed', {}, display, ['bounds']);
+    assert.equal(await interrupted.result, null);
+    assert.ok(interrupted.picker.isDestroyed(), 'a display change closes the picker');
+    assert.equal(keys.size, 0, 'a display change releases the picker shortcuts');
+    assert.ok(visible, 'a display change restores the hidden owner');
+
     captureFailure = true;
     assert.deepEqual(await captureScreenshot(owner, true, 'en-US'), { ok: false, error: mac
       ? 'Allow screen recording for Setsuna Desktop in System Settings, then try again.' : 'Display disconnected' });
