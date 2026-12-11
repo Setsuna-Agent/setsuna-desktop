@@ -40,6 +40,7 @@ export function ContentFindBar({
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (inputRef.current?.closest('[hidden], [inert], [aria-hidden="true"]')) return;
       // Several panes can keep find open; Escape belongs to the focused pane.
       const focusedBar = document.querySelector('[data-content-find-bar]:focus-within');
       if (focusedBar && !focusedBar.contains(inputRef.current)) return;

@@ -167,7 +167,8 @@ export const MessageItem = memo(function MessageItem({
   const hasAttachments = Boolean(message.attachments?.length);
   const canEdit = !steered && !message.threadMessage && message.inputKind !== 'goal' && message.inputKind !== 'subagent_task';
   return (
-    <article data-message-id={chatDisplayItemRenderKey(item)} className={['chat-bubble-item', 'chat-bubble-item--user', selectionMode ? 'chat-bubble-item--selecting' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')}>
+    <article data-message-id={chatDisplayItemRenderKey(item)} data-pending={pending || undefined}
+      className={['chat-bubble-item', 'chat-bubble-item--user', selectionMode ? 'chat-bubble-item--selecting' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')}>
       {selectionMode && onToggleSelection ? <MessageSelectionControl disabled={selectionDisabled} checked={selected} label={t('chat.selection.selectMessage')} onChange={(checked) => onToggleSelection(item.id, checked)} /> : null}
       <div className="chat-user-turn">
         <MessageBubble

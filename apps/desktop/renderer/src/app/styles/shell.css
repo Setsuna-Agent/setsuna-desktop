@@ -750,13 +750,11 @@ body.desktop-terminal-resizing {
   }
 }
 
-/* Only explicit maximize hides the conversation; restore works at every window width.
-   Keep the chat mounted so returning preserves its draft and conversation state. */
+/* Maximizing gives the workspace the full track. Its conversation floats above it. */
 .desktop-agent-page--workspace-focused .app-workbench {
   grid-template-columns: 0 0 minmax(0, 1fr);
 }
 
-.desktop-agent-page--workspace-focused .desktop-chat-panel:not(.desktop-chat-panel--side),
 .desktop-agent-page--workspace-focused .app-topbar__right,
 .desktop-agent-page--workspace-focused .desktop-workspace-panel__resize-handle {
   visibility: hidden;

@@ -4,7 +4,11 @@ const screenshotRequest = 'setsuna:chat-screenshot';
 
 function activeWorkspace() {
   const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-workspace]'))
-    .filter(workspace => !workspace.closest('[hidden], [inert], [aria-hidden="true"]'));
+    .filter(workspace => {
+      // A minimized dock still owns captures forwarded from the active workspace's browser.
+      const owner = workspace.closest('[data-chat-screenshot-owner]') ?? workspace;
+      return !owner.closest('[hidden], [inert], [aria-hidden="true"]');
+    });
   return visible.find(workspace => workspace.dataset.chatWorkspace === 'main') ?? visible[0];
 }
 

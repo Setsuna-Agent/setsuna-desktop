@@ -89,6 +89,7 @@ export function ChatRouteAdapter({
   workspaceMaxWidth,
   workspaceMinWidth,
   workspacePanels,
+  workspaceSinglePane,
   workspaceWidth,
 }: ChatRouteAdapterProps) {
   const { t } = useI18n();
@@ -207,6 +208,7 @@ export function ChatRouteAdapter({
     return result;
   };
   const conversation: ChatConversationSurfaceModel = {
+    workspaceSinglePane,
     conversationInfo,
     composerHeader,
     presentation,

@@ -35,7 +35,8 @@ export function ChatSelectionBar({
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       const panel = barRef.current?.closest('main');
-      if (!panel || (event.target instanceof Element && event.target !== document.body && !panel.contains(event.target))) return;
+      if (!panel || panel.closest('[hidden], [inert], [aria-hidden="true"]')) return;
+      if (event.target instanceof Element && event.target !== document.body && !panel.contains(event.target)) return;
       // Nested controls and find own Escape before the conversation selection does.
       if (document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"], [role="listbox"], .sd-popover[data-state="open"]')
         || panel.querySelector('[role="search"]')) return;

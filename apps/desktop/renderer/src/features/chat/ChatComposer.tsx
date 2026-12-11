@@ -143,6 +143,7 @@ export function ChatComposer({
   skills,
   plugins = EMPTY_PLUGINS,
   sideConversation = false,
+  compact = false,
   starter = false,
   submissionPending = false,
   placeholder,
@@ -189,6 +190,7 @@ export function ChatComposer({
   skills: RuntimeSkillSummary[];
   plugins?: RuntimePluginSummary[];
   sideConversation?: boolean;
+  compact?: boolean;
   starter?: boolean;
   submissionPending?: boolean;
   placeholder?: string;
@@ -753,7 +755,7 @@ export function ChatComposer({
         }}
       />
       <ChatComposerOverlays
-        anchor="composer"
+        {...(compact ? { anchor: 'caret', editorRef: senderRef } as const : { anchor: 'composer' } as const)}
         mentionMenu={{
           activeIndex: commandController.activeMentionIndex,
           items: commandController.mentionItems,
@@ -806,10 +808,10 @@ export function ChatComposer({
         leadingAction={messenger ? <ChatComposerCommandButton iconSize={18}
           active={commandController.slashMenuOpen} disabled={submitting || queuedTurnEdit.retrieving}
           onOpen={openSlashMenu} /> : undefined}
-        placeholder={placeholder ?? t(messenger ? 'chat.composer.messagePlaceholder'
+        placeholder={placeholder ?? t(messenger || compact ? 'chat.composer.messagePlaceholder'
           : commandController.canMentionProjectDesigns ? 'chat.composer.projectDesignPlaceholder'
             : projectConversation ? 'chat.composer.projectPlaceholder' : 'chat.composer.placeholder')}
-        autoSize={{ minRows: messenger ? 1 : 2, maxRows: 6 }}
+        autoSize={{ minRows: messenger || compact ? 1 : 2, maxRows: 6 }}
         onBlur={commandController.handleComposerBlur}
         onChange={handleChange}
         onFocus={commandController.handleComposerFocus}

@@ -61,6 +61,7 @@ import { RendererOwnedSingleSlot } from '../../kernel/renderer-plugins/RendererK
 
 export function ChatWorkspace({
   readOnly = false,
+  compact = false,
   allowAgentMentions = true,
   conversationInfo,
   composerHeader,
@@ -121,6 +122,7 @@ export function ChatWorkspace({
   variant = 'main',
 }: {
   readOnly?: boolean;
+  compact?: boolean;
   allowAgentMentions?: boolean;
   conversationInfo?: ReactNode;
   composerHeader?: ReactNode;
@@ -252,7 +254,7 @@ export function ChatWorkspace({
     async (value, options) => {
       // 发送消息代表用户重新关注最新进度；同时恢复 sticky，后续流式内容会持续贴底。
       scrollToBottomRef.current?.();
-      if (!starterPresentation) beginStarterTransition();
+      if (!compact && !starterPresentation) beginStarterTransition();
       try {
         const sent = await sendInput(value, options);
         if (!sent) cancelStarterTransition();
@@ -262,7 +264,7 @@ export function ChatWorkspace({
         throw error;
       }
     },
-    [beginStarterTransition, cancelStarterTransition, sendInput, starterPresentation],
+    [beginStarterTransition, cancelStarterTransition, compact, sendInput, starterPresentation],
   );
   const surfaceInstanceId = `${variant}:${currentThread?.id ?? activeProject?.id ?? 'new'}`;
   const composerSurfaceInstanceId = `${variant}:${composerKey}`;
@@ -275,6 +277,7 @@ export function ChatWorkspace({
         renderDefault: () => (
           <ChatComposer
             header={composerHeader}
+            compact={compact}
             presentation={presentation}
             key={composerKey}
             preferenceKey={composerKey}
@@ -336,7 +339,7 @@ export function ChatWorkspace({
       <div className="chat-main-workspace">
         <div className={conversationClassName} ref={conversationRef}>
           {showEmptyStarter ? (
-            <div className="chat-messages chat-messages--starter">
+            <div className="chat-messages chat-messages--starter" data-compact-starter={compact && !starterPresentation && !messenger || undefined}>
               <div className="chat-content-frame" ref={setContentNode}>
                 <ChatStarter
                   key={starterKey}

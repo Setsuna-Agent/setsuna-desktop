@@ -17,7 +17,8 @@ import type {
 } from '@setsuna-desktop/contracts';
 import type { ReviewTarget } from '@setsuna-desktop/feature-review/contracts';
 import type { ChatThinkingSelection, ChatTurnNavigationRequest } from '@setsuna-desktop/renderer-contracts/chat';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { WorkspaceChatDock } from './workspace/WorkspaceChatDock.js';
 import type { ChatAttachmentStore } from '../../features/chat/composer/chatAttachmentStore.js';
 import type { ChatComposerSendOptions } from '../../features/chat/composer/chatComposerSendOptions.js';
 import { ChatWorkspace } from '../../features/chat/ChatWorkspace.js';
@@ -41,6 +42,7 @@ import type {
 } from '../types.js';
 
 export type ChatConversationSurfaceModel = Readonly<{
+  workspaceSinglePane: boolean;
   conversationInfo?: ReactNode;
   composerHeader?: ReactNode;
   presentation?: ChatPresentation;
@@ -122,8 +124,14 @@ export function ChatConversationSurface({
   starterControls?: ReactNode;
   workspaceMentionRequest: ChatWorkspaceMentionRequest | null;
 }>) {
-  return (
-    <MarkdownNavigationProvider
+  const { focusComposerRequest, findInChatRequest, capabilitySelectionRequest } = model;
+  const revealRequests = useMemo(() => [
+    focusComposerRequest, findInChatRequest, imageAttachmentRequest?.requestId,
+    workspaceMentionRequest?.requestId, capabilitySelectionRequest?.requestId,
+  ], [focusComposerRequest, findInChatRequest, imageAttachmentRequest, workspaceMentionRequest, capabilitySelectionRequest]);
+  return <WorkspaceChatDock floating={model.workspaceSinglePane} title={model.currentThread?.title} projectName={model.activeWorkspace?.name}
+    running={Boolean(model.activeTurnId)} revealRequests={revealRequests}>
+    {({ visible, focusOnReveal, placeStarterControls }) => <MarkdownNavigationProvider
       onOpenInAppBrowser={model.onOpenBrowser}
       onOpenWebLink={model.onOpenMarkdownWebLink}
       workspaceRoot={model.activeWorkspace?.path}
@@ -134,6 +142,7 @@ export function ChatConversationSurface({
       onSearchWorkspaceEntries={model.onSearchProjectEntries}
     >
       <ChatWorkspace
+        compact={model.workspaceSinglePane}
         conversationInfo={model.conversationInfo}
         composerHeader={model.composerHeader}
         presentation={model.presentation}
@@ -147,28 +156,28 @@ export function ChatConversationSurface({
         attachmentStore={model.attachmentStore}
         config={model.config}
         contextCompacting={model.contextCompacting}
-        conversationOverviewVisibility={model.conversationOverviewVisibility}
+        conversationOverviewVisibility={model.workspaceSinglePane ? 'hidden' : model.conversationOverviewVisibility}
         currentThread={model.currentThread}
         draft={model.draft}
         draftSkillReferences={model.draftSkillReferences}
         draftSendIntent={model.draftSendIntent}
         retrievingQueuedInput={model.retrievingQueuedInput}
         draftWorkspaceReferences={model.draftWorkspaceReferences}
-        focusComposerOnReveal
-        focusComposerRequest={model.focusComposerRequest}
-        findInChatRequest={model.findInChatRequest}
+        focusComposerOnReveal={focusOnReveal}
+        focusComposerRequest={visible ? focusComposerRequest : 0}
+        findInChatRequest={visible ? findInChatRequest : 0}
         onFindInChatRequestConsumed={model.onFindInChatRequestConsumed}
-        imageAttachmentRequest={imageAttachmentRequest}
+        imageAttachmentRequest={visible ? imageAttachmentRequest : null}
         plugins={model.plugins}
         queuedTurnActions={model.queuedTurnActions}
         reviewControls={reviewControls}
-        starterControls={starterControls}
+        starterControls={placeStarterControls(starterControls)}
         starterPresentation={model.starterPresentation}
         reviewError={model.reviewError}
         reviewState={model.reviewState}
-        capabilitySelectionRequest={model.capabilitySelectionRequest}
+        capabilitySelectionRequest={visible ? capabilitySelectionRequest : null}
         skills={model.skills}
-        workspaceMentionRequest={workspaceMentionRequest}
+        workspaceMentionRequest={visible ? workspaceMentionRequest : null}
         onAccessModeChange={model.onAccessModeChange}
         onAnswerApproval={model.onAnswerApproval}
         onCancelActiveTurn={model.onCancelActiveTurn}
@@ -191,6 +200,6 @@ export function ChatConversationSurface({
         onStartThreadReview={model.onStartThreadReview}
         onWorkspaceMentionRequestConsumed={onWorkspaceMentionRequestConsumed}
       />
-    </MarkdownNavigationProvider>
-  );
+    </MarkdownNavigationProvider>}
+  </WorkspaceChatDock>;
 }

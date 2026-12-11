@@ -1,0 +1,148 @@
+@import './workspace-chat-card.css';
+
+.workspace-chat-dock,
+.workspace-chat-dock__panel {
+  display: contents;
+}
+
+.workspace-chat-dock[data-state] {
+  --dock-x: 100%;
+  --dock-y: 100%;
+  --dock-padding: 14px;
+  --chat-content-inline-padding: 12px;
+  --chat-composer-bottom-inset: 12px;
+  position: relative;
+  z-index: 20;
+  display: block;
+  grid-area: content / workspace;
+  place-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  margin: 16px;
+  /* The empty space between the chat and the workspace stays interactive. */
+  pointer-events: none;
+}
+
+.workspace-chat-dock[data-state] > :is(.workspace-chat-dock__launcher, .workspace-chat-dock__panel) {
+  position: absolute;
+  left: var(--dock-x);
+  top: var(--dock-y);
+  translate: calc(0% - var(--dock-x)) calc(0% - var(--dock-y));
+  pointer-events: auto;
+}
+
+.workspace-chat-dock[data-state] .workspace-chat-dock__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--dock-width, 392px));
+  height: var(--dock-height, 580px);
+  max-height: 100%;
+  border-radius: var(--app-radius-chat);
+  background: var(--app-surface-overlay);
+  box-shadow: var(--app-shadow-hairline), var(--app-shadow-toolbar), 0 12px 36px rgb(0 0 0 / 12%);
+  transform-origin: var(--dock-x) var(--dock-y);
+}
+
+.workspace-chat-dock[data-state='closed'] .workspace-chat-dock__panel {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+
+.workspace-chat-dock__activity {
+  flex: none;
+  color: var(--app-primary);
+}
+
+.workspace-chat-dock__launcher.sd-icon-button {
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--app-radius-full);
+  color: var(--app-primary-text);
+  background: var(--app-primary);
+  box-shadow: var(--app-shadow-raised);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.workspace-chat-dock__launcher.sd-icon-button:is(:hover, :active) {
+  color: var(--app-primary-text);
+  background: var(--app-primary-hover);
+}
+
+.workspace-chat-dock__launcher > .workspace-chat-dock__activity {
+  position: absolute;
+  inset: -4px;
+  width: auto;
+  height: auto;
+  border: 2px solid color-mix(in srgb, var(--app-primary) 24%, transparent);
+  border-top-color: var(--app-primary);
+  border-right-color: var(--app-primary);
+  pointer-events: none;
+}
+
+/* Electron guests receive their own native pointer stream when the drag crosses them. */
+body:has(.workspace-chat-dock[data-gesture]) webview { pointer-events: none; }
+
+.workspace-chat-dock[data-gesture='move'] :is(.workspace-chat-dock__launcher, .workspace-chat-dock__header) {
+  cursor: grabbing;
+}
+
+.workspace-chat-dock__resize {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+
+  &[data-edge*='n'] { top: -3px; }
+  &[data-edge*='s'] { bottom: -3px; }
+  &[data-edge*='w'] { left: -3px; }
+  &[data-edge*='e'] { right: -3px; }
+  &:is([data-edge='n'], [data-edge='s']) { inset-inline: 7px; height: 6px; cursor: ns-resize; }
+  &:is([data-edge='e'], [data-edge='w']) { inset-block: 7px; width: 6px; cursor: ew-resize; }
+  &:is([data-edge='nw'], [data-edge='se']) { width: 10px; height: 10px; cursor: nwse-resize; }
+  &:is([data-edge='ne'], [data-edge='sw']) { width: 10px; height: 10px; cursor: nesw-resize; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-chat-dock[data-state] {
+    --dock-snap: 200ms var(--app-ease-out);
+  }
+
+  .workspace-chat-dock[data-gesture] {
+    --dock-snap: 0s;
+  }
+
+  .workspace-chat-dock[data-state] .workspace-chat-dock__panel {
+    transition: left var(--dock-snap), top var(--dock-snap), translate var(--dock-snap),
+      transform 180ms var(--app-ease-out), opacity 140ms ease, visibility 0s;
+  }
+
+  .workspace-chat-dock[data-state='closed'] .workspace-chat-dock__panel {
+    transition: opacity 120ms ease, transform 160ms var(--app-ease-out), visibility 0s 160ms;
+  }
+
+  .workspace-chat-dock__launcher.sd-icon-button {
+    transition: left var(--dock-snap), top var(--dock-snap), translate var(--dock-snap), background-color 140ms ease;
+  }
+
+  .workspace-chat-dock__launcher > svg {
+    animation: workspace-chat-launch 200ms var(--app-ease-out);
+  }
+
+  .workspace-chat-dock[data-state='open'] .chat-bubble-item[data-pending] .chat-user-bubble {
+    animation: workspace-chat-send 200ms var(--app-ease-out);
+  }
+}
+
+@keyframes workspace-chat-launch {
+  from { opacity: 0; transform: scale(0.8); }
+}
+
+@keyframes workspace-chat-send {
+  from { opacity: 0.45; translate: 0 8px; }
+}

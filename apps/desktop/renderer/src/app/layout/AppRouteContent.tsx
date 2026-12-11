@@ -88,6 +88,7 @@ export type AppRouteContentProps = Readonly<{
   onWorkspaceResizeStart(event: ReactPointerEvent<HTMLButtonElement>): void;
   workspaceMaxWidth: number;
   workspaceMinWidth: number;
+  workspaceSinglePane: boolean;
   workspaceWidth: number;
 }>;
 

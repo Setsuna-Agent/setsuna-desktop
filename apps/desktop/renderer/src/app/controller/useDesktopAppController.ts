@@ -486,6 +486,7 @@ export function useDesktopAppController() {
     workspaceMaxWidth,
     workspaceMaximized,
     workspaceMinWidth,
+    workspaceSinglePane,
     workspacePanels: { ...workspacePanels, ...filePanelActions },
     workspaceWidth,
   };
