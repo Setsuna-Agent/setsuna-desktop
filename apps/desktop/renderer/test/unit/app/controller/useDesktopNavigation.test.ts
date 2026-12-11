@@ -14,7 +14,10 @@ import { useChatTurnActions } from '../../../../src/features/chat/hooks/useChatT
 import { desktopWorkspaceBrowserPanelInstances, useDesktopWorkspacePanelSession } from '../../../../src/features/workspace/hooks/useDesktopWorkspacePanelSession.js';
 import { addPanelToSlotState, createBrowserPanel } from '../../../../src/features/workspace/model.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const automationThread: RuntimeThread = {
   id: 'automation', featureId: 'automation', title: 'New automation', archived: false,
@@ -466,7 +469,7 @@ it('changes a new chat project without opening a conversation or losing its draf
   expect(confirmDiscardProjectFile).toHaveBeenCalledTimes(4);
 });
 
-it('toggles project lists independently without navigating or disturbing the current workspace', () => {
+it('restores independent project folds after reload without navigating away from the current workspace', () => {
   const currentThread: RuntimeThread = {
     id: 'thread_a', projectId: 'project_a', title: 'Current conversation',
     createdAt: '', updatedAt: '', archived: false, messageCount: 0,
@@ -479,12 +482,12 @@ it('toggles project lists independently without navigating or disturbing the cur
   const getThread = vi.fn(async () => otherThread);
   const confirmDiscardProjectFile = vi.fn(async () => true);
   const resetProjectWorkspaceState = vi.fn();
-  const { result } = renderHook(() => {
+  const mountNavigation = (initialProjects = projects) => renderHook((availableProjects) => {
     const [activeProjectId, setActiveProjectId] = useState<string | null>('project_a');
     const [thread, setCurrentThread] = useState<RuntimeThread | null>(currentThread);
     const navigation = useDesktopNavigation({
       activeProjectId, setActiveProjectId, currentThread: thread, setCurrentThread,
-      projects, setProjects: vi.fn(), activeView: 'chat', setActiveView: vi.fn(),
+      projects: availableProjects, setProjects: vi.fn(), activeView: 'chat', setActiveView: vi.fn(),
       client: { getThread } as unknown as DesktopRuntimeClient,
       confirmDiscardProjectFile, onError: vi.fn(),
       threadsByProjectId: new Map([['project_a', [currentThread]], ['project_b', [otherThread]]]),
@@ -492,7 +495,8 @@ it('toggles project lists independently without navigating or disturbing the cur
       resetNewThreadWorkspacePanels: vi.fn(), resetThreadWorkspacePanels: vi.fn(),
     });
     return { navigation, activeProjectId, thread };
-  });
+  }, { initialProps: initialProjects });
+  const { result, unmount } = mountNavigation();
 
   act(() => result.current.navigation.expandProject('project_a'));
   for (const project of projects) {
@@ -507,6 +511,16 @@ it('toggles project lists independently without navigating or disturbing the cur
   expect(getThread).not.toHaveBeenCalled();
   expect(confirmDiscardProjectFile).not.toHaveBeenCalled();
   expect(resetProjectWorkspaceState).not.toHaveBeenCalled();
+
+  unmount();
+  const restored = mountNavigation([]);
+  restored.rerender(projects);
+  expect(restored.result.current.navigation.collapsedProjectIds).toEqual(new Set(['project_a']));
+  expect(restored.result.current.thread).toBe(currentThread);
+
+  act(() => restored.result.current.navigation.expandProject('project_a'));
+  restored.unmount();
+  expect(mountNavigation().result.current.navigation.collapsedProjectIds.size).toBe(0);
 });
 
 it.each([false, true])('starts a new chat from a restored thread when its project exists: %s', async (projectExists) => {

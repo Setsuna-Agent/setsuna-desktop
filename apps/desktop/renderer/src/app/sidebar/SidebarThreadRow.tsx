@@ -1,9 +1,10 @@
 import { Button, PinActionIcon } from '@setsuna-desktop/renderer-ui';
 import type { RuntimeThreadSummary, WorkspaceProject } from '@setsuna-desktop/contracts';
-import { Archive, ArrowDown, ArrowUp, LoaderCircle, MessageSquareMore, ShieldQuestion } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, LoaderCircle, MessageSquare, MessageSquareMore, ShieldQuestion } from 'lucide-react';
 import { useContext, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ActionTooltip } from '../../shared/ui/primitives.js';
+import { ProjectIcon } from '../../shared/ui/ProjectIcon.js';
 import { SidebarThreadMenu } from './SidebarThreadMenu.js';
 import { sidebarMenuAnchorRect, SidebarMenuOpenContext } from './SidebarMenuContext.js';
 import type { ThreadMenuState } from '../thread-menu/useThreadMenu.js';
@@ -40,7 +41,7 @@ export function SidebarThreadRow({
   thread: RuntimeThreadSummary;
   reorder?: SidebarReorder;
   reorderId?: string;
-  variant: 'global' | 'project' | 'pinned';
+  variant: 'global' | 'project' | 'pinned' | 'recent';
   onArchive: (thread: RuntimeThreadSummary) => void;
   onOpenInNewWindow: (threadId: string) => void;
   onRename: (thread: RuntimeThreadSummary) => void;
@@ -158,6 +159,11 @@ export function SidebarThreadRow({
           onClick={() => onSelect(thread.id)}
           onKeyDown={handleSelectKeyDown}
         >
+          {variant === 'recent' ? (
+            <span className="desktop-agent-session__icon" aria-hidden="true">
+              {project || thread.projectId ? <ProjectIcon icon={project?.icon} size={16} /> : <MessageSquare size={16} />}
+            </span>
+          ) : null}
           <SidebarThreadTitle hovered={hovered && !hoverDisabled} title={thread.title} />
           <SidebarThreadWorktreeBadge thread={thread} />
         </Button>

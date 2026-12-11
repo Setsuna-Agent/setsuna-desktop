@@ -77,13 +77,14 @@ export function RecentSidebarThreadList({ globalThreads, threadsByProjectId, pro
     [globalThreads, pinnedThreadIds, projects, threadsByProjectId],
   );
   if (!threads.length) return <div className="desktop-agent-sidebar__empty">{t('sidebar.emptyGlobalChats')}</div>;
-  return <SidebarThreadRows {...rowProps} variant="global" threads={threads}
+  return <SidebarThreadRows {...rowProps} variant="recent" threads={threads}
     projectsById={projectsById} pinnedThreadIds={pinnedThreadIds} scrollRoot={scrollRoot} />;
 }
 
 function SidebarThreadRows({
   menuThreadId, project, projectsById, pinnedThreadIds, runningThreadId, selectedThreadId, threads, variant, reorder, scrollRoot, ...actions
-}: GroupThreadListProps & {
+}: Omit<GroupThreadListProps, 'variant'> & {
+  variant: GroupThreadListProps['variant'] | 'recent';
   projectsById?: ReadonlyMap<string, WorkspaceProject>;
   pinnedThreadIds?: ReadonlySet<string>;
   reorder?: SidebarReorder;
