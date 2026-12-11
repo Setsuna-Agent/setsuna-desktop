@@ -4,6 +4,7 @@ import { ipcMain, net, type IpcMainInvokeEvent, type WebContents } from 'electro
 import {
   REVIEW_IPC_CHANNELS,
   reviewModelSelectionCodec,
+  type DesktopReviewCheckoutSource,
   type DesktopReviewCommitInput,
   type ReviewCommitMessageGenerator,
   type ReviewFilePreviewRegistry,
@@ -213,9 +214,18 @@ export function registerReviewIpc(scope: FeatureScope, dependencies: ReviewIpcDe
     const input = inputRecord(value);
     return unstageReviewFiles(String(input.workspaceRoot ?? ''), normalizeFilePathList(input.filePaths));
   });
-  registerScopedIpcHandler(scope, REVIEW_IPC_CHANNELS.checkoutBranch, (_event, value) => {
+  registerScopedIpcHandler(scope, REVIEW_IPC_CHANNELS.checkoutBranch, (event, value) => {
+    if (!dependencies.rendererSender.isAllowed(event.sender.id)) throw new Error('Desktop renderer is unavailable.');
     const input = inputRecord(value);
-    return checkoutReviewBranch(String(input.workspaceRoot ?? ''), String(input.branchName ?? ''));
+    let stashFrom: DesktopReviewCheckoutSource | undefined;
+    if (input.stashFrom !== undefined) {
+      const { branch, head } = inputRecord(input.stashFrom);
+      if ((branch !== null && typeof branch !== 'string') || typeof head !== 'string') {
+        throw new Error('Invalid source checkout for stash.');
+      }
+      stashFrom = { branch, head };
+    }
+    return checkoutReviewBranch(String(input.workspaceRoot ?? ''), String(input.branchName ?? ''), { stashFrom });
   });
   registerScopedIpcHandler(scope, REVIEW_IPC_CHANNELS.createBranch, (_event, value) => {
     const input = inputRecord(value);

@@ -1,8 +1,8 @@
-import type { WorkspaceProject, WorkspaceWorktree } from '@setsuna-desktop/contracts';
+import { workspacePathName, type WorkspaceProject, type WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { ToastNotice, Button, Dropdown, Popover, TextField } from '@setsuna-desktop/renderer-ui';
 import { Check, Laptop, Plus, Search, Split, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { useI18n } from '../../../shared/i18n/I18nProvider.js';
+import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
 import { ProjectIcon } from '../../../shared/ui/ProjectIcon.js';
 import type { ChatStarterLocationChoice } from '../session/chatDraftRecovery.js';
 
@@ -100,6 +100,8 @@ export function ChatStarterWorkspace({ activeProject, projects, children, locati
 function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, onOpen, onChange }: ChatStarterLocationSelection) {
   const { t } = useI18n();
   const selectedKey = typeof value === 'string' ? value : value.id;
+  const label = typeof value === 'string'
+    ? t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local') : worktreeLabel(value, t);
   return <Dropdown
     disabled={disabled}
     placement="topLeft"
@@ -116,20 +118,22 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
     }, ...(worktrees.length ? [
       { type: 'divider' as const },
       ...worktrees.map((worktree) => ({
-        key: worktree.id, label: worktreeLabel(worktree), icon: <Split size={14} />, tooltip: worktree.path,
+        key: worktree.id, label: worktreeLabel(worktree, t), icon: <Split size={14} />, tooltip: worktree.path,
         onClick: () => onChange(worktree),
       })),
     ] : [])] }}
   >
     <Button variant="ghost" className="sd-picker-trigger" disabled={disabled} aria-label={t('chat.starter.location')}
-      title={typeof value === 'string' ? undefined : value.path}>
+      aria-description={label} title={typeof value === 'string' ? undefined : `${label}\n${value.path}`}>
       {value === 'local' ? <Laptop size={14} aria-hidden="true" /> : <Split size={14} aria-hidden="true" />}
-      <span>{typeof value === 'string' ? t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local') : worktreeLabel(value)}</span>
+      <span>{label}</span>
     </Button>
   </Dropdown>;
 }
 
-function worktreeLabel(worktree: WorkspaceWorktree): string {
-  const directory = worktree.gitRoot.split(/[\\/]/u).at(-1);
-  return worktree.branch ?? `${worktree.head.slice(0, 7)} · ${directory}`;
+function worktreeLabel(worktree: WorkspaceWorktree, t: Translate): string {
+  return worktree.branch ?? t('chat.starter.detachedWorktree', {
+    commit: worktree.head.slice(0, 7),
+    name: workspacePathName(worktree.gitRoot),
+  });
 }

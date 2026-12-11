@@ -82,9 +82,9 @@ export const reviewPreloadFeature = definePreloadFeature<ReviewPreloadBridgeCont
         REVIEW_IPC_CHANNELS.unstageFiles,
         { workspaceRoot, filePaths },
       ),
-      checkoutBranch: (workspaceRoot, branchName) => ipcRenderer.invoke(
+      checkoutBranch: (workspaceRoot, branchName, options) => ipcRenderer.invoke(
         REVIEW_IPC_CHANNELS.checkoutBranch,
-        { workspaceRoot, branchName },
+        { workspaceRoot, branchName, stashFrom: options?.stashFrom },
       ),
       createBranch: (workspaceRoot, branchName, options) => ipcRenderer.invoke(
         REVIEW_IPC_CHANNELS.createBranch,

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ConfirmationProvider } from '@setsuna-desktop/renderer-ui';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { DesktopReviewBridge, DesktopReviewState } from '../../src/contracts/index.js';
+import type { DesktopReviewBridge, DesktopReviewCheckoutResult, DesktopReviewState } from '../../src/contracts/index.js';
 import { ConversationGitControls } from '../../src/renderer/ConversationGitControls.js';
 import { ReviewRendererTestHost } from './review-renderer-test-host.js';
 
@@ -16,15 +17,24 @@ const state: DesktopReviewState = {
     name, current: name === 'main', remote: false, uncommittedFiles: 0,
   })),
 };
+const checkedOut = (currentBranch = state.currentBranch): DesktopReviewCheckoutResult => ({
+  status: 'checked-out', state: { ...state, currentBranch },
+});
+const checkoutSource = { branch: 'main', head: 'a'.repeat(40) };
 
-function surface(checkoutBranch: DesktopReviewBridge['checkoutBranch'], onRefresh: () => void, root = '/repo', isWorktree = false) {
-  return <ReviewRendererTestHost bridge={{ checkoutBranch } as DesktopReviewBridge}>
+function surface(checkoutBranch: DesktopReviewBridge['checkoutBranch'], onRefresh: () => void, options: {
+  root?: string;
+  isWorktree?: boolean;
+  reviewState?: DesktopReviewState;
+} = {}) {
+  const { root = '/repo', isWorktree = false, reviewState = state } = options;
+  return <ConfirmationProvider><ReviewRendererTestHost bridge={{ checkoutBranch } as DesktopReviewBridge}>
     <ConversationGitControls variant="compact"
       activeProject={{ id: root, name: 'Project', path: root, createdAt: '', updatedAt: '' }}
-      reviewState={{ ...state, workspaceRoot: root, gitRoot: root, isWorktree }} reviewError={null}
+      reviewState={{ ...reviewState, workspaceRoot: root, gitRoot: root, isWorktree }} reviewError={null}
       reviewLoading={false} onReviewRefresh={onRefresh}
     />
-  </ReviewRendererTestHost>;
+  </ReviewRendererTestHost></ConfirmationProvider>;
 }
 
 it('closes the branch picker when entering a worktree and cannot issue a checkout there', async () => {
@@ -33,7 +43,7 @@ it('closes the branch picker when entering a worktree and cannot issue a checkou
   const view = render(surface(checkout, refresh));
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   await screen.findByRole('textbox', { name: '搜索分支' });
-  view.rerender(surface(checkout, refresh, '/worktree', true));
+  view.rerender(surface(checkout, refresh, { root: '/worktree', isWorktree: true }));
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   expect(screen.queryByRole('textbox', { name: '搜索分支' })).toBeNull();
   expect(checkout).not.toHaveBeenCalled();
@@ -41,15 +51,15 @@ it('closes the branch picker when entering a worktree and cannot issue a checkou
 });
 
 it('searches branches and checks out the chosen branch, preserving Git errors for a retry', async () => {
-  const checkout = vi.fn().mockRejectedValueOnce(new Error('Your local changes would be overwritten by checkout'))
-    .mockResolvedValueOnce({ ...state, currentBranch: 'feature/search' });
+  const checkout = vi.fn().mockRejectedValueOnce(new Error('Git could not lock HEAD'))
+    .mockResolvedValueOnce(checkedOut('feature/search'));
   const refresh = vi.fn();
   render(surface(checkout, refresh));
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   fireEvent.change(await screen.findByRole('textbox', { name: '搜索分支' }), { target: { value: 'SEARCH' } });
   expect(screen.queryByRole('button', { name: 'fix/login' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'feature/search' }));
-  expect((await screen.findByRole('alert')).textContent).toContain('Your local changes would be overwritten');
+  expect((await screen.findByRole('alert')).textContent).toContain('Git could not lock HEAD');
   expect(checkout).toHaveBeenCalledExactlyOnceWith('/repo', 'feature/search');
   expect(refresh).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'feature/search' }));
@@ -57,22 +67,82 @@ it('searches branches and checks out the chosen branch, preserving Git errors fo
   expect(screen.queryByRole('textbox', { name: '搜索分支' })).toBeNull();
 });
 
+it('leaves local changes alone on cancel and sends the confirmed checkout source when stashing', async () => {
+  const user = userEvent.setup();
+  const checkout = vi.fn<DesktopReviewBridge['checkoutBranch']>()
+    .mockResolvedValueOnce({ status: 'stash-required', source: checkoutSource })
+    .mockResolvedValueOnce({ status: 'stash-required', source: checkoutSource })
+    .mockResolvedValueOnce(checkedOut('feature/search'));
+  const refresh = vi.fn();
+  render(surface(checkout, refresh));
+  const selectBranch = async () => {
+    await user.click(screen.getByRole('button', { name: '分支: main' }));
+    await user.click(await screen.findByRole('button', { name: 'feature/search' }));
+    return screen.findByRole('dialog', { name: '本地有未提交的改动' });
+  };
+  const prompt = await selectBranch();
+  expect(checkout).toHaveBeenCalledExactlyOnceWith('/repo', 'feature/search');
+  await user.click(within(prompt).getByRole('button', { name: '取消' }));
+  expect(checkout).toHaveBeenCalledOnce();
+  expect(refresh).not.toHaveBeenCalled();
+
+  await user.click(within(await selectBranch()).getByRole('button', { name: '暂存并切换' }));
+  expect(checkout).toHaveBeenNthCalledWith(3, '/repo', 'feature/search', { stashFrom: checkoutSource });
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+});
+
+it('cancels a pending stash confirmation when the workspace changes', async () => {
+  const user = userEvent.setup();
+  const checkout = vi.fn<DesktopReviewBridge['checkoutBranch']>()
+    .mockResolvedValueOnce({ status: 'stash-required', source: checkoutSource });
+  const refresh = vi.fn();
+  const view = render(surface(checkout, refresh));
+  await user.click(screen.getByRole('button', { name: '分支: main' }));
+  await user.click(await screen.findByRole('button', { name: 'fix/login' }));
+  await screen.findByRole('dialog', { name: '本地有未提交的改动' });
+  view.rerender(surface(checkout, refresh, { root: '/other' }));
+  expect(screen.queryByRole('dialog', { name: '本地有未提交的改动' })).toBeNull();
+  expect(checkout).toHaveBeenCalledExactlyOnceWith('/repo', 'fix/login');
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it('only dispatches checkout after a worktree releases the branch', async () => {
+  const user = userEvent.setup();
+  const checkout = vi.fn().mockResolvedValue(checkedOut());
+  const refresh = vi.fn();
+  const branch = { name: 'main', current: false, remote: false, uncommittedFiles: 0 };
+  const detachedState = { ...state, currentBranch: null, detachedHead: '025e632', branches: [branch] };
+  const occupiedState = { ...detachedState, branches: [{ ...branch, otherWorktreePath: '/other-worktree' }] };
+  const view = render(surface(checkout, refresh, { reviewState: occupiedState }));
+
+  await user.click(screen.getByRole('button', { name: /^分支:/u }));
+  const occupiedBranch = await screen.findByRole('button', { name: 'main' });
+  await user.click(occupiedBranch);
+  await user.keyboard('{Enter}');
+  expect(checkout).not.toHaveBeenCalled();
+
+  view.rerender(surface(checkout, refresh, { reviewState: detachedState }));
+  await user.click(screen.getByRole('button', { name: 'main' }));
+  expect(checkout).toHaveBeenCalledExactlyOnceWith('/repo', 'main');
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+});
+
 it('does not refresh the previous repository when checkout finishes after a project switch', async () => {
-  let finish!: (value: DesktopReviewState) => void;
-  const checkout = vi.fn(() => new Promise<DesktopReviewState>((resolve) => { finish = resolve; }));
+  let finish!: (value: DesktopReviewCheckoutResult) => void;
+  const checkout = vi.fn(() => new Promise<DesktopReviewCheckoutResult>((resolve) => { finish = resolve; }));
   const refreshOld = vi.fn();
   const refreshNew = vi.fn();
   const view = render(surface(checkout, refreshOld));
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   fireEvent.click(await screen.findByRole('button', { name: 'fix/login' }));
-  view.rerender(surface(checkout, refreshNew, '/other'));
-  await act(async () => finish(state));
+  view.rerender(surface(checkout, refreshNew, { root: '/other' }));
+  await act(async () => finish(checkedOut()));
   expect(refreshOld).not.toHaveBeenCalled();
   expect(refreshNew).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '分支: main' }));
   fireEvent.click(await screen.findByRole('button', { name: 'feature/search' }));
   expect(checkout).toHaveBeenLastCalledWith('/other', 'feature/search');
-  await act(async () => finish(state));
+  await act(async () => finish(checkedOut()));
   expect(refreshNew).toHaveBeenCalledOnce();
 });
 
