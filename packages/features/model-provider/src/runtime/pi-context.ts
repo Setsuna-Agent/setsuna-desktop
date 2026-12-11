@@ -183,12 +183,15 @@ export function toPiContext(
 ): Context {
   const messages: Message[] = [];
   const replayToolCallIds = new Map<string, string>();
+  const replayedCheckpointIds = new Set<string>();
 
-  for (const message of request.messages) {
+  for (const source of request.messages) {
+    const message = request.projectReplayImages?.(source, replayedCheckpointIds) ?? source;
     if (message.visibility === 'transcript') continue;
     if (message.role === 'system' || message.role === 'developer') continue;
     const nativeCompaction = toPiNativeCompactionMessage(message, replayContext);
     if (nativeCompaction) {
+      replayedCheckpointIds.add(message.id);
       messages.push(nativeCompaction);
       continue;
     }

@@ -9,9 +9,11 @@ import {
   type RuntimeMessageAttachment,
   type RuntimeImageCompression,
 } from '@setsuna-desktop/contracts';
+import { createHash } from 'node:crypto';
 import type { GeneratedImageReader } from '../../ports/generated-image-store.js';
 import type { ModelClient, ModelCompactionRequest } from '../../ports/model-client.js';
 import { modelErrorDetails } from './model-error-details.js';
+import { ModelImageReferences } from './model-image-references.js';
 import { ModelImageTransport } from './model-image-transport.js';
 
 const IMAGE_INPUT_FALLBACK_MESSAGE = [
@@ -36,27 +38,28 @@ export class ImageAssetResolvingModelClient implements ModelClient {
   ) {}
 
   async *stream(request: ModelRequest) {
-    const preparedRequest = prepareRequestAfterImageFallback(request);
-    let resolvedRequest = await this.resolveRequest(preparedRequest);
+    const input = prepareRequestAfterImageFallback(request);
+    let resolved = await this.resolveRequest(input);
     let emitted = false;
     for (;;) {
       try {
-        for await (const event of this.inner.stream(resolvedRequest)) {
+        for await (const event of this.inner.stream(resolved.request)) {
           emitted = true;
           yield event;
         }
         return;
       } catch (error) {
-        if (!emitted && this.retryOriginalImages(preparedRequest, resolvedRequest, error)) {
-          resolvedRequest = await this.resolveRequest(preparedRequest);
+        if (!emitted && this.retryOriginalImages(input, resolved.usedWebp, error)) {
+          resolved = await this.resolveRequest(input);
           continue;
         }
         if (emitted || request.usageContext?.source === 'compaction'
-          || !hasModelVisibleImages(resolvedRequest.messages) || !isRejectedImageInputError(error)) throw error;
+          || !modelImageCount(resolved.request.messages) || !isRejectedImageInputError(error)) throw error;
         // Main-turn requests carry a step snapshot. Emit a deterministic disclosure instead of
         // relying on the fallback model to remember to mention the rejected visual inspection.
         if (request.stepSnapshot) yield { type: 'text_delta' as const, text: IMAGE_INPUT_FALLBACK_NOTICE };
-        yield* this.inner.stream(withoutModelVisibleImages(resolvedRequest));
+        // Build from the input so the text-only retry also drops the temporary image references.
+        yield* this.inner.stream(withoutModelVisibleImages(input));
         return;
       }
     }
@@ -66,14 +69,14 @@ export class ImageAssetResolvingModelClient implements ModelClient {
     if (!this.inner.compactConversation) {
       return { kind: 'unsupported' as const };
     }
-    const preparedRequest = prepareRequestAfterImageFallback(request);
-    let resolvedRequest = await this.resolveRequest(preparedRequest);
+    const input = prepareRequestAfterImageFallback(request);
+    let resolved = await this.resolveRequest(input, true);
     for (;;) {
       try {
-        return await this.inner.compactConversation(resolvedRequest);
+        return resolved.references.bind(await this.inner.compactConversation(resolved.request));
       } catch (error) {
-        if (this.retryOriginalImages(preparedRequest, resolvedRequest, error)) {
-          resolvedRequest = await this.resolveRequest(preparedRequest);
+        if (this.retryOriginalImages(input, resolved.usedWebp, error)) {
+          resolved = await this.resolveRequest(input, true);
           continue;
         }
         // A checkpoint replaces history. Never make it authoritative after silently removing evidence.
@@ -82,17 +85,16 @@ export class ImageAssetResolvingModelClient implements ModelClient {
     }
   }
 
-  private async resolveRequest<T extends ModelRequest | ModelCompactionRequest>(request: T): Promise<T> {
+  private async resolveRequest<T extends ModelRequest | ModelCompactionRequest>(request: T, captureCompaction = false) {
     const started = performance.now();
     const snapshot = 'stepSnapshot' in request ? request.stepSnapshot : undefined;
-    const record = (phase: string) => {
+    const imageCount = modelImageCount(request.messages);
+    const record = (phase: string, count = imageCount) => {
       try {
         this.options.reportDiagnostic?.({
           phase, threadId: snapshot?.threadId ?? request.sessionId, turnId: snapshot?.turnId,
           stepSeq: snapshot?.threadLastSeq, providerId: request.providerId, model: request.model,
-          elapsedMs: Math.round(performance.now() - started), messageCount: request.messages.length,
-          imageCount: request.messages.reduce((count, message) => count
-            + (message.attachments?.filter(isModelVisibleImage).length ?? 0), 0),
+          elapsedMs: Math.round(performance.now() - started), messageCount: request.messages.length, imageCount: count,
         });
       } catch { /* Diagnostics cannot interrupt image preparation. */ }
     };
@@ -100,25 +102,24 @@ export class ImageAssetResolvingModelClient implements ModelClient {
     try {
       // Read once per sampling request so all its images use the same level, while
       // later tool steps pick up saved changes without restarting the runtime.
-      const compression = !hasModelVisibleImages(request.messages) || this.originalImageProviders.has(imageProviderKey(request))
+      const compression = imageCount === 0 || this.originalImageProviders.has(imageProviderKey(request))
         ? 'original' : normalizeRuntimeImageCompression(await this.options.getImageCompression?.());
-      const messages = await this.resolveMessages(request.messages, request.signal, compression);
-      record('images.ready');
-      return { ...request, messages };
+      const references = new ModelImageReferences(captureCompaction);
+      const { messages, usedWebp } = await this.resolveMessages(request.messages, request.signal, compression,
+        imageCount, captureCompaction, references);
+      record('images.ready', modelImageCount(messages));
+      const projectReplayImages = references.projection;
+      return { request: { ...request, messages, ...(projectReplayImages ? { projectReplayImages } : {}) }, usedWebp, references };
     } catch (error) {
       record('images.failed');
       throw error;
     }
   }
 
-  private retryOriginalImages(request: ModelRequest | ModelCompactionRequest, resolved: ModelRequest | ModelCompactionRequest, error: unknown): boolean {
-    if (request.signal?.aborted || this.originalImageProviders.has(imageProviderKey(request))) return false;
+  private retryOriginalImages(request: ModelRequest | ModelCompactionRequest, usedWebp: boolean, error: unknown): boolean {
+    if (!usedWebp || request.signal?.aborted || this.originalImageProviders.has(imageProviderKey(request))) return false;
     const details = modelErrorDetails(error).toLowerCase();
     if (!details.includes('webp') || !/unsupported|not supported|does not support|not allowed|invalid.*(?:format|mime|media.type)/u.test(details)) return false;
-    const changed = resolved.messages.some((message, index) => message.attachments?.some((attachment, attachmentIndex) => (
-      attachment.type === 'image/webp' && request.messages[index]?.attachments?.[attachmentIndex]?.type === 'image/png'
-    )));
-    if (!changed) return false;
     // Some compatible endpoints accept fewer formats than their protocol. Retry
     // only explicit format rejection, preserving the complete original image.
     this.originalImageProviders.add(imageProviderKey(request));
@@ -126,45 +127,65 @@ export class ImageAssetResolvingModelClient implements ModelClient {
     return true;
   }
 
-  private async resolveMessages(messages: RuntimeMessage[], signal: AbortSignal | undefined, compression: RuntimeImageCompression): Promise<RuntimeMessage[]> {
+  private async resolveMessages(messages: RuntimeMessage[], signal: AbortSignal | undefined, compression: RuntimeImageCompression,
+    imageCount: number, captureCompaction: boolean, references: ModelImageReferences) {
     const resolved: RuntimeMessage[] = [];
+    // Assign references in encounter order. An appended image must never change an
+    // earlier provider message, or that part of the prompt cache becomes unusable.
+    const toolImageNotes: RuntimeMessage[] = [];
+    let usedWebp = false;
     // Decode at most one history image per request at a time. A long screenshot
     // history must not allocate every full-resolution pixel buffer concurrently.
     for (const message of messages) {
       signal?.throwIfAborted();
-      if (message.visibility === 'transcript' || !message.attachments?.some(needsImagePreparation)) {
+      if (imageCount || captureCompaction) references.restore(message);
+      // Tool replies to a parallel call batch must stay together on the wire.
+      if (toolImageNotes.length && message.visibility !== 'transcript' && (message.role === 'user' || message.role === 'assistant')) {
+        resolved.push(...toolImageNotes.splice(0));
+      }
+      const inputAttachments = modelInputAttachments(message);
+      if (!inputAttachments?.length) {
         resolved.push(message);
         continue;
       }
+      const compareImages = imageCount > 1 || captureCompaction || references.hasSeenImages;
       const attachments: RuntimeMessageAttachment[] = [];
-      for (const attachment of message.attachments) {
+      const slots = [];
+      const fallbackCopies = new Map<RuntimeMessageAttachment, string>();
+      for (const attachment of inputAttachments) {
         signal?.throwIfAborted();
-        attachments.push(await this.resolveAttachment(attachment, compression));
+        const source = needsModelAssetResolution(attachment)
+          ? await this.imageStore.read(attachment.assetId)
+          : inlineImageData(attachment, compareImages, compression);
+        const digest = compareImages && source?.data ? createHash('sha256').update(source.data).digest('hex') : undefined;
+        if (!source) {
+          attachments.push(attachment);
+          continue;
+        }
+        const slot = references.next(digest);
+        slots.push(slot);
+        if (slot.duplicate) continue;
+        const inline = 'inline' in source ? source.inline : undefined;
+        if (!source.data) {
+          attachments.push(inline ?? attachment);
+          continue;
+        }
+        const data = Buffer.isBuffer(source.data) ? source.data : Buffer.from(source.data);
+        const image = await this.imageTransport.prepare(data, source.type, compression, digest);
+        usedWebp ||= image.type === 'image/webp' && source.type !== image.type;
+        const prepared = inline && image.data === data ? inline : {
+          id: attachment.id, name: attachment.name, type: image.type, size: image.data.byteLength,
+          modelVisible: true, url: `data:${image.type};base64,${image.data.toString('base64')}`,
+        };
+        attachments.push(prepared);
+        if (digest) references.capture(prepared.url, slot.number, digest);
+        if (slot.from) fallbackCopies.set(prepared, slot.from.checkpointId);
       }
-      resolved.push({ ...message, attachments });
+      resolved.push(references.annotate(message, attachments, slots, fallbackCopies, toolImageNotes));
     }
     signal?.throwIfAborted();
-    return resolved;
-  }
-
-  private async resolveAttachment(attachment: RuntimeMessageAttachment, compression: RuntimeImageCompression): Promise<RuntimeMessageAttachment> {
-    if (!needsImagePreparation(attachment)) return attachment;
-    if (compression === 'original' && isRuntimeInlineMessageAttachment(attachment)) return attachment;
-    const asset = needsModelAssetResolution(attachment)
-      ? await this.imageStore.read(attachment.assetId)
-      : inlinePngData(attachment);
-    if (!asset) return attachment;
-    const data = Buffer.isBuffer(asset.data) ? asset.data : Buffer.from(asset.data);
-    const image = await this.imageTransport.prepare(data, asset.type, compression);
-    if (isRuntimeInlineMessageAttachment(attachment) && image.data === data) return attachment;
-    return {
-      id: attachment.id,
-      name: attachment.name,
-      type: image.type,
-      size: image.data.byteLength,
-      modelVisible: true,
-      url: `data:${image.type};base64,${image.data.toString('base64')}`,
-    };
+    resolved.push(...toolImageNotes);
+    return { messages: resolved, usedWebp };
   }
 }
 
@@ -172,17 +193,21 @@ function imageProviderKey(request: ModelRequest | ModelCompactionRequest): strin
   return JSON.stringify([request.providerId, request.model]);
 }
 
-function needsImagePreparation(attachment: RuntimeMessageAttachment): boolean {
-  return needsModelAssetResolution(attachment)
-    || (isRuntimeInlineMessageAttachment(attachment)
-      && attachment.modelVisible !== false && attachment.type === 'image/png');
-}
-
-function inlinePngData(attachment: RuntimeMessageAttachment): { data: Buffer; type: string } | null {
-  if (!isRuntimeInlineMessageAttachment(attachment)) return null;
-  const prefix = 'data:image/png;base64,';
-  if (!attachment.url.startsWith(prefix)) return null;
-  return { data: Buffer.from(attachment.url.slice(prefix.length), 'base64'), type: attachment.type };
+function inlineImageData(attachment: RuntimeMessageAttachment, compareImages: boolean, compression: RuntimeImageCompression) {
+  if (!isRuntimeInlineMessageAttachment(attachment) || !isModelVisibleImage(attachment)) return null;
+  const match = /^data:(image\/[^;,\s]+);base64,([a-z\d+/\s]+(?:=\s*){0,2})$/iu.exec(attachment.url);
+  if (!match?.[1] || !match[2]) return null;
+  const type = match[1].toLowerCase();
+  const encoded = match[2].replace(/\s/gu, '');
+  if (!encoded) return null;
+  // Legacy MIME data URLs allow case variation and folded Base64; providers need a single line.
+  const prefix = `data:${type};base64,`;
+  const inline = type === attachment.type && attachment.url.startsWith(prefix) && encoded === match[2]
+    ? attachment : { ...attachment, type, url: prefix + encoded };
+  // A lone inline original needs the same label as in later requests, but no decoded copy.
+  const needsBytes = compareImages || (compression !== 'original' && type === 'image/png');
+  const data = needsBytes ? Buffer.from(encoded, 'base64') : undefined;
+  return { inline, type, data: data?.length ? data : undefined };
 }
 
 function withoutModelVisibleImages<T extends ModelRequest | ModelCompactionRequest>(request: T): T {
@@ -275,12 +300,18 @@ function stripImageFallbackNotices(content: string): string {
     .replace(/\n{3,}/g, '\n\n');
 }
 
-function hasModelVisibleImages(messages: RuntimeMessage[]): boolean {
-  return messages.some((message) => message.attachments?.some(isModelVisibleImage));
+function modelInputAttachments(message: RuntimeMessage) {
+  if (message.visibility === 'transcript') return;
+  if (message.role === 'user' || (message.role === 'tool' && message.toolCallId)) return message.attachments;
+}
+
+function modelImageCount(messages: RuntimeMessage[]): number {
+  return messages.reduce((count, message) => count + (modelInputAttachments(message)?.filter(isModelVisibleImage).length ?? 0), 0);
 }
 
 function isModelVisibleImage(attachment: RuntimeMessageAttachment): boolean {
-  return attachment.type.startsWith('image/') && attachment.modelVisible !== false;
+  return /^image\//iu.test(attachment.type) && (isRuntimeGeneratedMessageAttachment(attachment)
+    ? attachment.modelVisible === true : attachment.modelVisible !== false);
 }
 
 function isRejectedImageInputError(error: unknown): boolean {
