@@ -26,6 +26,8 @@ AgentLoop / Review / Vision / Thread title / Memory
 
 `model-provider` 是 required runtime/renderer Feature。Runtime factory 先创建 `BindableModelClient`，Feature 激活完成后把 sampling capability 绑定进去；激活失败不会退回旧协议栈。
 
+图片输入降级由 `ImageAssetResolvingModelClient` 在实际请求边界处理：仅当供应商尚未输出、请求未取消且明确拒绝图片输入时，才以纯文本重试。主对话的拒图状态仅保存在当前执行轮次的内存中，并按供应商和模型隔离；同轮后续工具步骤继续降级，换轮次或模型后重新发送图片。历史回复、引用的报错及持久化的提示文字都不参与降级判断，也不改写原始消息和附件。原生压缩与摘要压缩始终保留图片证据，拒图时向上层报告失败，不生成缺失图片证据的检查点。
+
 ## Feature 所有权
 
 ### Contracts
