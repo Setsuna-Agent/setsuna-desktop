@@ -108,6 +108,11 @@
   -webkit-app-region: drag;
 }
 
+/* 设置页保留后台聊天面板的宽度，顶栏只为实际显示的工作区工具栏预留空间。 */
+.app-topbar:has(> .app-topbar__workspace:empty) {
+  --app-workspace-track-width: 0px;
+}
+
 .app-topbar__brand,
 .app-topbar__nav,
 .app-topbar__right,

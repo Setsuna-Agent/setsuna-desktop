@@ -94,7 +94,7 @@ export function SidebarProjectRow({
   const unpinnedThreads = projectThreads.filter((thread) => !pinnedThreadIds.has(thread.id));
   const isActiveProject = project.id === activeProjectId;
   const isForceExpandedProject = forceExpandedProjectIds.has(project.id);
-  const isProjectCollapsed = collapsedProjectIds.has(project.id) && !isForceExpandedProject;
+  const isProjectCollapsed = collapsedProjectIds.has(project.id);
   const showEmptyProject = projectThreads.length === 0 && (isForceExpandedProject || isActiveProject);
   const shouldShowChildren = !isProjectCollapsed && (unpinnedThreads.length > 0 || showEmptyProject);
 

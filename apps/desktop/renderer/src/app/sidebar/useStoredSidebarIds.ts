@@ -7,9 +7,18 @@ import { readBrowserStorageValue, writeBrowserStorageValue } from '../../shared/
 const emptyIds = (): readonly string[] => [];
 
 export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, defaultIds: () => Iterable<string> = emptyIds) {
+  const toast = useToast();
+  return useSidebarIdPreference(storageKey, saveError, toast.error, defaultIds);
+}
+
+export function useSidebarIdPreference(
+  storageKey: string,
+  saveError: MessageKey,
+  onError: (message: string) => void,
+  defaultIds: () => Iterable<string> = emptyIds,
+) {
   const [ids, setIds] = useState(() => readStoredSidebarIds(storageKey, defaultIds));
   const { t } = useI18n();
-  const toast = useToast();
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === storageKey || event.key === null) setIds(readStoredSidebarIds(storageKey, defaultIds));
@@ -18,18 +27,24 @@ export function useStoredSidebarIds(storageKey: string, saveError: MessageKey, d
     return () => window.removeEventListener('storage', sync);
   }, [defaultIds, storageKey]);
 
-  const toggle = useCallback((id: string) => {
+  const updateMembership = useCallback((id: string, present?: boolean) => {
     // Read the latest stored IDs in case another window's storage event is still pending.
     const current = readStoredSidebarIds(storageKey, defaultIds);
-    const next = current.has(id) ? new Set([...current].filter((item) => item !== id)) : new Set([id, ...current]);
+    const wasPresent = current.has(id);
+    const shouldBePresent = present ?? !wasPresent;
+    if (wasPresent === shouldBePresent) return true;
+    const next = shouldBePresent ? new Set([id, ...current]) : new Set([...current].filter((item) => item !== id));
     if (!writeBrowserStorageValue(storageKey, JSON.stringify([...next]))) {
-      toast.error(t(saveError));
-      return;
+      onError(t(saveError));
+      return false;
     }
     setIds(next);
-  }, [defaultIds, saveError, storageKey, t, toast]);
+    return true;
+  }, [defaultIds, onError, saveError, storageKey, t]);
 
-  return { ids, toggle };
+  const toggle = useCallback((id: string) => updateMembership(id), [updateMembership]);
+  const remove = useCallback((id: string) => updateMembership(id, false), [updateMembership]);
+  return { ids, toggle, remove };
 }
 
 export function readStoredSidebarIds(storageKey: string, defaultIds: () => Iterable<string> = emptyIds): Set<string> {

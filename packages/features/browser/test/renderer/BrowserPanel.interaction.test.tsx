@@ -216,6 +216,27 @@ describe('BrowserPanel interactions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Extensions' })).toBeNull());
   });
 
+  it('runs a pinned extension from the extensions menu when its shortcut does not fit', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(614);
+    const extensions = ['a', 'b', 'c', 'd', 'e'].map((letter) => ({
+      ...newTabExtension, id: letter.repeat(32), name: `Extension ${letter}`, newTabUrl: null, hasPopup: true,
+    }));
+    const pinnedIds = extensions.map((extension) => extension.id);
+    const overflow = extensions[extensions.length - 1]!;
+    const openExtension = vi.fn(async () => true);
+    window.localStorage.setItem(BROWSER_EXTENSION_PINS_KEY, JSON.stringify(pinnedIds));
+    browserBridge = createBrowserBridge({ getExtensions: async () => extensions, openExtension });
+    renderBrowserPanel();
+
+    await screen.findByRole('button', { name: 'Extension a', exact: true });
+    expect(screen.queryByRole('button', { name: overflow.name, exact: true })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Extensions', exact: true }));
+    await user.click(screen.getByRole('button', { name: overflow.name, exact: true }));
+    expect(openExtension).toHaveBeenCalledExactlyOnceWith(overflow.id, 'action', expect.any(Object), undefined);
+    expect(JSON.parse(window.localStorage.getItem(BROWSER_EXTENSION_PINS_KEY)!)).toEqual(pinnedIds);
+  });
+
   it.each(['options', 'unpin', 'remove'])('runs %s from a pinned extension context menu without opening its popup', async (action) => {
     const extension = { ...newTabExtension, hasPopup: true, hasOptions: true, newTabUrl: null };
     const openExtension = vi.fn(async () => true);
@@ -421,6 +442,19 @@ describe('BrowserPanel interactions', () => {
     expect(screen.getByRole('button', { name: 'Open New tab' })).toBeTruthy();
   });
 
+  it('toggles the current page bookmark through the narrow toolbar menu', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(312);
+    renderBrowserPanel();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Browser menu' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Add current page to favorites' }));
+    expect(readBrowserBookmarks()).toMatchObject([{ url: 'https://example.com/' }]);
+    await user.click(screen.getByRole('button', { name: 'Browser menu' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Remove current page from favorites' }));
+    expect(readBrowserBookmarks()).toEqual([]);
+  });
+
   it('keeps same-URL bookmarks distinct on home when another folder adds or removes a bookmark', async () => {
     let tree = saveBookmarkNode(emptyBookmarkTree(), { title: 'Work docs', url: 'https://example.com/docs', parentId: BOOKMARK_BAR_ID },
       { id: 'work-docs', type: 'bookmark', create: true, dateAdded: 100 })!;
@@ -501,7 +535,8 @@ describe('BrowserPanel interactions', () => {
     expect(screen.getByRole('menuitem', { name: 'Reset zoom' }).textContent).toBe('110%');
   });
 
-  it('opens the shared reload menu at the refresh button context point', async () => {
+  it.each(['toolbar', 'overflow'])('opens the shared reload menu from the %s refresh action', async (location) => {
+    if (location === 'overflow') vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(220);
     const showReloadMenu = vi.fn(async () => true);
     browserBridge = createBrowserBridge({ showReloadMenu });
     renderBrowserPanel();
@@ -509,7 +544,9 @@ describe('BrowserPanel interactions', () => {
       getWebContentsId: () => 42,
     });
 
-    fireEvent.contextMenu(screen.getByRole('button', { name: 'Refresh' }), { clientX: 180, clientY: 64 });
+    if (location === 'overflow') await userEvent.setup().click(screen.getByRole('button', { name: 'Browser menu' }));
+    const reload = location === 'overflow' ? screen.getByRole('menuitem', { name: 'Reload page' }) : screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.contextMenu(reload, { clientX: 180, clientY: 64 });
 
     await waitFor(() => expect(showReloadMenu).toHaveBeenCalledWith(42, {
       hard: 'Control+Shift+KeyR',

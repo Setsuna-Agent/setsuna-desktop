@@ -2,12 +2,13 @@
 
 import { Editor } from '@pierre/diffs/edit';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { WorkspaceFileRead } from '@setsuna-desktop/contracts';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../../src/app/providers/ToastProvider.js';
 import { WorkspacePanel } from '../../../../src/features/workspace/WorkspacePanel.js';
-import { useWorkspaceFileTree } from '../../../../src/features/workspace/hooks/useWorkspaceFileTree.js';
+import { useWorkspaceFileTree, type WorkspaceFileRevealRequest } from '../../../../src/features/workspace/hooks/useWorkspaceFileTree.js';
 import { useWorkspaceFileLineWrap } from '../../../../src/features/workspace/hooks/useWorkspaceFileViewMode.js';
 import { createFilePanel, type WorkspaceFileFocusRequest } from '../../../../src/features/workspace/model.js';
 import { I18nProvider } from '../../../../src/shared/i18n/I18nProvider.js';
@@ -17,12 +18,18 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unst
 const file: WorkspaceFileRead = { projectId: 'project', path: 'README.md', content: '# Original',
   size: 10, truncated: false, revision: 'r1', preview: { kind: 'text' } };
 const noop = () => undefined;
+const workspaceKey = JSON.stringify(['project', '/repo']);
+const listFiles = async () => ({
+  entries: [file.path, 'other.md'].map((path) => ({ kind: 'file' as const, name: path, path, parent: '' })),
+  query: '', scanned: 2, truncated: false, workspaceRoot: '/repo',
+});
 
-function Document({ currentFile = file, initialContent = currentFile.content, focus = null, editing = false }: {
+function Document({ currentFile = file, initialContent = currentFile.content, focus = null, editing = false, revealRequest }: {
   currentFile?: WorkspaceFileRead; initialContent?: string; focus?: WorkspaceFileFocusRequest | null; editing?: boolean;
+  revealRequest?: WorkspaceFileRevealRequest;
 }) {
   const [content, setContent] = useState(initialContent);
-  const tree = useWorkspaceFileTree({ workspaceKey: 'project', enabled: false, searchEntries: vi.fn() });
+  const tree = useWorkspaceFileTree({ workspaceKey, enabled: Boolean(revealRequest), searchEntries: listFiles, revealRequest });
   const fileLineWrap = useWorkspaceFileLineWrap(currentFile.projectId);
   return <I18nProvider initialLocale="zh-CN"><ToastProvider><WorkspacePanel
     fileLineWrap={fileLineWrap}
@@ -56,7 +63,24 @@ it('opens Markdown in preview by default and switches to source for a line navig
   expect(screen.queryByRole('button', { name: /^(查看源码|查看预览)$/u })).toBeNull();
 });
 
-it('keeps unsaved input, selection and undo history across line wrapping and Markdown preview', async () => {
+it('previews a previously revealed file when revisited, until another explicit reveal', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(314);
+  const revealRequest = { workspaceKey, path: file.path, version: 1 };
+  const view = render(<Document revealRequest={revealRequest} />);
+  const revealedRow = () => screen.getByRole('button', { name: file.path, current: true });
+  await waitFor(() => expect(document.activeElement).toBe(revealedRow()));
+
+  view.rerender(<Document currentFile={{ ...file, path: 'other.md', content: '# Other' }} revealRequest={revealRequest} />);
+  await screen.findByRole('heading', { name: 'Other' });
+  view.rerender(<Document revealRequest={revealRequest} />);
+  await screen.findByRole('heading', { name: 'Original' });
+
+  view.rerender(<Document revealRequest={{ ...revealRequest, version: 2 }} />);
+  await waitFor(() => expect(document.activeElement).toBe(revealedRow()));
+});
+
+it.each(['split', 'compact'])('keeps unsaved input, selection and undo history while switching views in the %s file panel', async (layout) => {
+  if (layout === 'compact') vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(314);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     measureText: (text: string) => ({ width: text.length * 8 }),
   } as CanvasRenderingContext2D);
@@ -69,6 +93,15 @@ it('keeps unsaved input, selection and undo history across line wrapping and Mar
     return edit.call(this, instance);
   });
   const view = render(<Document editing />);
+  const user = userEvent.setup();
+  const toggleWrap = async (expandedLabel: RegExp) => {
+    if (layout === 'compact') {
+      await user.click(screen.getByRole('button', { name: '文件操作' }));
+      await user.click(screen.getByRole('menuitemcheckbox', { name: '自动换行' }));
+    } else {
+      await user.click(screen.getByRole('button', { name: expandedLabel }));
+    }
+  };
   await screen.findByRole('heading', { name: 'Original' });
   const getInput = () => view.container.querySelector('diffs-container')?.shadowRoot?.querySelector<HTMLElement>('[role="textbox"]');
   await waitFor(() => expect(getInput()).toBeTruthy());
@@ -83,7 +116,11 @@ it('keeps unsaved input, selection and undo history across line wrapping and Mar
   });
   const changed = editor.getText();
   const selection = editor.getState().selections;
-  fireEvent.click(screen.getByRole('button', { name: /自动换行已开启/u }));
+  if (layout === 'compact') {
+    await user.click(screen.getByRole('button', { name: '展开文件目录' }));
+    await user.click(screen.getByRole('button', { name: '收起文件目录' }));
+  }
+  await toggleWrap(/自动换行已开启/u);
   await waitFor(() => expect(fileInstance.options.overflow).toBe('scroll'));
   fireEvent.click(screen.getByRole('button', { name: '查看预览' }));
   const article = await screen.findByRole('article');
@@ -91,7 +128,7 @@ it('keeps unsaved input, selection and undo history across line wrapping and Mar
   expect(changed).not.toBe(file.content);
   expect(getInput()).toBe(input);
   fireEvent.click(screen.getByRole('button', { name: '查看源码' }));
-  fireEvent.click(screen.getByRole('button', { name: /自动换行已关闭/u }));
+  await toggleWrap(/自动换行已关闭/u);
   await waitFor(() => expect(fileInstance.options.overflow).toBe('wrap'));
   expect(getInput()).toBe(input);
   expect(editor.getText()).toBe(changed);

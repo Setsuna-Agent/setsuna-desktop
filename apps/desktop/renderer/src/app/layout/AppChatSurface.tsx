@@ -50,6 +50,8 @@ export function AppChatSurface({
   const activeWorkspace = workspace.context.activeWorkspace;
   const worktreeRoot = activeWorkspace && activeWorkspace.id === conversation.currentThread?.workspaceId
     ? activeWorkspace.gitRoot : undefined;
+  const starterLocation = conversation.starterLocationSelection?.value;
+  const selectedWorktree = typeof starterLocation === 'object' ? starterLocation : undefined;
   const showInFiles = useCallback(async (filePath: string) => {
     if (!activeWorkspace) return;
     const reference = resolveWorkspaceFileReference(activeWorkspace, filePath);
@@ -103,7 +105,7 @@ export function AppChatSurface({
                 locationSelection={conversation.starterLocationSelection}
                 {...conversation.starterProjectSelection}
               >
-                {typeof conversation.starterLocationSelection?.value !== 'object' ? <ReviewFeatureConversationGitControls
+                {!selectedWorktree ? <ReviewFeatureConversationGitControls
                   key={conversation.activeWorkspace?.id ?? 'global'}
                   variant="compact"
                   activeProject={conversation.activeWorkspace}
@@ -118,6 +120,7 @@ export function AppChatSurface({
               <ReviewFeatureConversationGitControls
                 activeProject={activeWorkspace}
                 worktreeRoot={worktreeRoot}
+                selectedWorktree={selectedWorktree}
                 reviewError={workspace.context.reviewError}
                 reviewLoading={workspace.context.reviewLoading}
                 reviewState={workspace.context.reviewState}

@@ -235,6 +235,10 @@ export function useWorkspaceFileTree({ workspaceKey, enabled, searchEntries, wat
   const onFileListScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     scrollTop.current = event.currentTarget.scrollTop;
   }, []);
+  // The tree outlives individual file tabs. Retire each reveal once its panel has handled it.
+  const consumeReveal = useCallback((target: WorkspaceFileRevealRequest) => {
+    setState((current) => current.revealTarget === target ? { ...current, revealTarget: null } : current);
+  }, []);
 
   const applyEntryChange = (entry: WorkspaceEntry, previousPath?: string) => {
     // Reads started before a rename must not put old paths back into the tree.
@@ -281,7 +285,7 @@ export function useWorkspaceFileTree({ workspaceKey, enabled, searchEntries, wat
   };
 
   return {
-    ...state, tree, query, toggleDirectory, fileListRef, onFileListScroll, applyEntryChange, applyEntryDeletion,
+    ...state, tree, query, toggleDirectory, fileListRef, onFileListScroll, consumeReveal, applyEntryChange, applyEntryDeletion,
     updateTreeQuery: (treeQuery: string) => {
       scrollTop.current = 0;
       setState((current) => ({

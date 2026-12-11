@@ -25,7 +25,7 @@
     "@react-symbols/icons": "^1.4.1",
     "blobatar": "2.7.0",
     "clsx": "^2.1.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "lucide-react": "^0.468.0",
     "mermaid": "12.1.0",
     "motion": "^12.23.24",

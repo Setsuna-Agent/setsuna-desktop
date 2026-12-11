@@ -22,26 +22,26 @@ const execFileAsync = promisify(execFile);
 const GIT_INTEGRATION_TEST_TIMEOUT_MS = 50_000;
 
 describe('desktop review state actions', () => {
-  it('only offers branches available for checkout while retaining occupied refs for comparison', async () => {
+  it('reports the detached HEAD and occupied branch, then allows checkout once the branch is released', async () => {
     const repo = await mkGitRepo();
-    const worktree = await mkdtemp(path.join(tmpdir(), 'setsuna occupied worktree-'));
-    const occupiedBranch = 'codex/fork-existing';
-    const availableBranch = 'fork/manual';
+    const worktreePrefix = process.platform === 'win32' ? 'setsuna occupied worktree-' : 'setsuna occupied\nworktree-';
+    const worktree = await mkdtemp(path.join(await realpath(tmpdir()), worktreePrefix));
     try {
-      await git(repo, ['branch', availableBranch]);
-      await git(repo, ['worktree', 'add', '-b', occupiedBranch, worktree, 'HEAD']);
+      const head = await git(repo, ['rev-parse', '--short', 'HEAD']);
+      await git(repo, ['checkout', '--detach']);
+      await git(repo, ['worktree', 'add', worktree, 'main']);
       const state = await getDesktopReviewState(repo);
-      expect(state.branches.map((branch) => branch.name)).toEqual(['main', availableBranch]);
-      expect(state.branches[0]?.current).toBe(true);
-      expect(state.baseRefs).toContain(occupiedBranch);
-      await expect(checkoutReviewBranch(repo, occupiedBranch)).rejects.toThrow('已被其他工作树占用');
-      expect(await git(repo, ['branch', '--show-current'])).toBe('main');
-      expect(await git(worktree, ['branch', '--show-current'])).toBe(occupiedBranch);
-      expect((await checkoutReviewBranch(repo, availableBranch)).currentBranch).toBe(availableBranch);
+      expect(state).toMatchObject({ isWorktree: false, currentBranch: null, detachedHead: head });
+      expect(state.branches).toMatchObject([{ name: 'main', current: false, otherWorktreePath: worktree }]);
+      expect(state.baseRefs).toContain('main');
+      await expect(checkoutReviewBranch(repo, 'main')).rejects.toThrow(`分支已被其他工作树占用：${worktree}`);
+      expect(await git(repo, ['branch', '--show-current'])).toBe('');
+      expect(await git(worktree, ['branch', '--show-current'])).toBe('main');
 
       await git(worktree, ['checkout', '--detach']);
-      expect((await getDesktopReviewState(repo)).branches.map((branch) => branch.name)).toContain(occupiedBranch);
-      expect((await checkoutReviewBranch(repo, occupiedBranch)).currentBranch).toBe(occupiedBranch);
+      expect((await getDesktopReviewState(repo)).branches[0]?.otherWorktreePath).toBeUndefined();
+      const checkedOut = await checkoutReviewBranch(repo, 'main');
+      expect(checkedOut).toMatchObject({ status: 'checked-out', state: { currentBranch: 'main', detachedHead: undefined } });
     } finally {
       await git(repo, ['worktree', 'remove', '--force', worktree]).catch(() => undefined);
       await rm(worktree, { recursive: true, force: true });
@@ -64,7 +64,8 @@ describe('desktop review state actions', () => {
       const head = await git(worktree, ['rev-parse', 'HEAD']);
       const index = await git(worktree, ['write-tree']);
       const branches = await git(repo, ['branch', '--list']);
-      await expect(checkoutReviewBranch(subdirectory, 'main')).rejects.toThrow('工作树已绑定 HEAD');
+      await expect(checkoutReviewBranch(subdirectory, 'main', { stashFrom: { branch: state.currentBranch, head } }))
+        .rejects.toThrow('工作树已绑定 HEAD');
       await expect(createAndCheckoutReviewBranch(subdirectory, 'must-not-exist', { stageUnstaged: true }))
         .rejects.toThrow('工作树已绑定 HEAD');
       expect(await git(worktree, ['rev-parse', 'HEAD'])).toBe(head);
@@ -77,10 +78,87 @@ describe('desktop review state actions', () => {
       expect(await git(worktree, ['branch', '--show-current'])).toBe(attached ? 'existing-worktree' : '');
       expect(await git(repo, ['rev-parse', 'HEAD'])).toBe(head);
       await createAndCheckoutReviewBranch(repo, 'regular-branch');
-      expect((await checkoutReviewBranch(repo, 'main')).currentBranch).toBe('main');
+      await expect(checkoutReviewBranch(repo, 'main')).resolves.toMatchObject({
+        status: 'checked-out', state: { currentBranch: 'main' },
+      });
     } finally {
       await git(repo, ['worktree', 'remove', '--force', worktree]).catch(() => undefined);
       await rm(worktree, { recursive: true, force: true });
+      await rm(repo, { recursive: true, force: true });
+    }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it('switches after confirmation and preserves the index, working edits, untracked files, and older stashes', async () => {
+    const repo = await mkGitRepo();
+    try {
+      const tracked = path.join(repo, 'tracked.txt');
+      await writeFile(tracked, 'older change\n');
+      await git(repo, ['stash', 'push', '-m', 'Keep this stash']);
+      const olderStash = await git(repo, ['rev-parse', 'refs/stash']);
+      await git(repo, ['switch', '-c', 'target']);
+      await writeFile(tracked, 'target version\n');
+      await git(repo, ['commit', '-am', 'Update the target']);
+      await git(repo, ['switch', 'main']);
+      await writeFile(tracked, 'staged version\n');
+      await git(repo, ['add', 'tracked.txt']);
+      await writeFile(tracked, 'working version\n');
+      await writeFile(path.join(repo, 'scratch.txt'), 'new file\n');
+      const head = await git(repo, ['rev-parse', 'HEAD']);
+      const status = await git(repo, ['status', '--porcelain']);
+
+      const pending = await checkoutReviewBranch(repo, 'target');
+      expect(pending).toEqual({ status: 'stash-required', source: { branch: 'main', head } });
+      if (pending.status !== 'stash-required') throw new Error('Expected confirmation before Git writes');
+      expect(await git(repo, ['branch', '--show-current'])).toBe('main');
+      expect(await git(repo, ['status', '--porcelain'])).toBe(status);
+      expect(await git(repo, ['rev-parse', 'refs/stash'])).toBe(olderStash);
+
+      // A different branch can share the same HEAD. It cannot use the previous decision.
+      await git(repo, ['switch', '-c', 'other']);
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: pending.source })).rejects.toThrow('当前检出已变化');
+      expect(await git(repo, ['status', '--porcelain'])).toBe(status);
+      expect(await git(repo, ['rev-parse', 'refs/stash'])).toBe(olderStash);
+      await git(repo, ['switch', 'main']);
+
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: pending.source })).resolves.toMatchObject({
+        status: 'checked-out', state: { currentBranch: 'target' },
+      });
+      expect(await git(repo, ['status', '--porcelain'])).toBe('');
+      await expect(readFile(tracked, 'utf8')).resolves.toBe('target version\n');
+      const stash = await git(repo, ['rev-parse', 'refs/stash']);
+      expect(await git(repo, ['show', `${stash}^2:tracked.txt`])).toBe('staged version');
+      expect(await git(repo, ['show', `${stash}:tracked.txt`])).toBe('working version');
+      expect(await git(repo, ['show', `${stash}^3:scratch.txt`])).toBe('new file');
+      expect(await git(repo, ['rev-parse', 'stash@{1}'])).toBe(olderStash);
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it('keeps a recoverable stash and preserves an ignored file when Git cannot switch', async () => {
+    const repo = await mkGitRepo();
+    try {
+      const ignored = path.join(repo, 'local-settings.txt');
+      await git(repo, ['switch', '-c', 'target']);
+      await writeFile(ignored, 'target settings\n');
+      await git(repo, ['add', '-f', '--', 'local-settings.txt']);
+      await git(repo, ['commit', '-m', 'Track target settings']);
+      await git(repo, ['switch', 'main']);
+      await writeFile(path.join(repo, '.git', 'info', 'exclude'), '/local-settings.txt\n');
+      await writeFile(ignored, 'local settings\n');
+      await writeFile(path.join(repo, 'tracked.txt'), 'local change\n');
+      const pending = await checkoutReviewBranch(repo, 'target');
+      if (pending.status !== 'stash-required') throw new Error('Expected local changes to require confirmation');
+
+      const switching = checkoutReviewBranch(repo, 'target', { stashFrom: pending.source });
+      await expect(switching).rejects.toThrow('git stash apply --index');
+      const stash = await git(repo, ['rev-parse', 'refs/stash']);
+      await expect(switching).rejects.toThrow(`git stash apply --index ${stash}`);
+      expect(await git(repo, ['branch', '--show-current'])).toBe('main');
+      await expect(readFile(ignored, 'utf8')).resolves.toBe('local settings\n');
+      await git(repo, ['stash', 'apply', '--index', stash]);
+      await expect(readFile(path.join(repo, 'tracked.txt'), 'utf8')).resolves.toBe('local change\n');
+    } finally {
       await rm(repo, { recursive: true, force: true });
     }
   }, GIT_INTEGRATION_TEST_TIMEOUT_MS);

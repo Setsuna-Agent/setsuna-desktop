@@ -3,12 +3,12 @@
   /* Rotate the strokes around the SVG center so the control can still size or reveal the icon. */
   .sd-close-icon > path {
     transform-origin: center;
-    transition: rotate 160ms var(--app-ease-out, ease-out);
+    transition: transform var(--sd-close-icon-duration, 160ms) var(--app-ease-out, ease-out);
   }
 
   button:enabled:is(:hover, :focus-visible) .sd-close-icon > path,
   [role='menuitem']:not([data-disabled])[data-highlighted] .sd-close-icon > path {
-    rotate: 90deg;
+    transform: rotate(var(--sd-close-icon-angle, 90deg));
   }
 
   /* SquarePen's second path is its nib. Leave the paper outline anchored. */

@@ -12,6 +12,7 @@ const reviewIpcMocks = vi.hoisted(() => ({
   getCommitMessage: vi.fn(),
   getCommitMessageGenerationSource: vi.fn(),
   commit: vi.fn(),
+  checkout: vi.fn(),
   createBranch: vi.fn(),
   pull: vi.fn(),
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -38,7 +39,7 @@ vi.mock('../../src/main/change-monitor.js', () => ({
 }));
 
 vi.mock('../../src/main/state.js', () => ({
-  checkoutReviewBranch: vi.fn(),
+  checkoutReviewBranch: reviewIpcMocks.checkout,
   commitReviewChanges: reviewIpcMocks.commit,
   getReviewCommitMessage: reviewIpcMocks.getCommitMessage,
   createAndCheckoutReviewBranch: reviewIpcMocks.createBranch,
@@ -116,6 +117,14 @@ describe('review IPC lifecycle', () => {
       expect(await ipcHandler('desktop-review:pull')({ sender: { id: 1 } }, { workspaceRoot: '/repo' })).toEqual(pullResult);
       await expect(ipcHandler('desktop-review:pull')({ sender: { id: 2 } }, { workspaceRoot: '/repo' })).rejects.toThrow('Desktop renderer is unavailable');
       expect(reviewIpcMocks.pull).toHaveBeenCalledExactlyOnceWith('/repo', { rebase: false });
+      const checkout = ipcHandler('desktop-review:checkout-branch');
+      const checkoutInput = { workspaceRoot: '/repo', branchName: 'target' };
+      const stashFrom = { branch: 'main', head: target.oid };
+      await expect(checkout({ sender: { id: 2 } }, { ...checkoutInput, stashFrom })).rejects.toThrow('Desktop renderer is unavailable');
+      await expect(checkout({ sender: { id: 1 } }, { ...checkoutInput, stashFrom: true })).rejects.toThrow('Invalid source checkout');
+      expect(reviewIpcMocks.checkout).not.toHaveBeenCalled();
+      await checkout({ sender: { id: 1 } }, { ...checkoutInput, stashFrom });
+      expect(reviewIpcMocks.checkout).toHaveBeenCalledExactlyOnceWith('/repo', 'target', { stashFrom });
       for (const rebase of [false, true, 'true']) {
         await ipcHandler('desktop-review:pull')({ sender: { id: 1 } }, { workspaceRoot: '/repo', rebase });
         expect(reviewIpcMocks.pull).toHaveBeenLastCalledWith('/repo', { rebase: rebase === true });

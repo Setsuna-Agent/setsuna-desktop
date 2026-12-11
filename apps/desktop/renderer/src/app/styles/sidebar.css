@@ -147,16 +147,6 @@
   overscroll-behavior: contain;
 }
 
-.app-workbench:has(> .app-sidebar-navigation:not(:empty)) .desktop-agent-sidebar__body,
-.app-sidebar-slot[data-sidebar-preview] .desktop-agent-sidebar__body {
-  --sidebar-footer-fade: 10px;
-
-  /* Give the last row room to scroll completely above the fade. */
-  padding-block-end: var(--sidebar-footer-fade);
-  scroll-padding-block-end: var(--sidebar-footer-fade);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--sidebar-footer-fade)), transparent);
-}
-
 .desktop-agent-sidebar__group {
   /* 以整个侧栏为准，原生滚动条出现时只占用列表外侧的留白。 */
   flex: 0 0 auto;
@@ -401,6 +391,16 @@
 
 .desktop-agent-session__select:focus-visible {
   outline: 0;
+}
+
+.desktop-agent-session__select:has(> .desktop-agent-session__icon) {
+  gap: var(--app-sidebar-leading-gap);
+}
+
+.desktop-agent-session__icon {
+  display: inline-flex;
+  flex: 0 0 var(--app-sidebar-leading-size);
+  align-items: center;
 }
 
 .desktop-agent-session[data-dragging]:not([data-reordering]) {
@@ -813,7 +813,8 @@
   box-shadow: 0 0 0 2px var(--app-focus);
 }
 
-.desktop-agent-project__icon {
+.desktop-agent-project__icon,
+.desktop-agent-session__icon > svg {
   color: var(--app-sidebar-text-secondary);
   stroke-width: 1.75;
 }

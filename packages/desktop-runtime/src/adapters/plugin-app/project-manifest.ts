@@ -2,7 +2,7 @@ import type { RuntimePluginUiReactApp } from '@setsuna-desktop/contracts';
 import { parse as parseYaml } from 'yaml';
 
 export const DEFAULT_APP_DEPENDENCIES = Object.freeze({
-  react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '7.18.4', 'lucide-react': '0.468.0',
+  react: '18.3.1', 'react-dom': '18.3.1', 'react-router-dom': '7.18.7', 'lucide-react': '0.468.0',
 });
 const DEFAULT_APP_DEV_DEPENDENCIES = Object.freeze({ '@types/react': '^18.3.17', '@types/react-dom': '^18.3.5', typescript: '^5.7.2' });
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;

@@ -6,6 +6,7 @@ import {
   Clock3,
   FolderClosed,
   FolderPlus,
+  SquarePen,
 } from 'lucide-react';
 import {
   useEffect,
@@ -104,12 +105,12 @@ export function AgentSidebar({
   const unpinnedProjects = byProject ? projects.filter((project) => !pinnedProjectIds.has(project.id)) : [];
   const newGlobalChat = (
     <IconButton className="agent-sidebar-icon-button" label={t('app.newChat')} onClick={onCreateGlobalThread}>
-      <NewChatIcon size={14} />
+      <SquarePen size={14} aria-hidden="true" />
     </IconButton>
   );
   const sortLabel = t('sidebar.sortMode');
   const createLabel = t(byProject ? 'sidebar.createProject' : 'sidebar.newChat');
-  const CreateIcon = byProject ? FolderPlus : NewChatIcon;
+  const CreateIcon = byProject ? FolderPlus : SquarePen;
   const sortActions = <>
     {/* placement 指对齐边；左边缘对齐让菜单从按钮下方向右展开。 */}
     <Tooltip title={sortLabel} disabled={sortMenuOpen}>

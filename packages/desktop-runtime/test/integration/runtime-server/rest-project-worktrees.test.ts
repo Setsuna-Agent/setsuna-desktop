@@ -241,8 +241,10 @@ describe('project worktrees over REST', () => {
     const script = path.join(harness.runtimeDataDir, 'cleanup.cjs');
     await writeFile(script, [
       "const { existsSync, writeFileSync } = require('node:fs')",
-      `writeFileSync(${JSON.stringify(entered)}, 'entered')`,
-      `const wait = setInterval(() => { if (existsSync(${JSON.stringify(release)})) clearInterval(wait) }, 20)`,
+      "const path = require('node:path')",
+      "const release = path.join(__dirname, 'cleanup-release')",
+      "writeFileSync(path.join(__dirname, 'cleanup-entered'), 'entered')",
+      "const wait = setInterval(() => { if (existsSync(release)) clearInterval(wait) }, 20)",
     ].join('\n'));
     const environment: WorktreeSettingState<WorkspaceWorktreeEnvironment> = await harness.runtimeFetch(environmentPath(projectId));
     await put(environmentPath(projectId), {

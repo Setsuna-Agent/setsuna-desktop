@@ -7,7 +7,11 @@ import { CONTENT_FIND_REQUEST } from '../../shared/find/useContentFindTarget.js'
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { DesktopPanelSlot } from './model.js';
 
-export function WorkspaceContentFind({ children, placement }: { children: ReactNode; placement: DesktopPanelSlot }) {
+export function WorkspaceContentFind({ children, placement, hidden = false }: {
+  children: ReactNode;
+  placement: DesktopPanelSlot;
+  hidden?: boolean;
+}) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const [sources, setSources] = useState<readonly ContentFindSource[]>([]);
@@ -28,7 +32,8 @@ export function WorkspaceContentFind({ children, placement }: { children: ReactN
   }, []);
 
   return <ContentFindSourcesContext.Provider value={register}>
-    <div className="content-find-scope" data-content-find-scope={placement} ref={contentRef} tabIndex={-1}>
+    <div className="content-find-scope" data-content-find-scope={hidden ? undefined : placement} ref={contentRef}
+      tabIndex={-1} aria-hidden={hidden || undefined} {...{ inert: hidden ? '' : undefined }}>
       {children}
       {focusRequest ? <WorkspaceFindBar contentRef={contentRef} focusRequest={focusRequest} sources={sources} onClose={close} /> : null}
     </div>

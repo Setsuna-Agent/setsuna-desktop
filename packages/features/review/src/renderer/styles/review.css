@@ -50,7 +50,7 @@
 
 .desktop-review-panel__context {
   display: flex;
-  flex: 1 1 280px;
+  flex: 1 1 auto;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -158,8 +158,10 @@
 
 .desktop-review-panel__actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex: 0 1 auto;
   gap: 8px;
 }
 

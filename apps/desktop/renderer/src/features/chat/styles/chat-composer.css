@@ -23,8 +23,8 @@
   background: transparent;
 }
 
-.desktop-chat-panel--side .chat-prompt:not(.chat-prompt--inline) {
-  container: side-chat-prompt / inline-size;
+.chat-sender > .chat-prompt:not(.chat-prompt--inline) {
+  container: chat-prompt / inline-size;
 }
 
 .chat-sender__file-input {
@@ -189,6 +189,8 @@
 }
 
 .chat-attachment__remove {
+  --sd-close-icon-angle: 360deg;
+  --sd-close-icon-duration: 320ms;
   position: absolute;
   top: -6px;
   right: -6px;
@@ -577,7 +579,7 @@
   color: var(--app-warning);
 }
 
-@container side-chat-prompt (max-width: 400px) {
+@container chat-prompt (max-width: 400px) {
   .chat-sender__footer {
     --chat-composer-control-size: 28px;
     gap: 4px 8px;

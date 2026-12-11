@@ -11,10 +11,28 @@ export function clipboardDesignSvg(clipboard: DataTransfer): DesignSvgSource | u
   const encoded = clipboard.getData(svgMimeType);
   if (encoded) return { markup: encoded };
   const plain = clipboard.getData('text/plain').trimStart();
-  if (/^(?:(?:<\?xml\b[^]*?\?>|<!--[^]*?-->)\s*)*<(?:[\w-]+:)?svg\b/iu.test(plain) || /^<!DOCTYPE\s+svg\b/iu.test(plain)) {
+  if (hasSvgRoot(plain) || /^<!DOCTYPE\s+svg\b/iu.test(plain)) {
     return { markup: plain };
   }
   const html = clipboard.getData('text/html');
-  const inline = html.length <= MAX_DESIGN_SVG_BYTES ? html.match(/<svg(?=[\s/>])[^]*?<\/svg\s*>/iu)?.[0] : undefined;
-  return inline ? { markup: inline } : undefined;
+  if (html.length > MAX_DESIGN_SVG_BYTES) return undefined;
+  const start = html.search(/<svg(?=[\s/>])/iu);
+  if (start === -1) return undefined;
+  const candidate = html.slice(start);
+  const end = /<\/svg\s*>/iu.exec(candidate);
+  return end ? { markup: candidate.slice(0, end.index + end[0].length) } : undefined;
+}
+
+function hasSvgRoot(markup: string): boolean {
+  const preamble = /\s*(<!--|<\?xml\b)/iuy;
+  let cursor = 0;
+  // Consume each declaration or comment at its first terminator in a single pass.
+  for (let opening = preamble.exec(markup); opening; opening = preamble.exec(markup)) {
+    const terminator = opening[1] === '<!--' ? '-->' : '?>';
+    const end = markup.indexOf(terminator, preamble.lastIndex);
+    if (end === -1) return false;
+    cursor = end + terminator.length;
+    preamble.lastIndex = cursor;
+  }
+  return /^\s*<(?:[\w-]+:)?svg\b/iu.test(markup.slice(cursor));
 }

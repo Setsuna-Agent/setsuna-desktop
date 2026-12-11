@@ -6,10 +6,20 @@
   overflow: hidden;
 }
 
+.desktop-workspace-panel--files {
+  container-type: inline-size;
+}
+
 .desktop-workspace-body--file-explorer {
-  grid-template-columns: minmax(280px, 1fr) var(--desktop-file-tree-track-width, 248px);
+  --desktop-file-tree-fitted-width: min(var(--desktop-file-tree-width), max(0px, 100cqi - var(--desktop-file-preview-min-width)));
+  --desktop-file-tree-track-width: var(--desktop-file-tree-fitted-width);
+  grid-template-columns: minmax(0, 1fr) var(--desktop-file-tree-track-width);
   grid-template-rows: auto minmax(0, 1fr);
   transition: grid-template-columns var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
+}
+
+.desktop-workspace-body--file-explorer[data-tree-visible='false'] {
+  --desktop-file-tree-track-width: 0px;
 }
 
 body.desktop-file-tree-resizing .desktop-workspace-body--file-explorer {
@@ -37,6 +47,25 @@ body.desktop-file-tree-resizing .desktop-workspace-body--file-explorer {
 .desktop-workspace-body--file-explorer > .desktop-file-explorer {
   grid-column: 2;
   grid-row: 2;
+}
+
+.desktop-workspace-body--file-explorer[data-compact] {
+  --desktop-file-tree-fitted-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  transition: none;
+}
+
+.desktop-workspace-body--file-explorer[data-compact] > .desktop-file-explorer {
+  grid-column: 1;
+}
+
+/* Keep both views mounted at the full width so switching preserves their scroll positions. */
+.desktop-workspace-body--file-explorer[data-compact] > :is(.content-find-scope[aria-hidden='true'], .desktop-file-explorer--tree-collapsed) {
+  visibility: hidden;
+}
+
+.desktop-workspace-body--file-explorer[data-compact] .desktop-file-tree__resize-handle {
+  display: none;
 }
 
 .desktop-editor,
@@ -81,6 +110,7 @@ body.desktop-file-tree-resizing .desktop-workspace-body--file-explorer {
   font-size: 16px;
 }
 
+.desktop-workspace-body--file-explorer[data-compact] .desktop-editor,
 .desktop-workspace-body--single .desktop-editor,
 .desktop-workspace-body--single .desktop-review-panel {
   border-right: 0;
@@ -94,6 +124,17 @@ body.desktop-file-tree-resizing .desktop-workspace-body--file-explorer {
 
 .desktop-editor__crumb {
   justify-content: space-between;
+}
+
+.desktop-workspace-body--file-explorer[data-compact] > .desktop-editor__crumb {
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+.desktop-workspace-body--file-explorer[data-compact] .sd-file-breadcrumb__segment.is-current > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .desktop-editor__crumb-actions {

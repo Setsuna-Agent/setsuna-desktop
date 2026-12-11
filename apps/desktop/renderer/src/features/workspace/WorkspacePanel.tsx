@@ -1,5 +1,5 @@
 import { WorkspaceOverviewPanel } from './WorkspaceOverviewPanel.js';
-import { FileTreeToggle, FileTreeSurface, FileTreeChildren, FileTreeRow, LineWrapToggle, ResizeHandle, TextField, Button, IconButton } from '@setsuna-desktop/renderer-ui';
+import { FileTreeToggle, FileTreeSurface, FileTreeChildren, FileTreeRow, LineWrapToggle, ResizeHandle, TextField, Button, Dropdown, IconButton, type MenuProps } from '@setsuna-desktop/renderer-ui';
 
 import {
   WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES,
@@ -16,7 +16,8 @@ import {
 import type { DesktopReviewSource } from '@setsuna-desktop/feature-review/contracts';
 import { isDesignDocumentPath } from '@setsuna-desktop/feature-design/contracts';
 import { WorkspaceDesignFile } from '../../composition/design/DesignFeatureBoundary.js';
-import { Folders, Search } from 'lucide-react';
+import { workspaceOpenWithMenu } from '../../composition/workspace-apps-feature-adapter.js';
+import { Code2, Ellipsis, Eye, Folders, Search, WrapText } from 'lucide-react';
 import {
   lazy,
   Suspense,
@@ -44,6 +45,7 @@ import {
 } from './editor/useWorkspaceCodeViewSurface.js';
 import { WorkspaceCodeViewScrollbar } from './editor/WorkspaceCodeViewScrollbar.js';
 import type { WorkspaceFileTreeState } from './hooks/useWorkspaceFileTree.js';
+import { FILE_PREVIEW_MIN_WIDTH, useWorkspaceFilePanelLayout } from './hooks/useWorkspaceFilePanelLayout.js';
 import type { SearchWorkspaceEntries } from './hooks/useWorkspaceBreadcrumbDirectory.js';
 import { useWorkspaceEntryDrag } from './hooks/useWorkspaceEntryDrag.js';
 import { useWorkspaceImageCopy } from './hooks/useWorkspaceImageCopy.js';
@@ -183,8 +185,8 @@ export function WorkspacePanel({
   const copyImage = useWorkspaceImageCopy();
   const {
     tree, expandedPaths, loadingDirectoryPaths, treeError, treeQuery, treeSearching,
-    treeTruncated, treeVisible, treeWidth, query, toggleDirectory, updateTreeQuery,
-    toggleTreeVisible, setTreeWidth, fileListRef, onFileListScroll,
+    treeTruncated, treeWidth, query, toggleDirectory, updateTreeQuery,
+    setTreeWidth, fileListRef, onFileListScroll, consumeReveal,
   } = fileTree;
   const treeLayoutDependency = useMemo(() => ({ tree, expandedPaths, query }), [tree, expandedPaths, query]);
   const [contextMenu, setContextMenu] = useState<WorkspaceFileContextTarget | null>(null);
@@ -198,18 +200,36 @@ export function WorkspacePanel({
     onMoved: fileTree.applyEntryChange,
   });
   const showsFileExplorer = activePanel.type === 'files' || activePanel.type === 'file';
+  const request = fileTree.revealTarget;
+  const revealTarget = request && activePanel.type === 'file' && request.path === activePanel.filePath
+    && request.workspaceKey === JSON.stringify([activeProject?.id, activeProject?.path]) ? request : null;
+  const { panelRef, compact, treeVisible, toggleTreeVisible, showFilePreview } = useWorkspaceFilePanelLayout({
+    enabled: showsFileExplorer,
+    panelKey: JSON.stringify([fileTree.workspaceKey, activePanel.id]),
+    directoryOnly: activePanel.type === 'files',
+    preferredTreeVisible: fileTree.treeVisible,
+    revealTarget,
+    focusRequest: activePanel.type === 'file' && fileFocusRequest?.path === activePanel.filePath ? fileFocusRequest : null,
+    onToggleTree: fileTree.toggleTreeVisible,
+  });
+  const browsingFiles = compact && treeVisible;
   const revealedFileRef = useRef<HTMLButtonElement>(null);
-  const revealTarget = fileTree.revealTarget;
   useEffect(() => {
-    if (!treeVisible || !revealTarget || activePanel.type !== 'file' || activePanel.filePath !== revealTarget.path) return;
+    if (!treeVisible || !revealTarget) return;
     revealedFileRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     revealedFileRef.current?.focus({ preventScroll: true });
-  }, [activePanel.filePath, activePanel.type, revealTarget, treeVisible]);
+    consumeReveal(revealTarget);
+  }, [consumeReveal, revealTarget, treeVisible]);
   // Selection can change before its file read settles. Never render another tab's document or draft here.
   const filePreview = workspaceFilePreview && activePanel.type === 'file' && activePanel.filePath === workspaceFilePreview.path
     && activeProject?.id === workspaceFilePreview.projectId && activePanel.rootId === workspaceFilePreview.rootId ? workspaceFilePreview : null;
   const fileView = useWorkspaceFileViewMode(filePreview, fileFocusRequest);
   const activeProjectLabel = activeProject?.name ?? t('workspace.files.noProject');
+  const openFileEntry = (entry: WorkspaceEntry) => {
+    // The navigation result switches views for another file. Re-selecting the loaded file keeps the same tab.
+    if (browsingFiles && entry.type === 'file' && entry.path === filePreview?.path) showFilePreview();
+    onOpenEntry(entry);
+  };
   const addReviewFileToConversation = useCallback(
     (filePath: string) => onAddFileToConversation(workspaceFileMentionEntry(filePath)),
     [onAddFileToConversation],
@@ -235,9 +255,11 @@ export function WorkspacePanel({
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const startX = event.clientX;
-    const startWidth = treeWidth;
+    const surface = event.currentTarget.parentElement;
+    const startWidth = surface?.clientWidth || treeWidth;
+    const scale = (surface?.getBoundingClientRect().width || startWidth) / startWidth;
     const handlePointerMove = (moveEvent: PointerEvent) => {
-      setTreeWidth(startWidth + startX - moveEvent.clientX);
+      setTreeWidth(startWidth + (startX - moveEvent.clientX) / scale);
     };
     const stopResize = () => {
       document.body.classList.remove('desktop-file-tree-resizing');
@@ -288,7 +310,7 @@ export function WorkspacePanel({
                 ? { filePath: node.path, workspace: workspaceTarget(activeProject.id, activePanel.rootId) } : undefined,
             });
           }}
-          onClick={() => (directory ? toggleDirectory(node.path) : onOpenEntry(node.entry))}
+          onClick={() => (directory ? toggleDirectory(node.path) : openFileEntry(node.entry))}
         />
         {directory && expanded ? (
           <FileTreeChildren parentDepth={level}>
@@ -299,46 +321,65 @@ export function WorkspacePanel({
     );
   };
 
+  const viewModeLabel = t(fileView.mode === 'source' ? 'workspace.files.viewPreview' : 'workspace.files.viewSource');
+  const toggleFileView = () => fileView.setMode(fileView.mode === 'source' ? 'preview' : 'source');
+  const searchTextButton = <IconButton className="app-shell-icon-control" label={t('workspace.files.searchText')}
+    disabled={!activeProject} onClick={onSearchProjectText}><Search size={16} /></IconButton>;
+  const compactActions: MenuProps['items'] = compact && !browsingFiles && filePreview ? [
+    { key: 'search-text', label: t('workspace.files.searchText'), icon: <Search size={14} />, onClick: onSearchProjectText },
+    workspaceOpenWithMenu({ label: t('workspace.fileMenu.openWith'), apps: workspaceApps, filePath: filePreview.path,
+      onOpen: (appId) => onOpenFileWithApp(appId, filePreview.path) }),
+    fileView.showingSource && { key: 'line-wrap', label: t('workspace.files.wrap.toggle'), icon: <WrapText size={14} />,
+      checked: fileLineWrap.enabled, onClick: fileLineWrap.toggle },
+  ] : undefined;
   const fileEditorHeader = showsFileExplorer ? (
     <header className="desktop-editor__crumb sd-panel-toolbar">
       <div className="sd-panel-toolbar__path sd-panel-toolbar__surface">
         <WorkspaceFileBreadcrumb workspaceKey={JSON.stringify([activeProject?.id, activeProject?.path, activePanel.rootId])}
           rootLabel={activeProjectLabel} path={activePanel.type === 'file' ? activePanel.filePath ?? '' : ''}
-          disabled={!activeProject || entryOperationPending} searchEntries={onSearchProjectEntries} onOpenEntry={onOpenEntry} />
+          disabled={!activeProject || entryOperationPending} searchEntries={onSearchProjectEntries} onOpenEntry={openFileEntry} />
       </div>
       <span className="desktop-editor__crumb-actions sd-panel-toolbar__actions">
-        <span className="desktop-editor__file-actions sd-panel-toolbar__group">
+        {!compact ? <span className="desktop-editor__file-actions sd-panel-toolbar__group">
           <span className="sd-panel-toolbar__surface">
             {fileView.canPreview ? (
               <Button variant="ghost" size="small" type="button" className="sd-panel-toolbar__text-button"
-                onClick={() => fileView.setMode(fileView.mode === 'source' ? 'preview' : 'source')}>
-                {t(fileView.mode === 'source' ? 'workspace.files.viewPreview' : 'workspace.files.viewSource')}
+                onClick={toggleFileView}>
+                {viewModeLabel}
               </Button>
             ) : null}
-            <IconButton className="app-shell-icon-control" label={t('workspace.files.searchText')}
-              disabled={!activeProject} onClick={onSearchProjectText}>
-              <Search size={16} />
-            </IconButton>
+            {searchTextButton}
           </span>
           {filePreview ? (
             <WorkspaceFileOpenWith key={workspaceFileKey(filePreview)} filePath={filePreview.path}
               selectedApp={selectedWorkspaceApp} apps={workspaceApps} onOpen={onOpenFileWithApp} />
           ) : null}
-        </span>
+        </span> : null}
         <span className="sd-panel-toolbar__group">
           <span className="sd-panel-toolbar__surface">
-            {fileView.showingSource && <LineWrapToggle
+            {compact ? <>
+              {!browsingFiles && fileView.canPreview ? (
+                <IconButton className="app-shell-icon-control" label={viewModeLabel} onClick={toggleFileView}>
+                  {fileView.mode === 'source' ? <Eye size={16} /> : <Code2 size={16} />}
+                </IconButton>
+              ) : null}
+              {compactActions && filePreview ? (
+                <Dropdown key={workspaceFileKey(filePreview)} placement="bottomRight" menu={{ items: compactActions }}>
+                  <IconButton className="app-shell-icon-control" label={t('workspace.files.actions')}><Ellipsis size={16} /></IconButton>
+                </Dropdown>
+              ) : searchTextButton}
+            </> : fileView.showingSource ? <LineWrapToggle
               className="app-shell-icon-control app-shell-icon-control--icon-state"
               wrap={fileLineWrap.enabled}
               label={t(fileLineWrap.enabled ? 'workspace.files.wrap.on' : 'workspace.files.wrap.off')}
               onToggle={fileLineWrap.toggle}
-            />}
-            <FileTreeToggle
+            /> : null}
+            {!compact || activePanel.type === 'file' ? <FileTreeToggle
               className="app-shell-icon-control"
               label={t(treeVisible ? 'workspace.files.collapseTree' : 'workspace.files.expandTree')}
               expanded={treeVisible}
               onToggle={toggleTreeVisible}
-            />
+            /> : null}
           </span>
         </span>
       </span>
@@ -434,19 +475,23 @@ export function WorkspacePanel({
 
   return (
     <>
-      <aside className={`desktop-workspace-panel${placement === 'bottom' ? ' desktop-workspace-panel--bottom-embedded' : ''}`}>
+      <aside ref={panelRef}
+        className={`desktop-workspace-panel${showsFileExplorer ? ' desktop-workspace-panel--files' : ''}${placement === 'bottom' ? ' desktop-workspace-panel--bottom-embedded' : ''}`}>
         <div
           className={`desktop-workspace-body ${showsFileExplorer ? 'desktop-workspace-body--file-explorer' : 'desktop-workspace-body--single'}`}
+          data-compact={compact || undefined}
+          data-tree-visible={showsFileExplorer ? treeVisible : undefined}
           style={showsFileExplorer ? ({
             '--desktop-file-tree-width': `${treeWidth}px`,
-            '--desktop-file-tree-track-width': `${treeVisible ? treeWidth : 0}px`,
+            '--desktop-file-preview-min-width': `${FILE_PREVIEW_MIN_WIDTH}px`,
           } as CSSProperties) : undefined}
         >
           {fileEditorHeader}
-          <WorkspaceContentFind key={activePanel.id} placement={placement}>{mainPanel}</WorkspaceContentFind>
+          <WorkspaceContentFind key={activePanel.id} placement={placement} hidden={browsingFiles}>{mainPanel}</WorkspaceContentFind>
           {showsFileExplorer ? (
             <section className={`desktop-file-explorer ${treeVisible ? '' : 'desktop-file-explorer--tree-collapsed'}`}>
-              <div className="desktop-file-tree" aria-hidden={!treeVisible} aria-busy={entryOperationPending}>
+              <div className="desktop-file-tree" aria-hidden={!treeVisible || undefined} aria-busy={entryOperationPending}
+                {...{ inert: treeVisible ? undefined : '' }}>
                 <ResizeHandle
                   className="desktop-file-tree__resize-handle"
                   type="button"
@@ -459,13 +504,10 @@ export function WorkspacePanel({
                   title={t('workspace.files.resizeTreeHint')}
                   onPointerDown={startTreeResize}
                   onKeyDown={(event) => {
-                    if (event.key === 'ArrowLeft') {
-                      event.preventDefault();
-                      setTreeWidth(treeWidth - 16);
-                    } else if (event.key === 'ArrowRight') {
-                      event.preventDefault();
-                      setTreeWidth(treeWidth + 16);
-                    }
+                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                    event.preventDefault();
+                    const width = event.currentTarget.parentElement?.clientWidth || treeWidth;
+                    setTreeWidth(width + (event.key === 'ArrowRight' ? 16 : -16));
                   }}
                 />
                 <div className="desktop-file-tree__controls">

@@ -15,7 +15,10 @@ import { isThreadDeletionCancelled, runtimeClientErrorMessage, RuntimeClientErro
 import { isHomeConversationThread } from '../../services/runtime-client/runtimeThreadRelations.js';
 import type { SidebarSearchCategory } from '../sidebar/sidebarSearchTypes.js';
 import { readSidebarSortMode } from '../sidebar/sidebarOrder.js';
+import { useSidebarIdPreference } from '../sidebar/useStoredSidebarIds.js';
 import { mostRecentChatProjectId } from '../sidebar/useThreadGroups.js';
+
+const COLLAPSED_PROJECTS_STORAGE_KEY = 'setsuna-collapsed-projects-v1';
 
 type DesktopNavigationOptions = {
   activeProjectId: string | null;
@@ -71,7 +74,8 @@ export function useDesktopNavigation({
   const [sidebarSearchValue, setSidebarSearchValue] = useState('');
   const [projectsCollapsed, setProjectsCollapsed] = useState(false);
   const [sessionsCollapsed, setSessionsCollapsed] = useState(false);
-  const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(() => new Set());
+  const { ids: collapsedProjectIds, toggle: toggleCollapsedProject, remove: removeCollapsedProject } =
+    useSidebarIdPreference(COLLAPSED_PROJECTS_STORAGE_KEY, 'sidebar.projectCollapseSaveFailed', onError);
   const [forceExpandedProjectIds, setForceExpandedProjectIds] = useState<Set<string>>(() => new Set());
   const [projectEditor, setProjectEditor] = useState<ProjectEditorState | null>(null);
   const [projectActionMenuId, setProjectActionMenuId] = useState<string | null>(null);
@@ -90,6 +94,7 @@ export function useDesktopNavigation({
   const closeSidebarSearch = useCallback(() => setSidebarSearchTarget(null), []);
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
+  const viewBeforeSettings = useRef<MainView>('chat');
   const chatBeforeFeatureView = useRef<{ threadId: string | null; projectId: string | null } | null>(null);
   const reportFailure = useCallback((error: unknown) => {
     if (!isThreadDeletionCancelled(error)) onError(runtimeClientErrorMessage(error));
@@ -129,9 +134,13 @@ export function useDesktopNavigation({
         projectId: canRememberChatSelection ? currentProjectId : null,
       };
     }
+    // 通过离页检查后再记录来源，设置内的分区切换共用这个返回目标。
+    if (nextView === 'settings') viewBeforeSettings.current = activeViewRef.current;
     activeViewRef.current = nextView;
     setActiveView(nextView);
   }, [canRememberChatSelection, client, confirmDiscardProjectFile, currentProjectId, currentThreadId, currentWorkspaceId, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
+
+  const returnFromSettings = useCallback(() => changeView(viewBeforeSettings.current).catch(reportFailure), [changeView, reportFailure]);
 
   const closeNavigationMenus = useCallback(() => {
     setProjectActionMenuId(null);
@@ -140,19 +149,14 @@ export function useDesktopNavigation({
 
   const expandProject = useCallback((projectId: string) => {
     setProjectsCollapsed(false);
-    setCollapsedProjectIds((current) => {
-      if (!current.has(projectId)) return current;
-      const next = new Set(current);
-      next.delete(projectId);
-      return next;
-    });
+    removeCollapsedProject(projectId);
     setForceExpandedProjectIds((current) => {
       if (current.has(projectId)) return current;
       const next = new Set(current);
       next.add(projectId);
       return next;
     });
-  }, []);
+  }, [removeCollapsedProject]);
 
   // New-chat entry points restore draft slots, including browser tabs referenced
   // by the draft. Panel ownership transfers when the first thread is created.
@@ -354,22 +358,14 @@ export function useDesktopNavigation({
   );
 
   const toggleProjectCollapsed = useCallback((projectId: string) => {
+    if (!toggleCollapsedProject(projectId)) return;
     setForceExpandedProjectIds((current) => {
       if (!current.has(projectId)) return current;
       const next = new Set(current);
       next.delete(projectId);
       return next;
     });
-    setCollapsedProjectIds((current) => {
-      const next = new Set(current);
-      if (next.has(projectId)) {
-        next.delete(projectId);
-      } else {
-        next.add(projectId);
-      }
-      return next;
-    });
-  }, []);
+  }, [toggleCollapsedProject]);
 
   const openCreateProject = useCallback(() => {
     setProjectActionMenuId(null);
@@ -427,12 +423,7 @@ export function useDesktopNavigation({
       const list = await client.listProjects();
       const nextThreads = await reloadThreads();
       setProjects(list.projects);
-      setCollapsedProjectIds((current) => {
-        if (!current.has(project.id)) return current;
-        const next = new Set(current);
-        next.delete(project.id);
-        return next;
-      });
+      removeCollapsedProject(project.id);
       setForceExpandedProjectIds((current) => {
         if (!current.has(project.id)) return current;
         const next = new Set(current);
@@ -464,7 +455,7 @@ export function useDesktopNavigation({
       resetProjectWorkspaceState();
       return true;
     },
-    [client, confirmDiscardProjectFile, currentThread?.projectId, expandProject, navigationRequests, reloadThreads, resetNewThreadWorkspacePanels, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread, setProjects, threadsByProjectId],
+    [client, confirmDiscardProjectFile, currentThread?.projectId, expandProject, navigationRequests, reloadThreads, removeCollapsedProject, resetNewThreadWorkspacePanels, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread, setProjects, threadsByProjectId],
   );
 
   const archiveProject = useCallback(
@@ -503,6 +494,7 @@ export function useDesktopNavigation({
     projectActionMenuId,
     projectsCollapsed,
     removeProject,
+    returnFromSettings,
     renameThreadTitle,
     renamingThread,
     saveRenameThread,

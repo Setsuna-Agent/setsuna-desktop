@@ -6,9 +6,10 @@ import type { BrowserTranslate } from '../messages.js';
 import type { useBrowserExtensions } from './useBrowserExtensions.js';
 import './extensions.css';
 
-export function BrowserExtensions({ extensions, hidden, translate: t, onOpenSettings, onOpenStore }: {
+export function BrowserExtensions({ extensions, hidden, pinnedShortcutLimit, translate: t, onOpenSettings, onOpenStore }: {
   extensions: ReturnType<typeof useBrowserExtensions>;
   hidden: boolean;
+  pinnedShortcutLimit: number;
   translate: BrowserTranslate;
   onOpenSettings?(): void;
   onOpenStore(): void;
@@ -26,7 +27,7 @@ export function BrowserExtensions({ extensions, hidden, translate: t, onOpenSett
     void extensions.open(extension.id, view, anchor);
   };
   return <span className="browser-extensions">
-    {!hidden ? extensions.pinnedExtensions.map((extension) => (
+    {!hidden ? extensions.pinnedExtensions.slice(0, pinnedShortcutLimit).map((extension) => (
       <Dropdown key={extension.id} trigger={['contextMenu']} disabled={extensions.busy} modal
         onOpenChange={(opened) => { if (opened) setOpen(false); }} menu={{ items: [
           extension.hasOptions && {

@@ -26,6 +26,13 @@
 
 .chat-conversation-git--compact { max-width: 40%; }
 
+.chat-conversation-git__branch-picker .sd-picker__item.sd-button[aria-disabled='true'] {
+  color: var(--app-text-secondary);
+  background: transparent;
+  cursor: default;
+  opacity: var(--app-disabled-opacity);
+}
+
 .chat-git-commit-popover__message {
   box-shadow: none;
   min-width: 0;

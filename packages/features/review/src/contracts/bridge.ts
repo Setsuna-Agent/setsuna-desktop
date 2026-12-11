@@ -25,6 +25,8 @@ export type DesktopReviewBranch = {
   current: boolean;
   remote: boolean;
   uncommittedFiles: number;
+  /** Absolute checkout path when the branch is occupied by another worktree. */
+  otherWorktreePath?: string;
 };
 
 export type DesktopReviewState = {
@@ -34,6 +36,8 @@ export type DesktopReviewState = {
   workspaceRoot: string;
   gitRoot: string | null;
   currentBranch: string | null;
+  /** Abbreviated commit ID when the checkout is in detached HEAD state. */
+  detachedHead?: string;
   currentRemoteRef: string | null;
   baseRef: string | null;
   baseRefs: string[];
@@ -77,6 +81,17 @@ export type DesktopReviewCreateBranchOptions = {
   /** Stage working changes after successfully creating and checking out the branch. */
   stageUnstaged?: boolean;
 };
+
+export type DesktopReviewCheckoutSource = { branch: string | null; head: string };
+
+export type DesktopReviewCheckoutOptions = {
+  /** Stash only after the renderer confirms this source checkout. */
+  stashFrom?: DesktopReviewCheckoutSource;
+};
+
+export type DesktopReviewCheckoutResult =
+  | { status: 'checked-out'; state: DesktopReviewState }
+  | { status: 'stash-required'; source: DesktopReviewCheckoutSource };
 
 export type DesktopReviewActionResult = {
   ok: true;
@@ -140,7 +155,7 @@ export interface DesktopReviewBridge {
   discardUnstaged(workspaceRoot: string, filePaths: string[]): Promise<DesktopReviewActionResult>;
   stageFiles(workspaceRoot: string, filePaths: string[]): Promise<DesktopReviewActionResult>;
   unstageFiles(workspaceRoot: string, filePaths: string[]): Promise<DesktopReviewActionResult>;
-  checkoutBranch(workspaceRoot: string, branchName: string): Promise<DesktopReviewState>;
+  checkoutBranch(workspaceRoot: string, branchName: string, options?: DesktopReviewCheckoutOptions): Promise<DesktopReviewCheckoutResult>;
   createBranch(workspaceRoot: string, branchName: string, options?: DesktopReviewCreateBranchOptions): Promise<DesktopReviewState>;
   commit(workspaceRoot: string, input: DesktopReviewCommitInput): Promise<DesktopReviewCommitResult>;
   getCommitMessage(workspaceRoot: string): Promise<DesktopReviewCommitMessage>;

@@ -15,7 +15,8 @@ export async function openDesignPreview(bindings: readonly DesignPreviewBinding[
 ): Promise<DesignPreviewServer> {
   signal.throwIfAborted();
   if (!bindings.length) throw new Error('No local addresses are available for the LAN preview.');
-  const { linkToken, viewerToken, linkHeader, viewerHeader, unlock } = designPreviewCredentials(access);
+  const { linkToken, viewerToken, linkHeader, viewerHeader, unlock } = await designPreviewCredentials(access);
+  signal.throwIfAborted();
   const metadata = JSON.stringify(index);
   const page = designViewerHtml(theme);
   let endpoints = new Map<string, BlockList>();
@@ -37,7 +38,7 @@ export async function openDesignPreview(bindings: readonly DesignPreviewBinding[
         void unlock(request).then((status) => {
           if (status !== 200) return send(response, status);
           return send(response, 200, 'application/json; charset=utf-8', JSON.stringify({ token: viewerToken }));
-        });
+        }, () => send(response, 503));
         return;
       }
       if (request.method !== 'GET' || request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) !== 0) {

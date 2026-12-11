@@ -12,6 +12,7 @@
   height: var(--app-sidebar-navigation-height);
   min-width: 0;
   padding: 2px var(--app-sidebar-gutter) 4px;
+  border-block-start: 1px solid var(--app-pane-edge-color);
   overflow: hidden;
   z-index: 3;
   background: var(--app-sidebar-bg);
