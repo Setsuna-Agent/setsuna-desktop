@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { app, shell } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DesktopUpdateState } from '../../src/contracts/index.js';
 import { DesktopUpdater } from '../../src/main/updater.js';
 
 const native = vi.hoisted(() => ({ prepare: vi.fn(), quitAndInstall: vi.fn(), dispose: vi.fn() }));
+const publishState = vi.hoisted(() => vi.fn<(_channel: string, state: DesktopUpdateState) => void>());
 vi.mock('../../src/main/mac-update-installer.js', () => ({
   MacUpdateInstaller: class {
     prepare = native.prepare;
@@ -15,7 +17,7 @@ vi.mock('../../src/main/mac-update-installer.js', () => ({
   },
 }));
 vi.mock('electron', () => ({
-  app: { quit: vi.fn() }, autoUpdater: {}, BrowserWindow: { getAllWindows: () => [] },
+  app: { quit: vi.fn() }, autoUpdater: {}, BrowserWindow: { getAllWindows: () => [{ webContents: { send: publishState } }] },
   shell: { openPath: vi.fn(async () => ''), showItemInFolder: vi.fn() },
 }));
 
@@ -46,9 +48,10 @@ async function fixture(options: {
   enabled?: boolean;
   allowManualChecks?: boolean;
   currentVersion?: string;
+  downloadsDir?: string;
 } = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), 'setsuna-updater-'));
-  roots.push(root);
+  const root = options.downloadsDir ?? await mkdtemp(path.join(tmpdir(), 'setsuna-updater-'));
+  if (!options.downloadsDir) roots.push(root);
   const extension = options.extension ?? 'zip';
   const target = process.platform === 'win32' ? 'windows-x64' : `mac-${process.arch}`;
   const name = `Setsuna-Desktop-${AVAILABLE_VERSION}-${target}.${extension}`;
@@ -77,7 +80,7 @@ async function fixture(options: {
   });
   updaters.push(updater);
   await updater.initialize();
-  return { updater, fetch, name, base, installUpdate };
+  return { updater, fetch, name, base, installUpdate, downloadsDir: root };
 }
 
 describe('development update checks', () => {
@@ -127,6 +130,35 @@ describe('development update checks', () => {
 });
 
 describe('desktop update installation', () => {
+  it.each([['win32', 'exe'], ['darwin', 'zip']])('restores the verified %s installer after restart without a second transfer', async (targetPlatform, extension) => {
+    Object.defineProperty(process, 'platform', { value: targetPlatform });
+    const first = await fixture({ extension });
+    const ready = await first.updater.checkAndDownload();
+    expect(ready.status).toBe('downloaded');
+    first.updater.stop();
+
+    const next = await fixture({ extension, downloadsDir: first.downloadsDir });
+    publishState.mockClear();
+    expect(await next.updater.checkAndDownload()).toMatchObject({
+      status: 'downloaded', downloadedVersion: RELEASE_TAG, downloadedFilePath: ready.downloadedFilePath,
+    });
+    expect(next.fetch.mock.calls.map(([url]) => String(url))).toEqual([MANIFEST_URL]);
+    expect(publishState.mock.calls.map(([, state]) => state.status)).not.toContain('downloading');
+  });
+
+  it('replaces a modified installer on restart before making it available again', async () => {
+    const first = await fixture();
+    const ready = await first.updater.checkAndDownload();
+    first.updater.stop();
+    await writeFile(ready.downloadedFilePath!, 'broken update fixture');
+
+    const next = await fixture({ downloadsDir: first.downloadsDir });
+    const repaired = await next.updater.checkAndDownload();
+    expect(repaired.status).toBe('downloaded');
+    expect(next.fetch.mock.calls.map(([url]) => String(url))).toEqual([MANIFEST_URL, `${next.base}/${next.name}`]);
+    expect(await readFile(repaired.downloadedFilePath!, 'utf8')).toBe('signed update fixture');
+  });
+
   it.each([true, false])('uses an official API digest when only the mirror can reach assets (valid digest: %s)', async (valid) => {
     const { updater, fetch, name, base } = await fixture();
     await updater.addDownloadSource({ name: 'mirror', urlTemplate: 'https://mirror.example/{url}' });
@@ -191,16 +223,18 @@ describe('desktop update installation', () => {
     expect(installUpdate).not.toHaveBeenCalled();
   });
 
-  it('detects local archive tampering before native staging or runtime shutdown', async () => {
-    const { updater, installUpdate } = await fixture();
+  it.each([['win32', 'exe'], ['darwin', 'zip']])('rejects a modified %s installer before handing it off', async (targetPlatform, extension) => {
+    Object.defineProperty(process, 'platform', { value: targetPlatform });
+    const { updater, installUpdate } = await fixture({ extension });
     const state = await updater.checkAndDownload();
     await writeFile(state.downloadedFilePath!, 'changed after download');
     expect(await updater.installReady()).toMatchObject({ ok: false, error: expect.stringContaining('has changed') });
+    expect(shell.openPath).not.toHaveBeenCalled();
     expect(native.prepare).not.toHaveBeenCalled();
     expect(installUpdate).not.toHaveBeenCalled();
   });
 
-  it('keeps the app running on a native signature error and allows a fresh download', async () => {
+  it('keeps the app running on a native signature error and allows another install attempt', async () => {
     const { updater, installUpdate } = await fixture();
     await updater.checkAndDownload();
     native.prepare.mockRejectedValueOnce(new Error('Signature mismatch'));

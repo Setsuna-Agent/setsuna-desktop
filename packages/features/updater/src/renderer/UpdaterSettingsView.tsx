@@ -40,7 +40,7 @@ export function UpdaterSettingsView({
     || updater.installing;
   const updateUnsupported = state?.canCheckForUpdates === false || state?.status === 'unsupported';
   const showCheckButton = updater.available && !updater.ready && !updater.installing;
-  const showProgress = updateBusy || updater.ready;
+  const showProgress = updater.ready || (state?.status === 'downloading' && state.progress != null);
   const releaseUrl = state?.releaseUrl ?? state?.feedUrl ?? null;
   const displayedPlatform = state?.platform ?? platform;
   const arch = state?.arch ?? 'unknown';
