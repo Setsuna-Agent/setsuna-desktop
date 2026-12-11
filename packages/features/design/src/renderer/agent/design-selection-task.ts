@@ -241,6 +241,10 @@ export async function runDesignSelectionTask(input: DesignSelectionTask) {
     let step = await client.start({ sessionId, canvasRequestId: input.canvasRequestId, clientId: input.clientId, ref: input.ref, documentId: sourceId, selection: [...input.selection], threadId: input.threadId }, signal);
     while (step.kind !== 'done') {
       signal.throwIfAborted();
+      if (step.kind === 'heartbeat') {
+        step = await client.reply({ sessionId, id: step.id, kind: 'heartbeat' }, signal);
+        continue;
+      }
       let result: DesignTaskResult;
       try {
         if (step.kind === 'ready') { input.onReady(); result = { content: '' }; }

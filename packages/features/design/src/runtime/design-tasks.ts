@@ -13,6 +13,9 @@ import { resolveDesignInputSelection } from '../contracts/design-selection-menti
 import { parseDesignLibraryPath } from '../contracts/design-resource-id.js';
 import { checkDesignWebEdits, checkDesignTaskEdits } from './design-task-scope.js';
 
+const editorPollIntervalMs = 60_000;
+const editorReplyTimeoutMs = 5 * 60_000;
+
 function validateEditArguments(args: Record<string, unknown>) {
   // run_code sends arguments directly. Reject a misplaced filter before it can broaden a write.
   for (const key of Object.keys(args)) {
@@ -55,7 +58,7 @@ type Session = {
   workspaceRoot?: string;
   next: ReturnType<typeof deferred<DesignTaskStep>>;
   pending?: { id: string; signal: AbortSignal; reply: ReturnType<typeof deferred<DesignTaskResult>> };
-  lease?: ReturnType<typeof setTimeout>;
+  heartbeat?: { id: string; lease: ReturnType<typeof setTimeout> };
   ready?: Promise<DesignTaskResult>;
   closing?: Promise<void>;
   queue: Promise<void>;
@@ -67,8 +70,8 @@ function createSession(start: DesignTaskStart): Session {
     controller: new AbortController(), next: deferred() };
 }
 
-/** A request stays with the agent until it yields one command or finishes. Only the originating
- * editor holds the session key. Plans come back to the runtime for a revision-checked commit. */
+/** Only the originating editor holds the session key. Its polls receive commands or idle
+ * heartbeats. Edit plans return to the runtime for a revision-checked commit. */
 export class DesignTasks implements DesignToolService {
   readonly definitions = designToolDefinitions;
   private readonly sessions = new Map<string, Session>();
@@ -79,8 +82,10 @@ export class DesignTasks implements DesignToolService {
 
   chatCanvasRole(threadId: string, turnId?: string) {
     if (!turnId) return;
-    if (this.threads.get(threadId)?.canvas?.turnId === turnId) return 'owner' as const;
-    if (this.worker(threadId, turnId)?.session.canvas) return 'participant' as const;
+    const owner = this.threads.get(threadId);
+    if (owner?.canvas?.turnId === turnId && !owner.closing) return 'owner' as const;
+    const shared = this.worker(threadId, turnId)?.session;
+    if (shared?.canvas && !shared.closing) return 'participant' as const;
   }
 
   async openChatCanvas(threadId: string, owner: DesignConversationOwner & { selection?: string[] }, canvas: Omit<ChatCanvas, 'requestId'>, signal: AbortSignal) {
@@ -191,23 +196,43 @@ export class DesignTasks implements DesignToolService {
     return this.wait(session, signal);
   }
 
-  reply({ sessionId, id, result }: DesignTaskReply, signal: AbortSignal) {
+  reply(input: DesignTaskReply, signal: AbortSignal) {
     signal.throwIfAborted();
-    const session = this.sessions.get(sessionId);
-    if (!session?.pending || session.controller.signal.aborted || session.pending.id !== id) throw new Error('The design command is no longer active.');
-    clearTimeout(session.lease);
-    const { reply } = session.pending;
-    session.next = deferred();
-    session.pending = undefined;
-    reply.resolve(result);
+    const session = this.sessions.get(input.sessionId);
+    if (input.kind === 'heartbeat') {
+      // The turn may finish between polls. Only a heartbeat can acknowledge a closed session.
+      if (!session || session.closing) return Promise.resolve({ kind: 'done' } as const);
+      if (session.heartbeat?.id !== input.id) throw new Error('The design command is no longer active.');
+      clearTimeout(session.heartbeat.lease);
+      session.heartbeat = undefined;
+    } else {
+      if (!session || session.closing || session.pending?.id !== input.id) throw new Error('The design command is no longer active.');
+      const { reply } = session.pending;
+      session.next = deferred();
+      session.pending = undefined;
+      reply.resolve(input.result);
+    }
     return this.wait(session, signal);
   }
 
   private async wait(session: Session, signal: AbortSignal) {
     const cancel = () => { void this.close(session); };
     signal.addEventListener('abort', cancel, { once: true });
-    try { return await session.next.promise; }
-    finally { signal.removeEventListener('abort', cancel); }
+    const next = session.next;
+    // A turn can spend several minutes in browser or shell tools. Renew the idle HTTP
+    // request before the transport times out, without replaying the last editor command.
+    const timer = session.ready && setTimeout(() => {
+      const id = randomUUID();
+      session.heartbeat = { id, lease: setTimeout(cancel, editorReplyTimeoutMs) };
+      // A real command can arrive while the heartbeat acknowledgement is in flight.
+      session.next = deferred();
+      next.resolve({ kind: 'heartbeat', id });
+    }, editorPollIntervalMs);
+    try { return await next.promise; }
+    finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+    }
   }
 
   // One editor request/acknowledgement at a time. Independent agents continue sampling in parallel.
@@ -293,6 +318,11 @@ export class DesignTasks implements DesignToolService {
       const snapshot = await session.canvas?.verify(AbortSignal.any([commandSignal, session.controller.signal]));
       const bound = worker?.participant ?? this.mainParticipant(session, policy?.inputClientId);
       return this.executeBound(session, bound, name, input, commandSignal, policy?.networkAccess === true, snapshot);
+    }).catch((error: unknown) => {
+      turnSignal.throwIfAborted();
+      // An ordinary chat can continue after its attached editor and in-flight file reads close.
+      if (session.canvas && session.controller.signal.aborted) throw new Error('The design editor is unavailable.', { cause: error });
+      throw error;
     });
   }
 
@@ -397,7 +427,7 @@ export class DesignTasks implements DesignToolService {
         size: Buffer.from(image.slice('data:image/png;base64,'.length), 'base64').length }] } : {}) };
   }
 
-  private async request(session: Session, step: Exclude<DesignTaskStep, { kind: 'done' }>, signal: AbortSignal, commandSignal = signal): Promise<DesignTaskResult> {
+  private async request(session: Session, step: Exclude<DesignTaskStep, { kind: 'done' | 'heartbeat' }>, signal: AbortSignal, commandSignal = signal): Promise<DesignTaskResult> {
     signal.throwIfAborted();
     if (session.pending) throw new Error('Another design command is pending.');
     const reply = deferred<DesignTaskResult>();
@@ -406,13 +436,13 @@ export class DesignTasks implements DesignToolService {
     const cancel = () => { void this.close(session); };
     signal.addEventListener('abort', cancel, { once: true });
     // A window may disappear between receiving its command and returning its plan.
-    session.lease = setTimeout(cancel, session.canvas && step.kind === 'ready' ? 30_000 : 5 * 60_000);
+    const lease = setTimeout(cancel, session.canvas && step.kind === 'ready' ? 30_000 : editorReplyTimeoutMs);
     try {
       session.next.resolve(step);
       return await reply.promise;
     } finally {
       finished.abort();
-      clearTimeout(session.lease);
+      clearTimeout(lease);
       signal.removeEventListener('abort', cancel);
     }
   }
@@ -429,7 +459,7 @@ export class DesignTasks implements DesignToolService {
   }
 
   private async finish(session: Session) {
-    clearTimeout(session.lease);
+    clearTimeout(session.heartbeat?.lease);
     if (!session.controller.signal.aborted) {
       session.controller.abort();
       const reason = new Error('The editor ended the design task.');

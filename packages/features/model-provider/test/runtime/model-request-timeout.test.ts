@@ -81,4 +81,19 @@ describe('model request lifetime', () => {
     expect(close).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('reports a provider interruption after partial output as a failed request while the turn is still live', async () => {
+    const parent = new AbortController();
+    const upstream = new DOMException('Connection closed during transfer.', 'AbortError');
+    const stream = streamWithModelTimeout(async function* () {
+      yield 'partial';
+      throw upstream;
+    }, parent.signal);
+
+    await expect(stream.next()).resolves.toEqual({ value: 'partial', done: false });
+    await expect(stream.next()).rejects.toMatchObject({
+      name: 'Error', message: expect.stringContaining(upstream.message), cause: upstream,
+    });
+    expect(parent.signal.aborted).toBe(false);
+  });
 });

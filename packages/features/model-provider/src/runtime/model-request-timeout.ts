@@ -72,7 +72,14 @@ function waitForPromise<T>(
     signal.addEventListener('abort', onAbort, { once: true });
     pending.then(
       (value) => finish(() => resolve(value)),
-      (error) => finish(() => reject(error)),
+      (error: unknown) => finish(() => {
+        // A provider can abort its own connection while the caller's turn is still active.
+        if (error instanceof Error && (error.name === 'AbortError' || error.message === 'This operation was aborted')) {
+          reject(new Error('Model provider interrupted the request' + (error.message ? ': ' + error.message : '.'), { cause: error }));
+        } else {
+          reject(error);
+        }
+      }),
     );
     if (signal.aborted) onAbort();
   });
