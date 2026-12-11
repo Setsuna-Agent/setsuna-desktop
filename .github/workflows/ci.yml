@@ -134,6 +134,37 @@ jobs:
           if (-not $status.ok -or $status.status.state -ne "ready") {
             throw "Windows sandbox did not report ready after installation"
           }
+
+          # Model an older installation whose saved offline SID is stale.
+          $statePath = Join-Path $env:ProgramData "Setsuna Desktop\Sandbox\state.json"
+          $saved = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json
+          $saved.offline.sid = $saved.online.sid
+          [IO.File]::WriteAllText($statePath, ($saved | ConvertTo-Json -Depth 6))
+          $stale = & $binary status | Select-Object -Last 1 | ConvertFrom-Json
+          if ($stale.status.state -ne "needs-repair" -or $stale.status.reason -notmatch 'SetsunaSbOffline.*SID') {
+            throw "Expected stale offline identity before repair"
+          }
+
+          # A runner held open without delete sharing interrupts repair after
+          # the local accounts have changed but before their new SIDs commit.
+          $runner = Join-Path $env:ProgramData "Setsuna Desktop\Sandbox Runner\setsuna-sandbox-win.exe"
+          $inUse = [IO.File]::Open($runner, 'Open', 'Read', 'Read')
+          try {
+            $failed = & $binary repair | Select-Object -Last 1 | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 7 -or $failed.error.message -notmatch 'sandbox runner') {
+              throw "Repair did not report the elevated runner error: $($failed.error.message)"
+            }
+            $status = & $binary status | Select-Object -Last 1 | ConvertFrom-Json
+            if ($status.status.state -ne "needs-repair") {
+              throw "Interrupted repair exposed a usable installation"
+            }
+          } finally {
+            $inUse.Dispose()
+          }
+          $repaired = & $binary repair | Select-Object -Last 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $repaired.status.state -ne "ready") {
+            throw "Repair could not recover the sandbox: $($repaired | ConvertTo-Json -Compress)"
+          }
           $probe = (Resolve-Path "native/windows-sandbox/target/x86_64-pc-windows-msvc/debug/examples/windows-network-probe.exe").Path
           & scripts/windows-sandbox/smoke-test.ps1 -Binary $binary -ProbeBinary $probe
 

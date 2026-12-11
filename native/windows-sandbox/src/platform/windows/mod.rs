@@ -25,6 +25,7 @@ use crate::state::{
 };
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+pub use elevation::report_elevated_error;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
@@ -62,8 +63,7 @@ pub fn doctor() -> Result<CommandOutput, SandboxError> {
 }
 
 pub fn install(repair: bool) -> Result<CommandOutput, SandboxError> {
-    let existing = current_status();
-    if !repair && existing.state == SandboxStatusKind::Ready {
+    if !repair && current_status().state == SandboxStatusKind::Ready {
         return doctor();
     }
     let owner_sid = accounts::current_user_sid_string()?;
@@ -92,17 +92,11 @@ pub fn install_elevated(owner_sid: &str) -> Result<CommandOutput, SandboxError> 
     }
     accounts::validate_sid_string(owner_sid)?;
     let store = state_store()?;
-    fs::create_dir_all(store.directory()).map_err(|error| {
-        SandboxError::with_source(
-            SandboxErrorCode::SetupFailed,
-            format!(
-                "cannot create sandbox state directory {}",
-                store.directory().display()
-            ),
-            error,
-        )
-    })?;
-    let _maintenance = store.acquire_maintenance_lock()?;
+    store.install(|| configure_installation(&store, owner_sid))?;
+    Ok(CommandOutput::success())
+}
+
+fn configure_installation(store: &StateStore, owner_sid: &str) -> Result<(), SandboxError> {
     let provisioned = accounts::provision_accounts()?;
     visibility::hide_users(&[OFFLINE_USERNAME, ONLINE_USERNAME])?;
 
@@ -126,7 +120,7 @@ pub fn install_elevated(owner_sid: &str) -> Result<CommandOutput, SandboxError> 
         PROXY_PORT_START,
         PROXY_PORT_END,
     )?;
-    bootstrap::install(&store, owner_sid, &provisioned.group_sid)?;
+    bootstrap::install(store, owner_sid, &provisioned.group_sid)?;
 
     let state = InstalledState {
         schema_version: STATE_SCHEMA_VERSION,
@@ -154,7 +148,7 @@ pub fn install_elevated(owner_sid: &str) -> Result<CommandOutput, SandboxError> 
     acl::protect_state_path(&store.lock_path(), owner_sid, &state.group_sid)?;
     acl::protect_state_path(&store.acl_lock_path(), owner_sid, &state.group_sid)?;
     acl::protect_state_path(&store.lifecycle_path(), owner_sid, &state.group_sid)?;
-    Ok(CommandOutput::success())
+    Ok(())
 }
 
 pub fn uninstall_elevated() -> Result<CommandOutput, SandboxError> {
@@ -489,9 +483,7 @@ fn run_execution_probe(network_access: bool) -> Result<(), SandboxError> {
 
 fn validate_installation(state: &InstalledState) -> Result<PathBuf, SandboxError> {
     state.validate()?;
-    accounts::verify_account(OFFLINE_USERNAME, &state.offline.sid)?;
-    accounts::verify_account(ONLINE_USERNAME, &state.online.sid)?;
-    accounts::verify_account(SANDBOX_GROUP, &state.group_sid)?;
+    accounts::verify_account_sids(&state.offline.sid, &state.online.sid, &state.group_sid)?;
     accounts::verify_managed_identities()?;
     accounts::verify_group_membership(OFFLINE_USERNAME, SANDBOX_GROUP)?;
     accounts::verify_group_membership(ONLINE_USERNAME, SANDBOX_GROUP)?;

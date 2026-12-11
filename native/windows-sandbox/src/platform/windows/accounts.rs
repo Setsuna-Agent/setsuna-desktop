@@ -6,14 +6,16 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64_URL;
 use base64::Engine;
 use rand::{rngs::OsRng, RngCore};
 use std::ffi::c_void;
-use windows_sys::Win32::Foundation::{GetLastError, LocalFree, HLOCAL};
+use windows_sys::Win32::Foundation::{
+    GetLastError, LocalFree, ERROR_MEMBER_IN_ALIAS, HLOCAL, PSID,
+};
 use windows_sys::Win32::NetworkManagement::NetManagement::{
     NERR_Success, NERR_UserExists, NetApiBufferFree, NetLocalGroupAdd, NetLocalGroupAddMembers,
     NetLocalGroupDel, NetLocalGroupGetInfo, NetUserAdd, NetUserDel, NetUserGetInfo,
     NetUserGetLocalGroups, NetUserSetInfo, LG_INCLUDE_INDIRECT, LOCALGROUP_INFO_1,
-    LOCALGROUP_MEMBERS_INFO_3, LOCALGROUP_USERS_INFO_0, MAX_PREFERRED_LENGTH, UF_ACCOUNTDISABLE,
+    LOCALGROUP_MEMBERS_INFO_0, LOCALGROUP_USERS_INFO_0, MAX_PREFERRED_LENGTH, UF_ACCOUNTDISABLE,
     UF_DONT_EXPIRE_PASSWD, UF_LOCKOUT, UF_NORMAL_ACCOUNT, UF_NOT_DELEGATED, UF_PASSWORD_EXPIRED,
-    UF_SCRIPT, USER_INFO_1, USER_INFO_1007, USER_PRIV_GUEST, USER_PRIV_USER,
+    UF_SCRIPT, USER_INFO_1, USER_INFO_1007, USER_INFO_23, USER_PRIV_GUEST, USER_PRIV_USER,
 };
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows_sys::Win32::Security::{
@@ -45,25 +47,31 @@ pub struct ProvisionedAccounts {
 }
 
 pub fn provision_accounts() -> Result<ProvisionedAccounts, SandboxError> {
+    let builtin_users_group = resolve_account_name_for_sid_string(USERS_GROUP_SID)?;
     ensure_group(SANDBOX_GROUP)?;
     let offline_password = random_password();
     let online_password = random_password();
-    ensure_user(OFFLINE_USERNAME, &offline_password)?;
-    ensure_user(ONLINE_USERNAME, &online_password)?;
-    let builtin_users_group = resolve_account_name_for_sid_string(USERS_GROUP_SID)?;
-    for username in [OFFLINE_USERNAME, ONLINE_USERNAME] {
-        ensure_group_member(SANDBOX_GROUP, username)?;
-        // Match Codex's dedicated-account setup. Membership in the built-in Users
-        // group supplies the standard Windows runtime/toolchain read baseline;
-        // SetsunaSandboxUsers remains the principal used for managed ACL grants.
-        ensure_group_member(&builtin_users_group, username)?;
-    }
+    let offline_sid = provision_user(OFFLINE_USERNAME, &offline_password, &builtin_users_group)?;
+    let online_sid = provision_user(ONLINE_USERNAME, &online_password, &builtin_users_group)?;
     Ok(ProvisionedAccounts {
         group_sid: resolve_account_sid_string(SANDBOX_GROUP)?,
-        offline_sid: resolve_account_sid_string(OFFLINE_USERNAME)?,
-        online_sid: resolve_account_sid_string(ONLINE_USERNAME)?,
+        offline_sid,
+        online_sid,
         offline_password,
         online_password,
+    })
+}
+
+fn provision_user(
+    name: &str,
+    password: &str,
+    builtin_users_group: &str,
+) -> Result<String, SandboxError> {
+    ensure_user(name, password)?;
+    with_local_user_sid(name, |sid| {
+        ensure_group_member(SANDBOX_GROUP, name, sid)?;
+        ensure_group_member(builtin_users_group, name, sid)?;
+        sid_pointer_to_string(sid)
     })
 }
 
@@ -72,9 +80,7 @@ pub fn remove_accounts(
     online_sid: &str,
     group_sid: &str,
 ) -> Result<(), SandboxError> {
-    verify_account(OFFLINE_USERNAME, offline_sid)?;
-    verify_account(ONLINE_USERNAME, online_sid)?;
-    verify_account(SANDBOX_GROUP, group_sid)?;
+    verify_account_sids(offline_sid, online_sid, group_sid)?;
     verify_managed_user(OFFLINE_USERNAME)?;
     verify_managed_user(ONLINE_USERNAME)?;
     verify_managed_group(SANDBOX_GROUP)?;
@@ -124,13 +130,22 @@ pub fn remove_marked_accounts() -> Result<(), SandboxError> {
     Ok(())
 }
 
-pub fn verify_account(name: &str, expected_sid: &str) -> Result<(), SandboxError> {
-    let actual = resolve_account_sid_string(name).map_err(|error| {
-        SandboxError::new(
-            SandboxErrorCode::NeedsRepair,
-            format!("sandbox account {name} is unavailable: {}", error.message),
-        )
-    })?;
+pub fn verify_account_sids(offline: &str, online: &str, group: &str) -> Result<(), SandboxError> {
+    for (name, expected) in [(OFFLINE_USERNAME, offline), (ONLINE_USERNAME, online)] {
+        verify_sid(
+            name,
+            &with_local_user_sid(name, sid_pointer_to_string)?,
+            expected,
+        )?;
+    }
+    verify_sid(
+        SANDBOX_GROUP,
+        &resolve_account_sid_string(SANDBOX_GROUP)?,
+        group,
+    )
+}
+
+fn verify_sid(name: &str, actual: &str, expected_sid: &str) -> Result<(), SandboxError> {
     if actual.eq_ignore_ascii_case(expected_sid) {
         Ok(())
     } else {
@@ -626,27 +641,45 @@ fn verify_managed_group(name: &str) -> Result<(), SandboxError> {
     }
 }
 
-fn ensure_group_member(group: &str, member: &str) -> Result<(), SandboxError> {
-    let group_wide = to_wide(group);
-    let mut member_wide = to_wide(member);
-    let member_info = LOCALGROUP_MEMBERS_INFO_3 {
-        lgrmi3_domainandname: member_wide.as_mut_ptr(),
+// NetUserAdd and the account runner both use the local SAM. Read the SID there,
+// including immediately after a same-name account was deleted and recreated.
+fn with_local_user_sid<T>(
+    name: &str,
+    operation: impl FnOnce(PSID) -> Result<T, SandboxError>,
+) -> Result<T, SandboxError> {
+    let mut buffer = std::ptr::null_mut::<u8>();
+    let status =
+        unsafe { NetUserGetInfo(std::ptr::null(), to_wide(name).as_ptr(), 23, &mut buffer) };
+    let result = if status == NERR_Success && !buffer.is_null() {
+        operation(unsafe { (*buffer.cast::<USER_INFO_23>()).usri23_user_sid })
+    } else {
+        Err(SandboxError::new(
+            SandboxErrorCode::NeedsRepair,
+            format!("cannot read local sandbox user SID for {name}: {status}"),
+        ))
     };
-    // NetLocalGroupAddMembers returns 1378 when membership already exists. Any
-    // other failure is caught by resolving and verifying the identities below.
+    if !buffer.is_null() {
+        unsafe { NetApiBufferFree(buffer.cast::<c_void>()) };
+    }
+    result
+}
+
+fn ensure_group_member(group: &str, member: &str, sid: PSID) -> Result<(), SandboxError> {
+    let group_wide = to_wide(group);
+    let member_info = LOCALGROUP_MEMBERS_INFO_0 { lgrmi0_sid: sid };
     let status = unsafe {
         NetLocalGroupAddMembers(
             std::ptr::null(),
             group_wide.as_ptr(),
-            3,
+            0,
             std::ptr::addr_of!(member_info).cast::<u8>().cast_mut(),
             1,
         )
     };
-    if status != NERR_Success && status != 1378 {
+    if status != NERR_Success && status != ERROR_MEMBER_IN_ALIAS {
         return Err(SandboxError::new(
             SandboxErrorCode::SetupFailed,
-            format!("NetLocalGroupAddMembers failed for {member}: {status}"),
+            format!("cannot add local user {member} to {group}: {status}"),
         ));
     }
     Ok(())

@@ -76,11 +76,24 @@ fn run() -> Result<CommandOutput, SandboxError> {
             let owner_sid = option_string(&remaining, "--owner-sid")?;
             platform::internal_child(&request_path, &capability_sid, &owner_sid)
         }
-        "install-elevated" => {
-            let owner_sid = option_string(&remaining, "--owner-sid")?;
-            platform::install_elevated(&owner_sid)
+        "install-elevated" | "uninstall-elevated" => {
+            let result = if command == "install-elevated" {
+                option_string(&remaining, "--owner-sid")
+                    .and_then(|owner_sid| platform::install_elevated(&owner_sid))
+            } else {
+                platform::uninstall_elevated()
+            };
+            #[cfg(windows)]
+            if let Err(error) = &result {
+                if let Some(id) = option_string(&remaining, "--error-pipe-id")
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                {
+                    platform::report_elevated_error(id, error);
+                }
+            }
+            result
         }
-        "uninstall-elevated" => platform::uninstall_elevated(),
         other => Err(SandboxError::new(
             SandboxErrorCode::InvalidArguments,
             format!("unknown command: {other}"),

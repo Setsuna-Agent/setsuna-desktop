@@ -102,5 +102,6 @@ function actionReachedDesiredState(
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error ?? 'Windows sandbox operation failed.');
+  const message = error instanceof Error ? error.message : String(error ?? 'Windows sandbox operation failed.');
+  return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/u, '');
 }

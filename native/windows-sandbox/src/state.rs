@@ -7,6 +7,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 pub const STATE_SCHEMA_VERSION: u32 = 2;
+const PENDING_INSTALL: &str = "install.pending";
 // NetUserAdd-backed local SAM account names are limited to 20 characters.
 pub const OFFLINE_USERNAME: &str = "SetsunaSbOffline";
 pub const ONLINE_USERNAME: &str = "SetsunaSbOnline";
@@ -142,9 +143,55 @@ impl StateStore {
         )
     }
 
+    pub fn install(
+        &self,
+        configure: impl FnOnce() -> Result<(), SandboxError>,
+    ) -> Result<(), SandboxError> {
+        let _maintenance = self.acquire_maintenance_lock()?;
+        // Account recreation invalidates the previous SIDs before setup can
+        // commit their replacements. Keep old state unusable across a crash.
+        let marker = self.directory.join(PENDING_INSTALL);
+        match File::create_new(&marker) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                return Err(SandboxError::with_source(
+                    SandboxErrorCode::SetupFailed,
+                    "cannot mark sandbox setup as pending",
+                    error,
+                ))
+            }
+        }
+        configure()?;
+        fs::remove_file(marker).map_err(|error| {
+            SandboxError::with_source(
+                SandboxErrorCode::SetupFailed,
+                "cannot complete pending sandbox setup",
+                error,
+            )
+        })
+    }
+
     pub fn read(&self) -> Result<Option<InstalledState>, SandboxError> {
         if !self.directory.exists() {
             return Ok(None);
+        }
+        if self
+            .directory
+            .join(PENDING_INSTALL)
+            .try_exists()
+            .map_err(|error| {
+                SandboxError::with_source(
+                    SandboxErrorCode::NeedsRepair,
+                    "cannot check pending sandbox setup",
+                    error,
+                )
+            })?
+        {
+            return Err(SandboxError::new(
+                SandboxErrorCode::NeedsRepair,
+                "Windows sandbox setup is incomplete.",
+            ));
         }
         let lock = self.open_lock(SandboxErrorCode::NeedsRepair)?;
         FileExt::lock_shared(&lock).map_err(|error| {
@@ -413,6 +460,34 @@ mod tests {
             .expect("installed")
             .capabilities
             .contains_key("policy"));
+    }
+
+    #[test]
+    fn interrupted_repair_does_not_publish_credentials_before_setup_finishes() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let store = StateStore::new(directory.path().to_owned());
+        let mut installed = state();
+        store.write_new(&installed).expect("previous installation");
+        installed.offline.sid = "S-1-5-21-9-10-11-42".to_string();
+        store
+            .install(|| {
+                store.write_new(&installed)?;
+                Err(SandboxError::new(
+                    SandboxErrorCode::SetupFailed,
+                    "could not protect the state file",
+                ))
+            })
+            .expect_err("failure after writing the replacement identities");
+
+        let reopened = StateStore::new(directory.path().to_owned());
+        assert_eq!(
+            reopened.read().unwrap_err().code,
+            SandboxErrorCode::NeedsRepair
+        );
+        reopened
+            .install(|| reopened.write_new(&installed))
+            .expect("finish repair");
+        assert_eq!(reopened.read().unwrap(), Some(installed));
     }
 
     #[test]
