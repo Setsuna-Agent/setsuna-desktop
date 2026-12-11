@@ -37,6 +37,12 @@ export type RuntimeProviderMetadataSource = {
   endpointFingerprint: string;
 };
 
+/** Original identities of the public input_image blocks in a standalone replacement, in wire order. */
+export type RuntimeCompactionImageReferences = {
+  lastNumber: number;
+  retained: ({ number: number; sha256: string } | null)[];
+};
+
 export type RuntimeProviderReplayBlock =
   | { type: 'text'; text: string; signature?: string }
   | { type: 'thinking'; text: string; signature?: string; redacted?: boolean }
@@ -85,6 +91,7 @@ export type RuntimeMessageProviderMetadata = {
     mode?: 'responses-v2' | 'responses-compact';
     responseId?: string;
     items: RuntimeJsonObject[];
+    imageReferences?: RuntimeCompactionImageReferences;
   };
 };
 
@@ -222,13 +229,30 @@ function normalizeV3ResponsesCompaction(
   if (!compaction || !Array.isArray(compaction.items)) return undefined;
   const items = sanitizeResponsesItems(compaction.items, 'compaction');
   if (!items?.length) return undefined;
+  const imageReferences = normalizeCompactionImageReferences(compaction.imageReferences);
   return {
     ...(compaction.mode === 'responses-v2' || compaction.mode === 'responses-compact' ? { mode: compaction.mode } : {}),
     ...(typeof compaction.responseId === 'string' && compaction.responseId
       ? { responseId: compaction.responseId }
       : {}),
     items,
+    ...(imageReferences ? { imageReferences } : {}),
   };
+}
+
+function normalizeCompactionImageReferences(value: RuntimeJsonValue | undefined): RuntimeCompactionImageReferences | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { lastNumber, retained } = value;
+  if (typeof lastNumber !== 'number' || !Number.isSafeInteger(lastNumber) || lastNumber < 1 || !Array.isArray(retained)) return undefined;
+  const images: RuntimeCompactionImageReferences['retained'] = [];
+  for (const entry of retained) {
+    if (entry === null) { images.push(null); continue; }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || typeof entry.number !== 'number' || !Number.isSafeInteger(entry.number) || entry.number < 1 || entry.number > lastNumber
+      || typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(entry.sha256)) return undefined;
+    images.push({ number: entry.number, sha256: entry.sha256 });
+  }
+  return { lastNumber, retained: images };
 }
 
 function normalizeV2ProviderEnvelopes(

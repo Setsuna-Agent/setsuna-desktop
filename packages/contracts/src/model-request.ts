@@ -20,6 +20,8 @@ export type ModelRequest = {
   sessionId?: string;
   usageContext?: RuntimeUsageContext;
   messages: RuntimeMessage[];
+  /** Finalize image slots only after the provider has actually replayed the referenced checkpoint. */
+  projectReplayImages?: (message: RuntimeMessage, replayedCheckpointIds: ReadonlySet<string>) => RuntimeMessage;
   tools?: RuntimeToolDefinition[];
   toolChoice?: RuntimeToolChoice;
   stepSnapshot?: RuntimeModelRequestStepSnapshot;

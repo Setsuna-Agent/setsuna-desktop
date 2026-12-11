@@ -35,7 +35,7 @@ export function compactionSummarySource(candidate: RuntimeContextCompactionCandi
     olderHistory: messagesAsCompactionSource(candidate.olderMessages),
     recentContext: messagesAsCompactionSource([...candidate.pinnedMessages, ...candidate.recentMessages]),
     images: supportsImages ? visible.flatMap((message) => (message.attachments ?? [])
-      .filter((attachment) => isRuntimeRasterImageMimeType(attachment.type) && attachment.source !== 'runtime'
+      .filter((attachment) => isRuntimeRasterImageMimeType(attachment.type.toLowerCase()) && attachment.source !== 'runtime'
         && (attachment.source === 'generated' ? attachment.modelVisible === true : attachment.modelVisible !== false))
       .map((attachment) => ({ messageId: message.id, attachment }))) : [],
   };
@@ -72,7 +72,7 @@ export function compactionSummaryPrompt(source: CompactionSummarySource, created
       '<retained_recent_context>',
       neutralizePromptClosingTags(source.recentContext, ['retained_recent_context']),
       '</retained_recent_context>',
-      ...(source.images?.length ? ['本批图片按附件顺序对应以下历史来源：',
+      ...(source.images?.length ? ['本批图片的历史来源按原始附件顺序列出：',
         ...source.images.map(({ messageId, attachment }) => JSON.stringify({ messageId, attachmentId: attachment.id, name: attachment.name }))] : []),
     ].join('\n'),
     ...(source.images?.length ? { attachments: source.images.map(({ attachment }) => attachment) } : {}),

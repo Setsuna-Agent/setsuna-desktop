@@ -15,11 +15,11 @@ export class ModelImageTransport {
   private readonly pending = new Map<string, Promise<TransportImage | null>>();
   private cacheBytes = 0;
 
-  async prepare(data: Buffer, type: string, compression: RuntimeImageCompression = 'high'): Promise<TransportImage> {
+  async prepare(data: Buffer, type: string, compression: RuntimeImageCompression = 'high', digest?: string): Promise<TransportImage> {
     const original = { data, type };
     if (compression === 'original' || type !== 'image/png' || data.byteLength < MIN_OPTIMIZATION_BYTES) return original;
     // Changing the setting must never reuse a copy encoded at a different quality.
-    const key = `${compression}:${createHash('sha256').update(data).digest('hex')}`;
+    const key = `${compression}:${digest ?? createHash('sha256').update(data).digest('hex')}`;
     if (this.cache.has(key)) {
       const cached = this.cache.get(key)!;
       this.cache.delete(key);
