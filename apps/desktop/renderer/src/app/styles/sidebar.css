@@ -89,7 +89,6 @@
 
 .app-sidebar__item:is(.is-active, [aria-expanded='true']) {
   background: var(--desktop-agent-sidebar-hover-bg);
-  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .app-sidebar__item:is(:hover, :active, [data-overlay-open]):not(:disabled) {
@@ -595,10 +594,6 @@
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
   transition: mask-size 280ms linear var(--sidebar-title-loop-delay);
-}
-
-.desktop-agent-session__select[aria-current='page'] .desktop-agent-session__title {
-  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .desktop-agent-session__title-track {

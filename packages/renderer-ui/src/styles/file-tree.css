@@ -34,10 +34,6 @@
   background: var(--desktop-agent-control-hover-bg);
 }
 
-.sd-file-tree__row.is-selected {
-  font-weight: var(--app-font-weight, 500);
-}
-
 .sd-file-tree__row:focus-visible {
   outline: 2px solid var(--app-focus-outline);
   outline-offset: -2px;

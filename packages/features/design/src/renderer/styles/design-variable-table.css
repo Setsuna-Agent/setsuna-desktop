@@ -102,7 +102,6 @@
 .design-variable-panel__collection[aria-pressed='true'] {
   background: var(--app-accent-soft);
   color: var(--app-text);
-  font-weight: var(--app-font-weight-semibold, 600);
 }
 
 .design-variable-panel__collection:focus-visible {

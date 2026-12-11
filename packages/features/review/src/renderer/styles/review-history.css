@@ -259,7 +259,6 @@
 .git-changes-nav__workspace > button[aria-pressed='true'] {
   background: var(--git-row-active-bg);
   color: var(--app-text);
-  font-weight: var(--app-font-weight, 500);
 }
 
 .git-changes-count {
@@ -566,8 +565,6 @@ button.git-history-section-heading:hover,
 .git-changes-file.is-selected .git-changes-file__select,
 .git-history-row:is(:hover, [data-overlay-open], :has([data-overlay-open])) .git-history-row__commit,
 .git-history-row.is-selected .git-history-row__commit { color: var(--app-text); }
-.git-changes-file.is-selected .git-changes-file__select,
-.git-history-row.is-selected .git-history-row__commit { font-weight: var(--app-font-weight, 500); }
 .git-changes-panel button:focus-visible { outline: 2px solid var(--app-focus-outline); outline-offset: -2px; }
 
 .git-history-more,
