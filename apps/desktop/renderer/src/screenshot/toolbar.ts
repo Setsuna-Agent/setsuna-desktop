@@ -1,10 +1,11 @@
 import type { ScreenshotOutput } from '@setsuna-desktop/contracts';
-import type { Options, Shape, Tool } from './drawing.js';
+import type { Options, Shape, Tool } from './marks.js';
 import { colorPicker } from './color-picker.js';
 import { clamp, type Point, type Rect } from './geometry.js';
 
 export type Translate = (english: string, chinese: string) => string;
 const paths = {
+  select: 'M5 3 20 14l-8 1-4 7-3-19Z',
   shapes: 'M12 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4 M21 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
   rectangle: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
   ellipse: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
@@ -16,6 +17,7 @@ const paths = {
   copy: 'M8 7h10a2 2 0 0 1 2 2v11H8V7Z M5 16H3V3h12v1',
   undo: 'M9 5 3 10l6 5 M4 10h10a6 6 0 0 1 0 12',
   redo: 'm15 5 6 5-6 5 M20 10H10a6 6 0 0 0 0 12',
+  remove: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7',
   save: 'M12 3v12 m-5-5 5 5 5-5 M4 16v4h16v-4',
   cancel: 'm5 5 14 14 M19 5 5 19', attach: 'm3 13 6 6L21 6',
   fill: 'M5 5h14v14H5z',
@@ -63,7 +65,7 @@ function range(label: string, value: number, min: number, max: number, update: (
 }
 
 type Actions = {
-  change(): void; undo(): void; redo(): void; cancel(): void; finish(action: ScreenshotOutput): void;
+  change(): void; undo(): void; redo(): void; deleteSelected(): void; cancel(): void; finish(action: ScreenshotOutput): void;
 };
 const shapes: Shape[] = ['rectangle', 'ellipse', 'line'];
 const isShape = (tool: Tool): tool is Shape => shapes.some((shape) => shape === tool);
@@ -95,11 +97,12 @@ export function createToolbar(t: Translate, options: Options, actions: Actions) 
   detail.setAttribute('aria-label', t('Tool options', '工具选项'));
 
   const toolButtons = new Map<string, HTMLButtonElement>();
-  function addTool(key: 'shapes' | 'arrow' | 'pen' | 'text' | 'mosaic', label: string) {
+  function addTool(key: 'select' | 'shapes' | 'arrow' | 'pen' | 'text' | 'mosaic', label: string) {
     const button = iconButton(key, label, () => {
       const next = key === 'shapes' ? lastShape : key;
       choose(next === tool ? 'select' : next);
     });
+    button.setAttribute('aria-pressed', String(key === tool));
     toolButtons.set(key, button);
     main.append(button);
   }
@@ -134,6 +137,7 @@ export function createToolbar(t: Translate, options: Options, actions: Actions) 
     event.preventDefault();
   };
   main.append(grip);
+  addTool('select', t('Select annotation', '选择标注'));
   addTool('shapes', t('Shapes', '形状'));
   addTool('arrow', t('Arrow', '箭头'));
   addTool('pen', t('Pen', '画笔'));
@@ -145,11 +149,12 @@ export function createToolbar(t: Translate, options: Options, actions: Actions) 
   divider();
   const undo = iconButton('undo', t('Undo', '撤销'), actions.undo);
   const redo = iconButton('redo', t('Redo', '重做'), actions.redo);
+  const remove = iconButton('remove', t('Delete selected annotation', '删除所选标注'), actions.deleteSelected);
   const cancel = iconButton('cancel', t('Cancel', '取消'), actions.cancel);
   const confirm = iconButton('attach', t('Add to draft', '添加到草稿'), () => actions.finish('attach'));
   cancel.className = 'cancel';
   confirm.className = 'confirm';
-  main.append(undo, redo, iconButton('save', t('Save as PNG', '另存为 PNG'), () => actions.finish('save')), cancel, confirm);
+  main.append(undo, redo, remove, iconButton('save', t('Save as PNG', '另存为 PNG'), () => actions.finish('save')), cancel, confirm);
 
   function choose(next: Tool) {
     tool = next;
@@ -218,6 +223,12 @@ export function createToolbar(t: Translate, options: Options, actions: Actions) 
 
   return {
     get tool() { return tool; }, place,
-    history(canUndo: boolean, canRedo: boolean) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
+    select() { if (tool !== 'select') choose('select'); },
+    editActions(canUndo: boolean, canRedo: boolean, hasSelection: boolean) {
+      undo.disabled = !canUndo;
+      redo.disabled = !canRedo;
+      // Committing text on blur can change selection between pressing and releasing another tool.
+      remove.disabled = !hasSelection;
+    },
   };
 }

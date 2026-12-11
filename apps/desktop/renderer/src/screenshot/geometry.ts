@@ -13,6 +13,15 @@ export function inside(point: Point, rect: Rect): boolean {
 export function constrain(point: Point, rect: Rect): Point {
   return { x: clamp(point.x, rect.x, rect.x + rect.width), y: clamp(point.y, rect.y, rect.y + rect.height) };
 }
+export function dragOffset(bounds: Rect, crop: Rect, from: Point, to: Point): Point {
+  // Include the starting position for ink already clipped at an edge, such as a long line of text.
+  const fit = (delta: number, near: number, far: number) => clamp(delta, Math.min(0, near, far), Math.max(0, near, far));
+  const left = crop.x - bounds.x, top = crop.y - bounds.y;
+  return {
+    x: fit(to.x - from.x, left, left + crop.width - bounds.width),
+    y: fit(to.y - from.y, top, top + crop.height - bounds.height),
+  };
+}
 export function resize(rect: Rect, handle: Handle, point: Point): Rect {
   return between(
     { x: handle.includes('w') ? point.x : rect.x, y: handle.includes('n') ? point.y : rect.y },
