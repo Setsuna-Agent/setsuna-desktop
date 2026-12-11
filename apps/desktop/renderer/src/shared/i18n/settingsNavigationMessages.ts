@@ -1,4 +1,5 @@
 export const settingsNavigationZhCN = {
+  'settings.backToApp': '返回应用',
   'settings.group.preferences': '应用偏好',
   'settings.group.modelsAndUsage': '模型与用量',
   'settings.group.workspace': '工作环境',
@@ -37,6 +38,7 @@ export const settingsNavigationZhCN = {
 } as const;
 
 export const settingsNavigationEnUS = {
+  'settings.backToApp': 'Back to app',
   'settings.group.preferences': 'App preferences',
   'settings.group.modelsAndUsage': 'Models & usage',
   'settings.group.workspace': 'Workspace',

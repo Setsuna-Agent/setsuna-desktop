@@ -235,13 +235,12 @@ export function AppNavigation({
       </Popover>
     </AppTooltip>
   );
-  // 设计画布、设置和内置应用页需要明确的返回入口；快捷栏收起时也不能把 home 去掉。
-  const showTitlebarHome = activeView === 'settings' || designCanvasOpen
+  const showTitlebarHome = designCanvasOpen
     || (!sidebarDocked && (activeView === 'design' || activeView === 'plugin'));
 
   return <>
     {showTitlebarHome ? renderTitlebarButton(titlebarHome) : null}
-    {!designCanvasOpen ? titlebarSearch : null}
+    {!designCanvasOpen && activeView !== 'settings' ? titlebarSearch : null}
     {footer ? <AppSidebarPortal container={footer}>
       <SidebarOrderProvider>
         <SidebarNavigationFooter menu={trigger} items={pinnedShortcuts.map((entry) => ({

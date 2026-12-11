@@ -9,9 +9,7 @@ import {
   settingsPageSlot,
   type SettingsPageEntryDescriptor,
 } from '@setsuna-desktop/renderer-contracts/settings';
-import {
-  Box,
-} from 'lucide-react';
+import { ArrowLeft, Box } from 'lucide-react';
 import { startTransition, Suspense, useCallback, useMemo, useState } from 'react';
 import {
   RendererOwnedKeyedSlot,
@@ -79,6 +77,7 @@ export function SettingsPage({
   location,
   worktreeSettings,
   onNavigate,
+  onReturnToApp,
   onSaveRuntimePreferences,
   onDeleteAllArchivedThreads,
   onDeleteArchivedThread,
@@ -89,6 +88,7 @@ export function SettingsPage({
   location: SettingsPageLocation;
   worktreeSettings: WorktreeSettingsProps;
   onNavigate(location: SettingsPageLocation): void;
+  onReturnToApp(): void;
   onSaveRuntimePreferences: (input: RuntimePreferenceInput) => Promise<void>;
   onDeleteAllArchivedThreads: (threadIds: string[]) => Promise<void>;
   onDeleteArchivedThread: (threadId: string) => Promise<void>;
@@ -184,6 +184,7 @@ export function SettingsPage({
         activeSection={resolvedSection}
         pages={pages}
         onSelectSection={selectSection}
+        onReturnToApp={onReturnToApp}
       />
       <main className="desktop-settings-panel">
         <section
@@ -233,16 +234,21 @@ export function SettingsSidebar({
   activeSection,
   pages,
   onSelectSection,
+  onReturnToApp,
 }: {
   activeSection: SettingsSectionId;
   pages: readonly SettingsPageEntryDescriptor[];
   onSelectSection: (section: SettingsSectionId) => void;
+  onReturnToApp(): void;
 }) {
   const { t } = useI18n();
   const byGroup = partitionSettingsPages(pages);
   return (
     <AppSidebar as="nav" className="app-sidebar--list desktop-settings-sidebar chat-user-settings__nav">
-      <div className="chat-user-settings__title">{t('settings.title')}</div>
+      <Button variant="ghost" className="app-sidebar__item" onClick={onReturnToApp}>
+        <ArrowLeft className="app-sidebar__item-icon" size={16} aria-hidden="true" />
+        <span className="app-sidebar__item-label">{t('settings.backToApp')}</span>
+      </Button>
       <div className="chat-user-settings__tabs">
         {settingsSectionGroups.map((group) => {
           const groupPages = byGroup.get(group.id);

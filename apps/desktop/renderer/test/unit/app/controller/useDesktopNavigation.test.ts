@@ -275,7 +275,11 @@ it.each([
     expect(result.current.currentThread?.id).toBe(automationThread.id);
     expect(result.current.activeProjectId).toBeNull();
     act(() => result.current.composer.setDraft('Automation draft'));
-    if (viaSettings) await act(() => result.current.navigation.changeView('settings'));
+    if (viaSettings) {
+      await act(() => result.current.navigation.changeView('settings'));
+      await act(() => result.current.navigation.returnFromSettings());
+      expect(result.current.activeView).toBe('automation');
+    }
     await act(() => result.current.navigation.changeView('chat'));
 
     expect(result.current.activeView).toBe('chat');

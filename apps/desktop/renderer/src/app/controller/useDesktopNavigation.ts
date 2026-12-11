@@ -90,6 +90,7 @@ export function useDesktopNavigation({
   const closeSidebarSearch = useCallback(() => setSidebarSearchTarget(null), []);
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
+  const viewBeforeSettings = useRef<MainView>('chat');
   const chatBeforeFeatureView = useRef<{ threadId: string | null; projectId: string | null } | null>(null);
   const reportFailure = useCallback((error: unknown) => {
     if (!isThreadDeletionCancelled(error)) onError(runtimeClientErrorMessage(error));
@@ -129,9 +130,13 @@ export function useDesktopNavigation({
         projectId: canRememberChatSelection ? currentProjectId : null,
       };
     }
+    // 通过离页检查后再记录来源，设置内的分区切换共用这个返回目标。
+    if (nextView === 'settings') viewBeforeSettings.current = activeViewRef.current;
     activeViewRef.current = nextView;
     setActiveView(nextView);
   }, [canRememberChatSelection, client, confirmDiscardProjectFile, currentProjectId, currentThreadId, currentWorkspaceId, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
+
+  const returnFromSettings = useCallback(() => changeView(viewBeforeSettings.current).catch(reportFailure), [changeView, reportFailure]);
 
   const closeNavigationMenus = useCallback(() => {
     setProjectActionMenuId(null);
@@ -503,6 +508,7 @@ export function useDesktopNavigation({
     projectActionMenuId,
     projectsCollapsed,
     removeProject,
+    returnFromSettings,
     renameThreadTitle,
     renamingThread,
     saveRenameThread,

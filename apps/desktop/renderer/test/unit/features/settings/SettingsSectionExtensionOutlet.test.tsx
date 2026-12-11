@@ -51,7 +51,7 @@ describe('SettingsSectionExtensionOutlet', () => {
       <RendererKernelProvider runtime={runtime}>
         <RendererRootSingleSlot slot={settingsFixtureHostSlot} props={{ children: (
           visible ? <SettingsPage archivedThreads={[]} config={null} location={location} onNavigate={navigate} onSaveRuntimePreferences={vi.fn()}
-            worktreeSettings={worktreeSettings}
+            worktreeSettings={worktreeSettings} onReturnToApp={() => view.rerender(tree(false))}
             onDeleteAllArchivedThreads={vi.fn()} onDeleteArchivedThread={vi.fn()} onRestoreArchivedThread={vi.fn()} /> : null
         ) }} />
       </RendererKernelProvider></PageSessionProvider>;
@@ -68,7 +68,7 @@ describe('SettingsSectionExtensionOutlet', () => {
     fireEvent.click(screen.getByRole('button', { name: '通用' }));
     await screen.findByText('General settings');
     expect(viewport.scrollTop).toBe(360);
-    view.rerender(tree(false));
+    fireEvent.click(screen.getByRole('button', { name: '返回应用' }));
     view.rerender(tree());
     await screen.findByText('General settings');
     viewport = view.container.querySelector<HTMLElement>('[data-settings-scroll-container]')!;
@@ -108,10 +108,9 @@ describe('SettingsSectionExtensionOutlet', () => {
         <AppThreadHistoryNavigation canGoBack={history.canGoBack} canGoForward={history.canGoForward}
           onGoBack={history.goBack} onGoForward={history.goForward} />
         <button onClick={() => openSettings('browser')}>Open browser settings</button>
-        <button onClick={() => setActiveView('chat')}>Open conversation</button>
         <RendererRootSingleSlot slot={settingsFixtureHostSlot} props={{ children: activeView === 'settings' ? (
           <SettingsPage archivedThreads={[]} config={null} location={settingsLocation} onNavigate={setSettingsLocation}
-            worktreeSettings={worktreeSettings}
+            worktreeSettings={worktreeSettings} onReturnToApp={() => setActiveView('chat')}
             onSaveRuntimePreferences={vi.fn()} onDeleteAllArchivedThreads={vi.fn()}
             onDeleteArchivedThread={vi.fn()} onRestoreArchivedThread={vi.fn()} />
         ) : <span>Conversation</span> }} />
@@ -136,7 +135,7 @@ describe('SettingsSectionExtensionOutlet', () => {
     expect(viewport.scrollTop).toBe(120);
 
     // A subpage is a restorable destination even after its Feature has unmounted.
-    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回应用' }));
     await screen.findByText('Conversation');
     await clickHistoryArrow('后退');
     await screen.findByRole('heading', { name: 'Import data' });

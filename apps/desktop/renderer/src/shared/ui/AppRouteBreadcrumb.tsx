@@ -18,15 +18,15 @@ export function AppRouteBreadcrumb({ currentLabel, parents, onBack }: Readonly<{
     <AppRouteTopbarPortal>
       <nav className="app-route-breadcrumb" aria-label={[...parents.map((parent) => parent.label), currentLabel].join(' / ')}>
         {onBack ? <IconButton label={t('common.back')} onClick={onBack}><ArrowLeft size={14} /></IconButton> : null}
-        {parents.map((parent, index) => (
+        {parents.map(({ label, onClick }, index) => (
           <Fragment key={index}>
-            {parent.onClick ? (
-              <Button variant="ghost" onClick={parent.onClick}>{parent.label}</Button>
-            ) : <span>{parent.label}</span>}
+            {onClick ? (
+              <Button className="app-route-breadcrumb__label" variant="ghost" onClick={onClick} title={label}>{label}</Button>
+            ) : <span className="app-route-breadcrumb__label" title={label}>{label}</span>}
             <ChevronRight aria-hidden="true" />
           </Fragment>
         ))}
-        <span aria-current="page" title={currentLabel}>{currentLabel}</span>
+        <span className="app-route-breadcrumb__label" aria-current="page" title={currentLabel}>{currentLabel}</span>
       </nav>
     </AppRouteTopbarPortal>
   );

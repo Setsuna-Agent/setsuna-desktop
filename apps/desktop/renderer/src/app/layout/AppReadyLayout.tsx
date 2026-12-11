@@ -163,7 +163,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const currentThread = runtime.currentThread;
   const sidebarPreview = useSidebarHoverPreview(hasPageSidebar && sidebarCollapsed, activeView, chatTargetIdentity);
   const sidebarContentVisible = !sidebarCollapsed || sidebarPreview.phase === 'open';
-  const showSidebarFooter = activeView === 'settings' || (hasPageSidebar && (!sidebarCollapsed || Boolean(sidebarPreview.phase)));
+  const showSidebarFooter = hasPageSidebar && (!sidebarCollapsed || Boolean(sidebarPreview.phase));
   const openSearchFile = useSidebarSearchFileNavigation({
     activeProjectId, activeView, currentThreadId: currentThread?.id, workspaceId: activeWorkspace?.id,
     navigation, openRootFile: projectWorkspace.openRootFile,
@@ -739,6 +739,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             selectedCapabilitiesPluginId={selectedCapabilitiesPluginId}
             settingsLocation={settingsLocation}
             onSettingsNavigate={setSettingsLocation}
+            onReturnFromSettings={navigation.returnFromSettings}
             onChatInWorktree={startWorktreeChat}
             chatActions={chatActions}
             onForkThread={navigation.forkThread}

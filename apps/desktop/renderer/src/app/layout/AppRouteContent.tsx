@@ -59,6 +59,7 @@ export type AppRouteContentProps = Readonly<{
   selectedCapabilitiesPluginId: string | null;
   settingsLocation: SettingsPageLocation;
   onSettingsNavigate(location: SettingsPageLocation): void;
+  onReturnFromSettings(): void;
   onChatInWorktree?(projectId: string, worktree: WorkspaceWorktree): Promise<void>;
   setActiveView: Dispatch<SetStateAction<MainView>>;
   setDraft: SetChatComposerDraft;
