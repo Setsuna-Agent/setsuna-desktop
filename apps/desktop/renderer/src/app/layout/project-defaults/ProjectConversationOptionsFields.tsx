@@ -19,25 +19,27 @@ export function ProjectConversationOptionsFields({ value, disabled, onChange }: 
     : chatDefaultModelSelection(state).model;
 
   return <>
-    <label className="sd-form-field">
-      <span className="sd-form-label">{t('sidebar.defaultModel')}</span>
-      <ConfiguredModelPicker options={modelOptions(state)} aria-label={t('sidebar.defaultModel')} value={value.model ?? null}
-        defaultLabel={t('sidebar.inheritDefault')} unavailableLabel={t('sidebar.unavailableDefault')} disabled={disabled || !state}
-        onChange={(model) => onChange({ ...value, model: model ?? undefined, thinking: undefined })} />
-    </label>
-    <label className="sd-form-field">
-      <span className="sd-form-label">{t('sidebar.defaultThinking')}</span>
-      <SelectField aria-label={t('sidebar.defaultThinking')}
-        value={!model?.thinkingEnabled || !value.thinking ? 'inherit' : value.thinking.enabled ? value.thinking.effort || 'enabled' : 'off'}
-        disabled={disabled || !model?.thinkingEnabled}
-        onValueChange={(effort) => onChange({ ...value, thinking: effort === 'inherit' ? undefined
-          : { enabled: effort !== 'off', effort: effort === 'off' || effort === 'enabled' ? '' : effort } })}>
-        <option value="inherit">{t(model && !model.thinkingEnabled ? 'sidebar.thinkingUnsupported' : 'sidebar.inheritDefault')}</option>
-        <option value="off">{t('sidebar.thinkingOff')}</option>
-        {(model?.thinkingEfforts?.length ? model.thinkingEfforts : ['enabled']).map((effort) =>
-          <option key={effort} value={effort}>{effort === 'enabled' ? t('sidebar.thinkingOn') : effort}</option>)}
-      </SelectField>
-    </label>
+    <div className="sd-form-grid">
+      <label className="sd-form-field">
+        <span className="sd-form-label">{t('sidebar.defaultModel')}</span>
+        <ConfiguredModelPicker options={modelOptions(state)} aria-label={t('sidebar.defaultModel')} value={value.model ?? null}
+          defaultLabel={t('sidebar.inheritDefault')} unavailableLabel={t('sidebar.unavailableDefault')} disabled={disabled || !state}
+          onChange={(model) => onChange({ ...value, model: model ?? undefined, thinking: undefined })} />
+      </label>
+      <label className="sd-form-field">
+        <span className="sd-form-label">{t('sidebar.defaultThinking')}</span>
+        <SelectField aria-label={t('sidebar.defaultThinking')}
+          value={!model?.thinkingEnabled || !value.thinking ? 'inherit' : value.thinking.enabled ? value.thinking.effort || 'enabled' : 'off'}
+          disabled={disabled || !model?.thinkingEnabled}
+          onValueChange={(effort) => onChange({ ...value, thinking: effort === 'inherit' ? undefined
+            : { enabled: effort !== 'off', effort: effort === 'off' || effort === 'enabled' ? '' : effort } })}>
+          <option value="inherit">{t(model && !model.thinkingEnabled ? 'sidebar.thinkingUnsupported' : 'sidebar.inheritDefault')}</option>
+          <option value="off">{t('sidebar.thinkingOff')}</option>
+          {(model?.thinkingEfforts?.length ? model.thinkingEfforts : ['enabled']).map((effort) =>
+            <option key={effort} value={effort}>{effort === 'enabled' ? t('sidebar.thinkingOn') : effort}</option>)}
+        </SelectField>
+      </label>
+    </div>
     <ProjectDefaultSkillsField value={value.skillIds} disabled={disabled}
       onChange={(skillIds) => onChange({ ...value, skillIds })} />
   </>;

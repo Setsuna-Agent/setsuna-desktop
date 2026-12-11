@@ -32,22 +32,20 @@ export function DesignDrawingControls({ tool, ink, disabled, onChange, position,
   const previewPaint = (next: DesignPaint | undefined) => setPreview(next ? { source: paint, paint: next } : undefined);
   const solidPaint = (next: PickerColor): DesignPaint => ({ ...paint, color: next.color, opacity: next.opacity });
   const savePaint = async (next: DesignPaint) => { setPreview(undefined); onChange({ ...ink, paint: next }); return true; };
-  return <div className="design-drawing-controls__position">
-    <div className="design-drawing-controls" role="toolbar" aria-label={t('feature.design.drawingControls')}
-      onKeyDown={(event) => event.stopPropagation()}>
-      <DesignPaintPicker paint={paint} display={display} color={color} opacity={opacity * (paint.opacity ?? 1)}
-        label={t('feature.design.color')} disabled={disabled} placement={placement} translate={t}
-        onColorPreview={(next) => previewPaint(next && solidPaint(next))}
-        onColorCommit={(next) => savePaint(solidPaint(next))} onPreview={previewPaint} onSave={savePaint} />
-      <div className="design-drawing-controls__width">
-        <NumberField label={widthLabel} suffix="px" value={width} min={minDrawingWidth} max={maxDrawingWidth} readOnly={disabled}
-          onSave={async (width) => { onChange({ ...ink, width }); return true; }} />
-        <Slider aria-label={widthLabel} value={width} min={minDrawingWidth} max={maxDrawingWidth} step={0.5} disabled={disabled}
-          onChange={(event) => onChange({ ...ink, width: event.currentTarget.valueAsNumber })} />
-      </div>
-      {isFreehandTool(tool) && preset ? <DrawingPresetPicker key={tool} presets={drawingPresets[tool]} selected={preset} disabled={disabled} placement={placement}
-        onChange={(preset) => onChange({ ...ink, preset })} translate={t} /> : null}
+  return <div className="design-drawing-controls" role="toolbar" aria-label={t('feature.design.drawingControls')}
+    onKeyDown={(event) => event.stopPropagation()}>
+    <DesignPaintPicker paint={paint} display={display} color={color} opacity={opacity * (paint.opacity ?? 1)}
+      label={t('feature.design.color')} disabled={disabled} placement={placement} translate={t}
+      onColorPreview={(next) => previewPaint(next && solidPaint(next))}
+      onColorCommit={(next) => savePaint(solidPaint(next))} onPreview={previewPaint} onSave={savePaint} />
+    <div className="design-drawing-controls__width">
+      <NumberField label={widthLabel} suffix="px" value={width} min={minDrawingWidth} max={maxDrawingWidth} readOnly={disabled}
+        onSave={async (width) => { onChange({ ...ink, width }); return true; }} />
+      <Slider aria-label={widthLabel} value={width} min={minDrawingWidth} max={maxDrawingWidth} step={0.5} disabled={disabled}
+        onChange={(event) => onChange({ ...ink, width: event.currentTarget.valueAsNumber })} />
     </div>
+    {isFreehandTool(tool) && preset ? <DrawingPresetPicker key={tool} presets={drawingPresets[tool]} selected={preset} disabled={disabled} placement={placement}
+      onChange={(preset) => onChange({ ...ink, preset })} translate={t} /> : null}
   </div>;
 }
 

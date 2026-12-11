@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { RuntimeMcpServerInput } from '@setsuna-desktop/contracts';
 import type { McpNetworkEnvironment } from '../../../contracts/control.js';
 import type { McpOAuthCoordinator } from './mcp-oauth-coordinator.js';
+import { McpOAuthLoginRequiredError } from './mcp-oauth-credentials.js';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MIN_TIMEOUT_MS = 1_000;
@@ -55,6 +56,7 @@ export async function createMcpTransport(
   const oauthEnabled = useOAuth && !hasAuthorization;
   const deviceProvider = oauthEnabled && mcpDeviceOAuthProvider(server);
   const send = !oauthEnabled ? fetchImpl : deviceProvider ? oauth.deviceFetchFor(server) : oauth.fetchFor(server.key);
+  const authProvider = oauthEnabled && !deviceProvider ? oauth.providerFor(server) : undefined;
   return new StreamableHTTPClientTransport(url, {
     requestInit: { headers },
     fetch: async (input, init) => {
@@ -63,10 +65,15 @@ export async function createMcpTransport(
       if (!hasAuthorization && (response.status === 401 || response.status === 403) && init?.method === 'POST' && String(input) === url.href) {
         const challenge = extractWWWAuthenticateParams(response);
         if (response.status === 401 || challenge.error === 'insufficient_scope') onAuthRequired(challenge);
+        if (authProvider && response.status === 403 && challenge.error === 'insufficient_scope') {
+          // Refresh cannot grant another scope. Keep the current grant usable until the user gives consent.
+          await response.body?.cancel().catch(() => undefined);
+          throw new McpOAuthLoginRequiredError(server.key);
+        }
       }
       return response;
     },
-    ...(oauthEnabled && !deviceProvider ? { authProvider: oauth.providerFor(server) } : {}),
+    authProvider,
     reconnectionOptions: {
       initialReconnectionDelay: 500,
       maxReconnectionDelay: 10_000,

@@ -25,6 +25,13 @@ export type DesktopOpenPathResult =
 
 export type DesktopTextEditCommand = 'cut' | 'copy' | 'paste';
 export type DesktopThemeMode = 'light' | 'dark' | 'system';
+// Existing renderer profiles use this spelling.
+export const DESKTOP_THEME_STORAGE_KEY = 'setusna-theme-mode';
+export const STARTUP_SPLASH_THEME_CHANNEL = 'startup-splash:theme';
+
+export function isDesktopThemeMode(value: unknown): value is DesktopThemeMode {
+  return value === 'light' || value === 'dark' || value === 'system';
+}
 
 export type DesktopWindowControlsState = Readonly<{
   maximized: boolean;

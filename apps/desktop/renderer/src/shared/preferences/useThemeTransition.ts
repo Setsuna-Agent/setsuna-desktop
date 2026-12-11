@@ -1,4 +1,4 @@
-import type { DesktopThemeMode } from '@setsuna-desktop/contracts';
+import { DESKTOP_THEME_STORAGE_KEY, isDesktopThemeMode, type DesktopThemeMode } from '@setsuna-desktop/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { readBrowserStorageValue, writeBrowserStorageValue } from './browserStorage.js';
@@ -6,7 +6,6 @@ import { readBrowserStorageValue, writeBrowserStorageValue } from './browserStor
 export type ThemeMode = DesktopThemeMode;
 export type ResolvedThemeMode = 'light' | 'dark';
 
-const storageKey = 'setusna-theme-mode';
 export const THEME_CHANGE_EVENT_NAME = 'setsuna-theme-change';
 let nativeThemeSync: { key: string; result: Promise<ResolvedThemeMode | null> } | undefined;
 // matchMedia reflects explicit native overrides; keep the last actual system result separately.
@@ -53,7 +52,7 @@ export function useThemeTransition() {
     };
     if (nextMode === 'system') {
       // Resolve after releasing Electron's override; a newer choice must win over this reply.
-      writeBrowserStorageValue(storageKey, nextMode);
+      writeBrowserStorageValue(DESKTOP_THEME_STORAGE_KEY, nextMode);
       void syncNativeTheme(nextMode, readResolvedThemeMode()).then(() => {
         if (getInitialThemeMode() === nextMode) apply();
       });
@@ -139,16 +138,15 @@ export function useResolvedThemeMode(): ResolvedThemeMode {
 }
 
 function getInitialThemeMode(): ThemeMode {
-  const saved = readBrowserStorageValue(storageKey);
-  if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
-  return 'system';
+  const saved = readBrowserStorageValue(DESKTOP_THEME_STORAGE_KEY);
+  return isDesktopThemeMode(saved) ? saved : 'system';
 }
 
 function applyThemeModePreference(mode: ThemeMode): void {
   const resolved = resolveThemeMode(mode);
   document.documentElement.dataset.theme = resolved;
   document.documentElement.dataset.themePreference = mode;
-  writeBrowserStorageValue(storageKey, mode);
+  writeBrowserStorageValue(DESKTOP_THEME_STORAGE_KEY, mode);
 
   if (document.documentElement.dataset.themeTransition && resolved === 'dark') return;
   // Initialization stays non-blocking; user-triggered synchronization is awaited by its caller.

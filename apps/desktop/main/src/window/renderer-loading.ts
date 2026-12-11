@@ -1,5 +1,6 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { DiagnosticReporter } from '@setsuna-desktop/contracts';
 import { diagnosticErrorFields, reportDiagnostic } from '../diagnostics/report.js';
 import { registerRendererImagePolicy } from './renderer-image-policy.js';
@@ -15,12 +16,21 @@ type RendererLoadOptions = {
 
 const readinessBySender = new Map<number, () => Promise<void>>();
 
+function rendererDirectory(appRoot: string): string {
+  return path.join(appRoot, 'dist', 'renderer');
+}
+
+export function desktopRendererBaseUrl({ appRoot, devServerUrl }: Pick<RendererLoadOptions, 'appRoot' | 'devServerUrl'>): string {
+  return devServerUrl ? new URL('.', devServerUrl).href : pathToFileURL(rendererDirectory(appRoot) + path.sep).href;
+}
+
 /** Load Chromium resources alongside services, then allow renderer business initialization. */
 export async function loadDesktopRenderer(window: BrowserWindow, options: RendererLoadOptions): Promise<void> {
   const startedAt = performance.now();
   const senderId = window.webContents.id;
   reportDiagnostic(options.onDiagnostic, 'renderer-load-started', { senderId });
-  registerRendererImagePolicy(window, path.join(options.appRoot, 'dist/renderer'));
+  const assetRoot = rendererDirectory(options.appRoot);
+  registerRendererImagePolicy(window, assetRoot);
   const assertAvailable = () => {
     if (window.isDestroyed()) throw new Error('Desktop window closed during startup.');
   };
@@ -53,7 +63,7 @@ export async function loadDesktopRenderer(window: BrowserWindow, options: Render
     assertAvailable();
     return options.devServerUrl
       ? window.loadURL(options.devServerUrl)
-      : window.loadFile(path.join(options.appRoot, 'dist/renderer/index.html'));
+      : window.loadFile(path.join(assetRoot, 'index.html'));
   };
   const loaded = Promise.resolve().then(load).then(() => {
     reportDiagnostic(options.onDiagnostic, 'renderer-document-loaded', { senderId, elapsedMs: Math.round(performance.now() - startedAt) });

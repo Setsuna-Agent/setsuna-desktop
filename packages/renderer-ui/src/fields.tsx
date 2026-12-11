@@ -4,7 +4,7 @@ import { cn } from './utils.js';
 
 export type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   leadingIcon?: ReactNode;
-  /** An interactive prefix, such as the project or assistant icon picker. */
+  /** An interactive prefix, such as an icon picker. */
   leadingControl?: ReactNode;
   /** `search` is the compact, borderless filter field used in panel toolbars and lists. */
   appearance?: 'default' | 'search';

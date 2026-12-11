@@ -67,6 +67,8 @@ export function TerminalPane({
       cols: initialGrid.cols,
       convertEol: true,
       cursorBlink: true,
+      cursorStyle: 'bar',
+      cursorInactiveStyle: 'bar',
       fontFamily: terminalFontFamily(),
       fontSize: terminalFontSize(),
       lineHeight: 1.42,

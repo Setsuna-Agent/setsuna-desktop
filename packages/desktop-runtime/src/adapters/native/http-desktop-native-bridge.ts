@@ -12,6 +12,7 @@ import {
   DESKTOP_SYSTEM_PROXY_FETCH_PATH,
   DESKTOP_CLIPBOARD_WRITE_PATH,
   DESKTOP_THREAD_DELETE_PATH,
+  DESKTOP_WORKTREE_REMOVAL_GUARD_PATH,
   type DesktopClipboardWriteInput,
   type DesktopThreadDeletionInput,
   type DesktopThreadDeletionResult,
@@ -43,6 +44,25 @@ export class HttpDesktopNativeBridge implements DesktopNativeBridge {
 
   async close(): Promise<void> {
     await this.directAgent.close().catch(() => undefined);
+  }
+
+  async withWorktreeRemovalGuard(directory: string, remove: () => Promise<void>): Promise<void> {
+    const { statusCode, body } = await this.directAgent.request({
+      origin: this.baseUrl,
+      path: DESKTOP_WORKTREE_REMOVAL_GUARD_PATH,
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ directory }),
+      headersTimeout: DEFAULT_TIMEOUT_MS,
+      bodyTimeout: 0,
+    });
+    if (statusCode !== 200) {
+      const result = await body.json() as { error?: string };
+      throw new Error(result.error ?? 'Desktop terminal worktree check failed.');
+    }
+    // Keep the native reservation across cleanup hooks and the actual removal.
+    body.on('error', () => {});
+    try { await remove(); } finally { body.destroy(); }
   }
 
   status(): Promise<SecretStoreStatus> {
@@ -157,6 +177,8 @@ export class HttpDesktopNativeBridge implements DesktopNativeBridge {
 }
 
 export class UnavailableDesktopNativeBridge implements DesktopNativeBridge {
+  // Standalone runtimes have no desktop terminal sessions.
+  withWorktreeRemovalGuard(_directory: string, remove: () => Promise<void>) { return remove(); }
   async close(): Promise<void> {}
 
   async deleteThread(_threadId: string): Promise<DesktopThreadDeletionResult> {

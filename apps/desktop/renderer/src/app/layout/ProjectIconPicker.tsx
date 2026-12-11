@@ -44,8 +44,8 @@ export function ProjectIconPicker({ value, disabled, onChange }: Readonly<{
           </div>
         </>
       )}>
-      <IconButton label={t('sidebar.changeProjectIcon')} disabled={disabled}>
-        <ProjectIcon icon={value} size={16} />
+      <IconButton className="desktop-project-editor__icon" variant="secondary" label={t('sidebar.changeProjectIcon')} disabled={disabled}>
+        <ProjectIcon icon={value} size={24} />
       </IconButton>
     </Popover>
   );

@@ -6,7 +6,7 @@ import { clamp, type Point, type Rect } from './geometry.js';
 export type Translate = (english: string, chinese: string) => string;
 const paths = {
   select: 'M5 3 20 14l-8 1-4 7-3-19Z',
-  shapes: 'M12 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4 M21 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
+  shapes: 'M9 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4 M21 15a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
   rectangle: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
   ellipse: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   line: 'm4 20 16-16', arrow: 'M4 20 20 4 M9 4h11v11',

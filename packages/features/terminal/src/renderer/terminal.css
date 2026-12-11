@@ -54,6 +54,13 @@
   height: 100%;
 }
 
+.feature-terminal .xterm-rows .xterm-cursor-bar {
+  /* xterm paints the bar as an inset shadow. Trim the extra leading and keep the glyph on its row baseline. */
+  box-sizing: border-box;
+  border-block: max(0px, (1lh - 1em) / 2) solid transparent;
+  align-content: unsafe center;
+}
+
 .feature-terminal .xterm-viewport,
 .feature-terminal .xterm-screen {
   background: transparent !important;

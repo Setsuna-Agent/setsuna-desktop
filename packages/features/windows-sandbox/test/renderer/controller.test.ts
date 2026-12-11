@@ -18,17 +18,17 @@ const needsRepair: DesktopWindowsSandboxStatus = {
 };
 
 describe('runWindowsSandboxActionAndReconcile', () => {
-  it('refreshes status when an elevated action commits before validation fails', async () => {
+  it('refreshes status and preserves the native cause of a failed repair', async () => {
     const getStatus = vi.fn(async () => needsRepair);
     const runAction = vi.fn(async () => {
-      throw new Error('post-install validation failed');
+      throw new Error("Error invoking remote method 'windows-sandbox:run-action': Error: cannot replace sandbox runner");
     });
 
     await expect(runWindowsSandboxActionAndReconcile(
       { getStatus, runAction },
-      'install',
+      'repair',
     )).resolves.toEqual({
-      error: 'post-install validation failed',
+      error: 'cannot replace sandbox runner',
       status: needsRepair,
     });
     expect(getStatus).toHaveBeenCalledOnce();

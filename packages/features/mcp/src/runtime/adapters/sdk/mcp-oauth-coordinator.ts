@@ -5,18 +5,16 @@ import type {
   OAuthTokens,
 } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { RuntimeMcpServerInput } from '@setsuna-desktop/contracts';
-import { createHash } from 'node:crypto';
 import { mcpDeviceOAuthProvider } from './mcp-device-oauth-provider.js';
 import { McpDeviceOAuthSession } from './mcp-device-oauth-session.js';
 import type { McpAuthStatusResult, McpCredentialStore } from '../../../contracts/control.js';
 import { errorMessage } from '../../shared.js';
 import { McpOAuthCallbackServer } from './mcp-oauth-callback-server.js';
+import {
+  McpOAuthLoginRequiredError, oauthCredentialKeys, PendingMcpOAuthCredentials, previousGrantScope, readJsonCredential,
+  type OAuthGrantTarget, type StoredOAuthTokens,
+} from './mcp-oauth-credentials.js';
 import { normalizedMcpTransport, type McpOAuthChallenge } from './mcp-transport-factory.js';
-
-type StoredOAuthTokens = {
-  savedAt: string;
-  tokens: OAuthTokens;
-};
 
 type SerializedResponse = {
   body: ArrayBuffer;
@@ -33,11 +31,7 @@ type LoginOptions = {
 
 type FetchImpl = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
-export class McpOAuthLoginRequiredError extends Error {
-  constructor(readonly serverKey: string) {
-    super(`MCP server '${serverKey}' requires OAuth login.`);
-  }
-}
+export { McpOAuthLoginRequiredError };
 
 /** 按服务器管理安全 OAuth 状态、交互式登录及合并刷新。 */
 export class McpOAuthCoordinator {
@@ -104,6 +98,8 @@ export class McpOAuthCoordinator {
   async logout(server: RuntimeMcpServerInput): Promise<void> {
     if (mcpDeviceOAuthProvider(server)) return this.device.logout(server);
     this.loginControllers.get(server.key)?.abort(new Error(`MCP OAuth login for '${server.key}' was cancelled by logout.`));
+    // Drain any credential writes before permanently removing this login.
+    await this.logins.get(server.key)?.catch(() => undefined);
     const keys = oauthCredentialKeys(server);
     await Promise.allSettled([
       this.credentials.delete(keys.tokens),
@@ -130,7 +126,7 @@ export class McpOAuthCoordinator {
     const error = this.errors.get(server.key);
     if (error) return { status: 'oAuthError', error };
     try {
-      const stored = await readStoredTokens(this.credentials, oauthCredentialKeys(server).tokens, true);
+      const stored = await readJsonCredential<StoredOAuthTokens>(this.credentials, oauthCredentialKeys(server).tokens, true);
       // URL-only servers may register OAuth clients dynamically. Leave discovery
       // to the connection flow instead of probing during status reads.
       if (!stored) return { status: server.oauthClientId || server.oauthResource ? 'notLoggedIn' : 'unknown' };
@@ -163,10 +159,11 @@ export class McpOAuthCoordinator {
     }
     const callback = new McpOAuthCallbackServer();
     const redirectUrl = await callback.start();
+    const pending = options.challenge?.error === 'insufficient_scope' ? new PendingMcpOAuthCredentials(this.credentials) : undefined;
     const provider = new SecureMcpOAuthProvider({
       interactive: true,
-      requireNewGrant: options.challenge?.error === 'insufficient_scope',
-      credentials: this.credentials,
+      credentials: pending ?? this.credentials,
+      previousCredentials: pending && this.credentials,
       openExternal: this.openExternal,
       redirectUrl,
       server,
@@ -200,6 +197,7 @@ export class McpOAuthCoordinator {
         const completed = await auth(provider, { ...authOptions, authorizationCode: code });
         if (completed !== 'AUTHORIZED') throw new Error('MCP OAuth authorization did not complete.');
       }
+      await pending?.commit(server, options.signal);
       this.errors.delete(server.key);
     } catch (error) {
       // Cancellation is an operation outcome, not a persisted authentication failure.
@@ -214,11 +212,13 @@ export class McpOAuthCoordinator {
 
 class SecureMcpOAuthProvider implements OAuthClientProvider {
   private readonly keys: ReturnType<typeof oauthCredentialKeys>;
+  private authorization?: { grant: OAuthGrantTarget; scope?: string };
+  private requestedResource?: string | null;
 
   constructor(private readonly options: {
     interactive: boolean;
-    requireNewGrant?: boolean;
     credentials: McpCredentialStore;
+    previousCredentials?: McpCredentialStore;
     openExternal: (url: string) => Promise<void>;
     redirectUrl: string;
     server: RuntimeMcpServerInput;
@@ -259,17 +259,49 @@ class SecureMcpOAuthProvider implements OAuthClientProvider {
 
   async tokens(): Promise<OAuthTokens | undefined> {
     // Refresh grants cannot add scopes. Keep the old tokens usable until new consent succeeds.
-    if (this.options.requireNewGrant) return undefined;
-    return (await readStoredTokens(this.options.credentials, this.keys.tokens, this.options.tolerateUnavailable))?.tokens;
+    if (this.options.previousCredentials) return undefined;
+    return (await readJsonCredential<StoredOAuthTokens>(this.options.credentials, this.keys.tokens, this.options.tolerateUnavailable))?.tokens;
   }
 
-  saveTokens(tokens: OAuthTokens): Promise<void> {
-    const stored: StoredOAuthTokens = { savedAt: new Date().toISOString(), tokens };
+  async saveTokens(tokens: OAuthTokens): Promise<void> {
+    let grant = this.authorization?.grant;
+    let scope = tokens.scope ?? this.authorization?.scope;
+    if (!this.authorization && this.requestedResource !== undefined) {
+      const client = await this.clientInformation();
+      if (client) {
+        grant = { clientId: client.client_id, resource: this.requestedResource };
+        scope ??= await previousGrantScope(this.options.credentials, this.options.server, tokens.issuer, grant, true);
+      }
+    }
+    const stored: StoredOAuthTokens = {
+      savedAt: new Date().toISOString(),
+      tokens: { ...tokens, ...(scope ? { scope } : {}) },
+      grant,
+    };
     return this.options.credentials.set(this.keys.tokens, JSON.stringify(stored));
   }
 
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
     if (!this.options.interactive) throw new McpOAuthLoginRequiredError(this.options.server.key);
+    const params = authorizationUrl.searchParams;
+    const grant = { clientId: params.get('client_id'), resource: params.get('resource') };
+    if (this.options.previousCredentials) {
+      const issuer = (await this.discoveryState())?.authorizationServerUrl;
+      const previous = await previousGrantScope(this.options.previousCredentials, this.options.server, issuer, grant);
+      if (previous) {
+        const scopes = new Set([previous, params.get('scope') ?? ''].join(' ').split(/\s+/u).filter(Boolean));
+        params.set('scope', [...scopes].join(' '));
+      }
+    }
+    const scope = params.get('scope') ?? undefined;
+    if (scope?.split(/\s+/u).includes('offline_access')) {
+      // The SDK generated prompt before we restored the previous scopes.
+      const prompts = new Set(params.getAll('prompt').flatMap((value) => value.split(/\s+/u)).filter(Boolean));
+      prompts.delete('none'); // An interactive consent request cannot also use a silent login.
+      prompts.add('consent');
+      params.set('prompt', [...prompts].join(' '));
+    }
+    this.authorization = { grant, scope };
     await this.options.openExternal(authorizationUrl.toString());
   }
 
@@ -286,11 +318,15 @@ class SecureMcpOAuthProvider implements OAuthClientProvider {
   async validateResourceURL(_serverUrl: string | URL, resource?: string): Promise<URL | undefined> {
     const configured = this.options.server.oauthResource?.trim();
     const selected = configured || resource;
-    if (!selected) return undefined;
+    if (!selected) {
+      this.requestedResource = null;
+      return undefined;
+    }
     const url = new URL(selected);
     if (url.username || url.password || url.hash || !isSecureOAuthUrl(url)) {
       throw new Error('MCP OAuth resource must be HTTPS or a loopback HTTP URL without credentials or fragments.');
     }
+    this.requestedResource = url.href;
     return url;
   }
 
@@ -307,40 +343,6 @@ class SecureMcpOAuthProvider implements OAuthClientProvider {
 
   discoveryState(): Promise<OAuthDiscoveryState | undefined> {
     return readJsonCredential<OAuthDiscoveryState>(this.options.credentials, this.keys.discovery, this.options.tolerateUnavailable);
-  }
-}
-
-function oauthCredentialKeys(server: RuntimeMcpServerInput) {
-  // Hash public server coordinates into vault lookup keys; tokens remain in secure storage.
-  const identity = createHash('sha256').update(`${server.key}\0${server.url ?? ''}`).digest('hex');
-  const prefix = `mcp.oauth.${identity}`;
-  return {
-    client: `${prefix}.client`,
-    tokens: `${prefix}.tokens`,
-    verifier: `${prefix}.verifier`,
-    discovery: `${prefix}.discovery`,
-  } as const;
-}
-
-async function readStoredTokens(
-  credentials: McpCredentialStore,
-  key: string,
-  tolerateUnavailable: boolean,
-): Promise<StoredOAuthTokens | undefined> {
-  return readJsonCredential<StoredOAuthTokens>(credentials, key, tolerateUnavailable);
-}
-
-async function readJsonCredential<T>(
-  credentials: McpCredentialStore,
-  key: string,
-  tolerateUnavailable: boolean,
-): Promise<T | undefined> {
-  try {
-    const value = await credentials.get(key);
-    return value ? JSON.parse(value) as T : undefined;
-  } catch (error) {
-    if (tolerateUnavailable) return undefined;
-    throw error;
   }
 }
 

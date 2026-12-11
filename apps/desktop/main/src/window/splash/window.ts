@@ -1,5 +1,7 @@
-import type { BrowserWindow, NativeImage, WebContentsView } from 'electron';
+import { STARTUP_SPLASH_THEME_CHANNEL, isDesktopThemeMode } from '@setsuna-desktop/contracts';
+import { nativeTheme, type BrowserWindow, type IpcMainEvent, type NativeImage, type WebContentsView } from 'electron';
 import { toggleWindowMaximized } from '../frame.js';
+import { applyDesktopWindowTheme, windowBackgroundColors } from '../surface.js';
 import {
   createStartupSplashPageUrl,
   startupSplashWindowActionFromUrl,
@@ -14,18 +16,25 @@ export interface StartupSplashLayer {
 }
 
 export interface StartupSplashOptions {
+  icon?: NativeImage;
   maximized?: boolean;
+  rendererBaseUrl: string;
   windowControls?: boolean;
 }
 
 export async function showStartupSplash(
   window: BrowserWindow,
   view: WebContentsView,
-  icon?: NativeImage,
-  options: StartupSplashOptions = {},
+  options: StartupSplashOptions,
 ): Promise<StartupSplashLayer> {
   let disposed = false;
   let teardownTimer: ReturnType<typeof setTimeout> | null = null;
+  const splashIpc = view.webContents.ipc;
+  const restoreTheme = (event: IpcMainEvent, mode: unknown) => {
+    if (window.isDestroyed() || event.senderFrame !== view.webContents.mainFrame || !isDesktopThemeMode(mode)) return;
+    const resolved = applyDesktopWindowTheme(window, mode);
+    view.setBackgroundColor(windowBackgroundColors[resolved]);
+  };
   const updateBounds = () => {
     if (window.isDestroyed()) return;
     const [width, height] = window.getContentSize();
@@ -41,6 +50,7 @@ export async function showStartupSplash(
     else window.close();
   };
   const detachListeners = () => {
+    splashIpc.off(STARTUP_SPLASH_THEME_CHANNEL, restoreTheme);
     window.off('resize', updateBounds);
     window.off('closed', dispose);
     if (options.windowControls) view.webContents.off('will-navigate', handleNavigation);
@@ -65,7 +75,8 @@ export async function showStartupSplash(
     }, splashTeardownDelayMs);
   };
 
-  view.setBackgroundColor('#f7f6fa');
+  view.setBackgroundColor(windowBackgroundColors[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']);
+  splashIpc.once(STARTUP_SPLASH_THEME_CHANNEL, restoreTheme);
   updateBounds();
   window.contentView.addChildView(view);
   window.on('resize', updateBounds);
@@ -74,10 +85,11 @@ export async function showStartupSplash(
 
   try {
     // A small in-memory image keeps the splash independent of packaged asset paths.
-    const logoDataUrl = icon?.resize({ width: 108, height: 108, quality: 'best' }).toDataURL();
+    const logoDataUrl = options.icon?.resize({ width: 108, height: 108, quality: 'best' }).toDataURL();
+    // Use the workbench's storage origin without loading its document or waiting for services.
     await view.webContents.loadURL(createStartupSplashPageUrl(logoDataUrl, {
       windowControls: options.windowControls,
-    }));
+    }), { baseURLForDataURL: options.rendererBaseUrl });
   } catch (error) {
     dispose();
     throw error;

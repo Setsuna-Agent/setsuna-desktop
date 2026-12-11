@@ -24,6 +24,23 @@ afterAll(async () => {
 });
 
 describe('desktop terminal store', () => {
+  it('excludes worktree removal and terminal opens in a nested workspace until their owner releases them', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'setsuna-terminal-worktree-'));
+    const nested = await mkdtemp(path.join(root, 'nested-'));
+    const directory = await realpath(root);
+    const store = new DesktopTerminalStore(() => {});
+    try {
+      const session = await store.open({ workspaceRoot: nested });
+      await store.attach(session.sessionId, 80, 24);
+      expect(() => store.reserveWorktreeRemoval(directory)).toThrow('Close the desktop terminals');
+      store.close(session.sessionId);
+      const release = store.reserveWorktreeRemoval(directory);
+      try { await expect(store.open({ workspaceRoot: nested })).rejects.toThrow('being removed'); }
+      finally { release(); }
+      await expect(store.open({ workspaceRoot: nested })).resolves.toMatchObject({ workspaceRoot: await realpath(nested) });
+    } finally { store.closeAll(); await rm(root, { recursive: true, force: true }); }
+  });
+
   it.skipIf(process.platform === 'win32')('keeps the action terminal usable after interrupting a running service', async () => {
     const workspaceRoot = await mkdtemp(path.join(tmpdir(), 'setsuna-action-interrupt-'));
     const events: DesktopTerminalEventPayload[] = [];

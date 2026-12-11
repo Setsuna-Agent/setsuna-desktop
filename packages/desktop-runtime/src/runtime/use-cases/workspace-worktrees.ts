@@ -12,7 +12,7 @@ import { errorMessage } from '../../shared/node-errors.js';
 import { RuntimeUseCaseError } from './errors.js';
 
 type WorkspaceWorktreeRuntime = Pick<RuntimeContainer, 'workspaceProjects' | 'workspaceFork'>;
-type WorktreeRemovalRuntime = WorkspaceWorktreeRuntime & Pick<RuntimeContainer, 'agentLoop' | 'threadStore' | 'backgroundShellProcesses'>;
+type WorktreeRemovalRuntime = WorkspaceWorktreeRuntime & Pick<RuntimeContainer, 'agentLoop' | 'threadStore' | 'backgroundShellProcesses' | 'nativeBridge'>;
 export type WorktreeSettingsRuntime = WorktreeRemovalRuntime & Pick<RuntimeContainer, 'worktreeMaintenance'>;
 
 export async function requireWorktreeProject(runtime: WorkspaceWorktreeRuntime, projectId: string): Promise<WorkspaceProject> {
@@ -103,7 +103,7 @@ export async function removeRuntimeProjectWorktree(
           throw new RuntimeUseCaseError('conflict', 'Stop the background shell commands using this worktree before removing it.');
         }
       };
-      const removeIfUnoccupied = () => remove(assertUnoccupied);
+      const removeIfUnoccupied = () => runtime.nativeBridge.withWorktreeRemovalGuard(worktree.gitRoot, () => remove(assertUnoccupied));
       // The idle gate also keeps queued turn admissions from racing the filesystem removal.
       if (!threads.length) await removeIfUnoccupied();
       else if (!await runtime.agentLoop.withIdleThreadMutation(threads.map(({ id }) => id), removeIfUnoccupied)) {

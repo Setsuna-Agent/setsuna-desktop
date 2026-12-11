@@ -13,7 +13,7 @@ it.each(['main command timeout', 'child cancellation'] as const)('invalidates a 
   const ref = { projectId: 'p', path: 'draft.design.json' };
   const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'draft', rootIds: [], nodes: {} };
   const snapshot = { revision: '1', document, canUndo: false, canRedo: false };
-  const tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: vi.fn() }, {
+  const tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, {
     read: async () => snapshot, diff: vi.fn<DesignDocumentService['diff']>(), commit: vi.fn<DesignDocumentService['commit']>(),
   });
   const client = createDesignClient({ call: vi.fn() }, {

@@ -30,7 +30,7 @@
   pointer-events: none;
 }
 
-:is(.design-workspace[data-visible='false'], .design-workspace__editing[inert]) .design-canvas__toolbars {
+:is(.design-workspace[data-visible='false'], .design-workspace__editing[inert]) .design-canvas__controls-area {
   /* Only visible toolbars should exclude their buttons from the native titlebar drag region. */
   visibility: hidden;
 }

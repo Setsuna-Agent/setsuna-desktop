@@ -2,12 +2,12 @@ import type { RuntimeSkillReference, WorkspaceWorktree } from '@setsuna-desktop/
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { createChatAttachmentStore, type ChatAttachmentClient, type ChatAttachmentStore } from '../composer/chatAttachmentStore.js';
-import { chatComposerTargetIdentity, chatComposerNewThreadTarget, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
+import { chatComposerTargetIdentity, chatComposerNewThreadTarget, parseChatComposerIdentity, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
 import { readChatDraft, type ChatStarterLocationChoice, type SavedChatDraft } from '../session/chatDraftRecovery.js';
 import type { WorkspaceDraftReference } from '../session/chatDraftReferences.js';
 import type { ChatComposerSendIntent } from '../composer/chatComposerModeState.js';
 import type { ChatStarterLocationDraft } from '../conversation/ChatStarterWorkspace.js';
-import { useSessionWriter } from '../../../shared/preferences/sessionStorage.js';
+import { sessionRecordIdentities, useSessionWriter } from '../../../shared/preferences/sessionStorage.js';
 
 export { chatComposerTargetIdentity, chatComposerNewThreadTarget, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
 export type { ChatComposerSendIntent } from '../composer/chatComposerModeState.js';
@@ -213,10 +213,31 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
   }, [sessionId, targetIdentity]);
 
   const resolveNewChatDraftId = useCallback((projectId: string | null) => {
-    const slot = committedSessionsRef.current.entries.get(chatComposerTargetIdentity(null, projectId));
-    // Ordinary new chats restore the default draft. A first send still owns its text, attachments and lock.
-    return slot?.attachments.getSnapshot().sending ? crypto.randomUUID() : null;
-  }, []);
+    const entries = committedSessionsRef.current.entries;
+    const defaultIdentity = chatComposerTargetIdentity(null, projectId);
+    const slot = entries.get(defaultIdentity);
+    const available = (identity: ChatComposerTargetIdentity) => {
+      const entry = entries.get(identity);
+      const attachments = entry?.attachments.getSnapshot();
+      const saved = entry ?? readChatDraft(windowKey, identity);
+      // Opening a dedicated worktree chat saves its location even before anything is composed.
+      const defaultLocationSelected = identity === defaultIdentity && saved.starterLocation && saved.starterLocation !== 'local';
+      return !attachments?.sending && Boolean(saved.draft || attachments?.items.length || defaultLocationSelected);
+    };
+    if (available(defaultIdentity)) return null;
+    // A first send owns its slot until it finishes. Resume a separate unsent draft even after a restart.
+    const findDraft = (keys: Iterable<string>) => {
+      for (const key of keys) {
+        const identity = parseChatComposerIdentity(key);
+        const target = identity && chatComposerNewThreadTarget(identity);
+        if (identity && target?.projectId === projectId && target.draftId && available(identity)) return target.draftId;
+      }
+      return null;
+    };
+    return findDraft(Array.from(entries.keys()).reverse())
+      ?? findDraft(sessionRecordIdentities(windowKey, 'draft', 'new-thread-draft:'))
+      ?? (slot?.attachments.getSnapshot().sending ? crypto.randomUUID() : null);
+  }, [windowKey]);
 
   const initializeNewThreadDraft = useCallback((projectId: string | null, draft: string, worktree?: WorkspaceWorktree) => {
     const sessionId = nextSessionIdRef.current++;

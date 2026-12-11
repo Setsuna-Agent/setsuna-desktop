@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { readBrowserStorageValue, removeBrowserStorageValue, writeBrowserStorageValue } from './browserStorage.js';
+import { browserLocalStorage, readBrowserStorageValue, removeBrowserStorageValue, writeBrowserStorageValue } from './browserStorage.js';
 
 const prefix = 'setsuna-desktop:session-v1:';
 const maxRecordLength = 1_048_576;
@@ -14,6 +14,21 @@ export function readSessionRecord(windowKey: string | null, domain: string, iden
   const raw = readBrowserStorageValue(storageKey(windowKey, domain, identity));
   if (!raw || raw.length > maxRecordLength) return null;
   try { return JSON.parse(raw) as unknown; } catch { return null; }
+}
+
+/** Only explicit draft selection needs to discover saved identities, including older unindexed drafts. */
+export function* sessionRecordIdentities(windowKey: string | null, domain: string, identityPrefix: string): Generator<string> {
+  const storage = windowKey && browserLocalStorage();
+  if (!storage) return;
+  const domainKey = storageKey(windowKey, domain, '');
+  const startsWith = domainKey + encodeURIComponent(identityPrefix);
+  try {
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const key = storage.key(i);
+      if (!key?.startsWith(startsWith)) continue;
+      try { yield decodeURIComponent(key.slice(domainKey.length)); } catch { /* Skip a malformed record key. */ }
+    }
+  } catch { /* Storage can be unavailable during window teardown. */ }
 }
 
 export function writeSessionRecord(windowKey: string, domain: string, identity: string, value: unknown): void {

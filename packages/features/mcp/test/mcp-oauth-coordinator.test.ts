@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { FeatureOperationCancelledError } from '@setsuna-desktop/feature-core/status';
 import { describe, expect, it, vi } from 'vitest';
@@ -87,34 +88,104 @@ describe('McpOAuthCoordinator', () => {
     }
   });
 
-  it('requests new consent for a protected tool even when the old authorization can be refreshed', async () => {
-    const fixture = await createOAuthServer({ requireAuthorization: 'tools/call', requiredScope: 'docs:write' });
+  it('requests consent for a protected tool without trying to refresh away the existing grant', async () => {
+    const fixture = await createOAuthServer({
+      requireAuthorization: 'tools/call', requiredScope: 'docs:write',
+      supportedScopes: ['docs:read', 'offline_access'], authorizationPrompt: 'select_account',
+    });
     const host = new AutoCallbackNativeBridge();
     const server = { key: 'docs', url: `${fixture.baseUrl}/mcp` };
     const context = { scopeId: 'thread:docs' };
-    const oldGrant = { access_token: 'read-only', refresh_token: 'refresh-read', token_type: 'Bearer', scope: 'docs:read' };
-    const manager = createManager(host, async (input, init) => {
-      const grant = new URLSearchParams(String(init?.body)).get('grant_type');
-      if (String(input) === `${fixture.baseUrl}/token` && grant === 'refresh_token') return Response.json(oldGrant);
-      return globalThis.fetch(input, init);
+    const coordinator = createCoordinator(host, Date.now, async (input, init) => {
+      if (String(input) === `${fixture.baseUrl}/token` && new URLSearchParams(String(init?.body)).get('grant_type') === 'refresh_token') {
+        return Response.json({ access_token: 'read-only', token_type: 'Bearer' });
+      }
+      return fetch(input, init);
     });
+    const manager = createManager(host);
     try {
-      const provider = createCoordinator(host).providerFor(server);
-      await provider.saveTokens({ ...oldGrant, issuer: fixture.baseUrl });
+      const oldGrant = await saveLegacyReadGrant(coordinator, host, server, 'docs:read offline_access');
+      // An ordinary refresh confirms the legacy token's client and resource. The returned scope is omitted.
+      await coordinator.login(server);
+      const provider = coordinator.providerFor(server);
       await expect(manager.listTools(server, context)).resolves.toMatchObject([{ name: 'search_docs' }]);
       await expect(manager.callTool(server, 'search_docs', {}, context)).rejects.toThrow();
       expect(host.openedUrls).toHaveLength(0);
+      await expect(provider.tokens()).resolves.toMatchObject(oldGrant);
 
       vi.spyOn(host, 'openExternal').mockRejectedValueOnce(new Error('User closed authorization.'));
       await expect(manager.login(server)).rejects.toThrow('User closed authorization.');
       await expect(provider.tokens()).resolves.toMatchObject(oldGrant);
       await manager.login(server);
-      expect(new URL(host.openedUrls[0]!).searchParams.get('scope')).toBe('docs:write');
+      const params = new URL(host.openedUrls[0]!).searchParams;
+      expect(params.get('scope')).toBe('docs:read offline_access docs:write');
+      expect(params.get('prompt')).toBe('select_account consent');
+      // The token endpoint omits unchanged scopes. A later step-up must retain both.
+      await expect(provider.tokens()).resolves.toMatchObject({ scope: 'docs:read offline_access docs:write' });
       await expect(manager.callTool(server, 'search_docs', {}, context)).resolves.toMatchObject({
         content: [{ type: 'text', text: 'Private document' }], isError: false,
       });
     } finally {
+      await coordinator.shutdown();
       await manager.shutdown();
+      await fixture.close();
+    }
+  });
+
+  it.each(['invalid_grant', 'invalid_client'])('retains an existing grant after a rejected consent exchange (%s)', async (error) => {
+    const fixture = await createOAuthServer({ supportedScopes: ['docs:read'] });
+    const server = { key: 'docs', url: `${fixture.baseUrl}/mcp` };
+    const host = new AutoCallbackNativeBridge();
+    let rejectExchange = false;
+    let rejected = false;
+    const coordinator = createCoordinator(host, Date.now, async (input, init) => {
+      if (rejectExchange && String(input) === `${fixture.baseUrl}/token`) {
+        rejected = true;
+        return Response.json({ error }, { status: 400 });
+      }
+      return fetch(input, init);
+    });
+    try {
+      await coordinator.login(server);
+      const provider = coordinator.providerFor(server);
+      const oldGrant = await provider.tokens();
+      const oldClient = await provider.clientInformation();
+      const oldDiscovery = await provider.discoveryState?.();
+      const options = { challenge: { error: 'insufficient_scope', scope: 'docs:write' } };
+      rejectExchange = true;
+      await expect(coordinator.login(server, options)).rejects.toThrow();
+      expect(rejected).toBe(true);
+      await expect(provider.tokens()).resolves.toEqual(oldGrant);
+      await expect(provider.clientInformation()).resolves.toEqual(oldClient);
+      await expect(provider.discoveryState?.()).resolves.toEqual(oldDiscovery);
+
+      rejectExchange = false;
+      await coordinator.login(server, options);
+      await expect(provider.tokens()).resolves.toMatchObject({ scope: 'docs:read docs:write', access_token: 'access-token' });
+    } finally {
+      await coordinator.shutdown();
+      await fixture.close();
+    }
+  });
+
+  it.each([
+    { name: 'client changed', original: {}, patch: { oauthClientId: 'another-client' }, oldScope: 'docs:read' },
+    { name: 'resource changed', original: {}, patch: { oauthResource: 'https://example.invalid/another-resource' }, oldScope: 'docs:read' },
+    { name: 'resource override removed', original: { oauthResource: 'https://example.invalid/another-resource' }, patch: {}, oldScope: 'docs:read' },
+    { name: 'old token omitted its scope', original: {}, patch: {}, oldScope: undefined },
+  ])('does not add an unproven legacy scope when $name', async ({ original, patch, oldScope }) => {
+    const fixture = await createOAuthServer({ supportedScopes: ['docs:read'] });
+    const server = { key: 'docs', url: `${fixture.baseUrl}/mcp` };
+    const host = new AutoCallbackNativeBridge();
+    const coordinator = createCoordinator(host);
+    try {
+      await saveLegacyReadGrant(coordinator, host, { ...server, ...original }, oldScope);
+      const updated = { ...server, ...patch };
+      await coordinator.login(updated, { challenge: { error: 'insufficient_scope', scope: 'docs:write' } });
+      expect(new URL(host.openedUrls[0]!).searchParams.get('scope')).toBe('docs:write');
+      await expect(coordinator.providerFor(updated).tokens()).resolves.toMatchObject({ scope: 'docs:write' });
+    } finally {
+      await coordinator.shutdown();
       await fixture.close();
     }
   });
@@ -308,9 +379,29 @@ class AutoCallbackNativeBridge extends InMemoryMcpHost {
   }
 }
 
-async function createOAuthServer({ requireAuthorization = true, requiredScope }: {
+async function saveLegacyReadGrant(
+  coordinator: McpOAuthCoordinator,
+  host: InMemoryMcpHost,
+  server: { key: string; url: string },
+  scope: string | undefined,
+) {
+  // Keep real discovery and registration credentials, then restore the token record as 0.6.2 wrote it.
+  await coordinator.login(server);
+  host.openedUrls.length = 0;
+  const id = createHash('sha256').update(`${server.key}\0${server.url}`).digest('hex');
+  const tokens = {
+    access_token: 'read-only', refresh_token: 'refresh-read', token_type: 'Bearer',
+    issuer: new URL(server.url).origin, ...(scope ? { scope } : {}),
+  };
+  await host.set(`mcp.oauth.${id}.tokens`, JSON.stringify({ savedAt: new Date().toISOString(), tokens }));
+  return tokens;
+}
+
+async function createOAuthServer({ requireAuthorization = true, requiredScope, supportedScopes = ['mcp:tools'], authorizationPrompt }: {
   requireAuthorization?: boolean | 'tools/call' | 'tools/list';
   requiredScope?: string;
+  supportedScopes?: string[];
+  authorizationPrompt?: string;
 } = {}) {
   let baseUrl = '';
   const requests: string[] = [];
@@ -367,14 +458,14 @@ async function createOAuthServer({ requireAuthorization = true, requiredScope }:
       json(response, {
         resource: `${baseUrl}/mcp`,
         authorization_servers: [baseUrl],
-        scopes_supported: ['mcp:tools'],
+        scopes_supported: supportedScopes,
       });
       return;
     }
     if (url.pathname === '/.well-known/oauth-authorization-server') {
       json(response, {
         issuer: baseUrl,
-        authorization_endpoint: `${baseUrl}/authorize`,
+        authorization_endpoint: `${baseUrl}/authorize${authorizationPrompt ? `?prompt=${authorizationPrompt}` : ''}`,
         token_endpoint: `${baseUrl}/token`,
         registration_endpoint: `${baseUrl}/register`,
         response_types_supported: ['code'],

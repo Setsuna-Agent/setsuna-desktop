@@ -23,8 +23,12 @@ export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; na
   | { kind: 'applied'; id: string; revision: string; agent?: DesignAgent }
   | { kind: 'agentDone'; id: string; agent: DesignAgent }
   | { kind: 'ready'; id: string }
+  | { kind: 'heartbeat'; id: string }
   | { kind: 'done' };
-export type DesignTaskReply = { sessionId: string; id: string; result: DesignTaskResult };
+export type DesignTaskReply = { sessionId: string; id: string } & (
+  | { kind: 'heartbeat' }
+  | { kind?: never; result: DesignTaskResult }
+);
 export type DesignInputBinding = { sessionId: string; clientId: string; selection: string[] };
 export type DesignToolPolicy = { networkAccess: boolean; inputClientId?: string };
 export type DesignTaskClient = {
@@ -74,6 +78,7 @@ const step = defineRuntimeCodec<DesignTaskStep>((input) => {
   const identity = value.agent === undefined ? {} : { agent: readAgent(value.agent) };
   if (value.kind === 'applied') return { kind: 'applied', ...identity, id: token(value.id), revision: string(value.revision, 256) };
   if (value.kind === 'ready') return { kind: 'ready', id: token(value.id) };
+  if (value.kind === 'heartbeat') return { kind: 'heartbeat', id: token(value.id) };
   const name = designToolNames.find((item) => item === value.name);
   if (value.kind !== 'tool' || !name) throw new Error('Unknown design tool.');
   return { kind: 'tool', ...identity, id: token(value.id), name, args: designTaskRecord(value.args), libraryId: value.libraryId === undefined ? undefined : string(value.libraryId, 256), networkAccess: value.networkAccess === true,
@@ -103,14 +108,16 @@ export const startDesignTask = defineFeatureOperation({
 export const replyDesignTask = defineFeatureOperation({
   id: 'design.task.reply', method: 'POST', path: route + '/reply', errors: {}, idempotency: 'non-idempotent',
   input: defineRuntimeCodec<DesignTaskReply>((input) => {
-    const { sessionId, id, result } = designTaskRecord(input);
+    const { sessionId, id, kind, result } = designTaskRecord(input);
+    const key = { sessionId: token(sessionId), id: token(id) };
+    if (kind === 'heartbeat') return { ...key, kind };
     const { content, image, failed, plan } = designTaskRecord(result);
     if (image !== undefined && (typeof image !== 'string' || image.length > 8_000_000 || !image.startsWith('data:image/png;base64,'))) {
       throw new Error('Invalid design preview image.');
     }
     const mutation = plan === undefined ? undefined : designTaskRecord(plan);
     if (mutation && (!Array.isArray(mutation.edits) || mutation.edits.length > maxDesignTaskEdits)) throw new Error('Invalid design command batch.');
-    return { sessionId: token(sessionId), id: token(id), result: { content: string(content, 200_000), image, failed: failed === true,
+    return { ...key, result: { content: string(content, 200_000), image, failed: failed === true,
       plan: mutation && { revision: string(mutation.revision, 256), edits: (mutation.edits as unknown[]).map(parseDesignEdit) } } };
   }), output: step,
 });

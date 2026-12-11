@@ -20,6 +20,7 @@ export interface SecretStore {
 }
 
 export interface DesktopNativeBridge extends SecretStore {
+  withWorktreeRemovalGuard(directory: string, remove: () => Promise<void>): Promise<void>;
   close(): Promise<void>;
   deleteThread(threadId: string, signal?: AbortSignal, options?: ThreadDeletionOptions): Promise<DesktopThreadDeletionResult>;
   writeClipboardText(text: string): Promise<void>;

@@ -276,7 +276,7 @@ Windows runner 可能同时暴露同一目录的 8.3 短路径和长路径，并
 
 公开下载包括 macOS arm64/x64 的 DMG 和 ZIP、Windows x64 NSIS EXE、供手动校验的 `SHA256SUMS` 和供客户端读取的 `update.json`。两份清单使用同一组 SHA-256 摘要。
 
-每次检查更新时，客户端直接读取 GitHub Release 的 `releases/latest/download/update.json`。清单随正式版一同发布，`version` 是实际发布 tag，每个安装包注明平台、架构、文件名、该 tag 下的下载 URL 和摘要。
+客户端优先从 GitHub Release 读取 `releases/latest/download/update.json`。清单随正式版发布，包含实际 tag、各平台和架构的安装包文件名、下载 URL 和 SHA-256 摘要。使用自定义下载源且清单请求失败时，客户端从 GitHub 官方 Releases API 取得正式版 tag 和安装包摘要，再校验从所选源下载的文件。
 
 macOS 的 ZIP 与 DMG 来自同一签名、公证 app。更新器优先选取同架构 ZIP，校验完成后由 main 在本机生成临时 Squirrel feed。
 

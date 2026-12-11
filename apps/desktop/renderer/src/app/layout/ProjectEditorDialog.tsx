@@ -1,4 +1,4 @@
-import { ToastNotice, Button as UiButton, ConfirmDialogTrigger, Dialog, Tooltip } from '@setsuna-desktop/renderer-ui';
+import { Button, ConfirmDialogTrigger, Dialog, IconButton, TextField, ToastNotice, Tooltip } from '@setsuna-desktop/renderer-ui';
 import {
   WORKSPACE_PROJECT_NAME_MAX_CHARS,
   canFollowWorkspaceConversationDefaults,
@@ -15,7 +15,6 @@ import { Folder, FolderPlus, Star, TriangleAlert, X } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { useProjectRootAvailability } from '../../features/workspace/hooks/useProjectRootAvailability.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
-import { Button, IconButton, TextField } from '../../shared/ui/primitives.js';
 import { ProjectConversationDefaultsFields } from './project-defaults/ProjectConversationDefaultsFields.js';
 import { ProjectIconPicker } from './ProjectIconPicker.js';
 
@@ -39,6 +38,7 @@ export function ProjectEditorDialog({
   const { t } = useI18n();
   const formId = useId();
   const nameId = `${formId}-name`;
+  const directoriesId = `${formId}-directories`;
   const [name, setName] = useState(project?.name ?? '');
   const [icon, setIcon] = useState<WorkspaceProjectIcon | null>(project?.icon ?? null);
   const savedRoots = workspaceProjectRoots(project);
@@ -102,86 +102,64 @@ export function ProjectEditorDialog({
   };
 
   const footer = (
-    <div className="desktop-project-editor__footer">
-      <span>
-        {project ? (
-          <ConfirmDialogTrigger title={t('sidebar.removeProjectTitle', { project: project.name })}
-            confirmLabel={t('sidebar.removeProject')} cancelLabel={t('common.cancel')}
-            danger disabled={busy} onConfirm={remove}>
-            <Button disabled={busy} variant="danger">{t('sidebar.removeProject')}</Button>
-          </ConfirmDialogTrigger>
-        ) : null}
-      </span>
-      <span>
-        <Button disabled={busy} type="button" variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        <Button disabled={busy || !name.trim() || !validDefaults} form={formId} type="submit" variant="primary">
-          {t('common.save')}
-        </Button>
-      </span>
-    </div>
+    <>
+      {project ? (
+        <ConfirmDialogTrigger title={t('sidebar.removeProjectTitle', { project: project.name })}
+          confirmLabel={t('sidebar.removeProject')} cancelLabel={t('common.cancel')}
+          danger disabled={busy} onConfirm={remove}>
+          <Button className="desktop-project-editor__remove" disabled={busy} variant="danger">{t('sidebar.removeProject')}</Button>
+        </ConfirmDialogTrigger>
+      ) : null}
+      <Button disabled={busy} type="button" variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+      <Button disabled={busy || !name.trim() || !validDefaults} form={formId} type="submit" variant="primary">{t('common.save')}</Button>
+    </>
   );
 
   return (
     <Dialog title={t(project ? 'sidebar.editProject' : 'sidebar.createProject')}
       className="desktop-project-editor"
-      width={900} footer={footer} dismissible={!busy} onClose={onClose}>
-      <form id={formId} aria-busy={busy} onSubmit={(event) => void submit(event)}>
-        <div className="desktop-project-editor__body">
-          <div className="sd-form-stack">
-            <div className="sd-form-field">
-              <label className="sd-form-label" htmlFor={nameId}>{t('sidebar.projectName')}</label>
-              <TextField
-                leadingControl={<ProjectIconPicker value={icon} disabled={busy} onChange={setIcon} />}
-                id={nameId}
-                autoFocus
-                disabled={busy}
-                maxLength={WORKSPACE_PROJECT_NAME_MAX_CHARS}
-                required
-                value={name}
-                placeholder={t('sidebar.projectNamePlaceholder')}
-                onChange={(event) => setName(event.currentTarget.value)}
-              />
-            </div>
-
-            <div className="sd-form-field">
-              <span className="sd-form-label">{t('sidebar.projectDirectory')}</span>
-              <div className="desktop-project-editor__directory">
-                {roots.map((root, index) => (
-                  <div className="desktop-project-editor__directory-row" key={root.id}>
-                    {rootStatus.unavailableRootIds.has(root.id)
-                      ? <UnavailableDirectoryIcon label={t('sidebar.projectDirectoryUnavailable', { path: root.path })} />
-                      : <Folder size={15} aria-hidden="true" />}
-                    <span title={root.path}>{workspaceRootName(root)}</span>
-                    {index === 0 ? <span className="desktop-project-editor__primary">{t('sidebar.primaryDirectory')}</span> : (
-                      <IconButton label={t('sidebar.makePrimaryDirectory')} disabled={busy}
-                        onClick={() => setRoots((current) => [root, ...current.filter((item) => item.id !== root.id)])}>
-                        <Star size={14} />
-                      </IconButton>
-                    )}
-                    <IconButton label={t('sidebar.unbindProjectDirectory')} disabled={busy}
-                      onClick={() => setRoots((current) => current.filter((item) => item.id !== root.id))}>
-                      <X size={14} />
-                    </IconButton>
-                  </div>
-                ))}
-                <UiButton variant="ghost"
-                  className="desktop-project-editor__choose-directory"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void chooseDirectory()}
-                >
-                  <FolderPlus size={15} aria-hidden="true" />
-                  <span>{t('sidebar.addProjectDirectory')}</span>
-                </UiButton>
-              </div>
-            </div>
+      width={560} footer={footer} dismissible={!busy} onClose={onClose}>
+      <form id={formId} className="sd-form-stack" aria-busy={busy} onSubmit={(event) => void submit(event)}>
+        <div className="desktop-project-editor__identity">
+          <ProjectIconPicker value={icon} disabled={busy} onChange={setIcon} />
+          <div className="sd-form-field">
+            <label className="sd-form-label" htmlFor={nameId}>{t('sidebar.projectName')}</label>
+            <TextField id={nameId} autoFocus required disabled={busy} maxLength={WORKSPACE_PROJECT_NAME_MAX_CHARS}
+              value={name} placeholder={t('sidebar.projectNamePlaceholder')} onChange={(event) => setName(event.currentTarget.value)} />
           </div>
-
-          <ProjectConversationDefaultsFields value={conversationDefaults} projects={projects} projectId={project?.id}
-            disabled={busy} onChange={setConversationDefaults} />
         </div>
+
+        <div className="sd-form-field" role="group" aria-labelledby={directoriesId}>
+          <div className="desktop-project-editor__section-header">
+            <span id={directoriesId} className="sd-form-label">{t('sidebar.projectDirectory')}</span>
+            <Button size="small" disabled={busy} onClick={() => void chooseDirectory()} icon={<FolderPlus size={14} aria-hidden="true" />}>
+              {t('sidebar.addProjectDirectory')}
+            </Button>
+          </div>
+          {roots.length > 0 ? <ul className="desktop-project-editor__directories">
+            {roots.map((root, index) => (
+              <li className="desktop-project-editor__directory-row" key={root.id}>
+                {rootStatus.unavailableRootIds.has(root.id)
+                  ? <UnavailableDirectoryIcon label={t('sidebar.projectDirectoryUnavailable', { path: root.path })} />
+                  : <Folder size={15} aria-hidden="true" />}
+                <span className="desktop-project-editor__directory-name" title={root.path}>{workspaceRootName(root)}</span>
+                {index === 0 ? <span className="desktop-project-editor__primary">{t('sidebar.primaryDirectory')}</span> : (
+                  <IconButton label={t('sidebar.makePrimaryDirectory')} disabled={busy}
+                    onClick={() => setRoots((current) => [root, ...current.filter((item) => item.id !== root.id)])}>
+                    <Star size={14} />
+                  </IconButton>
+                )}
+                <IconButton label={t('sidebar.unbindProjectDirectory')} disabled={busy}
+                  onClick={() => setRoots((current) => current.filter((item) => item.id !== root.id))}>
+                  <X size={14} />
+                </IconButton>
+              </li>
+            ))}
+          </ul> : null}
+        </div>
+
+        <ProjectConversationDefaultsFields value={conversationDefaults} projects={projects} projectId={project?.id}
+          disabled={busy} onChange={setConversationDefaults} />
         {feedback ? <ToastNotice message={feedback} /> : null}
       </form>
     </Dialog>

@@ -52,9 +52,11 @@ import {
 import { reviewMainFeature } from '@setsuna-desktop/feature-review/main';
 import {
   TERMINAL_IPC_CHANNELS,
-  type DesktopTerminalEventPayload,
   terminalEnvironmentCapability,
   terminalEventPublisherCapability,
+  terminalWorktreeGuardCapability,
+  type DesktopTerminalEventPayload,
+  type TerminalWorktreeGuard,
 } from '@setsuna-desktop/feature-terminal/contracts';
 import { terminalMainFeature } from '@setsuna-desktop/feature-terminal/main';
 import {
@@ -110,6 +112,7 @@ export type ActivatedBuiltinMainFeatures = Readonly<{
   composition: MainFeatureComposition;
   designMcp: { restore(): void };
   networkProxy: NetworkProxyMainService;
+  terminalWorktrees: TerminalWorktreeGuard;
   updater: UpdaterLifecycle;
   windowsSandbox: WindowsSandboxMainService;
 }>;
@@ -296,6 +299,7 @@ export async function activateBuiltinMainFeatures(input: Readonly<{
       computerLifecycle: requiredCapability(computerMainLifecycleCapability),
       designMcp: optionalCapability(designMcpLifecycleCapability, () => ({ restore() {} })),
       networkProxy: requiredCapability(networkProxyMainServiceCapability),
+      terminalWorktrees: requiredCapability(terminalWorktreeGuardCapability),
       updater: requiredCapability(updaterLifecycleCapability),
       windowsSandbox: requiredCapability(windowsSandboxMainServiceCapability),
     });
@@ -306,6 +310,7 @@ export async function activateBuiltinMainFeatures(input: Readonly<{
       composition: host.composition,
       designMcp: dependencies.designMcp,
       networkProxy: dependencies.networkProxy,
+      terminalWorktrees: dependencies.terminalWorktrees,
       updater: dependencies.updater,
       windowsSandbox: dependencies.windowsSandbox,
     });

@@ -75,6 +75,28 @@ export function parseReleaseManifest(value: unknown, repository: string): Releas
   };
 }
 
+/** GitHub's release API supplies its own digest for each published installer. */
+export function parseGitHubRelease(value: unknown, repository: string): ReleaseInfo {
+  if (!isRecord(value) || typeof value.tag_name !== 'string' || !Array.isArray(value.assets)) {
+    throw new Error('Invalid GitHub release metadata.');
+  }
+  const prefix = `Setsuna-Desktop-${normalizeVersion(value.tag_name)}-`;
+  const assets = value.assets.flatMap((asset: unknown) => {
+    if (!isRecord(asset) || typeof asset.name !== 'string' || !asset.name.startsWith(prefix)) return [];
+    const target = /^(mac|windows)-(arm64|x64)\.(zip|dmg|exe|msi)$/u.exec(asset.name.slice(prefix.length));
+    if (!target) return [];
+    const digest = typeof asset.digest === 'string' ? /^sha256:([a-f0-9]{64})$/iu.exec(asset.digest) : null;
+    return [{
+      name: asset.name,
+      platform: target[1] === 'mac' ? 'darwin' : 'win32',
+      arch: target[2],
+      url: asset.browser_download_url,
+      sha256: digest?.[1],
+    }];
+  });
+  return parseReleaseManifest({ version: value.tag_name, name: value.name, assets }, repository);
+}
+
 export function selectUpdateAsset(assets: ReleaseAsset[], platform: NodeJS.Platform, arch: string): ReleaseAsset | null {
   if (platform !== 'darwin' && platform !== 'win32') return null;
   const extensions = platform === 'darwin' ? ['.zip', '.dmg'] : ['.exe', '.msi', '.zip'];

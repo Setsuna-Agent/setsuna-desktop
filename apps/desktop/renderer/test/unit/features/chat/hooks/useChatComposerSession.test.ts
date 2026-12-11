@@ -60,6 +60,39 @@ function session(
   return { draft, skillReferences: [], workspaceReferences: [], sessionId, targetIdentity };
 }
 
+it('reopens a parallel unsent project draft after switching away and restarting the window', () => {
+  const client = attachmentClient();
+  const windowKey = 'parallel-draft-recovery';
+  const ordinary = chatComposerTargetIdentity(null, 'project');
+  const mount = (target: ChatComposerSessionState['targetIdentity']) => renderHook(
+    ({ target }) => useChatComposerSession(target, client, windowKey), { initialProps: { target } },
+  );
+  const view = mount(ordinary);
+  const first = view.result.current;
+  act(() => { first.setDraft('First send'); first.attachmentStore.beginSend([]); });
+  const parallel = first.resolveNewChatDraftId('project');
+  expect(parallel).toBeTruthy();
+  view.rerender({ target: chatComposerTargetIdentity(null, 'project', parallel) });
+  act(() => { view.result.current.setDraft('Second, still unsent'); first.setDraft(''); first.attachmentStore.settleSend([], true); });
+  const worktree = { id: 'feature', path: '/repo-feature', gitRoot: '/repo-feature', head: 'abc1234', canRemove: true };
+  let worktreeDraftId!: string;
+  act(() => { worktreeDraftId = view.result.current.initializeNewThreadDraft('project', '', worktree); });
+  const worktreeTarget = chatComposerTargetIdentity(null, 'project', worktreeDraftId);
+  view.rerender({ target: worktreeTarget });
+  view.rerender({ target: 'thread:other' });
+  view.unmount();
+
+  const restored = mount('thread:other');
+  expect(restored.result.current.resolveNewChatDraftId('another-project')).toBeNull();
+  const resumed = restored.result.current.resolveNewChatDraftId('project');
+  restored.rerender({ target: chatComposerTargetIdentity(null, 'project', resumed) });
+  expect(restored.result.current.draft).toBe('Second, still unsent');
+  act(() => restored.result.current.setDraft(''));
+  expect(restored.result.current.resolveNewChatDraftId('project')).toBeNull();
+  restored.rerender({ target: worktreeTarget });
+  expect(restored.result.current.starterLocation.value).toEqual(worktree);
+});
+
 it('restores independent drafts and attachments after switching threads and opening a new chat', async () => {
   const client = attachmentClient();
   const view = renderHook(({ target }) => useChatComposerSession(target, client), {
