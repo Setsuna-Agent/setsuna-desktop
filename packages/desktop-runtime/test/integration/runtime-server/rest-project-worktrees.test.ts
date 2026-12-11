@@ -336,6 +336,52 @@ describe('project worktrees over REST', () => {
     await expect(harness.runtimeFetch(settingsPath(newProjectId))).resolves.toMatchObject({ value: defaults.value });
   });
 
+  it('skips a clean-looking rebase during automatic archival and preserves its autostash', async () => {
+    const projectId = await addProject(repository);
+    const paused = await createWorktree(projectId);
+    const checkout = (await list(projectId)).find(({ id }) => id === paused.id)!.gitRoot;
+    await git('config', 'user.name', 'Test');
+    await git('config', 'user.email', 'test@example.invalid');
+    await git('-C', checkout, 'switch', '-c', 'topic');
+    await writeFile(path.join(checkout, 'topic.txt'), 'topic');
+    await git('-C', checkout, 'add', 'topic.txt');
+    await git('-C', checkout, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Topic change');
+    const notes = path.join(checkout, 'app', 'code.txt');
+    await writeFile(notes, 'uncommitted notes');
+    await expect(git('-C', checkout, 'rebase', '--autostash', '--force-rebase', '--exec', 'false', 'HEAD~')).rejects.toThrow();
+    expect((await git('-C', checkout, 'status', '--porcelain')).trim()).toBe('');
+
+    const idle = await createWorktree(projectId);
+    const settings: WorkspaceWorktreeSettingsState = await harness.runtimeFetch(settingsPath(projectId));
+    await put(settingsPath(projectId), { ...settings, value: { ...settings.value, autoCleanup: true, retainedWorktrees: 1 } });
+    await vi.waitFor(async () => {
+      await expect(harness.runtimeFetch(archivesPath(projectId))).resolves.toMatchObject([{ id: idle.id }]);
+    }, { timeout: harness.providerCaptureTimeoutMs });
+    await git('-C', checkout, 'rebase', '--abort');
+    expect(await readFile(notes, 'utf8')).toBe('uncommitted notes');
+  });
+
+  it('keeps a clean-looking worktree until its reftable cherry-pick is resolved', async (context) => {
+    const directory = path.join(harness.runtimeDataDir, 'reftable-repository');
+    try {
+      await git('clone', '--ref-format=reftable', repository, directory);
+    } catch (error) {
+      if (error instanceof Error && /unknown option [^\n]*ref-format/u.test(error.message)) context.skip('Git does not support reftable');
+      throw error;
+    }
+    const projectId = await addProject(directory);
+    const worktree = await createWorktree(projectId);
+    const [checkout] = await list(projectId);
+    await expect(git('-C', checkout.gitRoot, 'cherry-pick', 'HEAD')).rejects.toThrow();
+    const head = await git('-C', checkout.gitRoot, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD');
+    expect(await git('-C', checkout.gitRoot, 'status', '--porcelain')).toBe('');
+    await expect(removeWorktree(projectId, worktree.id)).rejects.toThrow('Finish or abort the current Git operation');
+    expect(await git('-C', checkout.gitRoot, 'rev-parse', '--verify', 'CHERRY_PICK_HEAD')).toBe(head);
+    await git('-C', checkout.gitRoot, 'cherry-pick', '--skip');
+    await removeWorktree(projectId, worktree.id);
+    expect(await list(projectId)).toEqual([]);
+  });
+
   it('archives a recoverable Git snapshot after cleanup and keeps active chats and local-only files', async () => {
     const projectId = await addProject(repository);
     await mkdir(path.join(repository, '.git', 'info'), { recursive: true });

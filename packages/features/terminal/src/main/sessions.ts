@@ -45,6 +45,7 @@ const MAX_EVENT_QUEUE = 2_000;
 
 export class DesktopTerminalStore {
   private readonly sessions = new Map<string, TerminalSession>();
+  private readonly removingWorktrees = new Set<string>();
 
   constructor(
     private readonly publish: (event: DesktopTerminalEventPayload) => void,
@@ -56,6 +57,7 @@ export class DesktopTerminalStore {
     if (command && !input.workspaceRoot?.trim()) throw new Error('Terminal actions require a workspace directory.');
     const workspaceRoot = await resolveWorkspaceRoot(input.workspaceRoot);
     signal?.throwIfAborted();
+    this.assertWorkspaceAvailable(workspaceRoot);
     const shell = defaultShellSpec();
     const sessionId = `terminal-${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     const session: TerminalSession = {
@@ -164,8 +166,24 @@ export class DesktopTerminalStore {
     for (const sessionId of this.sessions.keys()) this.close(sessionId);
   }
 
+  reserveWorktreeRemoval(directory: string): () => void {
+    if (this.removingWorktrees.has(directory) || [...this.sessions.values()].some((session) =>
+      (!session.exited || session.startPromise) && isInDirectory(session.workspaceRoot, directory))) {
+      throw new Error('Close the desktop terminals using this worktree before removing it.');
+    }
+    this.removingWorktrees.add(directory);
+    return () => { this.removingWorktrees.delete(directory); };
+  }
+
+  private assertWorkspaceAvailable(workspaceRoot: string): void {
+    if ([...this.removingWorktrees].some((directory) => isInDirectory(workspaceRoot, directory))) {
+      throw new Error('This worktree is being removed.');
+    }
+  }
+
   private async startSessionProcess(session: TerminalSession, signal?: AbortSignal): Promise<boolean> {
     if (session.startPromise) return session.startPromise;
+    this.assertWorkspaceAvailable(session.workspaceRoot);
     const starting = this.spawnSessionProcess(session, signal);
     session.startPromise = starting;
     try {
@@ -250,6 +268,11 @@ export class DesktopTerminalStore {
     }
     this.publish(payload);
   }
+}
+
+function isInDirectory(target: string, directory: string): boolean {
+  const relative = path.relative(directory, target);
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 async function resolveWorkspaceRoot(workspaceRoot?: string | null): Promise<string> {

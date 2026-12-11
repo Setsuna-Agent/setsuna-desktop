@@ -33,6 +33,7 @@ export class InMemorySecretStore implements SecretStore {
 }
 
 export class InMemoryDesktopNativeBridge extends InMemorySecretStore implements DesktopNativeBridge {
+  withWorktreeRemovalGuard(_directory: string, remove: () => Promise<void>) { return remove(); }
   clipboardText = '';
   readonly deletedNetworkProxyServerIds: string[] = [];
   readonly openedUrls: string[] = [];

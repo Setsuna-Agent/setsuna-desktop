@@ -59,6 +59,15 @@ export interface TerminalEventPublisher {
   publish(event: DesktopTerminalEventPayload): void;
 }
 
+export interface TerminalWorktreeGuard {
+  reserve(directory: string): () => void;
+}
+
+export const terminalWorktreeGuardCapability: CapabilityToken<TerminalWorktreeGuard> = defineCapability({
+  id: 'terminal.worktree-guard',
+  description: 'Coordinates checkout removal with native terminal sessions',
+});
+
 export const terminalEnvironmentCapability: CapabilityToken<TerminalEnvironmentProvider> = defineCapability({
   id: 'terminal.environment',
   description: 'Host-managed process environment for native terminal sessions',

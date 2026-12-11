@@ -370,7 +370,15 @@ async function completeLegacyBinding(file: string, observed: WorktreeMetadata, r
 
 async function requireCleanWorktree({ view: { gitRoot }, gitDirectory, registrationId }: ProjectWorktree, checkIgnored: boolean): Promise<void> {
   if (!matchesCheckout(await checkoutRegistration(gitRoot), gitDirectory, registrationId)) throw new Error('The worktree changed. Refresh the list.');
-  if (await entryExists(path.join(gitDirectory, 'locked'))) throw new Error('Unlock the worktree before removing it.');
+  const gitState = await readdir(gitDirectory);
+  if (gitState.includes('locked')) throw new Error('Unlock the worktree before removing it.');
+  // A paused operation can have a clean index while its only autostash lives in this checkout's Git directory.
+  const operationRefs = ['MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'];
+  const markers = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'sequencer', 'BISECT_START', ...operationRefs];
+  if (markers.some((name) => gitState.includes(name))
+    || (gitState.includes('reftable') && (await Promise.all(operationRefs.map((ref) => gitRefExists(gitRoot, ref)))).some(Boolean))) {
+    throw new Error('Finish or abort the current Git operation before removing this worktree.');
+  }
   const status = await git(gitRoot, ['status', '--porcelain', '-z', '--untracked-files=normal',
     ...(checkIgnored ? ['--ignored=matching'] : []),
   ]);
@@ -381,6 +389,14 @@ async function requireCleanWorktree({ view: { gitRoot }, gitDirectory, registrat
     if (/^[a-z] /u.test(entry) || (entry.startsWith('S ') && await entryExists(path.join(gitRoot, entry.slice(2))))) {
       throw new Error('Clear assume-unchanged and skip-worktree flags on local files before removing this worktree.');
     }
+  }
+}
+
+async function gitRefExists(gitRoot: string, ref: string): Promise<boolean> {
+  // Reftable stores these refs in the per-worktree table instead of loose files.
+  try { await git(gitRoot, ['show-ref', '--exists', ref]); return true; } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 2) return false;
+    throw error;
   }
 }
 

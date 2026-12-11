@@ -301,8 +301,13 @@ async function createWindow(): Promise<void> {
   const deleteThread = createThreadDeletionHandler({
     request: <T>(input: RuntimeRequestInput) => requestRuntime(input) as Promise<T>,
   }, () => interfaceLanguage);
+  let activatedMainFeatures: ActivatedBuiltinMainFeatures | null = null;
   const currentDesktopNativeBridgeServer = new DesktopNativeBridgeServer({
     credentialVault,
+    reserveWorktreeRemoval: (directory) => {
+      if (!activatedMainFeatures) throw new Error('Desktop terminals are still starting.');
+      return activatedMainFeatures.terminalWorktrees.reserve(directory);
+    },
     showSandboxDialog: (owner, input, options) => showSandboxDialog(owner, input, { ...options, language: interfaceLanguage }),
     deleteThread: (threadId, signal, options) => deleteThread(null, {
       method: 'DELETE', path: `/v1/threads/${encodeURIComponent(threadId)}`, body: options,
@@ -318,7 +323,6 @@ async function createWindow(): Promise<void> {
   });
   desktopNativeBridgeServer = currentDesktopNativeBridgeServer;
 
-  let activatedMainFeatures: ActivatedBuiltinMainFeatures | null = null;
   let nativeBridge: Awaited<ReturnType<typeof currentDesktopNativeBridgeServer.start>>;
   try {
     const bootstrapLayout = dataRootBootstrapLayout(desktopAppDataRoot);

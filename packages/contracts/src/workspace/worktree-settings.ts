@@ -26,3 +26,6 @@ export type WorkspaceWorktreeArchive = {
   head: string;
   archivedAt: string;
 };
+
+/** Runtime holds this authenticated native request open while removing a checkout. */
+export const DESKTOP_WORKTREE_REMOVAL_GUARD_PATH = '/v1/worktrees/removal-guard';

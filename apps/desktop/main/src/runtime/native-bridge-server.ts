@@ -1,6 +1,7 @@
 import {
   DESKTOP_CLIPBOARD_WRITE_PATH,
   DESKTOP_THREAD_DELETE_PATH,
+  DESKTOP_WORKTREE_REMOVAL_GUARD_PATH,
   SANDBOX_DIALOG_PATH,
   type SandboxDialogSession,
   type DesktopThreadDeletionInput,
@@ -44,6 +45,7 @@ export type DesktopNativeBridgeConnection = {
 };
 
 type DesktopNativeBridgeOptions = {
+  reserveWorktreeRemoval?(directory: string): () => void;
   showSandboxDialog?: ShowSandboxDialog;
   credentialVault: CredentialVault;
   deleteThread(threadId: string, signal: AbortSignal, options?: ThreadDeletionOptions): Promise<DesktopThreadDeletionResult>;
@@ -221,6 +223,18 @@ export class DesktopNativeBridgeServer {
       }
       if (request.headers.authorization !== `Bearer ${this.token}`) {
         sendJson(response, 401, { error: 'Unauthorized.' });
+        return;
+      }
+      if (request.method === 'POST' && request.url === DESKTOP_WORKTREE_REMOVAL_GUARD_PATH) {
+        const { directory } = recordInput(await readJsonBody(request));
+        if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw new Error('Invalid worktree directory.');
+        if (response.destroyed) return;
+        if (!this.options.reserveWorktreeRemoval) throw new Error('Desktop terminal worktree check is unavailable.');
+        const release = this.options.reserveWorktreeRemoval(path.normalize(directory));
+        // The runtime closes the response after Git finishes. A runtime exit also releases the reservation.
+        response.once('close', release);
+        response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+        response.flushHeaders();
         return;
       }
       const featureRequest = request.method === 'POST' ? this.featureRequests.get(request.url ?? '') : undefined;
