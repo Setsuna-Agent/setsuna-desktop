@@ -78,7 +78,7 @@ GitHub 官方远程 MCP 使用 Setsuna 已注册的 OAuth App 和 Device Flow，
 
 认证方式尚未确定的远程 MCP 返回 `unknown`。用户点击“连接”后，未配置 OAuth 且没有已保存凭据的通用 HTTP 服务先尝试匿名初始化和读取工具。收到 HTTP 401，或 HTTP 403 携带 Bearer `insufficient_scope` 挑战时，按服务声明的权限范围进入 OAuth 流程，成功匿名读取工具后在该连接有效期间返回 `unsupported`，界面显示“已连接”。读取列表、插件恢复和启动不探测远程服务。stdio 仍返回 `unsupported`，已配置 Token、OAuth 或专用认证的服务沿用原有流程。
 
-工具目录和工具调用可以要求不同的权限。如果调用返回 401 或 Bearer `insufficient_scope` 挑战，运行时会为当前服务配置记下认证要求。用户下次点击连接时直接进入 OAuth。已有授权需要扩大范围时会重新请求用户同意，新授权成功后才替换原有凭据。
+工具目录和工具调用可以要求不同的权限。如果调用返回 401 或 Bearer `insufficient_scope` 挑战，运行时会为当前服务配置记下认证要求。用户下次点击连接时直接进入 OAuth。扩大授权时，同一签发方、客户端和目标资源下可确认的已有权限会与新权限一并请求。新授权成功后才替换原有凭据，取消或换码失败仍保留上一次授权。
 
 默认市场中的 Vercel MCP 使用 `https://mcp.vercel.com` 和动态客户端注册。插件无需预置 Client ID 或 Client Secret，用户完成 Vercel 账号授权后才可访问工具。其他仓库插件能否导入，见[仓库来源与兼容规则](../extensions/plugins/bundles.md#从-openai-仓库安装)。
 
