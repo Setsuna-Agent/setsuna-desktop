@@ -29,9 +29,9 @@ export function ProjectConversationDefaultsFields({ value, projects, projectId, 
       onChange(customDraft.current);
     }
   };
-  return <section className="sd-form-stack">
-    <div className="sd-form-field">
-      <h3 className="sd-form-label">{t('sidebar.conversationDefaults')}</h3>
+  return <section className="desktop-project-editor__defaults sd-form-stack">
+    <div className="desktop-project-editor__section-header">
+      <h3 className="desktop-project-editor__section-title">{t('sidebar.conversationDefaults')}</h3>
       <SegmentedControl label={t('sidebar.conversationDefaults')} value={following ? 'follow' : 'custom'}
         disabled={disabled} onChange={changeMode} options={[
           { value: 'custom', label: t('sidebar.customDefaults') },

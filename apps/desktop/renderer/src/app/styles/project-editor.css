@@ -1,45 +1,68 @@
-.desktop-project-editor__body {
+.desktop-project-editor__identity {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-  align-items: start;
-  gap: 24px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.desktop-project-editor__icon {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface-muted);
+}
+
+.desktop-project-editor__section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.desktop-project-editor__defaults {
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--app-border);
+}
+
+.desktop-project-editor__section-title {
+  margin: 0;
+  color: var(--app-text);
+  font-size: var(--app-ui-font-size);
+  font-weight: var(--app-font-weight-semibold);
+  line-height: 20px;
 }
 
 .desktop-project-editor__field-hint {
-  max-width: 100%;
-  margin-inline-start: auto;
   color: var(--app-text-muted);
   font-size: 11px;
   font-weight: var(--app-font-weight-regular, 400);
   line-height: 16px;
-  text-align: end;
 }
 
-.desktop-project-editor__directory {
-  overflow: hidden;
-  border: 1px solid var(--desktop-agent-subtle-divider);
-  border-radius: var(--app-radius-lg);
+.desktop-project-editor__directories {
+  margin: 0;
+  padding: 4px;
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface-subtle);
+  list-style: none;
 }
 
-.desktop-project-editor__directory-row,
-.desktop-project-editor__choose-directory {
+.desktop-project-editor__directory-row {
   display: flex;
   align-items: center;
-  min-width: 0;
-  gap: 9px;
-  min-height: 43px;
-  padding: 8px 11px;
-  color: var(--app-text-secondary);
-  font-size: 12px;
+  gap: 8px;
+  min-height: 36px;
+  padding-inline: 8px 4px;
+  font-size: 13px;
 }
 
-.desktop-project-editor__directory-row > svg,
-.desktop-project-editor__choose-directory > svg {
+.desktop-project-editor__directory-row > svg {
   flex: 0 0 auto;
   color: var(--app-text-muted);
 }
 
-.desktop-project-editor__directory-row > span {
+.desktop-project-editor__directory-name {
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -47,60 +70,18 @@
   white-space: nowrap;
 }
 
-.desktop-project-editor__directory-row > .desktop-project-editor__directory-warning {
+.desktop-project-editor__directory-warning {
   display: flex;
   flex: 0 0 auto;
   color: var(--app-warning);
 }
 
-.desktop-project-editor__directory-row + .desktop-project-editor__choose-directory {
-  border-top: 1px solid var(--desktop-agent-subtle-divider);
-}
-
-.desktop-project-editor__choose-directory {
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-}
-
-.desktop-project-editor__choose-directory:hover:not(:disabled) {
-  background: var(--app-surface-muted);
-}
-
-.desktop-project-editor__choose-directory:focus-visible {
-  outline: 2px solid var(--app-focus-outline);
-  outline-offset: -2px;
-}
-
-.desktop-project-editor__choose-directory:disabled {
-  cursor: default;
-  opacity: var(--app-disabled-opacity);
-}
-
-.desktop-project-editor__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
-.desktop-project-editor__footer > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.desktop-project-editor__directory-row + .desktop-project-editor__directory-row {
-  border-top: 1px solid var(--desktop-agent-subtle-divider);
-}
-
-.desktop-project-editor__directory-row > .desktop-project-editor__primary {
+.desktop-project-editor__primary {
   flex: 0 0 auto;
-  padding: 3px 8px;
-  border: 1px solid var(--desktop-agent-subtle-divider);
-  border-radius: var(--app-radius-sm);
   color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.desktop-project-editor__remove {
+  margin-inline-end: auto;
 }

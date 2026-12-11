@@ -282,7 +282,7 @@
   padding-left: 32px;
 }
 
-/* Project and assistant name fields share the same embedded icon control. */
+/* Reserve space for an interactive prefix inside the input border. */
 .sd-field-shell__control {
   position: absolute;
   z-index: 1;
