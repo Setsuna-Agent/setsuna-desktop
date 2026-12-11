@@ -78,7 +78,7 @@ import {
 import { registerMainWindowNavigationGuards } from './window/navigation.js';
 import { desktopWindows } from './window/registry.js';
 import { registerThreadWindowIpc } from './window/thread-windows.js';
-import { loadDesktopRenderer } from './window/renderer-loading.js';
+import { desktopRendererBaseUrl, loadDesktopRenderer } from './window/renderer-loading.js';
 import { DesktopWindowCloseBehaviorController } from './window/close-behavior.js';
 import { DesktopActivityPreferencesController } from './window/activity-preferences.js';
 import { DesktopWindowPreferencesStore } from './window/preferences.js';
@@ -264,6 +264,7 @@ async function createWindow(): Promise<void> {
   });
   const startupSplashView = new WebContentsView({
     webPreferences: {
+      preload: path.resolve(__dirname, '../preload/startup-splash.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -271,8 +272,10 @@ async function createWindow(): Promise<void> {
   });
   // Login-shell setup does not depend on Chromium; overlap it with the splash load.
   const [startupSplashLayer] = await Promise.all([
-    showStartupSplash(currentMainWindow, startupSplashView, desktopIcon, {
+    showStartupSplash(currentMainWindow, startupSplashView, {
+      icon: desktopIcon,
       maximized: windowState.maximized,
+      rendererBaseUrl: desktopRendererBaseUrl(desktopRendererLocation()),
       windowControls: usesCustomFrame,
     }),
     hydrateDesktopProcessEnvironment({ loadLoginShell: app.isPackaged }),
@@ -423,8 +426,7 @@ async function createWindow(): Promise<void> {
   runtimeHost = currentRuntimeHost;
   await loadDesktopRenderer(currentMainWindow, {
     onDiagnostic: recordDiagnostic,
-    appRoot: app.getAppPath(),
-    devServerUrl: process.env.SETSUNA_DESKTOP_DEV_SERVER_URL,
+    ...desktopRendererLocation(),
     canRecover: () => !isAppQuitting && !desktopRelaunchRequested && !updateInstallCoordinator.active,
     prepare: async () => {
       try {
@@ -479,8 +481,7 @@ async function createWindow(): Promise<void> {
       });
       registerThreadWindowIpc({
         onDiagnostic: recordDiagnostic,
-        appRoot: app.getAppPath(),
-        devServerUrl: process.env.SETSUNA_DESKTOP_DEV_SERVER_URL,
+        ...desktopRendererLocation(),
         canRecover: () => !isAppQuitting && !desktopRelaunchRequested && !updateInstallCoordinator.active,
         validateThread: (threadId) => currentRuntimeHost.request({ path: `/v1/threads/${encodeURIComponent(threadId)}` }),
         createWindow: (bounds) => {
@@ -542,8 +543,7 @@ async function createDataRootMaintenanceWindow(): Promise<void> {
   });
   await loadDesktopRenderer(currentMainWindow, {
     onDiagnostic: recordDiagnostic,
-    appRoot: app.getAppPath(),
-    devServerUrl: process.env.SETSUNA_DESKTOP_DEV_SERVER_URL,
+    ...desktopRendererLocation(),
     canRecover: () => !isAppQuitting && !desktopRelaunchRequested && !updateInstallCoordinator.active,
   });
   await waitForRendererFirstPaint(currentMainWindow);
@@ -574,6 +574,10 @@ async function requestDesktopRelaunch(reason: DesktopRelaunchReason = 'data-root
     desktopServicesShutdownPromise = null;
     throw error;
   }
+}
+
+function desktopRendererLocation() {
+  return { appRoot: app.getAppPath(), devServerUrl: process.env.SETSUNA_DESKTOP_DEV_SERVER_URL };
 }
 
 function createMainBrowserWindow(desktopIcon: NativeImage | undefined, bounds: Rectangle): BrowserWindow {

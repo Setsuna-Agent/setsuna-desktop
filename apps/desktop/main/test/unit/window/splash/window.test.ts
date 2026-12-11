@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStartupSplashWindowActionUrl } from '../../../../src/window/splash/page.js';
 import { showStartupSplash, waitForRendererFirstPaint } from '../../../../src/window/splash/window.js';
 
+vi.mock('electron', () => ({ nativeTheme: { shouldUseDarkColors: false } }));
+const rendererBaseUrl = 'file:///setsuna/dist/renderer/';
+
 describe('startup splash window', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -31,12 +34,13 @@ describe('startup splash window', () => {
       webContents: {
         close,
         executeJavaScript,
+        ipc: new EventEmitter(),
         isDestroyed: () => false,
         loadURL,
       },
     } as unknown as WebContentsView;
 
-    const layer = await showStartupSplash(window, view);
+    const layer = await showStartupSplash(window, view, { rendererBaseUrl });
 
     expect(addChildView).toHaveBeenCalledWith(view);
     expect(show).toHaveBeenCalledOnce();
@@ -64,12 +68,13 @@ describe('startup splash window', () => {
       webContents: {
         close: vi.fn(),
         executeJavaScript: vi.fn().mockResolvedValue(undefined),
+        ipc: new EventEmitter(),
         isDestroyed: () => false,
         loadURL: vi.fn().mockResolvedValue(undefined),
       },
     } as unknown as WebContentsView;
 
-    await showStartupSplash(window, view, undefined, { maximized: true });
+    await showStartupSplash(window, view, { maximized: true, rendererBaseUrl });
 
     expect(maximize).toHaveBeenCalledOnce();
     expect(show).toHaveBeenCalledOnce();
@@ -97,6 +102,7 @@ describe('startup splash window', () => {
     const webContents = Object.assign(new EventEmitter(), {
       close: vi.fn(),
       executeJavaScript: vi.fn().mockResolvedValue(undefined),
+      ipc: new EventEmitter(),
       isDestroyed: () => false,
       loadURL: vi.fn().mockResolvedValue(undefined),
     });
@@ -106,7 +112,7 @@ describe('startup splash window', () => {
       webContents,
     } as unknown as WebContentsView;
 
-    const layer = await showStartupSplash(window, view, undefined, { windowControls: true });
+    const layer = await showStartupSplash(window, view, { rendererBaseUrl, windowControls: true });
     const preventDefault = vi.fn();
     for (const action of ['minimize', 'toggle-maximize', 'close'] as const) {
       webContents.emit('will-navigate', {
@@ -142,12 +148,13 @@ describe('startup splash window', () => {
       webContents: {
         close,
         executeJavaScript: vi.fn().mockResolvedValue(undefined),
+        ipc: new EventEmitter(),
         isDestroyed: () => false,
         loadURL: vi.fn().mockResolvedValue(undefined),
       },
     } as unknown as WebContentsView;
 
-    const layer = await showStartupSplash(window, view);
+    const layer = await showStartupSplash(window, view, { rendererBaseUrl });
     layer.reveal();
 
     expect(setVisible).toHaveBeenCalledWith(false);

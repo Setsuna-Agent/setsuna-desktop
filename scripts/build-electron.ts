@@ -106,8 +106,9 @@ export function createElectronBuildOptions(projectRoot: string): BuildOptions[] 
       external: ['electron'],
     },
     {
-      entryPoints: [resolve(projectRoot, 'apps/desktop/preload/src/screenshot-editor.ts')],
-      outfile: resolve(projectRoot, 'dist/electron/preload/screenshot-editor.cjs'),
+      entryPoints: ['screenshot-editor', 'startup-splash'].map((entry) => resolve(projectRoot, `apps/desktop/preload/src/${entry}.ts`)),
+      outdir: resolve(projectRoot, 'dist/electron/preload'),
+      outExtension: { '.js': '.cjs' },
       bundle: true, platform: 'node', target: 'node22', format: 'cjs', external: ['electron'],
     },
     {

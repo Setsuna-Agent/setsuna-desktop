@@ -1,3 +1,5 @@
+import { windowBackgroundColors } from '../surface.js';
+
 const STARTUP_SPLASH_DATA_URL_PREFIX = 'data:text/html;base64,';
 const STARTUP_SPLASH_WINDOW_ACTION_PROTOCOL = 'setsuna-startup-action:';
 
@@ -62,12 +64,16 @@ function createStartupSplashHtml(logoDataUrl: string, options: StartupSplashPage
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src data:; style-src 'unsafe-inline';"
     />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>Setsuna Desktop</title>
     <style>
       :root {
-        color-scheme: light;
-        background: #f7f6fa;
+        background: light-dark(${windowBackgroundColors.light}, ${windowBackgroundColors.dark});
+        --shimmer-opacity: 0.72;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root { --shimmer-opacity: 0.24; }
       }
 
       * {
@@ -85,7 +91,6 @@ function createStartupSplashHtml(logoDataUrl: string, options: StartupSplashPage
       body {
         display: grid;
         place-items: center;
-        background: #f7f6fa;
         user-select: none;
         -webkit-app-region: drag;
       }
@@ -108,14 +113,14 @@ function createStartupSplashHtml(logoDataUrl: string, options: StartupSplashPage
         width: 46px;
         height: 34px;
         border: 0;
-        color: #62646a;
+        color: light-dark(#62646a, #c4c5ca);
         background: transparent;
         text-decoration: none;
       }
 
       .startup-window-controls__button:hover {
-        color: #25262a;
-        background: rgba(31, 35, 40, 0.08);
+        color: light-dark(#25262a, #f2f2f3);
+        background: light-dark(rgb(31 35 40 / 8%), rgb(255 255 255 / 10%));
       }
 
       .startup-window-controls__button--close:hover {
@@ -209,12 +214,12 @@ function createStartupSplashHtml(logoDataUrl: string, options: StartupSplashPage
           opacity: 0;
         }
         2% {
-          opacity: 0.72;
+          opacity: var(--shimmer-opacity);
         }
         25% {
           -webkit-mask-position: 190% 0;
           mask-position: 190% 0;
-          opacity: 0.72;
+          opacity: var(--shimmer-opacity);
         }
         29%,
         100% {

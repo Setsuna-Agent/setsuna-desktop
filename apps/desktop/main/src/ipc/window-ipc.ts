@@ -1,7 +1,7 @@
-import type { DesktopActivityPreferences, DesktopWindowCloseBehavior, DesktopWindowControlsState } from '@setsuna-desktop/contracts';
-import { BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import { isDesktopThemeMode, type DesktopActivityPreferences, type DesktopWindowCloseBehavior, type DesktopWindowControlsState } from '@setsuna-desktop/contracts';
+import { BrowserWindow, ipcMain } from 'electron';
 import { readWindowControlsState, toggleWindowMaximized } from '../window/frame.js';
-import { resolveMainWindowSurfaceOptions } from '../window/surface.js';
+import { applyDesktopWindowTheme } from '../window/surface.js';
 import { isDesktopRendererSender } from './sender.js';
 
 type WindowIpcOptions = {
@@ -78,15 +78,10 @@ export function registerWindowIpc({
   ipcMain.handle('window-control:set-theme-mode', (event, mode: unknown) => {
     if (!isDesktopRendererSender(event.sender) || event.sender.isDestroyed()
       || event.senderFrame !== event.sender.mainFrame) return null;
-    if (mode !== 'light' && mode !== 'dark' && mode !== 'system') return null;
+    if (!isDesktopThemeMode(mode)) return null;
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || window.isDestroyed()) return null;
-    // macOS vibrancy follows native appearance; a CSS-only theme leaves a pale backing layer.
-    if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode;
-    if (process.platform === 'win32') {
-      window.setBackgroundColor(resolveMainWindowSurfaceOptions('win32', nativeTheme.shouldUseDarkColors).backgroundColor);
-    }
-    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+    return applyDesktopWindowTheme(window, mode);
   });
   ipcMain.handle('window-control:set-titlebar-scale', (event, input) => {
     if (process.platform !== 'darwin') return false;
