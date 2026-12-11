@@ -13,7 +13,8 @@ type Input = Parameters<typeof useChatSendPresentation>[0];
 describe('chat submission presentation', () => {
   it.each([false, true])('retires a first-send bubble after creating a thread and returning to a new chat (StrictMode: %s)', async (reactStrictMode) => {
     const response = deferred<boolean>();
-    const input = initialInput(() => response.promise);
+    const onSend = vi.fn<Input['onSend']>(() => response.promise);
+    const input = initialInput(onSend);
     const client = { deleteAttachment: vi.fn<DesktopRuntimeClient['deleteAttachment']>(),
       linkAttachment: vi.fn<DesktopRuntimeClient['linkAttachment']>(), uploadAttachment: vi.fn<DesktopRuntimeClient['uploadAttachment']>() };
     const view = renderHook((props: Input) => {
@@ -25,12 +26,17 @@ describe('chat submission presentation', () => {
     act(() => { send = view.result.current.sendInput(); });
     const pending = view.result.current.pendingMessages[0];
     const composerKey = view.result.current.composer.composerKey;
-    act(() => view.result.current.composer.claimForThread('created'));
     const thread: RuntimeThread = { id: 'created', title: 'First conversation', archived: false,
-      lastSeq: 1, messageCount: 1, lastMessagePreview: pending.content, createdAt: '', updatedAt: '',
-      messages: [{ ...pending, id: 'persisted' }] };
-    view.rerender({ ...input, currentThread: thread, messages: thread.messages });
+      lastSeq: 1, messageCount: 0, lastMessagePreview: '', createdAt: '', updatedAt: '', messages: [] };
+    act(() => {
+      onSend.mock.calls[0][1]?.onThreadResolved?.(thread);
+      view.result.current.composer.claimForThread(thread.id);
+    });
+    view.rerender({ ...input, currentThread: thread });
     expect(view.result.current.composer.composerKey).toBe(composerKey);
+    expect(view.result.current.pendingMessages).toEqual([pending]);
+    const messages = [{ ...pending, id: 'persisted' }];
+    view.rerender({ ...input, currentThread: { ...thread, messages }, messages });
     await act(async () => { response.resolve(true); await send; });
     expect(view.result.current.pendingMessages).toEqual([]);
     view.rerender(input);
@@ -77,6 +83,30 @@ describe('chat submission presentation', () => {
     expect(view.result.current.submitting).toBe(false);
     // A later deletion must not resurrect a previously reconciled pending message.
     view.rerender(input);
+    expect(view.result.current.pendingMessages).toEqual([]);
+  });
+
+  it.each(['deleted', 'paged out'] as const)('retires a background message that was %s before its thread was reopened', async (outcome) => {
+    const response = deferred<boolean>();
+    const thread: RuntimeThread = { id: 'original', title: '', archived: false, lastSeq: 3, messageCount: 0,
+      createdAt: '', updatedAt: '', lastMessagePreview: '', messages: [] };
+    const input: Input = { ...initialInput(() => response.promise), currentThread: thread };
+    const view = renderHook(useChatSendPresentation, { initialProps: input });
+    let send!: Promise<boolean>;
+    act(() => { send = view.result.current.sendInput(); });
+    const [pending] = view.result.current.pendingMessages;
+    const other = { ...input, currentThread: null, composerKey: 'other draft' };
+    view.rerender(other);
+    await act(async () => { response.resolve(true); await send; });
+    view.rerender(input);
+    expect(view.result.current.pendingMessages).toEqual([pending]);
+    view.rerender(other);
+    const tail: RuntimeMessage[] = outcome === 'deleted' ? [] : Array.from({ length: 160 }, (_, i) => ({
+      id: `later_${i}`, role: 'assistant', content: 'Later reply', createdAt: '',
+    }));
+    const reopened = { ...thread, lastSeq: 400, messages: tail, messageCount: tail.length,
+      ...(outcome === 'deleted' ? { contextBudgetInvalidatedAtSeq: 399 } : { messagePage: { nextBefore: 1, total: 161 } }) };
+    view.rerender({ ...input, currentThread: reopened, messages: tail });
     expect(view.result.current.pendingMessages).toEqual([]);
   });
 
@@ -137,14 +167,15 @@ describe('chat submission presentation', () => {
 
   it('retires a message when a concurrent runtime turn routes it into the durable queue', async () => {
     const response = deferred<boolean>();
-    const input = initialInput(() => response.promise);
+    const thread: RuntimeThread = { id: 'thread', title: '', archived: false, lastSeq: 0, messageCount: 0,
+      lastMessagePreview: '', createdAt: '', updatedAt: '', messages: [] };
+    const input = { ...initialInput(() => response.promise), currentThread: thread };
     const view = renderHook(useChatSendPresentation, { initialProps: input });
     let send!: Promise<boolean>;
     act(() => { send = view.result.current.sendInput(); });
     const pending = view.result.current.pendingMessages[0];
     const currentThread: RuntimeThread = {
-      id: 'thread', title: '', archived: false, lastSeq: 1, messageCount: 0, lastMessagePreview: '',
-      createdAt: '', updatedAt: '', messages: [], queuedTurnInputs: [{
+      ...thread, lastSeq: 1, queuedTurnInputs: [{
         id: 'queued', clientId: pending.clientId, input: pending.content, createdAt: pending.createdAt,
       }],
     };
@@ -152,6 +183,8 @@ describe('chat submission presentation', () => {
     expect(view.result.current.pendingMessages).toEqual([]);
     await act(async () => { response.resolve(true); await send; });
     expect(view.result.current.submitting).toBe(false);
+    view.rerender(input);
+    expect(view.result.current.pendingMessages).toEqual([]);
   });
 });
 

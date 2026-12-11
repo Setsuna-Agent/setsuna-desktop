@@ -87,21 +87,17 @@ export function useChatTurnActions({
       const clientId = options.clientId ?? createChatTurnClientId();
       let submissionDispatched = false;
       let submissionThreadId: string | null = null;
-      let createdThread = false;
       if (isCurrentRequest()) setError(null);
       try {
         if (beforeSend && (!await beforeSend() || !isCurrentRequest())) return false;
-        let thread = currentThread;
-        if (!thread) {
-          // 首条消息事件会先投影出本地 fallback；runtime 随后用当前模型生成正式标题。
-          thread = createThread
-            ? await createThread()
-            : await client.createThread({
-                projectId: activeProjectId ?? undefined,
-                ...(options.workspaceMode ? { workspaceMode: options.workspaceMode } : {}),
-                ...(options.existingWorktreeId ? { existingWorktreeId: options.existingWorktreeId } : {}),
-              });
-          createdThread = true;
+        let thread = currentThread ?? await (createThread ? createThread() : client.createThread({
+          projectId: activeProjectId ?? undefined,
+          ...(options.workspaceMode ? { workspaceMode: options.workspaceMode } : {}),
+          ...(options.existingWorktreeId ? { existingWorktreeId: options.existingWorktreeId } : {}),
+        }));
+        // The send still belongs to this thread if navigation has released its draft.
+        options.onThreadResolved?.(thread);
+        if (!currentThread) {
           claimCreatedChatThreadForSend({
             activeProjectId,
             claimComposerForThread,
@@ -124,7 +120,7 @@ export function useChatTurnActions({
         const modelSelection = options.modelSelection
           ?? (!thread.modelBinding ? chatThreadModelSelection(config, thread).reference : null)
           ?? undefined;
-        if (createdThread && thread.modelBinding && modelSelection) {
+        if (!currentThread && thread.modelBinding && modelSelection) {
           // Side conversations inherit the parent's binding at creation. Persist the model shown
           // in the empty side composer before starting its first turn.
           thread = await client.updateThread(threadId, { modelSelection });
