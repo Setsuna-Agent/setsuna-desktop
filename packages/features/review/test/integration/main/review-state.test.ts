@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -13,6 +13,7 @@ import {
   discardUnstagedReviewFiles,
   getCommitMessageGenerationSource,
   getDesktopReviewState,
+  pullReviewBranch,
   stageReviewFiles,
   unstageReviewFiles,
 } from '../../../src/main/state.js';
@@ -161,6 +162,104 @@ describe('desktop review state actions', () => {
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it.each(['file', 'directory'])('preserves ignored contents replacing a staged deletion of a %s', async (kind) => {
+    const repo = await mkGitRepo();
+    const config = path.join(repo, 'config');
+    const nested = path.join(config, 'settings');
+    try {
+      if (kind === 'directory') await mkdir(config);
+      await writeFile(kind === 'file' ? config : nested, 'committed');
+      await git(repo, ['add', 'config']);
+      await git(repo, ['commit', '-m', 'Add configuration']);
+      await git(repo, ['branch', 'target']);
+      // On a case-insensitive volume, the replacement can use another spelling of the tracked path.
+      const spelling = await realpath(path.join(repo, 'CONFIG')).then(() => 'CONFIG', () => 'config');
+      await git(repo, ['rm', '-r', 'config']);
+      await writeFile(path.join(repo, '.git', 'info', 'exclude'), `/${spelling}\n`);
+      const onDisk = path.join(repo, spelling);
+      if (kind === 'file') await mkdir(onDisk);
+      const replacement = kind === 'file' ? path.join(onDisk, 'settings') : onDisk;
+      await writeFile(replacement, 'local only');
+      const before = await git(repo, ['status', '--porcelain']);
+      const pending = await checkoutReviewBranch(repo, 'target');
+      if (pending.status !== 'stash-required') throw new Error('Expected confirmation');
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: pending.source })).rejects.toThrow('Git 忽略');
+      expect(await readFile(replacement, 'utf8')).toBe('local only');
+      expect(await git(repo, ['branch', '--show-current'])).toBe('main');
+      expect(await git(repo, ['status', '--porcelain'])).toBe(before);
+      expect(await git(repo, ['stash', 'list'])).toBe('');
+    } finally { await rm(repo, { recursive: true, force: true }); }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it.each([
+    { relative: 'tracked.txt', staged: false },
+    { relative: 'tracked.txt/tools', staged: false },
+    { relative: 'tracked.txt/tools', staged: true },
+  ])('protects the contents of an embedded repository during checkout ($relative, staged: $staged)', async ({ relative, staged }) => {
+    const repo = await mkGitRepo();
+    const nested = path.join(repo, relative);
+    try {
+      await git(repo, ['branch', 'target']);
+      await rm(path.join(repo, 'tracked.txt'));
+      await mkdir(nested, { recursive: true });
+      await git(nested, ['init']);
+      await git(nested, ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'Embedded history']);
+      const innerHead = await git(nested, ['rev-parse', 'HEAD']);
+      await writeFile(path.join(nested, 'draft'), 'private work');
+      if (staged) await git(repo, ['add', '--all']);
+      const source = { branch: 'main', head: await git(repo, ['rev-parse', 'HEAD']) };
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: source })).rejects.toThrow(relative);
+      expect(await git(nested, ['rev-parse', 'HEAD'])).toBe(innerHead);
+      expect(await readFile(path.join(nested, 'draft'), 'utf8')).toBe('private work');
+      expect(await git(repo, ['stash', 'list'])).toBe('');
+    } finally { await rm(repo, { recursive: true, force: true }); }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it('preserves a replacement file omitted by rebase and saves it on a confirmed switch', async () => {
+    const repo = await mkGitRepo();
+    try {
+      await git(repo, ['branch', 'target']);
+      await git(repo, ['config', 'branch.main.remote', '.']);
+      await git(repo, ['config', 'branch.main.merge', 'refs/heads/target']);
+      await git(repo, ['rm', 'tracked.txt']);
+      const replacement = path.join(repo, 'tracked.txt', 'scratch');
+      await mkdir(path.dirname(replacement));
+      await writeFile(replacement, 'local draft');
+      await mkdir(path.join(repo, 'cache'));
+      await writeFile(path.join(repo, '.git', 'info', 'exclude'), '/cache/\n');
+      await writeFile(path.join(repo, 'cache', 'local'), 'outside the replacement');
+      await expect(pullReviewBranch(repo, { rebase: true })).rejects.toThrow('tracked.txt/scratch');
+      expect(await readFile(replacement, 'utf8')).toBe('local draft');
+      const source = { branch: 'main', head: await git(repo, ['rev-parse', 'HEAD']) };
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: source })).resolves.toMatchObject({ status: 'checked-out' });
+      expect(await git(repo, ['show', 'stash@{0}^3:tracked.txt/scratch'])).toBe('local draft');
+      expect(await readFile(path.join(repo, 'cache', 'local'), 'utf8')).toBe('outside the replacement');
+    } finally { await rm(repo, { recursive: true, force: true }); }
+  }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
+
+  it('protects assume-unchanged edits and allows a switch when the flagged file matches its staged version', async () => {
+    const repo = await mkGitRepo();
+    const tracked = path.join(repo, 'tracked.txt');
+    try {
+      await git(repo, ['branch', 'target']);
+      await writeFile(tracked, 'staged settings');
+      await git(repo, ['add', 'tracked.txt']);
+      await git(repo, ['update-index', '--assume-unchanged', '--', 'tracked.txt']);
+      await writeFile(tracked, 'local customization');
+      const source = { branch: 'main', head: await git(repo, ['rev-parse', 'HEAD']) };
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: source })).rejects.toThrow('assume-unchanged');
+      expect(await git(repo, ['ls-files', '-v', 'tracked.txt'])).toBe('h tracked.txt');
+      expect(await git(repo, ['show', ':tracked.txt'])).toBe('staged settings');
+      expect(await readFile(tracked, 'utf8')).toBe('local customization');
+      expect(await git(repo, ['stash', 'list'])).toBe('');
+      await writeFile(tracked, 'staged settings');
+      await utimes(tracked, new Date('2001-01-01T00:00:00Z'), new Date('2001-01-01T00:00:00Z'));
+      await expect(checkoutReviewBranch(repo, 'target', { stashFrom: source })).resolves.toMatchObject({ status: 'checked-out' });
+      expect(await git(repo, ['show', 'stash@{0}^2:tracked.txt'])).toBe('staged settings');
+    } finally { await rm(repo, { recursive: true, force: true }); }
   }, GIT_INTEGRATION_TEST_TIMEOUT_MS);
 
   it('prefers the matching master base ref for a master worktree', async () => {
