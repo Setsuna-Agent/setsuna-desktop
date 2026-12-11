@@ -44,7 +44,7 @@ Composer state 由 `useChatComposerSession` 和专用 hooks 管理。应用运�
 
 Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 跟随具体 thread surface，Composer 则使用 `variant + composerKey`。首次发送把 new-thread slot claim 为新 thread 时，Composer Slot 不会因 threadId 出现而中途 remount。空白 starter 的可替换 Conversation 内容与宿主 Composer 是同级所有权；Conversation winner 即使完全替换默认内容，也不能让发送入口消失。
 
-主聊天的未发送文字、Skill 与文件/目录引用由 `session/chatDraftRecovery.ts` 跨重启保存，键包含 main 分配的窗口恢复槽位和 composer target。各窗口独立恢复，首次发送/工作区选择时迁移归属，发送清空或显式重置立即删除旧记录。共享 `shared/preferences/sessionStorage.ts` 合并 200 ms 内的写入，窗口隐藏、退出或 owner 卸载时刷新；按访问的会话单条读取，不扫描全部草稿。首版不持久化附件上传资源、文件编辑内容或侧边对话草稿。预填新对话使用 UUID，避免重启后序号复用覆盖旧草稿。
+主聊天的未发送文字、Skill 与文件/目录引用由 `session/chatDraftRecovery.ts` 跨重启保存，键包含 main 分配的窗口恢复槽位和 composer target。各窗口独立恢复，首次发送/工作区选择时迁移归属，发送清空或显式重置立即删除旧记录。共享 `shared/preferences/sessionStorage.ts` 合并 200 ms 内的写入，窗口隐藏、退出或 owner 卸载时刷新。打开已有会话时按键单条读取。点击「新对话」且默认草稿没有可恢复内容时，才查找该窗口和项目有未发送内容的独立草稿。首版不持久化附件上传资源、文件编辑内容或侧边对话草稿。预填新对话使用 UUID，避免重启后序号复用覆盖旧草稿。
 
 侧边对话的创建事务、异常退出清理和 owner 竞争由 `packages/features/side-conversation/` 持有；宿主 `SideChatPanel -> ChatWorkspace -> ChatComposer` 只组合通用 thread surface 并传递可见性聚焦信号。只有面板从隐藏变为当前可见面板时才聚焦 Sender，并把光标放到草稿末尾；普通重渲染不会持续抢占焦点。发送入口在提交前把焦点交回编辑器，提交期间的 `contentEditable` 锁通过显式 `tabIndex` 保留可聚焦性；清空草稿只修复仍在编辑器内的光标，不在异步完成后重新抢焦点。
 
