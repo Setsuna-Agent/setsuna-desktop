@@ -1,39 +1,35 @@
 import { Globe } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { BrowserDesktopBridge } from '../../contracts/index.js';
-import { createWebsiteFaviconLoader, type WebsiteFaviconLoader } from './websiteFaviconLoader.js';
-
-export function useWebsiteFaviconLoader(resolve?: BrowserDesktopBridge['getWebsiteFavicon']) {
-  const [loader, setLoader] = useState<WebsiteFaviconLoader | null>(null);
-  useEffect(() => {
-    const next = resolve ? createWebsiteFaviconLoader(resolve) : null;
-    setLoader(next);
-    return () => next?.dispose();
-  }, [resolve]);
-  return loader;
-}
+import type { WebsiteFaviconLoader } from './websiteFaviconLoader.js';
 
 export function BrowserQuickLinkIcon({ url, loader }: { url: string; loader: WebsiteFaviconLoader | null }) {
   const element = useRef<HTMLSpanElement>(null);
-  const [icon, setIcon] = useState<string | null>(null);
-  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+  const cached = loader?.peek(url);
+  const [loaded, setLoaded] = useState(() => ({ url, loader, icon: cached }));
+  const localIcon = loaded.url === url && loaded.loader === loader ? loaded.icon : null;
+  const icon = cached === undefined ? localIcon : cached;
+  const needsLoad = cached === undefined && !icon;
 
   useEffect(() => {
-    setIcon(null);
-    if (!loader || !element.current) return;
-    let current = true;
+    if (!needsLoad || !loader || !element.current) return;
+    let observing = true;
+    let unsubscribe: (() => void) | undefined;
     const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (!observing || !entries.some((entry) => entry.isIntersecting)) return;
+      observing = false;
       observer.disconnect();
-      void loader.load(url).then((value) => { if (current) setIcon(value); });
+      unsubscribe = loader.load(url, icon => setLoaded({ url, loader, icon }));
     });
     observer.observe(element.current);
-    return () => { current = false; observer.disconnect(); };
-  }, [loader, url]);
+    return () => { observing = false; observer.disconnect(); unsubscribe?.(); };
+  }, [loader, url, needsLoad]);
 
   return <span ref={element} className="browser-quick-links__icon" aria-hidden="true">
-    {icon && icon !== failedIcon
-      ? <img src={icon} alt="" draggable={false} onError={() => setFailedIcon(icon)} />
+    {icon
+      ? <img src={icon} alt="" draggable={false} onError={() => {
+          loader?.reportDecodeFailure(url, icon);
+          setLoaded({ url, loader, icon: null });
+        }} />
       : <Globe size={20} />}
   </span>;
 }
