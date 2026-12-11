@@ -476,28 +476,30 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     '--design-web-toolbar-height': `${designWebToolbarHeight}px`,
     '--design-web-toolbar-gap': `${designWebToolbarGap}px`,
   } as CSSProperties}>
-    <div className="design-canvas__toolbars">
-      {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool}
-        toolPanels={canvasPanels}
-        position={settings.toolbarPosition} shortcuts={shortcuts} selectionActions={selectionActions}
-        annotations={{ visible: annotations.visible, toggle: () => {
-          annotations.setVisible(!annotations.visible);
-          if (annotations.visible && annotationSelection.id) annotationSelection.onSelect(undefined);
-          if (annotations.visible && isDesignAnnotationTool(tool)) changeTool('select');
-        } }}
-        drawingMode={drawingMode.enabled} onToggleDrawing={() => {
-          pen.cancel();
-          freehand.cancel();
-          drawingMode.onToggle();
-          surface.current?.focus({ preventScroll: true });
-        }} translate={t} />}
-      {!libraryPreview && toolbarActions}
-      <DesignZoomControls scale={scale} disabled={navigationBlocked} canZoomIn={scale < maxScale} canZoomOut={scale > minScale} shortcuts={shortcuts}
-        canFit={canFit} canFitSelection={canFitSelection} onZoom={zoom} onFit={fit}
-        onZoomTo={(level) => zoomAtCenter(() => level)} translate={t} />
+    <div className="design-canvas__controls-area">
+      <div className="design-canvas__toolbars">
+        {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool}
+          toolPanels={canvasPanels}
+          position={settings.toolbarPosition} shortcuts={shortcuts} selectionActions={selectionActions}
+          annotations={{ visible: annotations.visible, toggle: () => {
+            annotations.setVisible(!annotations.visible);
+            if (annotations.visible && annotationSelection.id) annotationSelection.onSelect(undefined);
+            if (annotations.visible && isDesignAnnotationTool(tool)) changeTool('select');
+          } }}
+          drawingMode={drawingMode.enabled} onToggleDrawing={() => {
+            pen.cancel();
+            freehand.cancel();
+            drawingMode.onToggle();
+            surface.current?.focus({ preventScroll: true });
+          }} translate={t} />}
+        {!libraryPreview && toolbarActions}
+        <DesignZoomControls scale={scale} disabled={navigationBlocked} canZoomIn={scale < maxScale} canZoomOut={scale > minScale} shortcuts={shortcuts}
+          canFit={canFit} canFitSelection={canFitSelection} onZoom={zoom} onFit={fit}
+          onZoomTo={(level) => zoomAtCenter(() => level)} translate={t} />
+      </div>
+      {!libraryPreview && ink && isDrawingInkTool(tool) ? <DesignDrawingControls tool={tool} ink={ink} disabled={drawingBlocked} position={settings.toolbarPosition}
+        onChange={drawingMode.onChangeInk} translate={t} /> : null}
     </div>
-    {ink && isDrawingInkTool(tool) ? <DesignDrawingControls tool={tool} ink={ink} disabled={drawingBlocked} position={settings.toolbarPosition}
-      onChange={drawingMode.onChangeInk} translate={t} /> : null}
     <div className="design-editor__stage" ref={surface} role="region" tabIndex={0} aria-label={t('feature.design.canvas')}
       data-tool={controls.space ? 'hand' : tool} data-panning={controls.panning} data-cropping={Boolean(croppingId)}
       data-design-background={settings.background} data-design-grid={settings.grid}

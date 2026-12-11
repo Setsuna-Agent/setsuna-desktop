@@ -821,11 +821,21 @@
   height: 16px;
 }
 
-.design-canvas__toolbars {
+.design-canvas__controls-area {
   position: absolute;
   z-index: 3;
-  inset: 0;
+  inset-block: 0;
+  inset-inline: var(--design-left-inset) var(--design-right-inset);
+  container: design-drawing-options / inline-size;
+  anchor-scope: --design-horizontal-tools, --design-drawing-mode;
   pointer-events: none;
+}
+
+.design-canvas__toolbars {
+  /* Lay out the toolbar anchors across the full canvas before their sibling drawing controls. */
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--design-left-inset)) calc(-1 * var(--design-right-inset));
 }
 
 .design-canvas__toolbars > * {
