@@ -51,8 +51,8 @@ async function selectScreenshot(owner: BrowserWindow, hideWindow: boolean, langu
     if (hideWindow) {
       owner.hide();
       hidden = true;
-      // hide() returns before the compositor retires the chat window.
-      await delay(250, undefined, { signal });
+      // The Windows sampler waits for DWM to compose the hide before it reads any pixels.
+      if (process.platform !== 'win32') await delay(250, undefined, { signal });
     }
     return await pickScreenshot(language, signal);
   } catch (error) {

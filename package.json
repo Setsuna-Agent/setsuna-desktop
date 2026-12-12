@@ -241,6 +241,7 @@
       }
     ],
     "asarUnpack": [
+      "dist/electron/screenshot/windows-snapshot.exe",
       "**/node_modules/node-pty/prebuilds/**/*",
       "**/node_modules/@esbuild/**/*",
       "**/node_modules/@rollup/**/*",

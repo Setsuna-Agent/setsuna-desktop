@@ -11,7 +11,7 @@ import {
   isDesktopDevRelaunchExit,
   type DesktopDevReload,
 } from '../apps/desktop/main/src/dev-relaunch-protocol.js';
-import { buildNativeComputerHelper } from './build-electron.js';
+import { buildNativeHelpers } from './build-electron.js';
 import { resolveElectronDevApp, type ElectronDevApp } from './prepare-electron-dev-app.js';
 import { watchElectronDev } from './watch-electron-dev.js';
 
@@ -114,7 +114,7 @@ const backend = await watchElectronDev(rootDir, reloadBackend);
 process.once('SIGINT', () => forwardTerminationSignal('SIGINT'));
 process.once('SIGTERM', () => forwardTerminationSignal('SIGTERM'));
 try {
-  await Promise.all([backend.ready, buildNativeComputerHelper()]);
+  await Promise.all([backend.ready, buildNativeHelpers()]);
 } catch (error) {
   await backend.dispose();
   throw error;

@@ -1,23 +1,30 @@
 import type { ScreenshotEditorBridge } from '@setsuna-desktop/contracts';
 import type { Point, Rect } from './geometry.js';
 
-export function createCursorColor(bridge: ScreenshotEditorBridge, image: HTMLImageElement, display: Rect) {
-  const pixels = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
-  const ctx = pixels.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!;
-  ctx.drawImage(image, 0, 0);
+export function createCursorColor(bridge: ScreenshotEditorBridge, loadImage: () => Promise<HTMLImageElement>, display: Rect) {
   const card = document.querySelector<HTMLElement>('#cursor-color')!;
   const hexLabel = card.querySelector<HTMLOutputElement>('.sample-hex')!;
   const rgbLabel = card.querySelector<HTMLElement>('.sample-rgb')!;
   const key = card.querySelector('kbd')!;
+  const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!;
+  pixel.globalCompositeOperation = 'copy';
   let pointer: Point | null = null;
   let paint = 0;
   let feedback = 0;
   let disposed = false;
-  function render(at: Point) {
-    const x = Math.floor((at.x - display.x) * pixels.width / display.width);
-    const y = Math.floor((at.y - display.y) * pixels.height / display.height);
-    if (x < 0 || x >= pixels.width || y < 0 || y >= pixels.height) { card.hidden = true; return; }
-    const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+  let source: Promise<HTMLImageElement | undefined> | undefined;
+  function sampleSource() {
+    return source ??= loadImage().catch(() => {
+      if (!disposed) bridge.fail();
+      return undefined;
+    });
+  }
+  function render(image: HTMLImageElement, at: Point) {
+    const x = Math.floor((at.x - display.x) * image.naturalWidth / display.width);
+    const y = Math.floor((at.y - display.y) * image.naturalHeight / display.height);
+    if (x < 0 || x >= image.naturalWidth || y < 0 || y >= image.naturalHeight) { card.hidden = true; return; }
+    pixel.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
+    const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
     const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
     if (hexLabel.value !== hex) {
       hexLabel.value = hex;
@@ -34,14 +41,17 @@ export function createCursorColor(bridge: ScreenshotEditorBridge, image: HTMLIma
   return {
     move(at: Point | null) {
       pointer = at;
-      if (!paint) paint = requestAnimationFrame(() => {
+      if (!paint) paint = requestAnimationFrame(async () => {
+        const image = pointer && await sampleSource();
         paint = 0;
-        if (pointer) render(pointer); else card.hidden = true;
+        if (image && pointer && !disposed) render(image, pointer); else card.hidden = true;
       });
     },
     async copy(at = pointer) {
       if (!at || disposed) return;
-      const hex = render(at);
+      const image = await sampleSource();
+      if (!image || disposed) return;
+      const hex = render(image, at);
       if (!hex) return;
       const copied = await bridge.copyColor(hex).catch(() => false);
       if (disposed) return;
@@ -54,7 +64,6 @@ export function createCursorColor(bridge: ScreenshotEditorBridge, image: HTMLIma
       cancelAnimationFrame(paint);
       clearTimeout(feedback);
       card.hidden = true;
-      pixels.width = pixels.height = 1;
     },
   };
 }

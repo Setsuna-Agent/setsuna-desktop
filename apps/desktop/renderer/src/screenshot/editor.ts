@@ -4,8 +4,9 @@ import { createPainter } from './drawing.js';
 import { between, clamp, constrain, dragOffset, handles, inside, resize, type Handle, type Point, type Rect } from './geometry.js';
 import { MarkHistory } from './mark-history.js';
 import { fontFamily, hasDrawableExtent, startMark, textLineHeight, translateMark, updateMark, type DrawnMark, type Mark, type Options } from './marks.js';
-import { createToolbar, iconButton, type Translate } from './toolbar.js';
+import { createToolbar, type Translate } from './toolbar.js';
 import { afterPaint, openPicker } from './picker.js';
+import { openPinnedImage } from './pinned.js';
 import { clipScreenshot, decodeScreenshot } from './image.js';
 import './editor.css';
 
@@ -305,15 +306,11 @@ async function start() {
   document.documentElement.lang = frame.language;
   const t: Translate = (en, zh) => frame.language === 'zh-CN' ? zh : en;
   const { image } = frame;
-  if (!image.isConnected) document.querySelector('#screen')!.replaceWith(image);
-  image.removeAttribute('style');
-  image.hidden = false;
+  document.querySelector('#screen')!.replaceWith(image);
   if (frame.imageBounds) {
     openEditor(image, bridge, t, frame.imageBounds, frame.initialCrop);
   } else {
-    document.body.classList.add('pinned');
-    document.body.append(iconButton('cancel', t('Close pinned image', '关闭贴图'), () => bridge.cancel()));
-    window.addEventListener('keydown', (event) => { if (event.key === 'Escape') bridge.cancel(); });
+    openPinnedImage(bridge, t);
   }
   // decode() makes pixels available before Chromium paints them. Reveal after a frame with the image.
   await afterPaint();
