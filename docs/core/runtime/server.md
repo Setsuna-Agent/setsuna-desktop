@@ -1,27 +1,14 @@
 # Runtime Server
 
-源码：
-
-- `packages/desktop-runtime/src/cli.ts`
-- `packages/desktop-runtime/src/server/`
-
-Server 负责本地协议、鉴权、准入、恢复和关闭。它不实现 Agent 业务细节。
+[Runtime Server](../../../packages/desktop-runtime/src/server/runtime-server.ts) 负责本机协议、鉴权、请求准入、恢复和关闭。Agent 的业务执行见[一轮对话](agent-loop.md)。查后端接口时，可以直接跳到 [REST 分发](#rest-route)、[历史分页与设置管理](runtime-api.md)、[线程订阅](#thread-sse)或[对话调试](#conversation-debug-数据路由)。
 
 ## CLI
 
-`src/cli.ts` 从参数/环境读取：
+Electron 开发版和打包版都由[主进程](../../../apps/desktop/main/src/runtime/runtime-process.ts)启动同一个 [CLI](../../../packages/desktop-runtime/src/cli.ts)。入口、工作目录、版本、内置 Skill 和插件目录、原生桥、浏览器和电脑控制地址、ripgrep 路径由宿主准备。[参数来源和缺省值](../../development/environment.md#启动器和主进程自动提供的值)
 
-- Port。
-- Data root。
-- Bearer token。
-- Runtime version。
-- Builtin Skills / Plugins。
-- Browser control / native bridge。
-- Bundled ripgrep。
-
-它创建 `RuntimeServer`，监听 `127.0.0.1`，然后向 stdout 写 main 可解析的 ready JSON。普通日志不能伪装成 ready payload。
-
-Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entry、cwd 和资源路径处理。
+1. CLI 读取 `--port`，未提供时用 `0`。`SETSUNA_DESKTOP_DATA_DIR` 和 `SETSUNA_DESKTOP_RUNTIME_TOKEN` 任一缺失，都会在 stderr 写出缺失项并以退出码 `1` 结束。
+2. 创建 `RuntimeServer` 并完成核心恢复后，监听 `127.0.0.1`。stdout 逐行输出 JSON，`ready` 携带实际 `port`，`activity` 携带 `activeTurns`。主进程据此判断是否就绪和是否有活动轮次。普通日志不能伪装成控制消息。
+3. stdin 收到 `RUNTIME_PROCESS_SHUTDOWN_MESSAGE`、输入流结束、`SIGINT` 或 `SIGTERM` 都会请求[正常关闭](#graceful-shutdown)。如果请求早于服务器创建完成，CLI 会记住请求并在服务可关闭后执行，避免再发就绪信号。
 
 ## `createRuntimeServer()`
 
@@ -36,7 +23,9 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 7. 核对恢复出来的 Goal，等待用户明确恢复后才继续执行。核心恢复完成后，把历史记忆抽取排到后台。
 8. 创建 app-server command/fs manager、connection registry 和 HTTP server。
 
-恢复失败时必须 dispose 已激活的 Feature scope，并关闭 thread store，再把错误交给 main。
+默认插件准备通过 `installDefaultPlugins()` 在后台启动，按需读取可以复用准备工作。它不能阻塞服务就绪。[启动性能约束](../../architecture/runtime-flows.md#启动性能约束硬性)
+
+核心恢复失败时，释放已激活的 Feature、扩展管理器、代理网络、原生桥和线程存储，刷新模型延迟日志，再把错误交给上层。
 
 ## HTTP 分发
 
@@ -50,22 +39,30 @@ Electron dev 和 packaged 都使用同一个 CLI；差异由 main 注入的 entr
 6. 其余路径按顺序分派到 REST handler，未匹配返回 404。
 7. `finally` 结束在途请求登记。
 
-异常通过 `RuntimeHttpError` 映射稳定 status/code；未知异常返回安全 message，不能回传任意内部对象。
+| 抛出的错误 | HTTP 响应 |
+| --- | --- |
+| `RuntimeHttpError` | 使用该错误的 `statusCode`，有 `code` 时一并返回。 |
+| `RuntimeUseCaseError` | `thread_not_found` 和 `mcp_server_not_found` 返回 404，`conflict` 返回 409，其余返回 400。保留 `code` 和已提供的 `details`。 |
+| 其他异常 | 返回 500。`error` 取自 `Error.message` 或异常的字符串形式。构造错误时避免写入凭据和内部请求内容。 |
 
 ## REST route
 
-`runtime-rest-routes.ts` 是小型有序分发入口，只组合窄 domain handler：
+[分发入口](../../../packages/desktop-runtime/src/server/runtime-rest-routes.ts)按表中顺序尝试处理。首个认领请求的处理器结束分发。
 
-- `runtime-config-routes.ts`：Core Config 与兼容配置投影；供应商设置和模型发现由 Model Provider typed operations 持有。
-- `runtime-extension-routes.ts`：MCP 和 Approvals 兼容入口。
-- `runtime-resource-routes.ts`：Attachment 创建、读取与清理。
-- `RuntimeRouteRegistry`：由 Skills、Usage、Runtime Activity、Plugin Management 等 runtime Feature setup 登记 typed operations；在中央 route family 之前分发。
-- `runtime-thread-routes.ts` 处理线程、消息和上下文读写。
-- `runtime-turn-routes.ts` 处理轮次启动、插入指引、取消、排队输入和线程事件 SSE。
-- `runtime-thread-command-routes.ts`：删除和 Review 兼容入口；Goal 状态操作由 Goal Feature 持有。
-- `runtime-capability-routes.ts`：旧 Hook query 与 MCP status/resource/tool 兼容入口。
-- `runtime-workspace-routes.ts`：Projects、entries、read/search 和 workspace status。
-- `runtime-memory-routes.ts`：旧 Memory REST 兼容入口；新 renderer 管理面走 Memory typed Feature operations。
+| 顺序 | 处理器 | 范围 |
+| --- | --- | --- |
+| 1 | [Runtime API](../../../packages/desktop-runtime/src/server/runtime-api-routes.ts) | 接口发现、持久化事件页和已保存的工具输出 |
+| 2 | `runtime.featureRoutes.handle` | Skills、Usage、Runtime Activity、Plugin Management 等 Feature 在 setup 中注册的 typed operations |
+| 3 | [Feature 管理](../../../packages/desktop-runtime/src/server/runtime-feature-management-routes.ts) | 状态、设置文档读写、诊断与重置 |
+| 4 | [线程命令](../../../packages/desktop-runtime/src/server/runtime-thread-command-routes.ts) | 删除与 Review 兼容入口。Goal 操作由 Goal Feature 持有。 |
+| 5 | [能力](../../../packages/desktop-runtime/src/server/runtime-capability-routes.ts) | 旧 Hook 查询、MCP 状态、资源与工具兼容入口 |
+| 6 | [工作区](../../../packages/desktop-runtime/src/server/runtime-workspace-routes.ts) | 项目、目录项、读取、搜索与工作区状态 |
+| 7 | [记忆](../../../packages/desktop-runtime/src/server/runtime-memory-routes.ts) | 旧 Memory REST 接口。新管理页使用 Memory Feature 的操作。 |
+| 8 | [资源](../../../packages/desktop-runtime/src/server/runtime-resource-routes.ts) | 附件创建、读取与清理 |
+| 9 | [配置](../../../packages/desktop-runtime/src/server/runtime-config-routes.ts) | Core 配置和兼容投影。供应商设置和模型发现由 Model Provider 持有。 |
+| 10 | [扩展](../../../packages/desktop-runtime/src/server/runtime-extension-routes.ts) | MCP 和审批的兼容入口 |
+| 11 | [线程](../../../packages/desktop-runtime/src/server/runtime-thread-routes.ts) | 对话、消息与上下文读写 |
+| 12 | [轮次](../../../packages/desktop-runtime/src/server/runtime-turn-routes.ts) | 启动、插入指引、取消、输入队列和线程事件 SSE |
 
 Route family 只做 method/path/body 解析、错误映射和 response DTO。跨 port 的业务事务下沉到 `runtime/use-cases/`；例如项目归档由 `workspace-operations.ts` 持有。Feature-owned typed operation 则由对应 Feature runtime 入口登记；Runtime Activity 在 `packages/features/runtime-activity/src/runtime/` 聚合 active turn、approval 与后台服务，Core 只注入线程和生命周期窄接口。Review 的 commit message prompt、安全边界与 fallback 位于 `packages/features/review/src/runtime/commit-message-generation.ts`。
 
@@ -85,13 +82,13 @@ Route family 只做 method/path/body 解析、错误映射和 response DTO。跨
 
 ## Thread SSE
 
-`sse.ts`：
+[SSE 处理器](../../../packages/desktop-runtime/src/server/sse.ts)按以下顺序接续线程。
 
 1. 解析 thread 和 `sinceSeq`。
 2. 先订阅 `InMemoryEventBus`，把回放期间的新事件放入有界队列。
-3. 从 store 回放热事件；若 `sinceSeq` 落在归档边界前，发送 `runtime-resync` snapshot。
-4. 按序排空队列，写缓压期间等待 `drain`；队列溢出时断开并让 main 从最后 seq 续订。
-5. 空闲连接发送 heartbeat。
+3. 普通线程流先检查积压。已有元数据且 `lastSeq - sinceSeq > 512` 时，返回原因为 `replay_limit` 的 `runtime-resync`。若仍在回放上限内却早于可回放边界，原因是 `retention_gap`。两种恢复都取最近 160 条消息的分页快照，随后从快照序号继续。
+4. 能直接回放时按序发送 `runtime-event`，再排空实时队列。写入受阻时等待 `drain`，积压超过 512 条待发事件会断开，由 main 续订。这里的待发队列和上一步的历史跨度分别检查。
+5. 心跳间隔为 15 秒。
 6. Client close 时解除订阅。
 
 Sequence 由持久化 store 决定，event bus 只负责通知。SWE 映射仍从头读取包含压缩 archive
@@ -101,36 +98,28 @@ SSE response 被 server 跟踪，shutdown 时先 end 长连接，避免 `server.
 
 ## Conversation Debug 数据路由
 
-Conversation Debug Feature 注册两个只读数据入口：
+[调试操作契约](../../../packages/features/conversation-debug/src/contracts/operations.ts)声明两条只读数据路径。[运行时注册](../../../packages/features/conversation-debug/src/runtime/feature.ts)先检查设置中的 `enabled`，再检查线程。关闭调试返回 `DEBUG_DISABLED`，线程不存在返回 `THREAD_NOT_FOUND`，两者都是 HTTP 404。
 
-- `GET /v1/features/conversation-debug/threads/:id/events/:afterSeq/:throughSeq/:limit`：按固定 E# 水位读取连续、精确的持久化事件页，能跨 hot table 和压缩 archive。
-- `GET /v1/features/conversation-debug/threads/:id/traces/:afterSeq`：增量读取进程内 D# trace。
-- 只有 Feature settings 中 `enabled` 开启时可用。
-- 返回独立 D# trace 和 `droppedBeforeSeq`。
-- 不读取 thread event sequence 作为 trace sequence。
-- Feature 内部 store 是进程内有界 LRU。
-- Append 和 route 失败不能中断 turn。
+| 方法与路径 | 参数和返回值 |
+| --- | --- |
+| `GET /v1/features/conversation-debug/threads/:threadId/events/:afterSeq/:throughSeq/:limit` | 读取 E# 持久事件。`afterSeq` 不得大于 `throughSeq`，`limit` 为 1 到 1,000。返回连续的 `records` 与上界 `throughSeq`，可跨热表和压缩归档。 |
+| `GET /v1/features/conversation-debug/threads/:threadId/traces/:afterSeq` | 读取进程内 D# 跟踪记录。返回 `traces`、`nextSeq` 和可选的 `droppedBeforeSeq`，后者标记已淘汰的范围。 |
+
+序号和页长使用不带前导零的非负十进制安全整数，零写作 `0`。E# 和 D# 分别推进。跟踪记录由[有容量限制的内存缓存](storage.md#debug-trace)保存，进程重启后清空。调试追加或读取失败不能中断当前轮次。[调试面板怎样合并两种记录](../../desktop/renderer/workspace-and-debug.md#e-与-d)
 
 ## App-server
 
-SWE 客户端通过 JSON-RPC 请求和通知 SSE 访问 runtime。显式 connection ID 在请求和通知间关联同一连接；断开时，应回收该连接建立的命令进程和文件订阅。[协议映射与实现入口](../contracts/swe-app-server.md)
+SWE 客户端通过 JSON-RPC 请求和通知 SSE 访问 runtime。显式 connection ID 在请求和通知间关联同一连接。通知流关闭时清理文件订阅，显式连接还会终止其命令会话。[协议映射与实现入口](../contracts/swe-app-server.md)
 
 ## Graceful shutdown
 
-`RuntimeServer.close()` 幂等：
+`RuntimeServer.close()` 重复调用返回同一个关闭任务。
 
-1. 设置 `shuttingDown`，拒绝新请求。
-2. 停止 HTTP listener。
-3. End 所有 SSE 并关闭连接。
-4. 终止 app-server command/fs managers。
-5. `agentLoop.shutdown()` 取消并排空任务。
-6. 等待 in-flight HTTP idle。
-7. Dispose Runtime Feature composition；Skills change subscription 和 MCP 连接都由各自 Feature scope 在这里释放。
-8. 关闭 extension、background shell、network/native bridge。
-9. 关闭 thread store/lease/checkpoint。
-10. 等待 server closed。
-
-嵌套 `finally` 确保前一层失败也会释放后续资源。
+1. 标记 `shuttingDown`，拒绝新工作，发起默认插件与工作树维护的停止操作，取消活动监听。
+2. 停止 HTTP 监听，结束 SSE，关闭连接，终止 app-server 命令和文件订阅。
+3. 等待 `agentLoop.shutdown()` 取消并排空任务。再等待在途 HTTP 请求和工作树维护结束。轮次未按时排空会报错，迁移方不能把这次关停当成成功。
+4. 等待默认插件停止，释放 Runtime Feature 组合。Skills 变更订阅和 MCP 连接随相应的 Feature scope 释放。
+5. 依次关闭扩展、后台 shell、网络代理、原生桥和线程存储，释放租约，刷新模型延迟日志，等待 HTTP 服务器关闭。嵌套的 `finally` 用来在清理失败后继续释放后续资源。
 
 ## 新增 route
 

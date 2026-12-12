@@ -1,6 +1,6 @@
 # Contracts
 
-源码目录：`packages/contracts/`
+[共享契约源码](../../../packages/contracts/src/) · [协议边界与事件去向](../../architecture/runtime-boundary-matrix.md)
 
 Contracts 是 main、preload、renderer 和 runtime 的共享协议层。它只定义数据、事件、client method 和纯投影，不执行 I/O。
 
@@ -22,6 +22,8 @@ Contracts 是 main、preload、renderer 和 runtime 的共享协议层。它只�
 | 界面应怎样还原线程；新增事件会影响哪些消费者？ | [线程与事件](threads-and-events.md)解释序号和重放，从[事件定义](../../../packages/contracts/src/events.ts)追到对应的 reducer。 |
 | 本机请求允许哪些参数；响应和事件怎样回到窗口？ | [Core 请求契约](../../../packages/contracts/src/http.ts)与[传输边界](transport-and-data.md)。Electron 的固定桥方法在[桌面契约](../../../packages/contracts/src/desktop.ts)。 |
 | 模型调用的通用输入和流式输出如何表示？ | [通用模型请求与流事件](../../../packages/contracts/src/provider.ts)。供应商设置、具体协议适配和目录由[模型服务](../../features/model-provider.md)维护。 |
+| 扩展和应用如何查询后端，增量读取记录？ | [请求与返回类型](../../../packages/contracts/src/runtime-api/index.ts) · [事件与工具输出分页](../runtime/runtime-api.md) |
+| 怎样处理设置的版本冲突和损坏？ | [Feature 设置类型](../../../packages/feature-core/src/settings.ts) · [设置管理接口](../runtime/runtime-api.md#feature-设置的版本与恢复) |
 | SWE 客户端看到的通知与桌面事件有什么关系？ | [SWE 协议映射](swe-app-server.md)说明连接生命周期和映射状态。 |
 
 只有单一业务使用的 DTO、operation、Capability 和 settings 归该 Feature 的 `src/contracts/`。即使 Core 仍保留某个公开或历史兼容类型，也应从业务所属 Feature 找到当前操作。

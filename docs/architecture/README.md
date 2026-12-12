@@ -2,6 +2,28 @@
 
 假设你在项目里发了一句「读一下 README」。输入框知道你选了哪段对话，读文件的工具需要知道项目目录，模型供应商还需要接收工具的结果。这三件事分别发生在界面、本地运行时和模型服务。理解它们如何交接，就能判断一个问题该从哪里查。
 
+## 先看请求和结果怎样传递
+
+```mermaid
+flowchart TD
+    R["React 界面"] -->|固定方法| P["窗口 Preload"]
+    P -->|IPC| M["Electron 主进程"]
+    M -->|窗口与系统操作| N["本机能力"]
+    M -->|本机 HTTP| S["Runtime Server"]
+    S --> A["Agent loop"]
+    A <-->|模型请求与回复| F["Model Provider"]
+    A <-->|授权与执行| T["ToolHost"]
+    A -->|持久事件| D["线程存储 SQLite"]
+    D -->|写入成功后发布| B["事件总线"]
+    B -->|实时增量| S
+    D -->|快照与回放| S
+    S -->|快照或 SSE| M
+    M -->|IPC| P
+    P -->|响应与订阅| R
+```
+
+图中实线表示数据流。写入方等待存储成功后才发布事件。主进程把线程事件按批转给界面，界面不用接触端口和凭据。窗口控制等操作直接由主进程处理。SWE 客户端另走 [JSON-RPC 与通知订阅](../core/contracts/swe-app-server.md)，与桌面界面共享业务实现。[协议与事件去向对照](runtime-boundary-matrix.md)
+
 ## 跟一次项目对话
 
 | 顺序 | 发生的事 | 想看代码时从这里进 |
@@ -29,10 +51,10 @@
 
 “在哪里执行”和“谁负责这条业务规则”是两个不同的问题。例如，模型设置页面在 renderer 显示，调用供应商的代码在 runtime 运行。两端对模型 ID 和协议的理解必须一致，因此它们同属 `packages/features/model-provider`。该功能的 `src/contracts/` 定义双方共用的数据和操作，各进程只加载自己的入口。[模型服务的实现](../features/model-provider.md)
 
-改动时可以沿这几条边界定位：
+定位改动时，先区分以下三类职责。
 
 - 对话、消息和通用事件由共享契约定义。历史事件可以重放，快照是它们在某一时刻的结果。[线程与事件](../core/contracts/threads-and-events.md)
-- 功能自己的设置、操作、事件和视图放在对应 Feature。其他 Feature 通过它公开的契约协作。每个执行环境在一个固定入口装配所需的功能，代码里称为 *composition root*。[按功能找实现](../features/README.md) · [功能如何装配](feature-composition.md)
+- 功能自己的设置、操作、事件和视图放在对应 Feature。其他 Feature 通过它公开的契约协作。每个执行环境在一个固定入口装配所需的功能，代码里称为 *composition root*。[按功能找实现](../features/README.md) · [各包参与的进程](../features/README.md#包与进程对照) · [功能如何装配](feature-composition.md)
 - 共享控件和界面扩展位置只供 renderer 使用。通用数据类型、功能装配和本机运行时各有自己的包。[共享包职责](../core/README.md) · [桌面宿主](../desktop/README.md)
 
 如果已经知道要修改什么，可以直接看[常见改动涉及的模块](change-map.md)。修改交互协议、持久状态或访问本机资源时，这份清单列出了需要一起检查的调用方。

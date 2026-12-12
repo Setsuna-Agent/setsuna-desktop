@@ -4,6 +4,14 @@
 
 新增、修改或重写测试前，必须完整阅读 [测试编写规范](writing-tests.md)。本文维护运行命令、测试分层和验证范围，测试价值与编写规则统一在该规范中维护。
 
+| 当前修改 | 先看 |
+| --- | --- |
+| 只修改说明或示例 | [文档验证](#文档验证) |
+| 调整业务逻辑、契约或跨进程调用 | [首次准备](#首次运行完整测试) · [定向测试](#定向测试) · [模块对照](#模块对应) |
+| 调整依赖边界或构建 | [类型与架构](#typecheck-与-architecture) · [Lint 与构建](#lint-与-build) |
+| 排查持久化、长对话或流式性能 | [事件投影](#feature-projection-冷重放基准) · [长对话和 Markdown](#长对话与流式-markdown-基准) |
+| 比较模型执行策略 | [任务对照评测](#harness-任务对照评测) · [真实供应商压缩评测](#上下文压缩真实供应商评测) |
+
 ## 首次运行完整测试
 
 在新检出的仓库安装依赖后，部分测试的子进程会从共享包的 `dist/` 读取 JavaScript。首次运行 `pnpm test` 时，按顺序准备这三个包，然后运行两个测试套件。
@@ -129,7 +137,7 @@ Lint 检查源码规范。Build 验证：
 
 ## 文档验证
 
-纯文档修改检查相对链接、源码/测试入口、命令是否仍有效，并运行：
+纯文档修改先按[维护指南](documentation.md#提交前核对)检查相对链接、标题锚点、源码和测试入口、示例与脚本。再从根目录检查工作区差异。
 
 ```bash
 git diff --check
@@ -152,6 +160,20 @@ Goal 与 Collaboration 使用可重建的持久 checkpoint。从相同事件历�
 
 基准不进入普通 CI；在目标平台和代表性硬件上保存对比结果，不把跨机器数字当作统一阈值。启动链路变更还需遵循 [启动性能约束](../architecture/runtime-flows.md#启动性能约束硬性)，验证慢任务、失败和取消不阻塞核心就绪。
 
+## 长对话与流式 Markdown 基准
+
+以下两个命令使用合成输入。比较两次修改时，保持运行平台、Node 版本和依赖一致。记录完整输出，分别看数据量和处理耗时。
+
+```sh
+pnpm benchmark:large-thread
+pnpm benchmark:streaming-markdown
+```
+
+| 入口 | 实际工作负载 | 如何读结果 |
+| --- | --- | --- |
+| [长对话](../../scripts/benchmark-large-thread.ts) | 430 条消息与三份合成二进制删除记录。检查从末尾 160 条消息还原整轮删除范围，按 64 KiB 和 16 KiB 分片处理模拟事件流。 | 对比原快照与投影体积、文件索引、单文件预览、删除范围、二进制差异生成和分片处理。该脚本不打开界面或访问网络。 |
+| [流式 Markdown](../../scripts/benchmark-streaming-markdown.ts) | 在 happy-dom 驱动真实 Hook，使用模拟 60 Hz 时钟，完成时核对全文，卸载后检查是否仍有排队工作。 | `streamedCommits` 反映流式发布次数。`parsing` 和 `markdownRendering` 的中位数和 P95 分开看。结果不能推算 Electron 窗口的实际帧率。 |
+
 ## Harness 任务对照评测
 
 要判断程序化工具或 Goal 验收是否改善交付，选一组有明确完成条件的任务。用相同模型、预算、权限和初始工作区，分别运行基线版本和待评版本。逐项核对交付物，记录用户补充提醒的次数、模型与工具调用次数、缓存 Token、实际费用和总耗时。调完配置后，再用事先留出的任务复验。
@@ -160,11 +182,21 @@ Goal 与 Collaboration 使用可重建的持久 checkpoint。从相同事件历�
 
 ## 上下文压缩真实供应商评测
 
-```bash
-pnpm benchmark:context-compaction --data-dir /path/to/runtime --provider provider-id --model model-code --output /tmp/compaction.json
+**该命令会调用真实供应商并产生用量。** 仅手动评测时运行，不进入普通测试或 CI。[评测入口](../../packages/desktop-runtime/test/evaluation/context-compaction-evaluation.ts)使用临时 SQLite、合成中文证据与合成图片，不读取用户对话或修改供应商设置。
+
+先替换示例路径、服务 ID 和模型代码。`--data-dir` 直接传给 [FileConfigStore](../../packages/desktop-runtime/src/adapters/store/file-config-store.ts)，应指向含 `config.json` 的 **runtime 子目录**，与[桌面 CLI 的数据根](environment.md#启动器和主进程自动提供的值)相差一级。`--provider` 对应已启用的服务 ID，`--model` 对应该服务已配置模型的 `code`。输出路径应选择不会覆盖既有报告的位置。
+
+macOS 示例
+
+```sh
+pnpm benchmark:context-compaction --data-dir "/path/to/runtime" --provider provider-id --model model-code --output "/tmp/compaction.json"
 ```
 
-该命令从现有配置读取指定模型与凭据，使用临时 SQLite、合成中文证据和合成图片；不读取用户对话或修改供应商设置。它会调用真实供应商并产生模型用量，因此只手动执行，不进入普通测试或 CI。
+Windows PowerShell 示例
+
+```powershell
+pnpm benchmark:context-compaction --data-dir "D:\path\to\runtime" --provider provider-id --model model-code --output (Join-Path $env:TEMP 'compaction.json')
+```
 
 默认比较前台和后台两种压缩策略。每种策略连续执行五轮，合成任务包含工具结果、用户中途修正和图片。每轮要求只安装一个检查点，再让模型续跑；第三轮后重开 SQLite 核对恢复，两种策略还检查取消请求是否改变历史。
 

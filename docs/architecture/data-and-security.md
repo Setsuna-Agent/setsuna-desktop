@@ -9,26 +9,31 @@
 ```text
 <dataRoot>/
 ├── .setsuna-data-root.json
+├── activity-preferences.json
+├── network-proxies.json
 ├── window-preferences.json
 ├── window-state.json
+├── sandbox-trust/          # Windows 受管 curl 信任证书
 ├── secure-credentials.json
 ├── update-download-sources.json
 ├── Chromium / Electron profile data
 └── runtime/                # thread、config、Feature settings 与其他领域 store
 ```
 
-具体文件由 store 负责，详见 [Runtime 存储](../core/runtime/storage.md)。
+各文件随功能使用按需产生。主进程的[路径定义](../../apps/desktop/main/src/data-root/layout.ts)区分数据根和启动目录。线程数据库、配置、附件与工具结果由各自的 [Runtime 存储](../core/runtime/storage.md)管理。需要释放空间或更换位置时，按[存储清理与迁移](../guide/troubleshooting.md#存储清理与迁移)操作。
 
 ## Bootstrap 元数据
 
-主进程需要在打开业务数据之前找到正确的数据根。系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 保存启动与恢复所需的信息：
+主进程需要在打开业务数据之前找到正确的数据根。系统默认 `appData` 下的 `Setsuna Desktop Bootstrap/` 保存启动与恢复所需的信息。
 
-- 当前数据根位置指针。
-- pending 迁移/导入事务。
-- 跨正常和维护 profile 的稳定实例锁。
-- 迁移后保留旧根的清理登记。
-- 路径、目录身份、所有权 ID、进程 ID 和恢复阶段。
-- [桌面诊断日志](../features/diagnostics.md)也写在 bootstrap 下的 `logs/`，因此迁移数据根后仍能找到启动故障记录。
+| 名称 | 用途 |
+| --- | --- |
+| `data-root.json` | 当前数据根位置指针、目录身份和切换信息 |
+| `pending-migration.json` | 迁移或导入事务、路径、所有权与恢复阶段 |
+| `instance.lock/` | 正常和维护进程共用的实例锁与进程身份 |
+| `retained-data-roots.json` | 迁移后保留的旧根和清理登记 |
+| `logs/` | [桌面诊断日志](../features/diagnostics.md)，迁移数据根后仍可定位 |
+| `design-mcp/` | 主进程为设计 MCP 指定的独立目录，[初始化位置](../../apps/desktop/main/src/index.ts) |
 
 这样 main 可以在 Chromium profile 初始化前定位真正数据根，并从 rename 或崩溃中恢复。详细状态机见 [数据根模块](../desktop/main/data-root.md)。
 
@@ -41,7 +46,7 @@
 ### Runtime
 
 - 只监听 `127.0.0.1`。
-- `/v1/*` 需要随机 bearer token。
+- [服务端](../../packages/desktop-runtime/src/server/runtime-server.ts)允许免认证的 `/health` 健康检查。`/v1/*` 需要随机 bearer token。
 - Electron main 选择本机端口，并通过子进程环境把 token 交给 runtime 校验。renderer 通过 preload 请求 main 转发。
 - Renderer 不能设置任意 URL、header 或 token。
 - `RuntimeHost` 只代理 `/health` 和 `/v1/*`。
@@ -52,6 +57,8 @@
 - token 只通过 runtime 子进程环境注入。
 - Runtime 只能调用固定浏览器命令。
 - 网页、renderer 和 provider 都拿不到 CDP session。
+
+浏览器控制、[电脑控制](../features/computer-use.md)和[手动截图](../desktop/screenshots.md)有各自的入口。前两者的本机服务使用不同的凭据，聊天截图由主进程管理独立编辑窗口。[子进程环境](../development/environment.md#本机服务与凭据)
 
 ### 原生凭据桥
 
@@ -65,7 +72,7 @@
 - Renderer 不启用 Node integration。
 - Preload 使用 `contextBridge` 暴露 `window.setsunaDesktop`。
 - 不向 window 暴露 `ipcRenderer`。
-- 每个事件 API都返回 unsubscribe。
+- 每个事件 API 都返回 unsubscribe。
 - Main IPC 需要校验 sender 属于可信主窗口；browser guest 还要校验 host 与 partition。
 
 新能力的具体检查表见 [Preload bridge](../desktop/preload/README.md)。
@@ -155,7 +162,11 @@ Debug trace 不能成为业务恢复所依赖的第二真源。
 7. 原子更新位置指针。
 8. 新根成功正常启动后，才允许用户二次确认删除旧根。
 
-任何阶段失败都保留旧指针和源目录。旧根删除前再次核对活动根、路径嵌套、设备号、inode 和所有权 marker，并先 rename 到隔离名。
+复制和校验阶段失败时，旧指针仍指向源目录。目标已更名提交后若意外退出，恢复程序会核对目标 marker 与事务中的 `targetRootId`。身份匹配时可以登记旧根、补写指针并清除待处理事务。指针写入后到重启前仍可能出错，不能仅凭一次错误提示判断当前使用哪个目录。
+
+[启动判定](../../apps/desktop/main/src/data-root/bootstrap.ts) · [提交与中断恢复](../../apps/desktop/main/src/data-root/coordinator.ts) · [各阶段的恢复方式](../desktop/main/data-root.md#pending-与崩溃恢复)
+
+旧根删除是独立操作。删除前再次核对活动根、路径嵌套、设备号、inode 和所有权 marker，并先重命名到隔离目录。
 
 ## 修改安全边界时
 

@@ -1,12 +1,23 @@
 # Preload bridge
 
-源码：`apps/desktop/preload/src/index.ts`
+[桌面 preload](../../../apps/desktop/preload/src/index.ts) 用 `contextBridge` 暴露 `window.setsunaDesktop`，封装 IPC 调用和订阅清理。业务状态由调用方或主进程维护。
 
-Preload 是 renderer 唯一能接触 Electron IPC 的地方。它使用 `contextBridge` 暴露 `window.setsunaDesktop`，不承载业务状态。
+## 不同页面加载的入口
+
+[Electron 构建配置](../../../scripts/build-electron.ts)分别生成以下文件。先确定代码在哪个页面执行，避免在只需要一项能力的页面加载整套桌面桥。
+
+| 产物 | 用在哪里 | 能力范围 |
+| --- | --- | --- |
+| [`index.cjs`](../../../apps/desktop/preload/src/index.ts) | 桌面窗口 | 组装宿主与 Feature 的固定方法、通知和取消订阅 |
+| [`startup-splash.cjs`](../../../apps/desktop/preload/src/startup-splash.ts) | 启动占位页面 | 读取已保存的主题，通知主进程并尽早应用配色。读取失败时跟随系统。 |
+| [`screenshot-editor.cjs`](../../../apps/desktop/preload/src/screenshot-editor.ts) | 截图选择、编辑和贴图窗口 | `window.screenshotEditor` 提供载入画面、选区、取色、贴图移动、完成和取消等专用操作 |
+| [`browser-extensions.cjs`](../../../packages/features/browser/src/preload/extension-actions.ts) | 浏览器扩展上下文 | 在扩展脚本前初始化标签、界面、系统和用户脚本适配。[扩展兼容范围](../../features/browser.md#chrome-扩展商店) |
 
 ## API namespaces
 
 查一个方法先确定它由谁提供。宿主维护 `runtime`、`dataRoot`、`desktop` 和 `windowControls` 等基础桥，方法签名见[桌面契约](../../../packages/contracts/src/desktop.ts)。浏览器、Git、终端等 Feature 自己声明和注册子桥，具体入口见 [preload 组装清单](../../../apps/desktop/preload/src/composition/builtin-preload-features.ts)。[Preload 入口](../../../apps/desktop/preload/src/index.ts) 将它们合为一个对象，再通过 `contextBridge` 暴露给 renderer。
+
+### 窗口与原生编辑
 
 `windowControls.executeTextEdit` 只接受 `cut`、`copy`、`paste`，Main 校验调用来自登记的宿主窗口主 frame，并在该窗口执行原生编辑命令。Renderer 在菜单关闭后恢复原选区；剪贴板数据继续经过现有编辑器的 clipboard 事件，不通过此 API 直接读写。
 
@@ -14,13 +25,19 @@ Preload 是 renderer 唯一能接触 Electron IPC 的地方。它使用 `context
 
 `desktop.revealPath` 用于在系统文件管理器中定位 Skill 等工作区外的应用文档。Main 限制调用来自登记的宿主窗口主 frame，校验绝对路径和目标存在后调用 `shell.showItemInFolder`；它不读取文件内容，也不执行文件。工作区引用仍通过 `revealWorkspaceFile` 的 root + 相对路径边界校验。
 
-对话导出桥由 `ipc/conversation-export-ipc.ts` 校验登记的宿主主 frame，所有生成与文件操作按需执行：
+### 截图和对话导出
 
-- `desktop.saveConversationExport` 接收标题、`markdown | html | png` 格式与内容，系统保存对话框授权目标位置，沿用整段对话菜单的直接保存流程。
+工作台调用 `desktop.captureScreenshot(hideWindow)` 请求主进程按需创建独立窗口。只有「添加到草稿」成功会向输入框返回图片。具体输出、大小限制与并发处理见[截图与贴图](../screenshots.md#代码与进程边界)。
+
+[对话导出 IPC](../../../apps/desktop/main/src/ipc/conversation-export-ipc.ts) 校验请求来自已登记宿主窗口的主 frame，按需生成文件。
+
+- `desktop.saveConversationExport` 是直接保存接口，接收标题、`markdown | html | png` 格式与内容，系统保存对话框授权目标位置。当前[对话菜单](../../../apps/desktop/renderer/src/app/thread-menu/useThreadMenu.ts)和[消息选择](../renderer/chat.md#选择与导出消息)都先走下面的预览流程。
 - `desktop.prepareConversationExport` 接收相同内容，在系统临时目录生成可立即打开的文件，返回文件名、路径、预览 ID 和 PNG 图片数据，不弹保存对话框。成功文件保留给外部查看器，关闭预览不删除；失败清理未完成的临时文件。
 - `desktop.savePreparedConversationExport` 只接受预览 ID，主进程按来源 renderer 查找文件，再经系统对话框复制原文件；不接受来源路径，也不重新生成内容。返回保存后的文件名与路径，供预览切换打开和定位目标。
 
 PNG 输入沿用静态 HTML，按需创建隔离的隐藏渲染窗口，禁用脚本、preload 与本机能力，仅允许网络图片资源。生成完整 PNG 后才写文件；渲染限制为 30 秒和 32,000 像素高度，超限返回失败而不截断内容，所有结束路径销毁渲染窗口。取消保存正常返回，失败由调用方显示 Toast。
+
+### 诊断和文件拖放
 
 `diagnostics.getLogDirectory` 和 `diagnostics.openLogDirectory` 不接受路径参数，仅向登记的宿主主 frame 返回或打开 main 选定的 bootstrap 日志目录。读取位置不触发磁盘访问，打开时才按需创建目录；调用不依赖 runtime，也不向 renderer 暴露日志写入或任意文件读取能力。
 
@@ -43,12 +60,16 @@ renderer 负责 owner/sequence 校验并在后续增量事件前采用该 snapsh
 
 ## 事件 API
 
-所有 main → renderer 事件都遵循同一形状：
+事件方法返回取消订阅函数。以窗口状态为例，下面的函数返回清理操作，供调用方在卸载或更换窗口时执行。
 
 ```ts
-const unsubscribe = window.setsunaDesktop.someNamespace.onSomething(callback);
-// 组件卸载或身份变化
-unsubscribe();
+function observeWindowFocus(onFocus: (focused: boolean) => void) {
+  const desktop = window.setsunaDesktop
+  if (!desktop) return () => {}
+  return desktop.windowControls.onStateChange((state) => {
+    onFocus(state.focused)
+  })
+}
 ```
 
 不能暴露原始 `ipcRenderer.on`，也不能要求 renderer 自己记 channel 名。

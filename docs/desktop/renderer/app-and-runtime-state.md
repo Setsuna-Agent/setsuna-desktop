@@ -1,25 +1,25 @@
 # App 编排与 Runtime 状态
 
-源码：
+工作台的页面和导航由 [app](../../../apps/desktop/renderer/src/app/) 组织。请求、快照和事件由 [runtime client](../../../apps/desktop/renderer/src/services/runtime-client/) 接收。先按故障发生的时机定位。
 
-- `apps/desktop/renderer/src/app/`
-- `apps/desktop/renderer/src/services/runtime-client/`
-
-这两个目录分别负责“桌面工作台如何组合”和“runtime 数据如何进入 React”。
+| 现象 | 入口 |
+| --- | --- |
+| 工作台还没出现 | [应用入口](#应用入口) · [初始数据](#bootstrap) · [启动时序](../../architecture/runtime-flows.md#应用启动) |
+| 切换对话后出现错误的项目、草稿或面板 | [导航](#usedesktopnavigationts) · [请求过期判断](#request-guards) |
+| 归档、分叉、导出操作不对 | [对话菜单与导出](#对话菜单与导出) |
+| 页面隐藏再打开后丢状态 | [布局](#layout) · [独立应用](#独立应用的生命周期) |
+| 置顶、排序或搜索结果不对 | [侧栏分组与排序](#侧栏分组与排序) · [搜索](#搜索与文件定位) |
+| 运行中丢增量，或已结束的任务再次出现 | [当前线程的状态](#useruntimethreadstatets) · [订阅与轮询](#sse-与-polling) |
 
 ## 应用入口
 
 ### `src/main.tsx`
 
-挂载 React root、全局 provider 和基础样式。这里不放业务初始化；数据根 gate 和 runtime controller 都在 app 层。
+[bootstrapRenderer](../../../apps/desktop/renderer/src/main.tsx) 等待 `desktop.whenReady()`，应用平台、语言与外观偏好，再激活 Renderer Feature。成功后才创建 React 根节点，注入文案、插件、事件、服务和快捷键等上下文。激活失败由 [启动故障页](../../../apps/desktop/renderer/src/app/RendererBootstrapFatalSurface.ts) 接管。窗口确认离开并触发 `unload` 时释放装配资源，避免在用户取消关闭时提前清理。
 
 ### `app/App.tsx`
 
-只处理应用级状态：
-
-- Error boundary。
-- Runtime `loading` / `error` / `ready`。
-- Ready 后交给 `AppReadyLayout`。
+[App](../../../apps/desktop/renderer/src/app/App.tsx) 在没有桌面 runtime 桥时只渲染空白背景。桌面环境先挂载错误边界、Toast 和数据目录检查。正常模式的 `AppContent` 才创建控制器。加载失败时可重试，成功后经 `appReadySlot` 进入 `AppReadyLayout`。
 
 ### `app/layout/DesktopDataRootGate.tsx`
 
@@ -59,6 +59,8 @@
 
 侧栏项目标题只切换会话列表的展开/收起，不改变当前项目、会话或工作区；打开会话由会话条目触发，在项目中新建会话使用项目菜单入口。
 
+### 对话菜单与导出
+
 顶部对话菜单和侧栏右键菜单共用 `thread-menu/threadMenuItems.tsx`，以分隔线划分会话管理、分叉和打开操作；分叉与打开方式使用二级菜单。`AppChatToolbarTitle` 使用 `Dropdown`，`SidebarThreadMenu` 使用 `PointMenu`，两者沿用同一套共享菜单样式。`AppReadyLayout` 持有一份 `useThreadMenu` 状态，仅在菜单打开时读取目标会话的末条消息边界、工作区和可用应用，关闭或切换目标后忽略旧请求，跨两个入口共用分叉防重入状态。未创建的对话禁用依赖会话的操作，但仍可打开已选工作区。分叉复用 `forkThreadFromId` 和现有 runtime fork 链路；空会话、运行或压缩中的会话不可分叉，新工作树分叉还要求 Git 目录。打开方式使用目标会话的实际目录（含工作树与临时工作区），不借用当前会话的目录。运行中的会话不可归档。
 
 新窗口初始化优先采用 main 指定的会话，再回退到该窗口槽位上次使用的会话或未发送的新对话；旧版本保存的会话 ID 仅作迁移回退。恢复新对话时校验项目仍存在，并恢复独立预填草稿 ID；不切换来源窗口的当前会话。工作台 ready 后才启用当前会话的草稿/面板恢复，后续 runtime 刷新保留同一个恢复 owner。置顶状态通过浏览器 storage 事件同步到其他桌面窗口。
@@ -69,7 +71,11 @@
 
 侧栏菜单打开时，`SidebarMenuOpenContext` 暂停整个侧栏的走马灯与悬浮预览，侧栏背景不再接受鼠标命中。会话菜单使用 `PointMenu` 的 modal 模式隔离背景交互；点击菜单外或按 Esc 关闭后恢复，二级菜单继续由共享菜单管理。
 
-新对话的 `ChatStarterWorkspace` 在输入框上方显示项目入口，可搜索项目、创建项目或转为全局会话。`selectNewThreadProject` 沿用未保存文件确认，只更换这条草稿的工作区，不打开已有会话；`useChatComposerSession.claimForProject` 保留输入内容与 composer 身份，避免丢失附件。分支入口由 Review Feature 的 `ConversationGitControls` 紧凑变体提供，复用 Git 查询、切换和创建分支；项目切换或控件卸载后，迟到的 Git 操作不会刷新旧工作区状态。
+### 工作位置与导航历史
+
+新对话的 [ChatStarterWorkspace](../../../apps/desktop/renderer/src/features/chat/conversation/ChatStarterWorkspace.tsx) 提供项目搜索、创建和切换入口。`selectNewThreadProject` 沿用未保存文件确认，只更换这条草稿的工作区。`useChatComposerSession.claimForProject` 保留输入内容与附件。Review 的 `ConversationGitControls` 负责查询、切换和创建 Git 分支，项目变化或控件卸载后忽略旧请求。
+
+「工作位置」区分本地、新建工作树和已有检出。已有工作树以 ID 选中，显示分支名或游离 HEAD 的七位提交前缀。同名项附加足以区分它们的目录后缀，悬停可核对路径。[工作树规则](../../features/desktop-workbench.md#工作树)
 
 `Alt+↑` / `Alt+↓` 在侧栏展开或悬浮预览时，按侧栏顺序切换当前已显示的会话，跳过折叠分组和“展开显示”后隐藏的会话，到首尾停止。未选中可见会话时，`Alt+↓` 打开第一项。`SidebarThreadRow` 通过 `data-sidebar-thread-id` 标记导航目标，`useSidebarThreadNavigation` 在按键时读取已挂载行，避免复制侧栏的排序、置顶、折叠和分页状态。切换沿用 `selectThread` 的未保存文件确认，并阻止并发切换叠加弹窗。快捷键通过统一注册表配置，可在设置中修改；沿用弹窗、输入法组合输入和终端的快捷键保护规则。
 
@@ -78,6 +84,8 @@
 顶栏前进、后退按钮在所有主页面常驻，`useAppNavigationHistory` 记录已提交的页面、会话、项目新对话槽位和设置位置。设置位置的分区与 Feature 子页路径由 `AppReadyLayout` 单点持有，设置侧栏、页内管理入口、跨分区入口和历史恢复共用这一状态；从浏览器设置进入代理服务器或导入数据后，后退先回到浏览器设置，前进可恢复对应子页。后退返回上一个访问位置，前进恢复刚离开的位置；主动打开其他位置会替换前进分支。按钮与键盘快捷键共用动作，导航仍经过未保存文件确认和异步请求守卫；取消或加载失败不推进历史游标。
 
 ### 其他 controller
+
+手动截图从[应用快捷键](../../../apps/desktop/renderer/src/app/controller/chatScreenshotShortcuts.ts)交给活动输入框。转发自内置浏览器的按键没有页面内的目标元素，会交给活动工作区的草稿。[截图的归属与取消](../screenshots.md#代码与进程边界)
 
 - `useDesktopSidebarAutoCollapse.ts`：窗口/布局条件下的 sidebar 自动收起。
 - `useGlobalEscapeMenus.ts`：全局 Esc 收敛浮层。
@@ -105,15 +113,27 @@ Updater 不进入 App controller。Renderer composition 注入宿主 capability�
 
 Layout 只组合已经定义清楚的状态和 callback，不在 render 中发起 runtime 请求。
 
+### 窗口状态
+
 `useDesktopWindowState` 异步读取并订阅当前窗口的原生最大化、全屏状态。`ShellFrame` 投影全屏标记，macOS 标题栏随真实全屏状态收拢原生窗口按钮的占位；退出全屏时恢复，导航按钮与折叠标题栏的整体宽度一起更新。相关几何 token 在根元素上计算，图片预览等 portal 也沿用同一占位。
 
-独立应用首次打开才挂载。`AppRouteSurface` 此后保留插件路由 owner，`PluginRouteAdapter` 和 `usePluginPageSessions` 只保存访问过的页面及各自最后可见的上下文；切到聊天或另一应用时隐藏原 DOM，保留草稿、路由和浏览器实例。后台页面不继承新聊天的上下文，网页应用通过 `visible` 停用前台浏览器控制；全局数据的身份只绑定全局 scope，重新进入时更新动作上下文不会清空草稿。右键「刷新」只重载所选应用：React/HTML 与声明式页面重新初始化，网站型应用调用 Browser 的普通刷新并保留当前 URL。未访问应用不预加载；页面贡献移除或失去信任时立即卸载，取消未完成的页面加载与桥接请求，并释放文档、权限及本机 tab 注册。页面保留仅在当前窗口有效，不进入启动等待或持久化恢复。
+### 独立应用的生命周期
 
-`AppReadyLayout` 通过 `sidebar/usePinnedThreads.ts` 和 `usePinnedProjects.ts` 向顶部菜单与 `AppSidebarSurface` 提供共享置顶状态，复用 `usePinnedSidebarIds` 保存本机偏好（`setsuna-pinned-threads-v1`、`setsuna-pinned-projects-v1`）并同步其他窗口。会话行的图钉和项目菜单中的置顶操作将对应条目移入项目分组上方的 `PinnedSection`；置顶项目包含其子对话，并沿用自定义图标、折叠和项目菜单。项目与单独对话的置顶状态相互独立，已单独置顶的对话不在项目内重复显示；取消置顶后回到原列表。置顶只改变侧栏投影，保留原始 `projectId`、项目会话总数和导航/归档使用的完整分组。已归档、删除或不在当前快照中的条目不会出现在置顶列表；加载期间不清除保存的 ID，保存失败保持原状态并使用 Toast。
+`AppRouteSurface` 在首次打开应用时挂载页面。`PluginRouteAdapter` 与 `usePluginPageSessions` 保留已访问页面及各自最后可见的上下文。切到聊天或另一应用时，旧页面的 DOM 隐藏，保留草稿、路由和浏览器实例。后台页面不继承新聊天的上下文，网页应用通过 `visible` 停用前台浏览器控制。全局数据只绑定全局作用域，再次进入时更新动作上下文不会清空草稿。
+
+右键「刷新」仅影响所选应用。React、HTML 与声明式页面重新初始化，网站型应用调用 Browser 的普通刷新并保留当前 URL。页面被移除或失去信任时立即卸载，取消未完成的加载与桥接请求，释放文档、权限和本机标签页登记。页面只在当前窗口保留，不进入启动等待和持久化恢复。
+
+### 侧栏分组与排序
+
+`AppReadyLayout` 通过 [usePinnedThreads](../../../apps/desktop/renderer/src/app/sidebar/usePinnedThreads.ts) 和 [usePinnedProjects](../../../apps/desktop/renderer/src/app/sidebar/usePinnedProjects.ts) 向顶部菜单与 `AppSidebarSurface` 提供共享置顶状态。两者复用 [useStoredSidebarIds](../../../apps/desktop/renderer/src/app/sidebar/useStoredSidebarIds.ts) 保存 `setsuna-pinned-threads-v1`、`setsuna-pinned-projects-v1` 两项本机偏好，并同步其他窗口。
+
+- 会话行的图钉和项目菜单的置顶操作将条目移入项目分组上方的 `PinnedSection`。置顶项目包含子对话，保留自定义图标、折叠和项目菜单。
+- 项目与单独对话的置顶状态相互独立。单独置顶的对话不在项目内重复显示，取消后回到原列表。原始 `projectId`、项目会话总数和导航、归档使用的完整分组保持不变。
+- 已归档、删除或不在当前快照中的条目不会出现在置顶列表。加载期间保留已存 ID，保存失败维持原状态并显示 Toast。
 
 项目整组、项目内会话、全局会话和置顶条目均支持原生拖动排序，仅在所属分组内调整。置顶项目和单独置顶的对话共享 `pinned` 排序，使用 `project:<id>`、`thread:<id>` 区分身份，可以互相拖动换位，项目连同子对话整体移动；首次混合排序前保留已有 `threads:pinned` 顺序。`SidebarOrderProvider` 统一读取本机偏好 `setsuna-sidebar-order-v1`，按分组保存 ID 顺序并通过 storage 事件同步其他窗口；新条目保持默认顺序排在已排序条目前，暂时不可见的 ID 保留，分页在排序后执行。`useSidebarReorder` 复用共享拖动快照与让位动画，嵌套列表只测量自己的直接子项，松手才提交；取消、外部分组落点或拖动期间的顺序变更不会写入，保存失败保留原序并使用 Toast。对话拖动同时携带原有引用 payload，拖到输入框仍插入引用，不改变项目归属、置顶状态或当前导航。
 
-全局导航默认用 `Cmd/Ctrl+1` 到 `Cmd/Ctrl+5` 依次打开对话主页、Pull Request、自动化、已配置的助理对话和设计工作区。命令面板和侧栏悬停提示读取当前快捷键设置。返回主页会保留当前对话。`Cmd/Ctrl+Shift+M` 切换明暗主题，复用图标按钮的切换逻辑和动画起点。
+全局导航命令见[默认快捷键](../../guide/shortcuts.md#导航和搜索)。命令面板和侧栏悬停提示读取当前绑定。返回主页保留当前对话，切换明暗主题复用图标按钮的逻辑和动画起点。
 
 对话、设计、Pull Request、自动化、能力管理和设置入口由 `AppNavigationIcon` 统一使用线框图标。快捷栏用对比度更高的前景色标出当前页，插件应用继续使用自己的头像。
 
@@ -135,15 +155,17 @@ Layout 只组合已经定义清楚的状态和 callback，不在 render 中发�
 - `SidebarHoverCard.tsx`：统一侧栏预览的 350ms 悬停延迟、向右定位和导航时关闭行为，复用共享 Popover；点击或打开右键菜单会取消待显示的卡片，避免导航后残留。
 - `SidebarThreadHoverCard.tsx`：展示完整标题、项目名与最近更新时间，只使用列表 summary 和父级项目名称，不额外加载消息。
 - `SidebarProjectHoverCard.tsx`：展示项目名、侧栏对话数量和绑定目录，提供编辑项目入口；鼠标可移入卡片操作。
-- `useThreadGroups.ts`：按时间/状态分组的纯投影。
+- [useThreadGroups.ts](../../../apps/desktop/renderer/src/app/sidebar/useThreadGroups.ts) 先筛出主对话，再区分无项目会话和各项目会话。侧栏列表排除已归档项。
 - `SidebarSearchOverlay.tsx`：统一搜索入口，按全部、操作、对话、文件和文本分栏；操作目录复用 settings contribution 与内置应用名称，文件和文本可切换项目，文本支持多个文件后缀。文件侧栏工具栏的搜索按钮直接打开当前项目的文本分栏。
-- `SidebarUserMenu.tsx` / `SidebarFloatingMenu.tsx`：入口菜单。
+- [AppNavigation.tsx](../../../apps/desktop/renderer/src/app/layout/AppNavigation.tsx) 组合头像菜单与底栏快捷入口，[SidebarNavigationFooter.tsx](../../../apps/desktop/renderer/src/app/sidebar/SidebarNavigationFooter.tsx) 显示固定项。[SidebarFloatingMenu.tsx](../../../apps/desktop/renderer/src/app/sidebar/SidebarFloatingMenu.tsx) 用于项目菜单。
 
 侧栏顶部命令、项目与设置入口共享 `sidebar.css` 的前导中心和文字起点变量。macOS 下前导中心使用页面缩放倒数锁定到原生关闭按钮的视觉圆心，避免 CSS zoom 改变后图标横向漂移。
 
 聊天侧栏的命令、项目、会话和展开入口共用 14px / 20px 的基线。字体族、界面字号、字重与页面缩放都读取用户偏好。导航条目、会话标题和分组标题与 Markdown 正文使用相同字重，选中项加一档。列表行高为 30px、行间距为 1px。展开的项目内容末尾保留 8px 分组间隔，随折叠内容一起收起。项目名、会话标题和展开入口共用文字起点，分组标题与展开入口使用同一档次要文字色。
 
 线程 summary 来自 runtime list API；当前 thread 的完整消息不应复制到 sidebar state。
+
+### 搜索与文件定位
 
 搜索面板挂载后才发起请求，输入防抖并按查询、分类、项目及后缀隔离迟到结果。对话搜索跨项目并包含归档及 Feature 主对话；子会话不进入列表。项目搜索对绑定目录限制并发，一个目录失败保留其他目录的结果，失败沿用 Toast。文件结果携带项目和目录身份，文本结果再携带行号；跨项目先完成导航及未保存确认，再由目标工作区打开文件，切目录保留匹配行。
 
@@ -160,13 +182,7 @@ Layout 只组合已经定义清楚的状态和 callback，不在 render 中发�
 - 对 path segment 使用 `encodeURIComponent`。
 - 只暴露方法级 API。
 
-新增 runtime API 时同步：
-
-1. `packages/contracts/src/http.ts`
-2. Runtime route/app-server protocol
-3. `client.ts`
-4. State hook 或 feature
-5. Tests
+新增通用 API 时同步[请求契约](../../../packages/contracts/src/http.ts)、运行时路由、[桌面客户端](../../../apps/desktop/renderer/src/services/runtime-client/client.ts)、状态 Hook 和对应测试。涉及 SWE 客户端时再核对 [App Server 协议](../../core/contracts/swe-app-server.md)。业务操作通过[所属 Feature 的客户端](../../architecture/runtime-boundary-matrix.md)调用。
 
 ### `runtimeThreadState.ts`
 

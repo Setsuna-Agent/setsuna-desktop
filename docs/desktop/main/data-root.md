@@ -6,6 +6,8 @@ Electron 启动前要先确定哪个目录持有用户的数据。迁移期间�
 - 遇到迁移中断或自选目录不可用，先看[启动模式](#启动模式)和[崩溃恢复](#pending-与崩溃恢复)。
 - 清缓存、日志从[磁盘空间管理](#磁盘空间管理)进入。删除迁移前的旧数据另有[旧根保留与删除](#旧根保留与删除)流程。
 
+用户遇到打不开数据目录或空间不足时，先看[数据目录与启动](../../guide/troubleshooting.md#数据目录与启动)和[清理与迁移](../../guide/troubleshooting.md#存储清理与迁移)。维护启动逻辑时，对照[数据根与 Bootstrap 文件](../../architecture/data-and-security.md#bootstrap-元数据)区分两处状态。
+
 ## 文件职责
 
 | 文件 | 职责 |
@@ -14,6 +16,8 @@ Electron 启动前要先确定哪个目录持有用户的数据。迁移期间�
 | `instance-profile.ts` | 隔离正式版与未打包开发实例的数据/元数据根 |
 | `layout.ts` | 数据根、runtime、窗口、凭据、bootstrap 等受管路径 |
 | `bootstrap.ts` | 早期读取位置指针和 pending，判定 boot mode |
+| [`recovery-root-validation.ts`](../../../apps/desktop/main/src/data-root/recovery-root-validation.ts) | 恢复时排除符号链接及不可用目录，自定义根还要匹配 marker 身份 |
+| [`legacy-restore-guard.ts`](../../../apps/desktop/main/src/data-root/legacy-restore-guard.ts) | 发现旧 `.webdav-sync-restore.json` 或无法安全检查时阻止打开，保留数据根与回滚文件供离线恢复 |
 | `instance-lock.ts` | 在稳定 bootstrap 目录维护唯一进程锁 |
 | `atomic-json.ts` | 小型控制元数据的 durable atomic JSON |
 | `validation.ts` | 路径、所有权、空间、嵌套和可写性检查 |

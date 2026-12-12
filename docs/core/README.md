@@ -8,6 +8,7 @@
 | 请求怎样进入 Agent，在哪里调模型、调工具、存对话？ | `packages/desktop-runtime` 持有本地服务、执行循环和存储适配。[Runtime](runtime/README.md) |
 | 内置功能如何声明依赖、取得宿主能力、在关闭时释放资源？ | `packages/feature-core` 定义装配和生命周期。[Feature Core](feature-core/README.md) |
 | 聊天或设置页面在哪里给功能留出位置？ | `packages/renderer-contracts` 定义插槽契约，`packages/renderer-ui` 提供通用控件和主题。[界面扩展](../designs/current/renderer-plugin-runtime.md) · [共享 UI](../desktop/renderer/shared-ui-and-styles.md) |
+| 插件中的 React 应用从哪里取得宿主接口和控件？ | [`packages/app-sdk`](../../packages/app-sdk/src/index.ts) 导出 `@setsuna/app`，通过[受限桥](../../packages/app-sdk/src/bridge.ts)调用获准的能力。[自定义应用](../extensions/plugins/react-apps.md) · [可选 OpenUI](../extensions/plugins/react-apps.md#可选-openui) |
 
 ## Core 与 Feature 的判断线
 
@@ -37,9 +38,9 @@ desktop host composition
 - `feature-core` 不导入具体 Feature，也不解释业务 event/settings/tool result。
 - `desktop-runtime` 可以在唯一 composition root 导入 Feature runtime entry；通用 loop、port 和 adapter 不能反向依赖 Feature 实现。
 - Feature 之间只导入 `/contracts`，不导入对方 runtime/renderer/main/preload。
-- `renderer-contracts` 和 `renderer-ui` 只被 renderer 使用；具体 Feature 的业务状态不进入这两个共享包。
+- `renderer-contracts` 定义桌面界面插槽，`renderer-ui` 提供共享控件与样式。构建应用 SDK 时，[资源准备脚本](../../scripts/prepare-app-sdk-assets.mjs)还会把共享 UI 打进 SDK 产物。具体 Feature 的业务状态留在所属包。
 
-精确规则由 `scripts/check-feature-boundaries.mjs` 与 `pnpm check:architecture` 校验。
+精确规则由 [边界检查脚本](../../scripts/check-feature-boundaries.mjs) 与 `pnpm check:architecture` 校验。
 
 ## 修改 Core 前的检查
 

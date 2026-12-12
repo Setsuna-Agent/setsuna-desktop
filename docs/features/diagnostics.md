@@ -2,7 +2,15 @@
 
 窗口无响应、界面加载失败或运行时意外退出时，在「设置 → 系统 → 日志」点「打开日志目录」。开发版和正式版各有独立日志，排查时打开出现问题的那个版本。
 
-源码：`packages/features/diagnostics/`。Feature 参与 main、preload 和 renderer；runtime 子进程的生命周期由宿主 `RuntimeProcess` 观察，目前没有独立 runtime entry。
+无法进入设置时，按[安装版和开发版的日志路径](../guide/troubleshooting.md#收集诊断信息)查找。先确认要排查的进程与时间范围。
+
+| 现象 | 怎样阅读日志 |
+| --- | --- |
+| 启动后只见占位画面 | 在同一个 `sessionId` 下，按 `timestamp` 排列资源加载、本机服务就绪、失败和恢复记录。时间戳为 UTC。 |
+| 窗口短暂消失又恢复 | 结合 `event` 和 `details` 核对退出的是 renderer、原生子进程还是 runtime，再检查相应恢复次数与结果。 |
+| 只丢了一条消息，或者某次工具没有结果 | 先看[对话调试](../desktop/renderer/workspace-and-debug.md#conversation-debug)的持久事件与进程内追踪。进程日志只用于确认对应时段有没有退出或重启。 |
+
+[诊断 Feature](../../packages/features/diagnostics/) 参与 main、preload 和 renderer。runtime 子进程的生命周期由宿主 [RuntimeProcess](../../apps/desktop/main/src/runtime/runtime-process.ts) 观察，目前没有独立 runtime 入口。
 
 ## 所有权与接入
 
@@ -14,6 +22,8 @@
 - Renderer 通过 Settings page Slot 注册“系统 → 日志”，页面与 hook 只消费注入的 bridge、翻译和设置控件；进入页面时才读取路径，打开失败使用 Toast。缺少诊断 bridge 时仅降级该 Feature，不注册日志入口，也不阻塞其他页面。
 
 文件位于本机 bootstrap 的 `logs/desktop-diagnostics.jsonl`，不跟随数据根迁移，开发实例与正式版隔离。每条记录携带 UTC 时间、应用/Electron/Chromium/V8/系统版本、架构、启动会话 ID、main PID 与运行时长。
+
+如果只关心某轮模型请求慢在哪一步，另查[模型耗时日志](../core/runtime/storage.md#模型耗时日志)。记录用量和耗时的[用量分析](operations-and-environment.md#usage)按调用聚合，两份日志均不参与结算。
 
 ## 当前采集边界
 
@@ -28,6 +38,6 @@
 
 普通请求、SSE 消息和 Agent 工具执行不逐条写入此日志；线程持久化事件、数据迁移事务和电脑控制诊断仍由原领域 owner 持有。错误快照仅保留异常类型、错误码和有限调用位置，不复制异常 message、任意 rejection 对象、stderr、模型响应、工具参数或凭据。主动取消使用独立事件，不作为 runtime 启动失败。
 
-日志按事件异步串行写入，单文件上限 2 MiB，保留三个备份；排队数量有限，写入失败后可处理后续事件。正常退出在服务关闭后排空记录，以包含最后的退出事件，最多等待一秒。诊断 reporter 抛错不会改变启动、重试或恢复结果。此处的调用位置是 JS 异常栈；原生崩溃仍需结合系统崩溃报告。
+[日志写入器](../../packages/features/diagnostics/src/main/diagnostic-log.ts)按事件异步串行写入，按 2 MiB 轮转，保留 `desktop-diagnostics.1.jsonl` 到 `desktop-diagnostics.3.jsonl` 三个备份。队列达到 256 条时会丢弃新记录，写入失败后仍可处理后续事件。正常退出在服务关闭后排空记录，以包含最后的退出事件，最多等待一秒。诊断 reporter 抛错不会改变启动、重试或恢复结果。这里记录的是 JavaScript 异常栈中的位置。原生崩溃仍需结合系统崩溃报告。
 
 验证以真实临时文件的有序写入/跨启动追加/轮转/失败恢复、Feature scope 清理、IPC 权限、恢复状态与隐私边界为主；慢磁盘和失败写入下对比 renderer readiness，确保日志不阻塞启动。

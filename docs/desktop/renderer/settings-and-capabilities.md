@@ -1,13 +1,12 @@
-# Settings 与 Capabilities
+# 设置与能力管理
 
-源码：
+[设置](../../../apps/desktop/renderer/src/features/settings/)管理应用和运行时偏好。[能力管理](../../../apps/desktop/renderer/src/features/capabilities/)提供插件、Skill 和 MCP 的导航与共享布局，各功能包负责业务数据和操作。
 
-- `apps/desktop/renderer/src/features/settings/`
-- `apps/desktop/renderer/src/features/capabilities/`（宿主壳与共享布局样式）
-- `packages/features/{plugin-management,skills,mcp}/src/renderer/`（能力页面与状态 owner）
-- `packages/renderer-contracts/src/{settings,capabilities}.ts`（Slot 与刷新 contract）
-
-Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调用的扩展能力。两者共享 runtime state，但承担不同产品语义。
+| 想查什么 | 从哪里开始 |
+| --- | --- |
+| 页面注册、子页、自动保存 | [页面编排](#页面编排) · [宿主设置页清单](../../../apps/desktop/renderer/src/composition/builtin-renderer-plugins.tsx) · [设置插槽](../../../packages/renderer-contracts/src/settings.ts) |
+| 模型、审批、数据迁移、工具链 | [模型服务](#provider-settings) · [访问模式](#访问模式与审批审查) · [数据目录](#data-root) · [工具链](#workspace-dependencies) |
+| 插件、Skill 和 MCP 的页面与状态 | [能力入口](#capabilities) · [刷新流程](#state-与-refresh) · [能力契约](../../../packages/renderer-contracts/src/capabilities.ts) |
 
 普通 Plugin 的业务配置归属于该 Plugin 详情页，不进入“通用”“关于”等宿主 Settings section。manifest 中的受限声明式 UI 由 Plugin Management 在对应详情内挂载；Settings extension Slot 只供随 Desktop 编译、具有明确宿主信息架构归属的内部 Feature 使用。
 
@@ -39,12 +38,12 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 
 “高级设置”的“允许 Agent 协作”控制自动委派。开启时，Agent 可根据任务需要和用户、项目指令直接委派。关闭时，同一次模型回复里的启动或恢复请求合并到“工作中”的一条授权记录。新请求展开该工具行，显示各 Agent 的头像和任务。允许、拒绝或取消后只收起工具行，外层工作记录保留当前展开状态。同批启动成功后，这一行显示已启动 Agent 的头像和启动次数。再次展开可查看本批决定，点击已启动的 Agent 名称可进入对应的子对话。后续回复提出的新任务单独授权。`multi_agent` 优先于旧配置 `multi_agent_v2`，两者均未配置时默认开启。设置保存时写入主开关并移除旧别名。
 
-| 分组（`navigationGroupId`） | 页面顺序 |
+| 分组（`navigationGroupId`） | 宿主与已注册 Feature 提供的页面 |
 | --- | --- |
 | 应用偏好（`preferences`） | 通用、键盘快捷键、个性化 |
-| 模型与用量（`models-and-usage`） | 模型服务、专用模型、用量分析 |
-| 工作环境（`workspace`） | 环境、浏览器、电脑控制、代理服务器 |
-| 数据管理（`data-management`） | 同步、归档对话、存储空间 |
+| 模型与用量（`models-and-usage`） | 模型服务、专用模型、[子智能体](../../../packages/features/collaboration/src/renderer/feature.tsx)、用量分析 |
+| 工作环境（`workspace`） | [工作树](../../features/desktop-workbench.md#工作树)、浏览器、电脑控制、代理服务器 |
+| 数据管理（`data-management`） | 归档对话、存储空间 |
 | 系统（`system`） | 高级设置、实验性功能、日志、关于 |
 
 “存储空间”是设置侧栏“数据管理”组中的独立页面，点击后直接进入管理视图。`StorageUsageOverview` 将实际占用、分段占用条、分类图例和数据路径收在容量卡片内；历史对话、缓存与日志使用分组导航入口及独立选择弹窗。历史对话可按最后更新时间、归档状态和标题筛选，切换筛选清空旧选择，避免删除不可见的目标。
@@ -52,6 +51,8 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 `useStorageManagement` 独立加载磁盘占用和对话列表，任一完成即可使用对应入口。`storageUsageCache` 只持久化最近一次扫描的汇总大小和根目录身份；重新进入先读取匹配目录的统计，再后台更新，失败保留已有结果。扫描结束后即使页面已离开仍可保存统计，旧请求不能覆盖更新请求的缓存；切换根目录会重建页面，清空旧选择。首次扫描用共享 `Skeleton` 占位，不缓存对话内容或清理选择。扫描仅由进入页面、手动刷新或清理完成触发，不进入应用启动关键路径。清理前使用共享确认对话框，批量删除遇到跨窗口取消会停止后续操作，关联附件沿用原有 owner 清理。部分失败保留未完成选择；清理完成立即更新已删除的对话，重新统计占用在后台进行，不延长清理弹窗的忙碌状态。
 
 ### 键盘快捷键
+
+各平台默认组合和修改步骤见[快捷键速查](../../guide/shortcuts.md)。录制与冲突处理由 [KeyboardShortcutsSettings](../../../apps/desktop/renderer/src/features/settings/shortcuts/KeyboardShortcutsSettings.tsx) 负责。
 
 头像菜单的「键盘快捷键」按需加载 `KeyboardShortcutsDialog`，以可搜索的分组列表展示当前平台的有效绑定；自定义或取消绑定后，总览直接使用 `KeyboardShortcutsProvider` 的结果。总览与设置编辑页共用快捷键目录和搜索逻辑，支持操作名称、描述、按键符号及 macOS 修饰键名称；总览不提供编辑控件。
 
@@ -67,7 +68,8 @@ Settings 管理用户与 runtime 配置；Capabilities 管理可安装或可调�
 | `ExperimentalSettings.tsx` | 实验功能开关，以及触发时机、结果使用、用量与关闭行为说明 |
 | `TaskModelSettings.tsx` | 宿主上下文压缩模型选择；其他专用模型由各 Feature 贡献 |
 | `ArchivedThreadsSettings.tsx` | 归档线程管理 |
-| `StorageSettings.tsx` | 分类磁盘占用、历史对话及附件、缓存和日志清理 |
+| [WorktreeSettings.tsx](../../../apps/desktop/renderer/src/features/settings/worktrees/WorktreeSettings.tsx) | 项目工作树、环境脚本、仓库规则与归档恢复 |
+| [StorageSettings.tsx](../../../apps/desktop/renderer/src/features/settings/storage/StorageSettings.tsx) | 分类磁盘占用、历史对话及附件、设计资源、缓存和日志清理 |
 
 “日志”由 [Diagnostics Feature](../../features/diagnostics.md) 通过 Settings page Slot 注册在系统组，页面和 `useDiagnosticLogs` 位于该 Feature 的 renderer 入口。进入分区时通过注入的窄 preload bridge 读取固定日志路径，打开失败统一通知 Toast；页面不直接访问文件系统，也不扫描或读取日志正文。
 
@@ -115,7 +117,7 @@ Review Feature 在“专用模型”中分别贡献“代码审查”和“提�
 - `RetainedDataRootBackupList`
 - Issue/format/message helpers
 
-数据根不通过 `saveConfig()` 热更新；所有动作调用 `window.setsunaDesktop.dataRoot` 并预期 relaunch。详细状态机见 [main 数据根](../main/data-root.md)。
+「高级设置 → 本地存储」通过 `window.setsunaDesktop.dataRoot` 访问主进程。查询状态和扫描目标时应用继续运行，确认迁移后才重启进入维护流程。「存储空间」另行负责按需统计与清理。[迁移与恢复流程](../main/data-root.md)
 
 ### Usage
 
@@ -123,9 +125,9 @@ Review Feature 在“专用模型”中分别贡献“代码审查”和“提�
 
 ### Workspace dependencies
 
-Workspace Dependencies 是独立纵向 Feature，源码位于 `packages/features/workspace-dependencies/`。renderer setup 通过 Settings extension Slot 把设置追加到“运行时”区域；设置视图、controller、文案和 scoped CSS 都由 Feature 自己持有，宿主页不读取包源或工具链状态。
+「高级设置」（`runtime`）通过扩展插槽接入 [Workspace Dependencies](../../../packages/features/workspace-dependencies/src/renderer/feature.tsx)。设置视图、控制器、文案和样式由该包持有，宿主页不读取包源或工具链状态。
 
-Windows Sandbox 同样由 `packages/features/windows-sandbox/` 纵向拥有。renderer setup 仅在 Windows 注册“运行时”设置扩展；状态 controller、安装/修复/卸载动作、文案和 scoped CSS 均留在 Feature 内，宿主 Runtime Settings 不再读取平台或 sandbox bridge。
+[Windows Sandbox](../../../packages/features/windows-sandbox/src/renderer/feature.tsx) 只在 Windows 向「高级设置」注册扩展，负责沙箱状态、安装、修复、卸载和界面。宿主设置页无需直接访问平台和沙箱桥。
 
 Feature 的 typed operations 读取 Node.js/Python/uv 状态、更新 npm/Python 包源，并执行诊断或修复。修复会复用健康的本机或托管工具，只补齐缺失、损坏或版本过低的环境；实际下载、校验和安装在 Feature runtime，不在 renderer 执行进程。旧 `config.json.desktopSettings` 包源字段只作为一次性迁移输入，迁移成功后退役，不再通过统一 `DesktopRuntimeClient` 或根 Config 修改。
 

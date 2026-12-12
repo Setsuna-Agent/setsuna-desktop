@@ -1,28 +1,30 @@
 # RuntimeHost、原生桥与 IPC
 
-源码目录：
+先判断调用方向。同一扇窗口可以同时发出 HTTP 请求、监听事件和调用操作系统。每条路径的认证与清理责任不同。
 
-- `apps/desktop/main/src/runtime/`
-- `apps/desktop/main/src/ipc/`
-- `apps/desktop/main/src/security/`
-
-这组模块把 renderer 和 runtime 接到 Electron main 持有的可信能力上，同时避免泄漏任意 IPC、token 或系统 API。
+| 方向 | 从哪里查 | 常见现象 |
+| --- | --- | --- |
+| 界面请求 runtime | [请求代理](#请求代理) · [RuntimeHost](../../../apps/desktop/main/src/runtime/host.ts) | GET 重试、写入失败、恢复期间等待 |
+| runtime 推送到窗口 | [SSE 批次](#sse) · [preload 订阅](../preload/README.md#runtime-sse-的细节) | 切换对话后收到旧事件，或重启后缺少增量 |
+| 主进程管理 runtime | [启动](#启动职责) · [退出恢复](#异常退出恢复) · [关闭](#关闭) | 健康检查超时、进程意外退出、更新或迁移 |
+| runtime 请求本机能力 | [原生桥与凭据](#原生-bridge-与凭据) · [加密与保管](../../../apps/desktop/main/src/security/) | 受控外链、凭据、代理、删除前的跨窗口检查 |
+| 窗口调用本机能力 | [IPC 目录](#ipc-目录) · [各功能的注册范围](../../features/README.md#包与进程对照) | 调用被拒、窗口关闭后仍有订阅、附件或导出失败 |
 
 ## RuntimeHost
 
-入口：`src/runtime/host.ts`。HTTP/SSE 代理留在 Host；`runtime-process.ts` 持有子进程与恢复状态，`runtime-process-environment.ts` 解析启动环境，`runtime-process-control.ts` 处理端口、关闭与可取消等待。
+HTTP/SSE 代理留在 Host。[子进程管理](../../../apps/desktop/main/src/runtime/runtime-process.ts)持有进程与恢复状态，[环境解析](../../../apps/desktop/main/src/runtime/runtime-process-environment.ts)负责启动参数，[进程控制](../../../apps/desktop/main/src/runtime/runtime-process-control.ts)处理端口、关闭与可取消等待。
 
 ### 启动职责
 
-`RuntimeHost`：
+主进程和 [runtime CLI](../../core/runtime/server.md#cli)按以下步骤握手。
 
-- 分配本地端口并生成一次性 bearer token。
+- 主进程为子进程分配本地端口。随机 bearer token 由 `RuntimeProcess` 实例持有。
 - 解析 runtime CLI、spawn cwd 和 Electron Node-mode 可执行文件。
-- 注入数据根、内置 Skill/Plugin、browser control、native bridge 与 ripgrep 环境。
+- 注入数据根、内置 Skill/Plugin、browser control、computer control、native bridge 与 ripgrep 环境。
 - 监听 stdout ready JSON 和 stderr 诊断。
 - Ready 后请求 `/health`，只有健康检查成功才对外提供 request/subscribe。
 
-开发环境可用 `SETSUNA_DESKTOP_RUNTIME_ENTRY` 指向编译后的 runtime CLI。Packaged 环境需要兼容 `app.asar`、unpacked native dependency 和平台 Helper 路径。
+[开发启动器](../../../scripts/start-electron-dev.ts)把 `SETSUNA_DESKTOP_RUNTIME_ENTRY` 设为编译好的 CLI 路径。打包版还要处理 `app.asar`、包外原生依赖和平台 Helper 路径。[环境变量与默认值](../../development/environment.md)
 
 ### 异常退出恢复
 
@@ -61,7 +63,7 @@ Main 为每个 renderer 订阅创建独立 runtime SSE：
 
 ### 关闭
 
-优先关闭 runtime stdin 触发 graceful shutdown。数据迁移要求这个控制协议正常结束且退出码为 0；SIGTERM/SIGKILL 只能作为失败后的进程清理，不能算安全排空。
+主进程向 stdin 写入 `RUNTIME_PROCESS_SHUTDOWN_MESSAGE` 并结束输入，默认等待 15 秒让 runtime [排空任务并正常退出](../../core/runtime/server.md#graceful-shutdown)。数据迁移要求这个控制协议正常结束且退出码为 0。SIGTERM/SIGKILL 只能作为失败后的进程清理，不能算安全排空。
 
 ## Bundled tools 与环境
 
@@ -80,10 +82,12 @@ Main 为每个 renderer 订阅创建独立 runtime SSE：
 
 ### `runtime/native-bridge-server.ts`
 
-原生 bridge 是 runtime 到 main 的窄 loopback API。目前承载需要 Electron 信任边界的能力，例如：
+[原生 bridge](../../../apps/desktop/main/src/runtime/native-bridge-server.ts) 是 runtime 到 main 的本机 API，按能力分别处理请求。
 
-- Credential vault 读写/删除。
-- 受控打开外链。
+- 凭据状态、读取、写入和删除，受控打开外链和写入剪贴板。
+- 工作树移除前检查，以及需要桌面窗口协调的对话删除。
+- 网络代理解析、引用校验、系统代理请求和沙箱网络环境。
+- 文件预览和独立页面弹窗使用各自的会话与地址，不能把这些入口作为通用请求代理。
 
 Server 使用独立随机 token。Runtime 通过 `HttpDesktopNativeBridge` port adapter 调用，renderer 不参与。
 
@@ -102,22 +106,30 @@ Runtime 的 `secrets.json` 只保存适合 runtime 管理的 secret 状态；需
 
 ## IPC 目录
 
-`src/ipc/` 按能力拆分，避免所有 handler 堆在 `index.ts`。
+[宿主 IPC](../../../apps/desktop/main/src/ipc/) 按能力拆分。独立 Feature 的固定通道随各自模块注册。
 
 | 文件 | Namespace / 职责 |
 | --- | --- |
 | `runtime-ipc.ts` | runtime request、attachment upload、SSE subscribe/unsubscribe |
 | `data-root-ipc.ts` | 数据根状态、扫描、迁移、恢复、旧根清理 |
-| `desktop-ipc.ts` | 目录选择、profile、clipboard、图片、本地路径与外链 |
+| `desktop-ipc.ts` | 目录选择、profile、clipboard、图片、[截图](../screenshots.md)、本地路径与外链 |
+| [`conversation-export-ipc.ts`](../../../apps/desktop/main/src/ipc/conversation-export-ipc.ts) | [对话导出](../preload/README.md#截图和对话导出)的预览、临时文件与保存 |
+| [`design-output-ipc.ts`](../../../apps/desktop/main/src/ipc/design-output-ipc.ts) | 设计目录选择、图层剪贴板、粘贴及 HTML 和 SVG 导出 |
+| [`plugin-ui-document-ipc.ts`](../../../apps/desktop/main/src/ipc/plugin-ui-document-ipc.ts) | 创建和释放插件界面文档 |
+| [`workspace-entry-watch-ipc.ts`](../../../apps/desktop/main/src/ipc/workspace-entry-watch-ipc.ts) | 工作区目录项的订阅与退订 |
 | `file-drag-ipc.ts` | 宿主主 frame 的原生文件拖出、工作区内文件 drop 解析；路径与图片资产校验由 `workspace/file-drag.ts` 复用现有 owner |
 | `window-ipc.ts` | minimize/maximize/close、标题栏 scale |
 | `sender.ts` | 已登记桌面窗口的 sender 校验，拒绝未登记窗口与 webview guest |
 
-`window/thread-windows.ts` 提供 `window-control:open-thread` 和 `window-control:get-session-context`：校验来源窗口与目标会话，创建共享 runtime 的桌面窗口，并返回启动会话和窗口恢复键。Registry 为主窗口、按会话打开的附加窗口分配独立槽位；同时打开同一会话的窗口不会共享恢复键，关闭后再次打开复用空闲槽位。槽位分配只使用已登记窗口，不读取磁盘或增加启动等待。`desktop:when-ready` 按 sender 保存 readiness，关闭一个窗口不会撤销其他窗口的 handler。
+### 会话窗口和删除协调
 
-Browser 的 tab 注册、active tab、截图、favicon、设备模拟和扩展 IPC 由 `packages/features/browser/src/main/` 持有，固定桥在该 Feature 的 preload 入口组装，不再有宿主 `browser-ipc.ts`。
+[会话窗口模块](../../../apps/desktop/main/src/window/thread-windows.ts)通过 `window-control:open-thread` 和 `window-control:get-session-context` 校验来源窗口与目标会话，创建共享 runtime 的桌面窗口，并返回启动会话和窗口恢复键。窗口注册表为主窗口与会话附加窗口分配独立槽位。同时打开同一会话的窗口不会共享恢复键，关闭后再次打开复用空闲槽位。槽位分配只使用已登记窗口，不读取磁盘或增加启动等待。`desktop:when-ready` 按 sender 保存 readiness，关闭一个窗口不会撤销其他窗口的 handler。
 
 `window/thread-deletion.ts` 在转发线程 DELETE 前串行检查所有桌面窗口。目标会话及子会话存在文件草稿时，在发起窗口确认是否放弃修改并删除；文件操作未完成或窗口无法响应时不执行删除。取消以结构化结果返回，renderer 不将其当成操作失败或已删除。
+
+### Feature 自己注册的能力
+
+Browser 的标签注册、活动标签、截图、favicon、设备模拟和扩展 IPC 由 [Browser main](../../../packages/features/browser/src/main/) 持有，固定桥在[该 Feature 的 preload 入口](../../../packages/features/browser/src/preload/)组装。
 
 Review 的固定 handler、Git 状态和变更监控已由 `packages/features/review/src/main/` 拥有。它监听 worktree、worktree Git 目录及共享 Git 目录，合并事件并过滤 ignored 文件后，只向 renderer 发布失效通知；具体 diff 仍由带当前比较基准的 `get-state` 请求生成。Commit message typed operation 由 `packages/features/review/src/runtime/` 登记；宿主 composition 只注入默认模型 adapter、preview registry 与 sender policy。
 

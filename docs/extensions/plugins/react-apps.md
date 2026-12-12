@@ -2,7 +2,11 @@
 
 内置应用使用 Plugin Bundle 分发，通过 `renderer.plugin.page` contribution 的 `reactApp` 指向独立前端项目。通用底座负责 React 挂载、Vite 编译、HashRouter、默认依赖、组件和主题样式；业务页面、组件、hook、CSS 和 package.json 由应用自己维护。作者示例及 SDK API 见[内置应用构建器指南](../../../plugins/app-builder/skills/create-plugin-in-chat/references/react-app.md)。
 
+从空目录开始时，先准备[可执行 Bundle 和 worker](extensions.md#最小-bundle)，再添加下面的页面声明和前端项目。已有项目打不开时，请按[安装与校验阶段](#安装更新和打开)定位。只想给工具结果配一张交互卡片时，使用[对话卡片](bundles.md#对话-htmlcssjs-卡片)。
+
 ## 清单
+
+下面是 `extension.rendererUi.contributions` 数组中的**一项**。示例引用的 `notes.save` 还需要在 `extension.rendererUi.actions` 中声明，并在扩展中[注册同名动作](extensions.md#apionuiactionactionid-handler)。完整外层结构见[构建器示例](../../../plugins/app-builder/skills/create-plugin-in-chat/references/react-app.md#文件与路由)。
 
 ```json
 {
@@ -19,7 +23,47 @@
 }
 ```
 
-`root` 相对 Bundle，所有入口相对项目根。路由页面默认导出 React component；主入口处理未匹配路径。每个项目使用自己的 dependency graph 和 node_modules，不能跨项目 import。 项目根目录 `styles.css` 是约定的全局样式入口，受管 main 自动导入；其他 CSS 按页面/组件显式导入。HashRouter 保留当前文档及 MessagePort，导航不会重新取得宿主授权。
+`root` 相对 Bundle，所有入口相对项目根。路由页面默认导出 React 组件，主入口处理未匹配路径。各项目独立解析依赖和 `node_modules`，不能跨项目导入。受管入口自动导入项目根目录的 `styles.css`，其他 CSS 需要在页面或组件中显式导入。HashRouter 保留当前文档及 MessagePort，导航不会重新取得宿主授权。
+
+| 字段 | 必填 | [解析和校验](../../../packages/contracts/src/plugin-ui/react-app.ts) |
+| --- | --- | --- |
+| `root` | 是 | Bundle 内的项目相对目录。路径最长 512 个字符，不能包含空段、`.`、`..`、`node_modules` 或 `.setsuna` 路径段。 |
+| `entry` | 是 | 相对项目根的 JS 或 TS 模块，包括 JSX 和 TSX。上例对应 `app/pages/Home.tsx`。 |
+| `routes` | 否 | 最多 32 条，路径以 `/` 开头，最长 256 个字符，不能重复。`/*` 留给默认入口。 |
+| `actionIds` | 是 | 数组最多 32 项，每项唯一且已在清单声明。不需要动作时传 `[]`。 |
+
+## SDK 与宿主通信
+
+[SDK 入口](../../../packages/app-sdk/src/index.ts)提供控件和导航。数据通过[应用桥](../../../packages/app-sdk/src/bridge.ts)读写。先按数据来源选接口。
+
+| 需要 | 接口 | 使用时留意 |
+| --- | --- | --- |
+| 读取当前投影 | `useAppSnapshot()`、`useAppData()` | 前者返回 `{ data, context }`，后者只取 `data`。处理首次读取时的空数据。 |
+| 取得应用与项目身份 | `useAppContext()` | 始终有 `pluginId`、`contributionId` 与 `surface`，`projectId`、`threadId` 和 `cwd` 可能缺失。 |
+| 响应主题切换 | `useAppThemeMode()` | 返回 `light` 或 `dark`。主题通知不一定会改变业务快照。 |
+| 保存本应用的数据 | `invokeAction(id, payload)` | 返回 `Promise<void>`，由 worker 读取 `input.payload` 并按应用约定更新状态。 |
+| 请求后端 | `requestRuntime({ path, method, body })` | 检查 `ok`、`status` 和 `data`。分页、超时和宿主专用操作见[请求边界](../../core/runtime/runtime-api.md#请求与返回值)。 |
+| 切换应用内路由 | `Link`、`useNavigate`、`useParams` | 宿主已安装 HashRouter。前端项目沿用同一个路由上下文。 |
+
+例如，在上面的详情入口 `app/pages/Detail.tsx` 可以读取路由参数，并返回主入口。这个片段只展示路由与项目身份，不依赖额外的存储字段。
+
+```tsx
+import { Link, useAppContext, useParams } from '@setsuna/app'
+
+export default function Detail() {
+  const { id } = useParams()
+  const { projectId } = useAppContext()
+  return (
+    <main>
+      <Link to="/">返回笔记</Link>
+      <h1>笔记 {id}</h1>
+      <p>{projectId ? `当前项目 ${projectId}` : '未关联项目'}</p>
+    </main>
+  )
+}
+```
+
+### 控件与样式
 
 `@setsuna/app` 复用 `@setsuna-desktop/renderer-ui` 的全部公共 UI：按钮、字段、浮层下拉、复选框、开关、菜单、Tooltip、Dialog、Tabs、表格、图片预览、Toast、文件树和 Markdown 等。字段标签、Checkbox 原生事件和 Table 的 rows/render API 由 SDK 窄适配；控件结构、交互与样式仍由共享 UI 包持有。Markdown 与宿主文档阅读使用同一个经过 HTML/URL 过滤的 GFM 实现；聊天的文件导航、流式消息等业务仍由所属 Feature 持有。
 
@@ -36,7 +80,7 @@ SDK 构建时携带共享 UI 的编译产物、类型和 CSS，生成只引用 S
 ## 安装、更新和打开
 
 ```mermaid
-flowchart LR
+flowchart TD
   A[完整源码快照与审批] --> B[staged Plugin]
   B --> C[项目副本与默认 SDK]
   C --> D[pnpm 安装]
@@ -70,15 +114,25 @@ React `invokeAction(id, payload)` 的参数进入 worker 的 `input.payload`；`
 
 ## 源码与验证
 
-- `packages/contracts/src/plugin-ui/react-app.ts`：项目与路由契约。
-- `packages/app-sdk/src/`：共享 UI 导出、窄组件适配、hook 与窄桥接 helper。
-- `packages/renderer-ui/src/`：宿主与应用共用的控件、Markdown 和样式。
-- `scripts/prepare-app-sdk-assets.mjs`：共享 UI 产物和独立安装清单打包。
-- `packages/desktop-runtime/src/adapters/plugin-app/`：源码、依赖、独立编译和缓存生命周期。
-- `packages/desktop-runtime/src/adapters/plugin/plugin-ui-document-reader.ts`：可信源码与缓存读取。
-- `scripts/build-electron.ts`：发布独立 compiler worker；Vite 及原生编译器依赖随包提供。
-- `packages/desktop-runtime/test/integration/plugin-react-app.test.ts`：使用锁定的本地依赖 fixture，验证真实 TypeScript/Vite、发布 ASAR compiler、Electron 隔离页、重复快照后的草稿保留、项目依赖隔离、多文件/package/路由、worker 数据持久化、权限、缓存完整性和更新失败回滚。只编译安装场景与一次类型错误更新，不编译 OpenUI 文档展示页，也不为成功更新事务重复全量构建。
-- `packages/desktop-runtime/test/adapters/plugin/file-plugin-app-updates.test.ts`：在编译进程和 SDK 产物边界使用 fixture，保留真实 Bundle 信任校验、索引、磁盘缓存和更新事务，验证成功更新替换页面、清理旧缓存、保留用户数据，以及新产物准备后激活失败时的回滚与清理。
-- `packages/renderer-ui/test/`：在控件所属层验证弹窗/下拉交互与焦点恢复、Markdown 内容过滤和链接回调，不在应用安装集成测试中重复构建控件展示页。
-- `packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts`：安装应用但工具链挂起/失败时的核心健康检查和耗时比较。
-- `packages/desktop-runtime/test/adapters/plugin-app/project-service.test.ts`：构建队列取消、关闭时清理和环境变量边界。
+| 失败阶段 | 先检查 |
+| --- | --- |
+| 加载清单 | 相对路径、模块扩展名、重复路由、未声明的动作，以及 `reactApp` 内是否写入不支持的字段 |
+| 安装依赖 | [托管工具链](../../features/operations-and-environment.md#workspace-dependencies)、包源、代理与依赖声明。不能依赖安装期脚本生成浏览器所需文件。 |
+| 类型检查或打包 | SDK 的真实参数、路由文件是否默认导出、模块引用是否跨项目、资源能否内联 |
+| 安装成功但页面打不开 | 检查信任和缓存完整性。[项目服务](../../../packages/desktop-runtime/src/adapters/plugin-app/project-service.ts)按索引中的缓存键和哈希读取编译结果。 |
+| 页面已显示，保存后看不到变化 | 对照清单、worker 和页面上的动作 ID，核对 `input.payload`、作用域和读取的 `stateKey`。检查实际保存值。 |
+
+### 实现和测试入口
+
+- [`packages/contracts/src/plugin-ui/react-app.ts`](../../../packages/contracts/src/plugin-ui/react-app.ts) 项目与路由契约。
+- [`packages/app-sdk/src/`](../../../packages/app-sdk/src/) 共享 UI 导出、窄组件适配、hook 与窄桥接 helper。
+- [`packages/renderer-ui/src/`](../../../packages/renderer-ui/src/) 宿主与应用共用的控件、Markdown 和样式。
+- [`scripts/prepare-app-sdk-assets.mjs`](../../../scripts/prepare-app-sdk-assets.mjs) 共享 UI 产物和独立安装清单打包。
+- [`packages/desktop-runtime/src/adapters/plugin-app/`](../../../packages/desktop-runtime/src/adapters/plugin-app/) 源码、依赖、独立编译和缓存生命周期。
+- [`packages/desktop-runtime/src/adapters/plugin/plugin-ui-document-reader.ts`](../../../packages/desktop-runtime/src/adapters/plugin/plugin-ui-document-reader.ts) 可信源码与缓存读取。
+- [`scripts/build-electron.ts`](../../../scripts/build-electron.ts) 发布独立编译进程，随包提供 Vite 及原生编译器依赖。
+- [`packages/desktop-runtime/test/integration/plugin-react-app.test.ts`](../../../packages/desktop-runtime/test/integration/plugin-react-app.test.ts) 使用锁定的本地依赖 fixture，验证真实 TypeScript/Vite、发布 ASAR compiler、Electron 隔离页、重复快照后的草稿保留、项目依赖隔离、多文件/package/路由、worker 数据持久化、权限、缓存完整性和更新失败回滚。只编译安装场景与一次类型错误更新，不编译 OpenUI 文档展示页，也不为成功更新事务重复全量构建。
+- [`packages/desktop-runtime/test/adapters/plugin/file-plugin-app-updates.test.ts`](../../../packages/desktop-runtime/test/adapters/plugin/file-plugin-app-updates.test.ts) 在编译进程和 SDK 产物边界使用 fixture，保留真实 Bundle 信任校验、索引、磁盘缓存和更新事务，验证成功更新替换页面、清理旧缓存、保留用户数据，以及新产物准备后激活失败时的回滚与清理。
+- [`packages/renderer-ui/test/`](../../../packages/renderer-ui/test/) 在控件所属层验证弹窗/下拉交互与焦点恢复、Markdown 内容过滤和链接回调，不在应用安装集成测试中重复构建控件展示页。
+- [`packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts`](../../../packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts) 安装应用但工具链挂起/失败时的核心健康检查和耗时比较。
+- [`packages/desktop-runtime/test/adapters/plugin-app/project-service.test.ts`](../../../packages/desktop-runtime/test/adapters/plugin-app/project-service.test.ts) 构建队列取消、关闭时清理和环境变量边界。

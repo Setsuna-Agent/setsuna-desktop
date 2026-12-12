@@ -12,6 +12,8 @@ Electron main 是桌面可信边界。它负责应用生命周期、窗口、IPC
 | 数据目录不对，迁移或恢复中断 | [数据根](data-root.md)说明启动时怎样找到有效数据，以及何时可以清理旧根。 |
 | Renderer 调用超时或被拒，子进程重启 | [RuntimeHost 与 IPC](runtime-and-ipc.md)串起请求代理、sender 校验、凭据和关闭过程。 |
 | 某项本机功能失效 | [本机能力](native-capabilities.md)说明宿主提供的窗口、权限和文件服务。[Feature 组合](../../architecture/feature-composition.md)说明业务包怎么接入 main。 |
+| 选择屏幕、截图编辑或贴图窗口异常 | [截图生命周期](../screenshots.md#代码与进程边界) · [截图实现](../../../apps/desktop/main/src/screenshot/) |
+| 调试进程环境和启动失败 | [启动环境](../../development/environment.md) · [诊断日志](../../features/diagnostics.md) |
 
 ## `src/index.ts` 的职责
 

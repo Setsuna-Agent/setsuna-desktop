@@ -6,6 +6,11 @@
 | --- | --- |
 | 草稿、附件或当前模型不对 | [输入框状态](#composer-state) · [引用与附件](#mentions-与附件) |
 | 提交、取消或立即发送后状态不对 | [发送与队列动作](#turn-actions) · [运行时执行过程](../../core/runtime/agent-loop.md) |
+| 编辑旧消息、导出选中内容或撤销文件修改 | [历史编辑](#编辑历史消息) · [消息导出](#选择与导出消息) · [撤销与重做](#文件改动的撤销与重新应用) |
+| 取回排队内容、粘贴长文、调用截图 | [队列展示与取回](#队列展示与取回) · [粘贴](#长文本粘贴) · [截图与贴图](../screenshots.md) |
+| 历史翻页、查找或跳转到某条消息 | [历史分页](#历史分页与文件变更) · [在对话中查找](#在对话中查找) · [消息导航](#消息导航) |
+| 模型菜单、思考强度或上下文用量不对 | [模型与模式](#模型与思考强度) · [模型设置](settings-and-capabilities.md#provider-settings) |
+| 文件链接、代码块、图片或结构化内容异常 | [Markdown](#markdown) · [链接和图片](#链接和图片) · [OpenUI](#openui-展示块) |
 | 消息有重复、顺序异常或滚动位置跳动 | [消息与时间线](#message-display-与-timeline) · [流式显示与滚动](#streaming-与滚动) |
 | 模型在等审批，或工具结果展示异常 | [工具调用](#tool-runs) · [各功能提供的结果视图](#feature-tool-results-与-plugin-usage) |
 
@@ -38,6 +43,8 @@
 
 会话 owner 可通过 `ChatRouteAdapter` 的 `composerHeader` 向输入框上方注入操作内容，与发送队列共用现有容器；宿主只负责摆放。助理的 QQ 来源授权由 Assistants Feature 提供组件与操作逻辑，不依赖环境信息面板或消息正文。
 
+### 草稿与附件的生命周期
+
 Composer state 由 `useChatComposerSession` 和专用 hooks 管理。应用运行期间，文字草稿、Skill ID 及其未裁剪文本引用范围、已选文件/目录的完整 entry 与引用范围、`chatAttachmentStore` 按 thread / new-thread-slot 独立保留，切换会话、新建会话或切换页面不会清空原草稿。选择空工作区、首次创建 runtime thread 时转移同一份草稿；目标已有文字或附件（包括上传中）时恢复目标草稿，并将来源草稿保留在原位置。恢复编辑器时按已保存的引用与范围重建槽位，未选择的 `@` 搜索文字保留为可编辑文本；发送时再把 Skill 范围换算到裁剪后的文本。附件上传和发送结果仍归原 session，成功发送只清理已提交附件，失败保留文字、Skill 引用和附件以便重试。`useChatAttachments` 只订阅附件状态，输入框卸载不再删除会话持有的附件；显式丢弃草稿或会话状态 owner 卸载时回收未发送资源。队列取回后的内容也按普通草稿保留。
 
 主界面和全屏小窗共用发送状态。点「新对话」通常恢复目标项目的默认草稿。如果它的首条消息还在发送，应用会打开独立草稿，允许立即发送下一条需求。临时气泡先属于发起发送的草稿，确定目标线程后跟随该线程，并通过 `clientId` 与持久消息或排队输入对账。重新打开线程时，已删除或已进入更早分页的消息不会再以临时气泡出现在末尾。
@@ -63,11 +70,20 @@ Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 
 - Review turn。
 - Goal mode。
 
+### 选择与导出消息
+
 消息操作栏的导出入口复用删除的勾选交互，由 `useChatMessageSelection` 持有选择、`useChatMessageOperations` 编排提交与编辑互斥。删除仍联动整轮问答；导出默认只选点击的消息，可逐条增减或全选，在底部选择 Markdown、HTML 或 PNG。选择以回复末段的持久消息 ID 保持身份，加载更早分页不会丢失已选回复。导出从完整快照恢复所选回复的全部片段，按原对话顺序输出，不因省略提问而合并不同回复。
 
 选定格式后由 `useConversationExportPreview` 打开按需加载的预览弹窗，先生成真实临时文件，不先询问保存位置。准备与预览共用同一个弹窗实例，生成完成、失败或关闭预览都保留分享选择，可继续切换格式；关闭、切换会话和重复提交都有请求身份保护，迟到结果不能重新打开或覆盖新预览。`ConversationExportDialog` 组合内容预览、文件卡片与图标操作；图片沿用共享放大查看器，HTML 放在无脚本、无同源权限的 sandbox iframe，Markdown 使用共享阅读组件。`useConversationExportActions` 持有复制与另存为状态：PNG 复制图片，Markdown 复制源文本，HTML 复制富文本并提供 Markdown 纯文本回退。另存为只复制已生成文件，取消或失败保留预览；保存后文件卡片和打开/定位操作使用新路径。
 
-历史用户消息的编辑由 `conversation/messages/UserMessageEditor` 与 `useUserMessageEditor` 拥有临时草稿和上传资源，复用底部 Composer 的 `ChatPromptInput`、引用槽位、附件 tray、剪贴板和命令控制器。进入编辑时恢复消息中的应用/插件、Skill、文件、网页、对话引用及附件；`@` 继续选择引用，`/` 提供 Skill、插件和上传附件，`$` 直接筛选 Skill。提交把裁剪后的文字、Skill ID/范围与完整附件列表交给 regenerate；附件字段省略表示保留，空数组表示移除，允许仅附件消息。Runtime 先验证附件能力与归属，再更新消息、截断后续回复，`message.updated` 同步持久化附件变化。取消只回收未发送资源，提交期间离开页面的上传受发送租约保护；异步结果以当前对话身份隔离。
+### 编辑历史消息
+
+[UserMessageEditor](../../../apps/desktop/renderer/src/features/chat/conversation/messages/UserMessageEditor.tsx) 挂载 [InlineChatInput](../../../apps/desktop/renderer/src/features/chat/composer/inline/InlineChatInput.tsx)，由 [useInlineChatInput](../../../apps/desktop/renderer/src/features/chat/composer/inline/useInlineChatInput.ts) 管理临时草稿和上传资源。编辑器复用底部 Composer 的 `ChatPromptInput`、引用槽位、附件栏、剪贴板和命令控制器。
+
+1. 进入编辑时恢复消息中的应用、插件、Skill、文件、网页、对话引用及附件。`@` 继续选择引用，`/` 提供 Skill、插件和上传附件，`$` 直接筛选 Skill。
+2. 提交时把裁剪后的文字、Skill ID 和范围、完整附件列表交给重新生成操作。省略附件字段表示保留，空数组表示移除。允许仅含附件的消息。
+3. Runtime 先验证附件能力与归属，再更新消息、截断后续回复。`message.updated` 同步持久化附件变化。
+4. 取消只回收未发送资源。提交期间离开页面的上传受发送租约保护，异步结果按对话身份隔离。
 
 审查消息也使用这个编辑入口，保留原消息 ID 与审查类型。“审查模式”以灰色小字常显在气泡下方操作行的最右侧；时间与操作按钮由独立容器沿用悬停、焦点和操作反馈时的显示规则。重发由 runtime 恢复审查策略和专用模型，仍按只读审查执行；具体所有权见 [Review](../../features/desktop-workbench.md#review)。
 
@@ -99,7 +115,11 @@ Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 
 - `useQueuedTurnComposerEdit.ts`：把队列项取回到普通输入草稿，取回请求的 pending 状态由原 composer session 保留，切换后返回仍会阻止重复取回和提交；请求结束后释放。
 - `useChatComposerHistory.ts`：光标折叠在首行开头时，用上下箭头遍历当前对话已加载的用户提问；消息来自 `ChatWorkspace` 合并后的分页历史，按消息 ID 保持浏览位置，分页新增的旧提问可继续向上取回。向下越过最新提问时恢复原草稿及结构化引用。输入法、修饰键和命令菜单保留原有键盘行为。
 
+### 长文本粘贴
+
 粘贴超过 10,000 个 UTF-16 字符的文本时，`useChatComposerClipboard` 将原文转换为 UTF-8 TXT 附件，沿用附件准备、发送和清理流程；附件已满或当前模式不允许附件时保留为内联文本。普通文本、结构化引用粘贴和 Shift+Enter 换行后，按未替换的后缀重新定位插入结束点，再同步引用标签，避免 Chromium 把光标留在末尾换行前或被标签更新影响。`useComposerCaretScroll` 在编辑器更新后按实际光标位置滚动输入框；末尾空行直接使用滚动范围，中间空行用相邻字符测量行位置，不改变外层对话的滚动位置。
+
+### 队列展示与取回
 
 输入框上方的 `chat-composer-stack` 统一承载状态贡献和 `ChatSendQueue`：目标状态与单条、多条队列共享一张向内收窄的卡片，底部留白与输入框重叠，呈现从后方露出的层次。状态贡献只绘制行内容，不再持有独立边框、阴影和外部间距；目标在队列上方，队列限高后内部滚动。两者都无内容时容器不占空间，主对话、侧边对话与概览偏移共用这套布局。
 
@@ -111,9 +131,13 @@ Renderer Slot 的实例身份沿用这套 session 语义：Conversation/Details 
 
 取回请求的迟到响应仍写入发起操作的 composer session，包括 Goal 发送类型，不覆盖切换后的对话草稿。取回时完整替换编辑器引用槽位，即使新旧文本相同也不会沿用旧 Skill 身份。Command controller 只拥有输入菜单交互，不负责发送、附件、Goal 或队列取回事务。Mention 菜单优先于强制打开的 slash 菜单；dismiss 只绑定当前 draft。Project entry 搜索切换 query 或关闭菜单时会取消旧请求的写回。
 
+### 引用与命令菜单
+
 新建对话、底部和侧边对话输入框的 `@`、`/`、`$` 候选保留输入框上方的等宽菜单。只有对话内消息编辑使用共享 `AnchoredPopover` 挂到浮层容器，贴近光标展示窄菜单，空间不足时自动翻转和避让视口边缘。光标定位仅在消息编辑菜单打开时跟随选区、滚动和布局变化，保留编辑器焦点与原生撤销记录。菜单样式统一放在 `styles/chat-command-menu.css`，紧凑样式限定在 `.chat-command-popover` 内；窄菜单名称按内容占宽，说明与路径截断，来源放在行尾，只有一种分类时省略分类标题。`@` 的完整路径仍可悬停查看。
 
 裸 `/` 菜单同时保留 quick actions 和最多 8 个 enabled、未选择的 Skill slot；quick action 数量不占用 Skill 的显示额度。`$` 复用该菜单的焦点、关闭和键盘导航，仅提供 Skill；后续输入按名称、ID 和描述筛选，Enter/Tab 或点击将光标处的命令替换为 Skill 引用并保留周围文字。两种入口共用 Skill 过滤和引用插入逻辑。
+
+### 模型与思考强度
 
 模型选择器的按钮同时显示当前模型和思考强度。上下文用量由独立的 `ChatContextUsageIndicator` 展示在模型按钮左侧，悬停查看用量详情，压缩期间显示加载状态。一级菜单直接选择该模型支持的思考档位（或开启/关闭），底部“模型”进入带搜索和独立滚动的二级列表。列表按配置的厂商分组，搜索后仅保留有匹配项的分组；模型行仅显示图标和模型名，完整名称、模型 ID、服务商、上下文窗口、最大输出与能力放在行悬停详情中。选模型后保持菜单打开，便于接着调整思考强度。模型选择和思考偏好仍由原 controller 持有，思考偏好按模型保存，不支持思考的模型不显示思考选项。
 
@@ -132,9 +156,9 @@ Runtime 一轮可能包含：
 - 多次 tool call 和 tool result。
 - Steer user message。
 - Context compaction / review marker。
+- Feature 持久化的工具结果和插件使用记录。
 
 压缩提示的产品边界：压缩中和压缩完成都在正文流中显示为前置 icon 的紧凑状态行；首条助手消息出现前、正文内部和独立压缩记录使用同一展示，不使用横跨正文的时间线分隔线。
-- Feature-owned persistent tool result / Plugin use。
 
 因此 UI 不能假设“一轮等于一条 assistant message”。
 
@@ -192,7 +216,11 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 
 向上分页只响应传到消息区的滚动手势。内层滚动区仍可向上滚动，或通过 `overscroll-behavior` 阻止滚动传递时，手势留在内层。
 
+### 环境概览
+
 环境信息默认按聊天区可用空间自动显示或收起：卡片能与正文并排时显示，必要时平移正文保留间距；空间不足时收起，宽度恢复后重新显示。顶栏按钮与快捷键在新对话和已有对话中均可手动显示或隐藏完整卡片。未发送的新对话复用所选项目的环境与快捷操作，不为打开面板创建对话；用量、PR、后台服务和协作信息只在真实对话创建后挂载。空白页与正文通过节点回调绑定尺寸监听，正文挂载或替换后重新观察；窗口变化和面板拖动都会触发测量，以 CSS 像素计算正文与卡片之间的留白和偏移，避免页面缩放影响阈值。
+
+### 消息导航
 
 消息导航参考 [beUI Message Scroller](https://beui.dev/components/agents/message-scroller)，放在聊天区左侧，避开右侧环境信息面板。`ChatMessageRail` 展示当前已渲染消息的刻度和向右展开的悬停/键盘焦点预览；阅读位置显示为一段连续的主题色刻度，按视口边界在消息间插值，边缘深浅随滚动平滑变化，长回复也保留至少三个刻度宽的标记（消息不足三条时覆盖现有刻度）。默认刻度等长，仅 hover 时展开长度层次；点击历史刻度定位消息，点击最后一条回到底部并恢复跟随。`chatMessageNavigation` 从 transcript 数据生成摘要，`useChatMessageRail` 按稳定的 `data-message-id` 测量位置并换算页面缩放，不随每个文本 delta 重建观察器。
 
@@ -292,6 +320,8 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 正文呈现参考 [beUI Streaming Response](https://beui.dev/components/agents/streaming-response)：`useSmoothedStreamingContent` 使用持续的 `requestAnimationFrame` 按约 110 个字素/秒累计内容，网络突发积压时提高推进速度。文本提交间隔至少 50 ms，并通过 React transition 让用户交互优先，避免长列表、代码和引用区域逐帧重解析。新的 delta 只更新目标文本，不重启正在运行的帧循环。普通文本节点直接更新，不再给每个词添加模糊、位移或延迟动画；历史内容、终态、正文改写和减少动态效果偏好直接显示原文。流式容器通过 `aria-busy` 标记状态，已有 Markdown 块和未变化的工具运行区域继续复用。`pnpm benchmark:streaming-markdown` 用合成长思考和实际输出 hook 测量提交次数及解析/渲染耗时，不启动浏览器。
 
+### 链接和图片
+
 `MarkdownNavigationProvider` 统一导航，`WorkspaceFileLink` 走 workspace 能力，不能让 Markdown 任意调用 `window.open` 或本地 shell。
 
 `MarkdownImage` 将已确认存在的工作区图片交给 main 的文件预览桥，使用受控 URL 内嵌展示并支持点击放大。`useWorkspaceImageSources` 为每个图片消费者增量维护文件订阅和预览注册：追加或重排图片复用已有及进行中的请求，移除路径、文件删除、工作区切换或卸载时释放不再使用的注册；迟到的 IPC 注册也会立即释放。链接标签内的图片保持普通图片，点击只执行外层导航，不创建预览弹窗。本地图片在缩略图和放大预览中均沿用文件右键动作；附件图库的预览菜单携带当前图片的操作，切换图片后保存、复制和显示文件夹的目标随之切换。HTTP(S) 图片直接使用无 referrer 的图片请求，失败时保留替代文本。
@@ -326,6 +356,8 @@ HTML 对话导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 
 
 ## Mentions 与附件
 
+截图附件从[目标输入框](../../../apps/desktop/renderer/src/features/chat/composer/editor/chatScreenshotTarget.ts)定位草稿，再经主进程独立窗口完成截取和标注。取消、保存、复制或贴图都不会添加附件。[截图与贴图的跨进程流程](../screenshots.md#代码与进程边界)
+
 - Workspace mention 使用明确 parser，不从渲染后的 Markdown 反推。
 - `@` 同时提供当前会话打开的浏览器标签页，通过 Browser contract 序列化稳定 ID、标题和网址；候选、输入槽位和历史消息共用该引用格式。
 - 侧栏会话可拖入输入框。runtime 只在采样时解析模型历史中用户显式输入的会话引用，经 `ThreadStore.listMessages` 按需读取最近记录，最多解析最近引用的五个会话并限制正文总量。引用作为外部资料参与上下文预算，不复制思考、工具结果、model-only 消息或附件，也不递归展开其中的引用；会话删除或读取失败会标记不可用。需要补读时使用独立的内置 `read_thread` 工具分页读取历史，并按需包含工具输出，不依赖内置应用构建器插件。
@@ -342,7 +374,9 @@ HTML 对话导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 
 
 `RuntimeToolRuns` 通过 renderer Feature catalog 解析持久 tool data，并把工具名作为来源上下文传入 catalog。Artifact 的 `artifact.file@1` codec、旧数据 decoder、来源约束、稳定文件 identity、文案、样式和卡片由 `packages/features/artifact/src/renderer` 拥有，并声明为 `assistant-tail`：轮次完成前只保留普通工具历史，完成后把成品卡片放到最终回答之后；同一工作区路径重复发布时只保留最新卡片。Chat 只提供通用 result slot、去重编排、错误边界和布局，不解释 Artifact payload。
 
-`packages/features/ui-card` 注册 `plugin.ui-card@1` assistant-timeline result，并额外要求 `RuntimeToolRun.plugin` 来源；没有经过 runtime 盖章的普通工具数据不会匹配。Chat 从持久化 assistant segment 与 tool run 重建 `text → card → text` 顺序：同一工具调用前已经输出的正文保持可见，卡片占据真实工具位置，后续 assistant segment 继续排在卡片之后。这个顺序不依赖临时 React state，SSE 重连和历史消息加载都会得到相同结果。HTML/CSS/JS 只进入该 Feature 的 独立 web origin 页面，外层标题和 Plugin 来源由宿主持有，Chat 本身不执行或解释卡片源码。
+[UI Card](../../../packages/features/ui-card/src/renderer/) 在助手消息时间线上注册 `plugin.ui-card@1` 结果视图，要求 `RuntimeToolRun.plugin` 带有经 runtime 确认的来源，普通工具数据无法触发。Chat 从持久化的助手消息片段和工具调用重建 `正文 → 卡片 → 正文` 的顺序。卡片占据实际调用位置，先前输出的正文保持可见，后续消息片段排在卡片之后。
+
+SSE 重连和历史加载都从持久记录还原顺序。HTML、CSS 和 JavaScript 只进入独立 origin 的页面，外层标题与插件来源由宿主显示。Chat 不执行卡片源码。[卡片清单与返回值](../../extensions/plugins/bundles.md#对话-htmlcssjs-卡片)
 
 `plugin-usage/` 继续从 runtime thread/tool data 投影 Plugin Skill、MCP、Hook 和 resource 的使用归因；这与 Artifact 成品协议没有共享业务 owner，因此不再放在同一目录。
 
