@@ -19,10 +19,11 @@ app.disableHardwareAcceleration(); app.dock?.hide();
 BrowserWindow.prototype.show = () => undefined;
 BrowserWindow.prototype.showInactive = () => undefined;
 
-async function until(read: () => Promise<boolean> | boolean, label: string) {
+async function until<T>(read: () => Promise<T> | T, label: string): Promise<NonNullable<T>> {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
-    if (await read()) return;
+    const value = await read();
+    if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   throw new Error(`Timed out: ${label}`);
@@ -76,6 +77,7 @@ async function main() {
   await app.whenReady();
   const server = http.createServer((request, response) => {
     if (request.url === '/sidebar-form') {
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
       let body = '';
       request.on('data', chunk => { body += chunk; });
       request.on('end', () => response.end(`${request.method} ${body}`));
@@ -85,16 +87,19 @@ async function main() {
       <select aria-label="Pick one" onchange="document.body.dataset.changed=this.value"><option>original</option>
         <optgroup disabled><option>blocked</option><option value="wrong">Duplicate</option></optgroup>
         <option value="enabled">Duplicate</option></select>` : '';
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(`<!doctype html><title>Local extension fixture</title>${link}`);
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); assert(address && typeof address !== 'string');
   const url = `http://127.0.0.1:${address.port}/`;
   const browser = session.fromPartition(DESKTOP_BROWSER_PARTITION);
-  const owner = new BrowserWindow({ show: false, webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true,
-    preload: path.join(directory, 'browser.cjs') } });
-  const otherOwner = new BrowserWindow({ show: false, webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true,
-    preload: path.join(directory, 'browser.cjs') } });
+  // The two hidden test windows stand in for visible desktop hosts. Keep their guests laid out and rendering.
+  const webPreferences = { webviewTag: true, sandbox: true, contextIsolation: true, backgroundThrottling: false,
+    preload: path.join(directory, 'browser.cjs') };
+  const owner = new BrowserWindow({ show: false, webPreferences });
+  const otherOwner = new BrowserWindow({ show: false, webPreferences });
+  const panelStyle = '<style>webview { position: fixed; inset: 0; width: 100vw; height: 100vh; }</style>';
   let trackWindow!: (window: BrowserWindow) => () => void;
   let extensions!: BrowserExtensionService;
   const start = BrowserExtensionService.prototype.start;
@@ -168,11 +173,11 @@ async function main() {
     const list = await tools.runTool('browser_extensions', {}, context);
     assert.deepEqual((list.data as { extensions: { id: string }[] }).extensions.map(({ id }) => id).sort(), [ids.v2, ids.v3].sort());
     const attached = new Promise<Electron.WebContents>(resolve => owner.webContents.once('did-attach-webview', (_event, contents) => resolve(contents)));
-    await owner.loadURL(`data:text/html,<webview partition="${DESKTOP_BROWSER_PARTITION}" src="${url}"></webview>`);
+    await owner.loadURL(`data:text/html,${panelStyle}<webview partition="${DESKTOP_BROWSER_PARTITION}" src="${url}"></webview>`);
     const guest = await attached;
     await until(() => guest.executeJavaScript('document.documentElement.dataset.localV2 === "yes" && document.documentElement.dataset.localV3 === "yes"'), 'native MV2 and MV3 content scripts');
     assert.equal(await owner.webContents.executeJavaScript('navigationFixture.setActiveTab("first", "first-thread")'), true);
-    await otherOwner.loadURL('data:text/html,<body>Other desktop</body>');
+    await otherOwner.loadURL(`data:text/html,${panelStyle}<body>Other desktop</body>`);
     await otherOwner.webContents.executeJavaScript('navigationFixture.setActiveTab(null, "other-thread")');
     assert.equal(await owner.webContents.executeJavaScript(`navigationFixture.registerTab('first', ${guest.id}, 'tab', 'first-thread')`), true);
     const background = await backgroundFor(ids.v2);
@@ -392,11 +397,14 @@ async function main() {
       await extensionPanel.executeJavaScript(`const form = document.createElement('form');
         form.action = ${JSON.stringify(url + 'sidebar-form')}; form.method = 'POST'; form.target = '_blank';
         form.innerHTML = '<input name="source" value="sidebar">'; document.body.append(form); form.submit();`, true);
-      await until(() => owner.webContents.executeJavaScript(`document.getElementById('app-home')?.dataset.registered === 'true'
-        && document.getElementById('app-home').getURL() === ${JSON.stringify(url + 'sidebar-form')}`),
-        'a webpage app homepage navigates its own native guest');
-      assert.equal(await owner.webContents.executeJavaScript(`document.getElementById('app-home').executeJavaScript('document.body.innerText')`),
-        'POST source=sidebar');
+      const homeGuestId = await until<number | null>(() => owner.webContents.executeJavaScript(`(() => {
+        const view = document.getElementById('app-home');
+        return view?.dataset.registered === 'true' ? view.getWebContentsId() : null;
+      })()`), 'the webpage app registers its own native guest');
+      const homeGuest = webContents.fromId(homeGuestId);
+      assert(homeGuest);
+      await until(() => homeGuest.getURL() === url + 'sidebar-form' && !homeGuest.isLoadingMainFrame(), 'the sidebar POST loads in the homepage guest');
+      assert.equal(await homeGuest.executeJavaScript('document.body.innerText'), 'POST source=sidebar');
       const hiddenUrl = `${url}hidden-extension-popup`;
       await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("other-thread")');
       await owner.webContents.executeJavaScript(`navigationFixture.setExtensionPanelOpener(${extensionPanel.id}, null)`);
@@ -417,13 +425,15 @@ async function main() {
       await owner.webContents.executeJavaScript('navigationFixture.setActiveThread("first-thread")');
       const opened = (await tools.runTool('open_browser', { url: `${url}delayed` }, otherContext)).data as { tabId: string };
       await tools.runTool('browser_navigate', { url: `${url}next` }, otherContext);
-      const page = (await tools.runTool('browser_snapshot', {}, otherContext)).data as { tabId: string; url: string; elements: { role: string; ref: string }[] };
-      assert.equal(page.tabId, opened.tabId);
-      assert.equal(page.url, `${url}next`);
-      const link = page.elements.find(element => element.role === 'link');
-      assert(link);
-      const select = page.elements.find(element => element.role === 'combobox');
-      assert(select);
+      // A committed navigation can precede the guest's first layout. Both refs must come from the same snapshot.
+      const { link, select } = await until(async () => {
+        const page = (await tools.runTool('browser_snapshot', {}, otherContext)).data as { tabId: string; url: string; elements: { role: string; ref: string }[] };
+        assert.equal(page.tabId, opened.tabId);
+        assert.equal(page.url, `${url}next`);
+        const link = page.elements.find(element => element.role === 'link');
+        const select = page.elements.find(element => element.role === 'combobox');
+        return link && select ? { link, select } : undefined;
+      }, 'the navigated page exposes its link and combobox');
       const readChoice = () => owner.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(opened.tabId)})
         .executeJavaScript("([document.querySelector('select').value, document.body.dataset.changed ?? null])")`);
       await assert.rejects(tools.runTool('browser_type', { ref: select.ref, text: 'blocked' }, otherContext), /No matching browser select option/);
