@@ -5,10 +5,11 @@ runtime 是应用在本机启动的服务。发送消息、调模型和工具、
 | 想查的问题 | 先看 |
 | --- | --- |
 | 请求有没有到达本地服务，启动时恢复了什么？ | [服务入口与请求处理](server.md) |
+| 怎样查询后端能力、分页读事件和工具输出，或处理设置冲突？ | [宿主 API 与分页](runtime-api.md) · [传输契约](../contracts/transport-and-data.md) |
 | 为什么这轮在等待、排队或重复调用模型？ | [一轮 Agent 对话怎样执行](agent-loop.md) |
 | 模型收到哪些历史，工具以哪个目录为基准？ | [上下文与工作目录](context-and-environment.md) |
 | 工具怎样选择、申请审批、返回结果？ | [工具宿主](tools-and-capabilities.md) |
-| 应用重开后，消息和附件从哪里恢复？ | [本地存储](storage.md) |
+| 应用重开后，消息、附件和工具输出从哪里恢复？ | [存储布局](storage.md#数据布局) · [版本与恢复](storage.md#数据库版本与恢复顺序) · [工具输出](storage.md#工具输出) |
 | 要替换模型或存储实现，该接哪一层？ | [运行时接口与适配器](ports-and-adapters.md) · [模型供应商](../../features/model-provider.md) |
 
 ## 组装关系
@@ -38,6 +39,8 @@ Factory 为本次 runtime 创建存储、事件总线、工具宿主和 Agent lo
 - 跨线程运行活动 snapshot。
 - Thread SSE 以线程序号续接持久事件 `StoredThreadEvent`，其中包括 Core 事件、Feature 事件封套及可读的历史事件。main/preload 通过 `RuntimeEventBatch` 向界面转发。[传输契约](../contracts/transport-and-data.md#thread-sse)
 - Debug trace 增量 REST。
+
+已信任的插件和应用通过宿主请求接口访问后端。要读取历史事件，使用[分页接口](runtime-api.md#分页读取线程事件)，桌面聊天界面的实时订阅仍走 Thread SSE。
 
 ### SWE app-server
 

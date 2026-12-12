@@ -29,6 +29,12 @@ Windows 自定义标题栏的双击等动作由原生窗口处理。最大化、
 
 测试位于 `apps/desktop/main/test/unit/window/`。
 
+## 截图和贴图窗口
+
+[桌面 IPC](../../../apps/desktop/main/src/ipc/desktop-ipc.ts)收到 `desktop.captureScreenshot(hideWindow)` 后校验调用方，再按需加载[截图模块](../../../apps/desktop/main/src/screenshot/)。主进程负责跨窗口互斥、隐藏和恢复发起窗口、显示器变化时取消、释放快捷键，以及区分附件、复制、保存与贴图结果。选区和编辑器只加载[专用 preload](../../../apps/desktop/preload/src/screenshot-editor.ts)。
+
+修改坐标或图像处理时，分别核对 Windows 物理像素和 macOS 显示器匹配。按钮和草稿归属从[截图全链路](../screenshots.md#代码与进程边界)查。网页截图由[内置浏览器](../../features/browser.md#favicon截图和设备模拟)负责。
+
 ## Review
 
 宿主向 [Review](../../features/desktop-workbench.md#review) 注入主 renderer 的 sender 校验、已认证的文件预览 registry，以及调用默认模型的 RuntimeHost adapter。Review 在 main 将 workspace 解析为 Git root，接受相对于 Git root 的文件路径，拒绝绝对路径与越界路径。Git 参数按数组传入，丢弃未跟踪文件仅对普通文件生效。[Main 组装入口](../../../apps/desktop/main/src/composition/builtin-main-features.ts)

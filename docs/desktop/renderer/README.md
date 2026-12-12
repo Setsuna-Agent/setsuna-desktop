@@ -1,8 +1,14 @@
 # React renderer
 
-源码目录：`apps/desktop/renderer/`
+[桌面工作台](../../../apps/desktop/renderer/src/)通过宿主桥和受控客户端访问本机能力，不直接访问 Node、Electron、runtime 端口、模型供应商或文件系统。表中的 `src/` 相对 `apps/desktop/renderer/`，`packages/` 相对仓库根。
 
-Renderer 是桌面工作台 UI。它只依赖共享 contracts 和 preload 暴露的 `window.setsunaDesktop`，不直接访问 Node、Electron、runtime 端口、provider 或文件系统。
+| 要排查的场景 | 直接定位 |
+| --- | --- |
+| 工作台启动、切换项目或恢复旧窗口 | [应用入口](app-and-runtime-state.md#应用入口) · [导航与工作位置](app-and-runtime-state.md#工作位置与导航历史) · [当前线程](app-and-runtime-state.md#useruntimethreadstatets) |
+| 输入框、队列、历史消息、长回复 | [草稿](chat.md#草稿与附件的生命周期) · [队列](chat.md#队列展示与取回) · [编辑与重新生成](chat.md#编辑历史消息) · [历史分页](chat.md#历史分页与文件变更) |
+| 在多个面板中打开、搜索和修改文件 | [标签恢复](workspace-and-debug.md#标签打开恢复与快捷键) · [预览](workspace-and-debug.md#文件树搜索与预览) · [编辑与外部修改](workspace-and-debug.md#编辑外部修改与文件操作) |
+| 查看 Git、终端、浏览器与调试数据 | [Review](workspace-and-debug.md#review) · [终端](workspace-and-debug.md#终端标签与底栏) · [浏览器](workspace-and-debug.md#内置浏览器) · [事件与追踪](workspace-and-debug.md#e-与-d) |
+| 接入设置与扩展 | [设置分区](settings-and-capabilities.md#sections) · [访问模式](settings-and-capabilities.md#访问模式与审批审查) · [能力管理](settings-and-capabilities.md#capabilities) |
 
 ## 目录结构
 
@@ -14,7 +20,7 @@ Renderer 是桌面工作台 UI。它只依赖共享 contracts 和 preload 暴露
 | `src/composition/` | 唯一 Renderer Feature composition root、内置 Renderer Plugin 与 host capability 投影 | [Feature Composition](../../architecture/feature-composition.md) |
 | `src/kernel/renderer-plugins/` | Slot registry、transaction、selection、layout preference、outlet 与 inspection | [Renderer Plugin Runtime](../../designs/current/renderer-plugin-runtime.md) |
 | `src/kernel/declarative-plugin-ui/` | 普通 Plugin host tree 与 sandbox page 到白名单 Slot 的安全 gateway | [Plugin Bundles](../../extensions/plugins/bundles.md) |
-| `src/kernel/sandboxed-plugin-ui/` | 独立页面与对话卡片共用的 独立 web origin 页面宿主 | [Plugin Bundles](../../extensions/plugins/bundles.md) |
+| `src/kernel/sandboxed-plugin-ui/` | 独立页面与对话卡片共用的独立 origin 页面宿主 | [Plugin Bundles](../../extensions/plugins/bundles.md) |
 | `packages/features/ui-card/src/renderer/` | 校验 Plugin 来源并展示 typed card result，沙箱组件由宿主注入 | [UI Card](../../features/tools-and-content.md#ui-card) |
 | `packages/features/review/src/renderer/` | Review panel、Git 控件、状态、文案与样式 | [Workspace 与 debug](workspace-and-debug.md) |
 | `packages/features/conversation-debug/src/renderer/` | 事件/trace 图、列表、inspector 与 Feature settings | [Workspace 与 debug](workspace-and-debug.md) |
@@ -25,47 +31,36 @@ Renderer 是桌面工作台 UI。它只依赖共享 contracts 和 preload 暴露
 | `packages/features/usage/src/renderer/` | Usage 设置、会话投影、状态服务与样式 | [Settings 与 capabilities](settings-and-capabilities.md) |
 | `src/features/capabilities/` | Plugin/MCP/Skill 的宿主 presentation 与 Hook view adapter | [Settings 与 capabilities](settings-and-capabilities.md) |
 | `src/services/runtime-client/` | 类型化 client、snapshot + SSE 状态 | [App 与 runtime 状态](app-and-runtime-state.md) |
+| [`src/screenshot/`](../../../apps/desktop/renderer/src/screenshot/) | 独立选区、标注与贴图页面 | [截图与贴图](../screenshots.md) |
 | `src/shared/` | UI primitive、i18n、偏好、branding、通用 helper | [Shared UI 与样式](shared-ui-and-styles.md) |
 | `apps/desktop/renderer/test/unit/` | 镜像 `src/` 的单元/组件测试 | [测试与验证](../../development/testing.md) |
 
 ## 顶层数据流
 
-```text
-window.setsunaDesktop
-        ├→ createDesktopRuntimeClient → useRuntimeClientState
-        │                              ├→ useRuntimeConfigState
-        │                              └→ useRuntimeThreadState
-        └→ Renderer Feature composition
-               ├→ Feature-owned services
-               └→ scope-bound UI registration
-                          ↓
-                  Renderer Plugin Runtime
-                  ├→ immutable Slot snapshot
-                  └→ RendererKernelProvider
-        ↓
-useDesktopAppController
-        ↓
-AppReadyLayout
-        ↓
-owned Slot outlets / feature components
-```
+1. [启动入口](../../../apps/desktop/renderer/src/main.tsx)等待桌面桥就绪。Renderer Feature 组装提供业务服务，按作用域注册界面贡献。`RendererKernelProvider` 向组件提供插槽快照。
+2. 通过数据目录检查后，[应用控制器](../../../apps/desktop/renderer/src/app/controller/useDesktopAppController.ts)组合导航、工作区、聊天与业务服务。`createDesktopRuntimeClient` 封装桌面桥，`useRuntimeClientState` 组织配置与当前线程状态。
+3. [工作台布局](../../../apps/desktop/renderer/src/app/layout/AppReadyLayout.tsx)把状态和动作交给具体插槽，业务组件按契约渲染。状态更新后，订阅相关数据的区域重新绘制。
 
-Runtime state、导航状态、feature 临时状态分开持有：
+### 状态归属
 
-- Runtime bootstrap 与跨域刷新：`useRuntimeClientState`。
-- Current thread、SSE sequence 与 active turn：`useRuntimeThreadState`。
-- 当前 view、project/thread 切换：`useDesktopNavigation`。
-- Desktop shell 与 feature 组合：`useDesktopAppController`。
-- Workspace panel/session：`features/workspace/hooks/`。
-- Chat composer 与 turn action：`features/chat/hooks/`。
-- Theme/appearance：`shared/preferences/`。
-- 纵向 Feature 的设置与管理状态：对应 `packages/features/*/renderer` contribution；例如 Memory 不进入全局 runtime facade。
+按状态的生命周期查找维护它的模块。
+
+| 状态 | 维护位置 |
+| --- | --- |
+| 初始化、配置和跨域刷新 | [useRuntimeClientState](../../../apps/desktop/renderer/src/services/runtime-client/useRuntimeClientState.ts) |
+| 当前对话、SSE 序号与活动轮次 | [useRuntimeThreadState](../../../apps/desktop/renderer/src/services/runtime-client/useRuntimeThreadState.ts) |
+| 当前页面、项目和对话的切换 | [useDesktopNavigation](../../../apps/desktop/renderer/src/app/controller/useDesktopNavigation.ts) |
+| 外层工作台与各功能组合 | [useDesktopAppController](../../../apps/desktop/renderer/src/app/controller/useDesktopAppController.ts) |
+| 工作区面板与会话 | [工作区 hooks](../../../apps/desktop/renderer/src/features/workspace/hooks/) |
+| 聊天输入与轮次操作 | [聊天 hooks](../../../apps/desktop/renderer/src/features/chat/hooks/) |
+| 外观和主题 | [本地偏好](../../../apps/desktop/renderer/src/shared/preferences/) |
+| 独立业务功能的设置与管理 | 由对应 `packages/features/*/src/renderer/` 模块持有。例如[记忆](../../../packages/features/memory/src/renderer/)自行管理业务状态。 |
 
 不要把所有状态重新汇总到 `App.tsx`，也不要让展示组件直接调用 runtime。
 
 ## 路由不是 URL Router
 
-桌面工作台的主要 view 由 app controller 和 layout 选择，而不是依赖浏览器 URL：
+工作台主要视图由应用控制器和布局选择。常见入口包括以下几类。
 
 - Chat / new task。
 - Settings。
@@ -85,7 +80,7 @@ Runtime state、导航状态、feature 临时状态分开持有：
 - `hooks/` 持有异步交互与跨组件状态。
 - 纯 `.ts` helper 负责 projection、format、parser、model。
 - `styles/` 有稳定入口。
-- 测试位于镜像 `apps/desktop/renderer/test/unit/features/<feature>/`。
+- 宿主功能测试在 `apps/desktop/renderer/test/unit/features/<feature>/`，独立 Feature 的测试跟随本包的 `test/` 目录。
 
 只有多个 feature 都需要且无业务归属的代码才进入 `shared/`。Runtime client 属于跨 feature service，不属于 shared。
 

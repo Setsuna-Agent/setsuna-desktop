@@ -1,18 +1,24 @@
 # Runtime 存储
 
-源码目录：`packages/desktop-runtime/src/adapters/store/`
+[存储适配器](../../../packages/desktop-runtime/src/adapters/store/)按数据用途拆分。线程的持久事件是重建对话的依据。其他存储负责配置、资源或独立业务记录，不能绕过事件直接修改对话快照。
 
-Runtime 把不同数据域分开持久化，使迁移、恢复和排障可以按领域进行。Thread event log 是线程状态真源，其他 store 不应暗中修改 thread snapshot。
+| 遇到的问题 | 从哪里查 |
+| --- | --- |
+| 找不到原来的数据，或迁移中断 | [数据根选择](../../architecture/data-and-security.md#数据根) · [迁移恢复](../../desktop/main/data-root.md#pending-与崩溃恢复) |
+| 重启后对话缺失、重复或不能打开 | [数据库版本](#数据库版本与恢复顺序) · [检查点与事件尾](#append) · [启动读取范围](#启动时需要读取哪些数据) · [旧 JSON](#legacy-json-import) |
+| 模型设置、MCP 凭据与插件设置存在哪里 | [配置与凭据](#config-与-secrets) · [MCP](#mcp) · [插件](#skill-与-plugin) |
+| 文件、生成图片、工具结果的保留期 | [附件](#attachments) · [生成图片](#generated-images) · [工具输出](#工具输出) |
+| 要查用量、模型请求耗时或某条调试记录 | [用量](#usage) · [模型耗时日志](#模型耗时日志) · [临时追踪](#debug-trace) |
 
 ## 数据布局
 
-`runtime-factory.ts` 把选定 data root 的 `runtime/` 作为 store 根。主要数据域如下，按首次使用创建，并非完整文件清单：
+[Runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts)把所选数据根下的 `runtime/` 作为存储目录。下面列出常见文件和目录。部分内容只在首次使用时创建。
 
 ```text
 runtime/
 ├── config.json
 ├── secrets.json
-├── features/                # Feature settings documents
+├── features/                # Feature 设置、业务状态和缓存
 ├── secrets/                 # versioned Feature secrets
 ├── projects.json
 ├── mcp.json
@@ -22,10 +28,15 @@ runtime/
 ├── plugin-skill-overrides/
 ├── plugins/
 ├── plugin-repositories/     # marketplace cache
+├── plugin-app-projects/     # React 应用的项目副本与编译缓存
 ├── attachments/
 ├── generated-images/
+├── tool-results/            # 超长工具输出的索引与文件
+├── tool-approvals.json
+├── rules/default.rules
 ├── pc-local-policies/
 ├── memories/
+├── logs/model-latency.jsonl
 ├── usage.jsonl
 ├── threads.sqlite
 ├── threads/                 # legacy import source
@@ -34,7 +45,9 @@ runtime/
 └── temporary-workspace/
 ```
 
-准确受管文件名以 `storage-file-name.ts`、各 store 和 main data-root manifest 为准。
+`features/` 下还包括独立业务文件。例如[助理状态](../../../packages/features/assistants/src/runtime/state-store.ts)在 `features/assistants/state.json`，[自动化任务](../../../packages/features/automation/src/runtime/store.ts)在 `features/automation/tasks.json`，[设计字体](../../../packages/features/design/src/runtime/design-font-store.ts)在 `features/design/fonts/`，[模型目录缓存](../../../packages/features/model-provider/src/runtime/feature.ts)在 `features/model-provider/catalog-cache/`。这些文件各有自己的读写与恢复路径。
+
+需要判断迁移是否检验或重写某个文件时，查[迁移清单](../../../apps/desktop/main/src/data-root/manifest.ts)和[路径重写规则](../../../apps/desktop/main/src/data-root/relocate.ts)。手工移动单个 JSON 文件可能破坏索引、关联资源和凭据版本之间的对应关系。
 
 ## JSON 基础
 
@@ -61,7 +74,7 @@ Store 自己负责 schema normalize，不能把任意 parsed object 直接当 co
 
 ### `file-config-store.ts`
 
-负责：
+[配置存储](../../../packages/desktop-runtime/src/adapters/store/file-config-store.ts)当前写入的 `schemaVersion` 为 7。旧配置按原版本依次处理网络访问、访问模式、供应商代理路由、审批审查与请求批准语义的变化。它负责以下内容。
 
 - Config defaults/normalize/save。
 - Provider、models、task models。
@@ -76,40 +89,33 @@ Input 中未提供 key 表示不覆盖；不能把 UI 空输入误解释为删�
 
 ### Feature settings 与 secret revisions
 
-`packages/desktop-runtime/src/features/settings/file-feature-settings-registry.ts` 将文档写入 `features/<feature-id>/settings/<document-id>.json`，记录 schema version、revision 和 secret revision 引用。配置的校验、迁移及 portable 属性由所属 Feature 声明，Core config store 只保留兼容迁移所需字段。
+[设置注册表](../../../packages/desktop-runtime/src/features/settings/file-feature-settings-registry.ts)将文档写入 `features/<feature-id>/settings/<document-id>.json`，记录 schema version、revision 和 secret revision 引用。配置的校验、迁移及 portable 属性由所属 Feature 声明，Core config store 只保留兼容迁移所需字段。
 
-`versioned-file-secret-store.ts` 将敏感字段分离到 `secrets/<feature-id>/<document-id>/` 下的版本文件，使用 `0600` 权限和 staged/finalize/recover 流程。它同样是本机 JSON 存储，不等同于 main 的 `safeStorage` vault；公开 settings 投影只包含脱敏信息。
+[版本化凭据存储](../../../packages/desktop-runtime/src/features/settings/versioned-file-secret-store.ts)将敏感字段分离到 `secrets/<feature-id>/<document-id>/` 下的版本文件，采用 `0600` 文件权限并分阶段写入、提交和恢复。版本文件以本机 JSON 保存，没有经过主进程的 `safeStorage` 加密。公开设置只包含脱敏信息。
+
+遇到版本冲突或损坏时，先检查公开状态和诊断结果，再决定是否更新或重置。[设置管理接口](runtime-api.md#feature-设置的版本与恢复)
 
 ## SQLite thread store
 
 ### `sqlite-thread-store.ts`
 
-主线程数据库：
+[SQLite 线程存储](../../../packages/desktop-runtime/src/adapters/store/sqlite-thread-store.ts)打开 `threads.sqlite`，启用 WAL 与外键，写入事务和租约都由同一个存储实例管理。以下是查表时需要区分的结构。
 
-- WAL。
-- Foreign keys。
-- Transactions。
-- Runtime owner lease/fencing。
-- Thread summary。
-- Snapshot checkpoint。
-- Durable lifecycle events + bounded transient `runtime_events` tail。
-- 独立 `thread_messages` 顺序索引，用于游标分页。
-
-关键字段/约束：
-
-- `(thread_id, seq)` 唯一。
-- Event ID 唯一。
-- `threads.last_seq`。
-- Snapshot JSON + `snapshot_seq`。
-- `events_archived_through_seq` 与 `message_index_seq`。
-- `runtime_owner` lease。
+| 表 | 排查时核对 |
+| --- | --- |
+| `threads` | 摘要和最新序号 `last_seq`。检查点使用 `snapshot_json` 与 `snapshot_seq`，归档与消息索引分别有 `events_archived_through_seq`、`message_index_seq`。 |
+| `runtime_events`、`runtime_event_archives` | 前者保留生命周期事件和近期增量，`(thread_id, seq)` 唯一。后者存放已归档的流式增量。 |
+| `runtime_event_ids` | 主键为 `(thread_id, event_id)`，事件归档后仍检查同一线程内的 ID 唯一性。 |
+| `thread_messages`、`thread_turn_checkpoints` | 按顺序保存消息与回合，分别用于分页和恢复。 |
+| `feature_projection_checkpoints` | 业务投影的检查点，可以从历史事件重建。 |
+| `runtime_owner` | 持有者标识、租约过期时间和用于阻止旧持有者继续写入的 `fence_token`。 |
 
 ### Append
 
 事件和流式批次在事务中：
 
 1. 校验 owner/fencing，分配连续 seq。
-2. 写事件并用 reducer 更新内存投影；大于 4 KiB 的 JSON 在压缩确实更小时存为 gzip BLOB，小记录仍是 TEXT。
+2. 写事件并用 reducer 更新内存投影。[JSON 编码器](../../../packages/desktop-runtime/src/adapters/store/sqlite/json.ts)对达到 4,096 字节的记录尝试 gzip，仅在压缩后更小时保存为 BLOB，其他记录仍为 TEXT。
 3. 更新轻量线程摘要。生命周期边界同时推进检查点；其他记录按默认 1 秒窗口合并检查点。
 4. Commit 后发布整批事件。批次失败不发布其中任何事件，也不提交半批记录。
 
@@ -137,17 +143,30 @@ Input 中未提供 key 表示不覆盖；不能把 UI 空输入误解释为删�
 保留连续 seq 和无损事件重放。SSE 超过热尾保留边界时返回 canonical snapshot resync。
 回合结算、取消和 Goal 核算按事件类型/turn 查询持久记录，不再解压无关的流式归档。
 
-v5 移除事件 ID ledger 上重复的 seq 唯一索引；事件 ID 仍由 ledger 主键保证唯一，
-seq 由事件表主键保证唯一。大事件可以混合 TEXT 与 gzip BLOB。
+[增量归档](../../../packages/desktop-runtime/src/adapters/store/sqlite-thread-event-archive.ts)的默认边界按 `lastSeq - 4096` 计算。只迁移指定的流式增量事件，归档块最多 512 条。这个数字不限制整条对话的消息数。要读完整事件历史，用[按序号翻页的接口](runtime-api.md#分页读取线程事件)。
+
+### 数据库版本与恢复顺序
+
+[建表与升级脚本](../../../packages/desktop-runtime/src/adapters/store/sqlite-thread-schema.ts)使用 `PRAGMA user_version`，当前为 **9**。它与上面的 `snapshot_format = 2`、`config.json` 的 `schemaVersion` 各自演进。
+
+| 升级到 | 主要变化 |
+| --- | --- |
+| v2 | 新增归档水位、消息索引水位、消息分页表、事件 ID 表和压缩归档表。首次读取旧线程时可回填索引。 |
+| v3 | `threads.kind` 区分 `regular` 与 `side`，旧记录默认为普通对话。 |
+| v4 | `feature_projection_checkpoints` 按线程和投影键保存已处理序号与状态。 |
+| v5 | 加入 `snapshot_format`、回合检查点和步骤查询索引。重建事件 ID 表，去掉冗余的序号唯一索引。 |
+| v6 | 新增 `workspace_id`，兼容两种快照结构回填工作位置。 |
+| v7 | 新增 `feature_id` 记录线程的功能归属。 |
+| v8 | 新增 `origin_json` 并从快照回填来源。 |
+| v9 | 新增 `has_interrupted_user_input`，缺省为 0。 |
+
+已有数据库先取得所有权，再逐版本执行迁移事务。新库先建表，再取得所有权。版本高于当前支持范围时会拒绝继续。启动租约心跳后再处理旧 JSON 导入。旧单体快照首次读取对应会话时才转换为分行检查点并压缩大事件。
 
 ### Recovery
 
-- 取得/续租 runtime owner。
-- 拒绝第二个有效 runtime。
+- 默认租期 15 秒，心跳间隔 5 秒，争用所有权时默认等待上限 20 秒。写入需要有效所有权和对应的 fencing token。
 - 读取检查点头部、消息和回合，并恢复被引用的采样步骤。
 - 重放 `snapshot_seq` 后的 event tail。
-- v1 → v2 原地增加 retention marker 和 message index；首次读取旧 thread 时回填索引。
-- v4 → v5 在取得 runtime owner 后升级 schema；旧单体快照在首次读取对应会话时，事务内转换为分行检查点并压缩大事件。
 - 释放的 SQLite 页先供后续写入复用；物理文件缩小需要离线 `VACUUM`，正常对话热路径不执行全库整理。
 - 结算 stale streaming turn 由 server lifecycle 完成。
 
@@ -175,20 +194,20 @@ Legacy import 测试使用冻结的历史 JSON/JSONL fixture，避免由当前�
 
 ## Attachments
 
-`file-attachment-store.ts`：
+[附件存储](../../../packages/desktop-runtime/src/adapters/store/file-attachment-store.ts)用 `attachments/index.json` 记录归属，托管字节另存到 `attachments/files/`。
 
 - 本地文件只保存原路径引用和 metadata，不复制源文件；只有无本地路径的图片保存受管字节。
 - 本地引用解析为精确文件的 direct-tool-only readable root，不进入 shell sandbox plan，也不新增写权限；已有 workspace/writable-root 权限仍适用。删除引用或 thread 不会删除用户的原文件。
 - 受管图片验证名称、MIME 以及 PNG/JPEG/GIF/WebP 的真实文件签名；本地链接不设大小上限，无路径图片的单次托管请求保留独立的内存安全边界。
 - 临时 asset 在 turn/thread 认领后转为持久化归属。
-- Recovery 清理无主或不完整 staging。
+- 恢复时只保留仍有效的线程引用。尚无归属的附件默认从创建算起保留 24 小时，时间无效或已过期时移除。缺少实际文件的托管记录和索引外孤立目录也会清理。
 - Thread 删除/消息截断时由协调层清理不再引用 asset。
 
 本地路径不是 attachment ID，也不会进入 renderer 状态或线程事件。
 
 ## Generated images
 
-`file-generated-image-store.ts`：
+[生成图片存储](../../../packages/desktop-runtime/src/adapters/store/file-generated-image-store.ts)按资源 ID 分目录管理。
 
 - 保存图片 generation 的 managed asset。
 - 校验受支持格式和大小。
@@ -197,9 +216,21 @@ Legacy import 测试使用冻结的历史 JSON/JSONL fixture，避免由当前�
 
 `memory-phase2-workspace.ts` 与 generated image 不属于同一生命周期。
 
+## 工具输出
+
+工具输出超出模型可见预算时，消息中的截断引用可能指向 `tool-results/`。这里保存的是经过 Hook 和扩展处理后允许交给模型的文本，原始浏览器帧和 shell 原始流不属于这个存储接口。[存储契约](../../../packages/desktop-runtime/src/ports/tool-result-store.ts) · [预算常量](../../../packages/desktop-runtime/src/loop/tools/tool-output-budget.ts)
+
+| 阶段 | [FileToolResultStore](../../../packages/desktop-runtime/src/adapters/store/file-tool-result-store.ts) 的处理 |
+| --- | --- |
+| 写入 | `index.json` 记录结果 ID、工具、大小和可读取的线程，`files/` 按结果 ID 保存 UTF-8 字节。默认每条最多 16 MiB，本地裁剪时标记 `locallyTruncated`。 |
+| 发布 | 待提交记录携带 `pendingFor`，暂不挤占已发布结果的配额。中途退出时，恢复逻辑只为未完成的发布检查对应线程是否真正引用了结果。 |
+| 保留 | 默认每个线程 128 MiB。淘汰较旧结果时保留最新加入的一条。分叉等情况下同一结果可由多个线程共享，移除一个线程的引用不会直接删除仍被其他线程引用的文件。 |
+| 读取 | 按线程检查结果归属，使用[字节游标分页](runtime-api.md#分页读取工具输出)。如果本地已经裁剪，读完所有页也只能取回实际保存的部分。 |
+| 恢复 | 移除无效线程引用，处理未完成发布，清理不再有索引记录的孤立文件。[恢复与配额用例](../../../packages/desktop-runtime/test/adapters/store/file-tool-result-store.test.ts) |
+
 ## MCP
 
-`file-mcp-store.ts`：
+[MCP 配置存储](../../../packages/desktop-runtime/src/adapters/store/file-mcp-store.ts)负责以下内容。
 
 - `mcp.json` 兼容 `mcpServers` 和 legacy `servers`。
 - 对外传输类型为 `stdio` 或 `streamableHttp`，存储适配器兼容旧配置拼写。
@@ -241,7 +272,7 @@ runtime/memories/
 
 ## Usage
 
-`packages/features/usage/src/runtime/file-usage-store.ts`：
+[用量存储](../../../packages/features/usage/src/runtime/file-usage-store.ts)记录调用数据。[查询与对账](../../features/operations-and-environment.md#usage)说明分页、筛选与实时补齐的区别。
 
 - Append-only `usage.jsonl`。
 - 按 thread/provider/model/time 查询。
@@ -263,11 +294,11 @@ Core reducer 仅推进序列，不将标题消耗计入主回答的 usage。
 
 ### `file-persistent-tool-approval-store.ts`
 
-用户批准可持久化的操作后，工具审批协调器在这里保存相应的键。后续遇到同一组键时可以复用授权。MCP 服务器的启用状态和工具范围保存在 `mcp.json`。
+用户批准可持久化的操作后，工具审批协调器通过[批准记录存储](../../../packages/desktop-runtime/src/adapters/store/file-persistent-tool-approval-store.ts)在 `tool-approvals.json` 保存相应的键。后续遇到同一组键时可以复用授权。MCP 服务器的启用状态和工具范围保存在 `mcp.json`。
 
 ### `file-policy-amendment-store.ts`
 
-保存 runtime permission/policy amendment。
+[策略修订存储](../../../packages/desktop-runtime/src/adapters/store/file-policy-amendment-store.ts)合并读取旧 `policy-amendments.json` 和 `rules/default.rules`。新的执行策略与网络规则追加到后者，写入时排队、加锁并去重。
 
 旧 PC local exec/shell policy 只从 `runtime/pc-local-policies/` 加载；main 负责从旧 home 路径维护导入。
 
@@ -291,12 +322,19 @@ Search 实现独立为 `WorkspaceSearchEngine`，不把 ripgrep process 状态�
 - `plugin-skill-overrides/<plugin>/<skill>/` 保存 Plugin Skill 的可编辑副本或删除标记，并按 Plugin 安装实例隔离。
 - `plugins.json` 保存安装所有权和 manifest 摘要。
 - `plugins/<id>/` 是 runtime 私有副本。
+- [独立应用缓存](../../../packages/desktop-runtime/src/adapters/plugin-app/project-service.ts)位于 `plugin-app-projects/<plugin-id>/<cache-key>/`，`project/` 保存编译项目，`source.json` 保存校验过的产物。缓存损坏时按照[安装和更新流程](../../extensions/plugins/react-apps.md#安装更新和打开)处理。
 
 内置 `skills/` 和默认 `plugins/` 是应用只读资源，不在 runtime root 原地修改。
 
+## 模型耗时日志
+
+[模型延迟日志](../../../packages/desktop-runtime/src/adapters/model/model-latency-log.ts)写入 `runtime/logs/model-latency.jsonl`，记录 `at`、`pid` 和 `phase`。部分生命周期记录还带线程、轮次、事件序号和原事件时间，适合定位耗时发生在哪个阶段。单行大于 4,096 字节或队列已达 256 条会跳过写入。文件超过 1 MiB 前，截取靠近末尾的约半份完整记录，不产生轮转备份。
+
+要排查主窗口、原生进程或 runtime 的启动与退出，查 [Bootstrap 下的桌面诊断日志](../../features/diagnostics.md)。两种日志分别管理，都不能用来恢复消息。
+
 ## Debug trace
 
-Conversation Debug Feature 的 `InMemoryConversationDebugTraceStore` 故意不落盘：
+Conversation Debug 的[进程内追踪存储](../../../packages/features/conversation-debug/src/runtime/in-memory-conversation-debug-trace-store.ts)只保留近期记录。
 
 - 每 thread 最多 10,000 条。
 - LRU 最多跟踪 50 个 thread。

@@ -90,16 +90,14 @@ Renderer 模块可以在 runtime 恢复数据时加载，但有 IPC 副作用的
 
 ## 普通 REST 请求
 
-```text
-Core feature / hook
-  → DesktopRuntimeClient method
-  → window.setsunaDesktop.runtime.request()
-  → ipcRenderer.invoke("runtime:request")
-  → main ipc/runtime-ipc.ts
-  → RuntimeHost.request()
-  → http://127.0.0.1:<port>/v1/*
-  → runtime-rest-routes.ts
-  → store / adapter / AgentLoop
+```mermaid
+flowchart TD
+    A["Core 功能或界面 Hook"] --> B["DesktopRuntimeClient"]
+    B --> C["window.setsunaDesktop.runtime.request()"]
+    C -->|runtime:request IPC| D["主进程 ipc/runtime-ipc.ts"]
+    D --> E["RuntimeHost.request()"]
+    E -->|本机 HTTP| F["鉴权后分发到 runtime-rest-routes.ts"]
+    F --> G["Store、Adapter 或 AgentLoop"]
 ```
 
 关键规则：
@@ -114,16 +112,16 @@ REST 适合可重拉状态，例如 config、thread snapshot、projects、usage�
 
 ## Thread SSE
 
-```text
-useRuntimeClientState
-  → client.subscribeEvents(threadId, sinceSeq)
-  → preload startSse()
-  → runtime:subscribe IPC
-  → RuntimeHost 持有 SSE 连接
-  → GET /v1/threads/:id/events
-  → 历史事件回放 + EventBus 增量
-  → runtime:event IPC
-  → applyRuntimeEvent()
+```mermaid
+flowchart TD
+    A["useRuntimeClientState"] --> B["client.subscribeEvents(threadId, sinceSeq)"]
+    B --> C["Preload 的 startSse()"]
+    C -->|runtime:subscribe IPC| D["RuntimeHost 持有 SSE 连接"]
+    D --> E["GET /v1/threads/:id/events"]
+    E --> F["先订阅实时事件并缓冲"]
+    F --> G["回放历史或同步快照，再续接增量"]
+    G --> H["主进程按批转发"]
+    H -->|runtime:event IPC| I["界面 applyRuntimeEvent()"]
 ```
 
 ### 顺序和恢复
@@ -165,15 +163,16 @@ SSE 是增量优化，不是唯一恢复手段。重新进入线程时仍可通�
 
 ### 执行
 
-```text
-AgentLoop facade
-  → RuntimeTurnRunFactory
-  → RuntimeAgentTurnRunner
-  → RuntimeSamplingContextBuilder
-  → RuntimeModelSampler
-  → RuntimeToolCallExecutor (如果有工具)
-  ↺ 下一次 sampling
-  → RuntimeTurnFinalizer
+```mermaid
+flowchart TD
+    A["AgentLoop"] --> B["RuntimeTurnRunFactory"]
+    B --> C["RuntimeAgentTurnRunner"]
+    C --> D["RuntimeSamplingContextBuilder"]
+    D --> E["RuntimeModelSampler"]
+    E --> F{"模型请求工具吗"}
+    F -->|是| G["RuntimeToolCallExecutor"]
+    G -->|带上工具结果重新采样| D
+    F -->|否，完成答复| H["RuntimeTurnFinalizer"]
 ```
 
 主要阶段：
@@ -204,14 +203,14 @@ Active turn 期间的普通提交默认进入线程级 FIFO 队列。用户显�
 
 用户看到的浏览器标签位于 renderer 的 `<webview>`；可信控制面位于 Electron main：
 
-```text
-BrowserToolHost（通用 ToolHost adapter）
-  → BrowserRuntimeTools（Browser Feature）
-  → HttpBrowserControlClient（Browser Feature）
-  → authenticated loopback BrowserControlServer
-  → DesktopBrowserController
-  → ElectronBrowserCdpAutomation
-  → guest WebContents debugger / CDP
+```mermaid
+flowchart TD
+    A["BrowserToolHost"] --> B["BrowserRuntimeTools"]
+    B --> C["HttpBrowserControlClient"]
+    C -->|带认证的本机 HTTP| D["BrowserControlServer"]
+    D --> E["DesktopBrowserController"]
+    E --> F["ElectronBrowserCdpAutomation"]
+    F -->|CDP| G["目标网页的 WebContents debugger"]
 ```
 
 关键点：

@@ -4,7 +4,7 @@
 
 ## DesktopRuntimeClient 传输边界
 
-完整成员定义位于 `packages/contracts/src/http.ts`，对应 adapter 位于 `apps/desktop/renderer/src/services/runtime-client/client.ts`。传输规则是：
+对照 [DesktopRuntimeClient 定义](../../packages/contracts/src/http.ts)和 [renderer 适配器](../../apps/desktop/renderer/src/services/runtime-client/client.ts)，可以区分三种传输方式。
 
 - 普通 runtime query/command 经 preload/main 的受控 `/v1/*` REST request。
 - `subscribeEvents` 经 preload/main 维护 Thread SSE。
@@ -16,7 +16,7 @@
 | 能力 | Renderer / 第一方 REST | SWE adapter | 共享业务所有者 |
 | --- | --- | --- | --- |
 | `deleteThread` | `DELETE /v1/threads/:id` | `thread/delete` | `thread-operations.ts` |
-| Agent Review | `POST /v1/features/desktop-review/threads/:id/reviews` | `review/start` | `@setsuna-desktop/feature-review` 的 `ReviewControl` |
+| Agent Review | [`POST /v1/features/desktop-review/threads/:threadId/reviews`](../../packages/features/review/src/contracts/operations.ts) | `review/start` | `@setsuna-desktop/feature-review` 的 `ReviewControl` |
 
 Review 的目标、只读策略和模型设置由 Review Feature 负责；Core 执行通用轮次并持久化事件。旧 `POST /v1/threads/:id/reviews`、SWE `review/start`、app-server 的 `review_model` 和 Core 配置中的 `taskModels.review` 都由同一份 Review 实现解释。Review 设置损坏时，兼容读取省略该投影。写入 Review 和 Core 配置需分成两个请求，避免跨文件部分提交。
 
@@ -56,7 +56,7 @@ MCP 仍提供以下兼容操作。两种协议的请求最终都进入 `capabili
 
 ## Core RuntimeEvent 与 Feature Event 投影边界
 
-封闭的 Core `RuntimeEvent` 的完整去向由 `packages/contracts/src/event-projections/dispositions.ts` 的穷尽 record 持有：
+封闭的 Core `RuntimeEvent` 的完整去向由 [事件投影清单](../../packages/contracts/src/event-projections/dispositions.ts)的穷尽记录定义。
 
 | 消费者 | 显式动作 | 作用 |
 | --- | --- | --- |

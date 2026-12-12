@@ -2,7 +2,16 @@
 
 从源码启动桌面应用见[本地开发](README.md)。这里说明如何查找构建产物、定位原生依赖问题，以及把同一版本的安装包交付给 macOS 和 Windows 用户。
 
+| 要核对的阶段 | 先看 |
+| --- | --- |
+| 本机开发与增量重载 | [启动顺序](#scriptsstart-electron-devts) · [Vite](#vite) |
+| 产物缺失或依赖解析失败 | [编译入口](#scriptsbuild-electronts) · [打包范围](#electron-builder) · [原生程序](repository-scripts.md#原生组件) |
+| 提交检查与正式发布 | [CI](#ci) · [签名与公证](#macos-签名与公证) · [发布步骤](#release-workflow) |
+| 安装包或更新清单异常 | [下载清单](#release-下载清单) · [客户端更新](../features/desktop-workbench.md#updater) |
+
 ## 环境
+
+下载镜像、开发服务地址、更新开关、内置工具路径和 runtime 子进程的注入值见[环境变量与进程配置](environment.md)。打包版的资源查找顺序见[随包 ripgrep](#bundled-ripgrep)。
 
 - Node.js `>=22.19.0`（满足 Pi runtime 与内置 `node:sqlite` 的共同要求）
 - pnpm `7.33.7`（本地与 CI 一致）
@@ -16,7 +25,7 @@ macOS 开发需要 macOS 14+ 和 Xcode Command Line Tools，见 [macOS 开发环
 如果本地 pnpm 版本过高导致 lockfile 或 modules-dir 兼容问题，优先使用：
 
 ```bash
-corepack pnpm@7.33.7 <command>
+corepack pnpm@7.33.7 --version
 ```
 
 CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-python.mjs) 为 node-gyp 选择 Python。安装依赖时，[prepare-node-pty.mjs](../../scripts/prepare-node-pty.mjs) 给 macOS 预编译的 PTY helper 补执行权限。排查架构不匹配时，先用 [runner 架构诊断](../../scripts/show-runner-architecture.mjs) 比较实际平台与目标包。
@@ -34,7 +43,7 @@ CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-pytho
 
 - `@electron/get@3>global-agent` 使用兼容 `bootstrap()` 的 4.x，移除旧日志依赖链中的 `roarr` / `sprintf-js`；调整时验证 Electron 下载器的代理下载与校验和流程。
 - `katex@<0.18.2` 统一到已修复 trust 限制绕过问题的 0.18.10，覆盖 Markdown 和 Mermaid 的间接依赖，并避开上游因破坏性变更而弃用的 0.18.11；调整时验证公式解析及不可信命令处理。上游版本范围覆盖安全版本后可移除对应 override。
-- `minimatch@>=7 <11.0.1` 将受影响的打包和类型检查工具依赖升级到 11.x。调整时验证 Electron 文件匹配及 ESLint。
+- `minimatch@>=7 <11.0.12` 统一到 `^11.0.12`。调整时验证 Electron 文件匹配及 ESLint。
 - `@openuidev/react-headless>@ag-ui/core` 使用支持 Zod 4 的 AG-UI Core，避免安装受影响的 Zod 3。OpenUI 原生支持该版本后可移除对应 override。
 
 ## 构建脚本
@@ -58,6 +67,8 @@ CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-pytho
 
 - `dist/electron/main/index.js`：Electron main，ESM。
 - `dist/electron/preload/index.cjs`：preload，CJS。
+- `dist/electron/preload/startup-splash.cjs` 和 `dist/electron/preload/screenshot-editor.cjs` 分别供启动页和截图窗口使用。
+- `dist/electron/screenshot/` 包含截图编辑器的页面、脚本、样式和 macOS 窗口查询脚本。Windows 还会编译[截图程序](../../native/screenshot-windows/Screenshot.cs)到该目录。
 - `dist/runtime/cli.cjs`：runtime CLI，CJS。
 - `dist/runtime/extension-worker-entry.js`：可执行 Plugin worker。
 - `dist/runtime/plugin-app-build-worker.js`：按需执行的 Vite compiler worker。
@@ -66,7 +77,7 @@ CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-pytho
 - `dist/resources/design-libraries/`：画布随包提供的组件库 JSON。
 - `dist/electron/preload/browser-extensions.cjs`：浏览器扩展的隔离 preload。
 
-同一脚本还准备当前平台的桌面控制 helper；打包时由 `before-pack.cjs` 按目标架构再次准备和校验。
+同一脚本还准备当前平台的桌面控制助手，打包时由 [before-pack.cjs](../../scripts/before-pack.cjs) 按目标架构再次准备和校验。Windows 桌面控制的 Rust 输入助手和手动截图的 C# 程序分别构建。`pnpm build:electron` 会等待这两项完成。
 
 external：
 
@@ -101,9 +112,10 @@ dev 启动流程：
    应用内计划重启使用专用退出码原地拉起，不等待后台准备，也不结束 Vite renderer。
 6. 注入：
    - `SETSUNA_DESKTOP_DEV_SERVER_URL=http://127.0.0.1:5174`
-   - `SETSUNA_DESKTOP_RUNTIME_ENTRY=dist/runtime/cli.cjs`
+   - `SETSUNA_DESKTOP_RUNTIME_ENTRY` 指向当前检出目录下 `dist/runtime/cli.cjs` 的绝对路径。
+7. Windows 在 Electron 进程启动后后台调用 `buildWindowsScreenshotHelper`。它用系统 .NET Framework 的 `csc.exe` 编译到临时文件，完成后改名为 `windows-snapshot.exe`。已有产物不早于源码时复用。失败只报告警告，开发窗口仍可工作。检查[编译器路径](README.md#windows-x64)后重启开发命令。
 
-`watch-electron-dev.ts` 按 esbuild 输入图重建受改动影响的入口。一次保存涉及的入口全部编译成功后，按 JavaScript 产物变化通过父子进程 IPC 通知 Electron。runtime 和 worker 的改动沿用正常的子进程关闭与就绪握手，窗口内已有 SSE 订阅会续传。main 或 preload 的改动复用计划重启退出码，同批改动只需重启一次 Electron。
+[开发监听器](../../scripts/watch-electron-dev.ts)按 esbuild 输入图重建受影响的入口。同批入口全部编译成功后，只要有非 sourcemap 产物改变，就通过父子进程 IPC 通知 Electron。runtime 和 worker 的改动沿用正常的子进程关闭与就绪握手，窗口内已有 SSE 订阅会续传。main、preload 或独立截图编辑器的改动复用计划重启退出码，同批改动只需重启一次 Electron。
 
 未打包的 Electron 使用独立开发 profile，位于系统 `appData` 下的
 `Setsuna Desktop Development/`。它拥有独立的数据根、Chromium session、runtime
@@ -157,6 +169,7 @@ macOS 开发应用缓存在仓库 `.cache/electron-dev/`，系统标识为
   - `plugins/**/*`
 - 发布包排除 sourcemap 和 esbuild 的重复 CLI 副本；应用编译器使用 `@esbuild` 中实际解包的目标平台二进制。构建目录保留 sourcemap 供排错。
 - `asarUnpack`：
+  - `dist/electron/screenshot/windows-snapshot.exe`
   - `**/node_modules/node-pty/prebuilds/**/*`
   - `**/node_modules/@esbuild/**/*`
   - `**/node_modules/@rollup/**/*`
@@ -223,7 +236,7 @@ DMG 是包含已签名、公证 app 的分发容器，不单独提交公证。
 
 复现失败时，从 [CI 工作流](../../.github/workflows/ci.yml) 找到失败的 job、套件或分片，以及该 job 构建的共享包。新检出目录按[测试准备步骤](testing.md#首次运行完整测试)构建 Worker 和 Electron fixture 实际读取的包；单独执行测试不会取得另一项检查的构建产物。
 
-Windows 原生沙箱在 Windows runner 验证 sidecar、账户、ACL、防火墙与受限进程。改动检查名称或分片时，一并核对 GitHub 分支保护设置的必需检查。
+常规 CI 在面向 `master` 的 PR 或手动触发时运行。macOS 并行执行静态检查、两片单元测试和两片集成测试。Windows runner 验证沙箱程序、账户、ACL、防火墙与受限进程，也检查桌面控制输入助手的格式、Clippy 和测试。改动检查名称或分片时，一并核对 GitHub 分支保护设置的必需检查。
 
 ### CodeQL
 
@@ -233,7 +246,7 @@ Swift 使用 macOS runner 和 `manual` build mode，在 CodeQL 初始化后执�
 
 ## Release Workflow
 
-`.github/workflows/release.yml` 手动触发，输入 tag、release name、draft、prerelease。
+[发布工作流](../../.github/workflows/release.yml)手动触发。`tag_name` 必填，可先用 `pnpm validate:release-version` 检查版本格式。工作流还会将标签去掉前导 `v` 后与根包版本核对。`release_name` 留空时使用 `Setsuna Desktop <tag>`。新建 Release 时 `draft` 默认开启，`prerelease` 默认关闭。更新已有 Release 时保留已有发布状态。
 
 package job matrix：
 
@@ -288,7 +301,7 @@ macOS 的 ZIP 与 DMG 来自同一签名、公证 app。更新器优先选取同
 - `prepare-github-release-assets.mjs`：只接收清单中的安装包与更新 ZIP，拒绝重名或缺少平台的发布，并生成公开清单。
 - `release-dry-run.mjs`：生成本地 `release-artifacts/dry-run/release-manifest.json` 预览；该文件不上传，也不为预览生成安装包校验和。
 
-发布任务用 [run-with-log.mjs](../../scripts/run-with-log.mjs) 保存构建与测试输出，同时传递子进程退出码。失败时在该运行的 `diagnostic-*` artifact 下载日志，保留期为 14 天。
+发布任务用 [run-with-log.mjs](../../scripts/run-with-log.mjs) 保存构建与测试输出，同时传递子进程退出码。集成测试和平台打包任务会上传 `diagnostic-*` 日志，保留 14 天。版本校验或 `quality-gate` 失败时查看对应步骤的运行日志。
 
 同一 tag 重跑时，先上传新安装包与校验文件，再清理该版本已废弃的生成资产；保留自定义附件。此流程不会批量修改其他历史 Release。
 
