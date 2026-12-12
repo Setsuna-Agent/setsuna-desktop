@@ -24,6 +24,20 @@ flowchart TD
 
 图中实线表示数据流。写入方等待存储成功后才发布事件。主进程把线程事件按批转给界面，界面不用接触端口和凭据。窗口控制等操作直接由主进程处理。SWE 客户端另走 [JSON-RPC 与通知订阅](../core/contracts/swe-app-server.md)，与桌面界面共享业务实现。[协议与事件去向对照](runtime-boundary-matrix.md)
 
+## 按问题理解运行原理
+
+| 想知道什么 | 阅读路径 |
+| --- | --- |
+| 点一次发送为什么可能多次调用模型，什么时候才算完成？ | [Agent Loop](../core/runtime/agent-loop.md) → [收尾条件](../core/runtime/agent-loop.md#为什么模型回答后还会继续) |
+| 主代理如何分工、等待和收回结果？ | [子任务交接](subagents.md) → [等待和结果交付](subagents.md#主代理何时等待) |
+| 模型这次看到了什么，旧消息为何要压缩？ | [上下文与项目指令](../core/runtime/context-and-environment.md) → [长期记忆与上下文压缩](../guide/memory-and-context.md) → [供应商协议](../features/model-provider.md) |
+| 调用工具前如何决定是否放行？ | [实际任务中的工具调度](feature-flows.md#工具从哪里来什么时候真正执行) → [工具宿主](../core/runtime/tools-and-capabilities.md) → [数据与安全边界](data-and-security.md) |
+| 侧边对话、持续目标和长期记忆各自保存什么？ | [Agent 状态](../features/agent-state.md) → [事件与恢复](../core/contracts/threads-and-events.md) |
+| 为什么对话、Git、产物卡片显示的内容不同？ | [跨功能执行](feature-flows.md) → [桌面工作台](../features/desktop-workbench.md) → [工具结果与内容](../features/tools-and-content.md) |
+| 定时任务和助理怎样触发，运行状态和用量从哪里来？ | [触发与恢复](feature-flows.md#哪些工作可以自动继续) → [活动与用量](../features/operations-and-environment.md) |
+
+要查操作步骤，回到[功能全览](../guide/capabilities.md)。
+
 ## 跟一次项目对话
 
 | 顺序 | 发生的事 | 想看代码时从这里进 |

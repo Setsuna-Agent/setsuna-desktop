@@ -67,6 +67,8 @@ flowchart TD
 3. 需要独立审查时，等当前回复结束，再通过 `/` 选择「审查」并确认范围。审查模式要求先移除输入框里的附件和 Skill。
 4. 需要实际执行项目检查时，在目标目录的终端运行该项目声明的命令。若本次修改的就是 Setsuna 仓库，可直接查[测试与验证](../development/testing.md)。
 
+要分清对话预览、Git 暂存和模型审查的范围，继续读[文件、Git 审查与终端](workbench.md)。如果工具迟迟没有结束，可以去[运行中心](operations.md#找到运行中的任务)核对正在执行的任务和服务。
+
 ## 保留或分享这次工作
 
 | 需要 | 操作 |
@@ -78,4 +80,4 @@ flowchart TD
 
 导出基于当时已保存的对话，包含可见提问与最终答复，省略工具日志和中间执行过程。由应用管理的附件和生成图片只列文件名。要让收件人拿到原件，请另外准备对应文件。导出文件无法恢复完整的会话状态。
 
-[快捷键速查](shortcuts.md) · [按现象排查](troubleshooting.md) · [文档首页](../README.md)
+[交付文件和图片](images-and-artifacts.md) · [功能全览](capabilities.md) · [快捷键速查](shortcuts.md) · [按现象排查](troubleshooting.md) · [文档首页](../README.md)
