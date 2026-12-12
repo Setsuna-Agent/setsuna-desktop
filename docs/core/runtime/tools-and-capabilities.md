@@ -29,6 +29,8 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 ## CompositeToolHost
 
+例如让模型核对仓库中的一个问题和外部服务里的记录，可能同时用到本地文件和 MCP。工具宿主负责把不同来源的调用交给对应的执行者。[从一个例子看审批与结果返回](../../architecture/feature-flows.md#工具从哪里来什么时候真正执行)
+
 一次工具调用经过两次选择。首先，[runtime 工厂](../../../packages/desktop-runtime/src/runtime/runtime-factory.ts) 把会话读写、本地文件与 shell、已启用的插件和各 Feature 工具装入同一个 `CompositeToolHost`。随后，[工具路由](#tool-routerts) 按本轮的权限和已加载的工具定义决定模型能看到什么。
 
 排查工具缺失时，先检查提供它的组件。会话读取由 `ThreadReadToolHost` 直接提供；设计工具需要 Design Feature 绑定到 `DesignToolHost`；MCP 的连接与工具目录由 MCP Feature 提供，经 `McpToolHostAdapter` 接入。新增工具时还要检查名称是否和现有工具冲突，以及是否实现预览、审批和取消清理。

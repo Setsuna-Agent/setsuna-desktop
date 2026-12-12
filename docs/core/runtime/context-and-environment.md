@@ -1,4 +1,4 @@
-# 上下文、Prompt 与 Runtime Environment
+# 模型上下文、提示词与工作环境
 
 源码：
 
@@ -11,6 +11,8 @@
 这一层决定“模型这一步看见什么”和“工具这一步在哪里运行”。位置、权限、项目规则和历史必须来自同一个 sampling snapshot。
 
 ## RuntimeEnvironment
+
+同一对话切换了工作位置，下一次请求应当按新目录读取项目指令，工具也要在这份检出中执行。运行时先确定工作环境，再准备[模型上下文](#sampling-context-builder)。要查长期偏好和历史压缩，另见[记忆与上下文](../../guide/memory-and-context.md)。
 
 Contract 包含：
 

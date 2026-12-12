@@ -1,6 +1,6 @@
-# 工具、内容与能力管理 Features
+# 审批、图片、文件产物与插件管理
 
-本页覆盖 Approval Review、Artifact、UI Card、Image Generation、Vision Recognition、Skills 和 Plugin Management。MCP 有独立的[详细文档](mcp.md)；通用工具审批与执行链见 [Runtime 工具宿主](../core/runtime/tools-and-capabilities.md)。
+在[生成图片或交付文件](../guide/images-and-artifacts.md)时，运行时负责调用服务、检查授权并保存结果，界面按结果类型显示原图、文件或卡片。本页按能力说明数据保存和访问边界。远程工具另见 [MCP](mcp.md)，通用工具调度见[运行时工具宿主](../core/runtime/tools-and-capabilities.md)。
 
 ## Approval Review
 

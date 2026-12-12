@@ -1,22 +1,17 @@
-# Desktop 工作台与原生 Features
+# 工作台、终端与本机服务
 
-本页覆盖 Review、Terminal、Network Proxy、Updater、Windows Sandbox 和 Workspace Apps。它们都需要 Electron/OS 能力，因此业务实现位于 Feature main/preload/renderer；宿主 `apps/desktop` 只负责全局窗口、数据根、runtime 子进程和组合时点。
+在[工作台](../guide/workbench.md)里打开终端、读取 Git 差异或调用其他应用时，界面提出请求，主进程校验目标后访问系统。网络代理、更新和 Windows 沙箱也需要本机服务。各功能提供自己的桥接方法，桌面宿主管理全局窗口、数据目录和运行时进程。
 
-Browser 因为还包含 guest/CDP/Agent tool 链路，有单独的[详细文档](browser.md)。
+网页标签有独立的运行环境，另见[内置浏览器](browser.md)与[浏览器控制流程](../architecture/runtime-flows.md#内置浏览器控制)。
 
 ## 共同原生调用链
 
-```text
-Feature renderer/controller
-        │ host-injected sub-bridge
-        ▼
-Feature preload contribution
-        │ fixed IPC channel
-        ▼
-Feature main service/handler
-        │
-        ├── Electron / Node / OS
-        └── narrow RuntimeHost operation（按需）
+```mermaid
+flowchart TD
+    R["界面发起请求"] -->|调用指定方法| P["窗口 Preload"]
+    P -->|固定 IPC 通道| M["主进程校验调用方和目标"]
+    M -->|本机操作| N["Electron、Node 或操作系统"]
+    M -->|按需请求| T["RuntimeHost 提供的操作"]
 ```
 
 这条链路的约束：
@@ -123,11 +118,17 @@ Network Proxy 拥有代理配置、credential reference、受保护 loopback rel
 
 Updater 拥有 release metadata、asset 选择、下载源、checksum 校验、安装/打开行为、IPC/preload bridge、设置页和顶栏提示。宿主只注入 app version、repository、下载/data 路径、proxy-aware fetch、主窗口和界面语言，并决定何时 `start/stop`。
 
-状态链路：
+以下是安装版检查到新版本后，选择和校验安装包的正常路径。下载失败或摘要不符时，当前文件不能用于安装。具体操作见[安装更新](../guide/installation.md#安装更新)。
 
-```text
-idle → checking → available → downloading → downloaded → installing（macOS ZIP）
-             └──────────────→ error/cancelled
+```mermaid
+flowchart TD
+    A["检查版本并匹配系统和架构"] --> B{"本机已有校验通过的安装包吗"}
+    B -->|有| D["安装包已就绪"]
+    B -->|没有| C["下载并核对 SHA-256"]
+    C -->|通过| D
+    D -->|Windows| E["再次校验并打开安装程序"]
+    D -->|macOS ZIP| F["确认重启安装，校验并准备原生更新"]
+    D -->|macOS DMG| G["手动安装"]
 ```
 
 更新器优先读取最新正式 Release 的 `update.json`，按版本、平台和架构选择安装包。使用自定义下载源且清单请求失败时，版本和摘要改从 GitHub 官方 Releases API 获取。安装包从用户所选下载源获取，通过官方 SHA-256 校验后才进入就绪状态。切换源会取消当前请求。发布步骤见[构建与发布](../development/build-and-release.md#release-下载清单)。

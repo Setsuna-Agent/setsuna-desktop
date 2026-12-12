@@ -1,4 +1,4 @@
-# Threads、Messages 与 Runtime Events
+# 对话、消息与事件回放
 
 源码：
 
@@ -12,6 +12,8 @@
 线程状态使用 append-only event 作为持久化真源。Runtime、store 和 renderer 共享同一套投影语义。
 
 ## 核心模型
+
+假设你重开一条已完成的对话。侧栏只需要标题和最近状态，聊天区要还原消息、工具和审批，后续模型请求还要遵循原协议的调用与结果配对。三者读取同一组已保存事件，各自组装所需的视图。[事件怎样保存和补发](../../architecture/runtime-flows.md#顺序和恢复)
 
 ### `RuntimeThreadSummary`
 

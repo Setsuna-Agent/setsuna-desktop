@@ -24,6 +24,8 @@
 
 ## 接下来想做什么
 
+- 浏览[功能全览](guide/capabilities.md)，或跟着 [Agent Loop 流程图](core/runtime/agent-loop.md#从一条提问到多次模型请求)看懂刚才的一问一答。
+- 任务涉及多个模块时，试试[让子代理分别调查](guide/subagents.md)。想从已有答复另试一种方案，可以[从消息创建分支](guide/conversation-modes.md#从一条消息创建分支)。
 - 要从读文件走到修改和验收，跟着[一次项目修改](guide/README.md)试试引用文件、补充要求、审查和导出。
 - 要确认哪些操作需要你批准，查看[数据去向与操作权限](guide/permissions.md)。想用按键打开文件、切换面板或截图，可以查[快捷键](guide/shortcuts.md)。
 - 要按网页上的位置反馈问题，先[给元素写批注](features/browser.md#给网页元素写批注)。要接入自己的工具，先[选择 Skill、MCP 或插件](extensions/README.md)。
