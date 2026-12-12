@@ -5,7 +5,9 @@ import type { PullRequestConnection } from '../contracts/index.js';
 type CommandResult = { stdout: string; stderr: string; code: number | string | null };
 const environment = {
   GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
-  GH_DEBUG: '', GH_FORCE_TTY: '', NO_COLOR: '1',
+  GH_DEBUG: '', GH_FORCE_TTY: '',
+  // gh honors CLICOLOR_FORCE even with NO_COLOR set, adding ANSI escapes to headers and JSON.
+  NO_COLOR: '1', CLICOLOR_FORCE: '0',
 };
 
 /** Use gh's account/credential handling without exporting its token or invoking a shell. */
