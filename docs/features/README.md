@@ -26,6 +26,8 @@
 
 ## 包与进程对照
 
+想从使用场景找入口，先看[功能全览](../guide/capabilities.md)。要从包名查运行位置，可以对照下表和[各进程的装配方式](../architecture/feature-composition.md#各进程怎样装配)。
+
 点包名打开源码，点职责查看对应说明。每个包的 `src/contracts/` 定义业务身份和共享契约。包名与持久化 ID 可能不同，例如 [Review 的 ID](../../packages/features/review/src/contracts/definition.ts) 是 `desktop-review`。
 
 「必需」和「可选」表示该执行环境如何处理模块初始化失败。Preload 静态组合子桥，「有」表示参与组合。「—」表示该环境没有登记此包的独立入口。用户能否启用某功能，还取决于平台、配置和授权。
@@ -41,7 +43,7 @@
 | [`computer-use`](../../packages/features/computer-use/src/) | [桌面控制与授权](computer-use.md) | 必需 | 必需 | 必需 | 有 |
 | [`conversation-debug`](../../packages/features/conversation-debug/src/) | [对话调试](agent-state.md#conversation-debug) | 可选 | 可选 | — | — |
 | [`design`](../../packages/features/design/src/) | [设计画布与稿件](design.md) | 可选 | 可选 | 可选 | 有 |
-| [`diagnostics`](../../packages/features/diagnostics/src/) | [本机诊断日志](diagnostics.md) | 可选 | — | 可选 | 有 |
+| [`diagnostics`](../../packages/features/diagnostics/src/) | [本机诊断日志](../guide/troubleshooting.md#收集诊断信息) | 可选 | — | 可选 | 有 |
 | [`goal`](../../packages/features/goal/src/) | [目标与自动续轮](agent-state.md#goal) | 可选 | 可选 | — | — |
 | [`image-generation`](../../packages/features/image-generation/src/) | [图片生成](tools-and-content.md#image-generation) | 可选 | 可选 | — | — |
 | [`mcp`](../../packages/features/mcp/src/) | [MCP 连接、工具与认证](mcp.md) | 必需 | 必需 | — | — |

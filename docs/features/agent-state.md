@@ -1,20 +1,16 @@
-# Agent 状态与上下文 Features
+# 子代理、目标与记忆的状态管理
 
-本页覆盖 Collaboration、Side Conversation、Goal、Memory、Thread Title Generation 和 Conversation Debug。它们都参与 runtime/renderer，但不拥有模型协议或通用 Agent turn 状态机；Feature 通过窄 Capability 接到 Core，并把自己的状态、操作和 presentation 留在 owner 包内。
+一次对话可能同时有[子代理在执行](../architecture/subagents.md)、[目标在等验收](../guide/conversation-modes.md#为什么目标完成前还要验收)，还有[记忆在后台提取](../guide/memory-and-context.md)。每项功能单独管理自己的状态与界面，通过约定的接口与 [Agent Loop](../core/runtime/agent-loop.md) 交互。下面按功能说明哪些记录需要保存，哪些可以重建。
 
 ## 共同结构
 
-```text
-AgentLoop host adapter
-       │
-       ▼
-Feature runtime coordinator
-  ├── typed operation
-  ├── owner settings/event codec
-  └── capability provider
-       │
-       ▼
-Feature renderer service/view
+```mermaid
+flowchart TD
+    A["Agent Loop"] <-->|宿主适配器| B["功能协调器"]
+    B <-->|读写和恢复| C["功能自己的设置、事件或存储"]
+    B -->|提供能力| D["其他已装配模块"]
+    E["界面服务和视图"] -->|提交操作或查询| B
+    B -->|返回结果和状态| E
 ```
 
 Collaboration 与 Goal 的线程状态来自 `feature.event` 重放；Memory 主要使用独立 memory store 与 settings document；Conversation Debug 读取 Core event log 和非持久化 trace，不把调试图写回线程真源。

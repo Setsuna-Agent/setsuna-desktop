@@ -443,7 +443,7 @@ git diff --check
 
 完成时应能从源码回答：Feature identity 在哪里、哪些进程加载它、失败是否阻塞 ready、资源由谁清理、持久 identity 如何兼容，以及删除 package 后哪些数据仍需保留。
 
-删除流程和完整失败语义见 [Feature Composition 落地基线](../architecture/feature-composition.md)。
+删除流程和完整失败语义见[内置功能怎样跨进程装配](../architecture/feature-composition.md)。
 
 ## 示例页面与双语文案
 

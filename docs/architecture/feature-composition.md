@@ -1,4 +1,4 @@
-# Feature Composition 落地基线
+# 内置功能怎样跨进程装配
 
 Setsuna Desktop 用纵向 Feature 收拢跨 contracts、runtime、Electron main/preload 与 renderer 的业务所有权。Feature Composition 本身不是运行时可安装插件平台，也不负责动态发现或版本协商；Renderer 内部的 UI 组合交给独立的 [Renderer Plugin Runtime](../designs/current/renderer-plugin-runtime.md)。
 

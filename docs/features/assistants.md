@@ -33,14 +33,16 @@
 
 ## 纵向调用链
 
-```text
-首页助理入口 / AssistantConversation / 复用 ChatRouteAdapter 和环境信息面板
-  -> typed Feature operation / 普通线程 startTurn
-  -> AssistantsRuntime + AssistantToolHost
-  -> AssistantTools -> AssistantAccess -> AssistantTaskCoordinator
-  -> AssistantsRuntimeHost -> Core 项目线程 / AgentLoop / 原有审批
-  -> 持久线程事件 -> 任务账本 -> 独立报告轮次
-  -> 助理会话 -> QQ delivery outbox -> 官方 QQ OpenAPI
+```mermaid
+flowchart TD
+    A["桌面助理入口"] --> C["助理对话"]
+    B["已授权的 QQ 来源"] --> C
+    C -->|派发项目任务| D["核对项目授权并登记任务"]
+    D --> E["项目对话的 Agent Loop 和审批"]
+    E --> F["保存事件并更新任务状态"]
+    F --> G["独立报告轮次"]
+    G --> H["写入助理对话"]
+    H -->|需要回传 QQ| I["核对收件来源，排队发送并记录回执"]
 ```
 
 查任务为什么没有启动，先看[项目授权](../../packages/features/assistants/src/runtime/access.ts)和[任务排队与恢复](../../packages/features/assistants/src/runtime/tasks.ts)。任务已经完成但 QQ 没收到结果，沿[待发送回报](../../packages/features/assistants/src/runtime/deliveries.ts)检查收件来源、回执和退避。
