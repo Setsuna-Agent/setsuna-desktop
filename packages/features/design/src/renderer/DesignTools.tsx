@@ -4,6 +4,7 @@ import { useRef, useState, type ReactElement, type ReactNode, type Ref, type Whe
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Dropdown, IconButton, type MenuItem } from '@setsuna-desktop/renderer-ui';
 import { DesignToolWindow } from './canvas/DesignToolWindow.js';
+import { designToolPopoverPosition } from './canvas/design-panel-position.js';
 import type { DesignToolbarPosition } from './context/design-canvas-settings.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
 import type { DesignTool } from './use-design-canvas-gestures.js';
@@ -43,10 +44,6 @@ const panels = [
 
 type ToolPanelDefinition = typeof imagePanel | (typeof panels)[number];
 export type DesignToolPanel = ToolPanelDefinition['id'];
-const placements = { side: 'rightTop', top: 'bottomLeft', bottom: 'topLeft' } as const;
-export function designToolPopoverPosition(position: DesignToolbarPosition) {
-  return { placement: placements[position], sideOffset: 8 } as const;
-}
 export type DesignToolPanels = Readonly<{
   active: DesignToolPanel | undefined;
   content: ReactNode;
@@ -110,7 +107,7 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
       <IconButton size="small" label={t(panel.label)} disabled={panel.id === 'audit' ? navigationDisabled : disabled}><panel.icon size={17} strokeWidth={1.8} /></IconButton>
     </ToolPanelPopover>) : null}
     {selectionActions ? <Dropdown placement={anchor.placement} disabled={disabled}
-      align={{ offset: [0, anchor.sideOffset] }} menu={{ items: [
+      align={{ offset: [0, anchor.menuOffset] }} menu={{ items: [
         selectionActions.ungroup || selectionActions.group ? {
           key: 'group', label: t(selectionActions.ungroup ? 'feature.design.ungroup' : 'feature.design.groupSelection'),
           icon: selectionActions.ungroup ? <Ungroup size={15} /> : <Group size={15} />,
@@ -151,7 +148,7 @@ function ToolGroup({ choices, label, panel, action, menuDisabled, anchor, ...con
   const menuUnavailable = menuDisabled ?? disabled;
 
   const menu = <Dropdown open={menuOpen} disabled={menuUnavailable || panelOpen} placement={anchor.placement}
-    align={{ offset: [0, anchor.sideOffset] }} rootClassName="sd-menu-surface--neutral"
+    align={{ offset: [0, anchor.menuOffset] }} rootClassName="sd-menu-surface--neutral"
     onOpenChange={(open) => {
       setMenuOpen(open);
       if (open) picked.current = false;
@@ -207,7 +204,7 @@ function ToolPanelPopover({ definition: { id, label }, state, fromMenu, anchor, 
   children: ReactElement;
 }>) {
   const open = state.active === id;
-  return <DesignToolWindow {...anchor} kind={id} open={open} translate={t}
+  return <DesignToolWindow placement={anchor.placement} kind={id} open={open} translate={t}
     onOpenChange={(next) => {
       // The shared trigger opens the menu first. Only selecting its item opens the panel.
       if (!next || !fromMenu) state.onOpenChange(id, next);

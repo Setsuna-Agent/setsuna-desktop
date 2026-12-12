@@ -3,11 +3,12 @@ import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, ty
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { CloseIcon, IconButton, Popover } from '@setsuna-desktop/renderer-ui';
 import type { Bounds, Point } from '../design-geometry.js';
+import { useDesignToolWindowOffset, type DesignToolPopoverPlacement } from './design-panel-position.js';
 import { adjustDesignToolWindow, constrainDesignToolWindow, designToolWindowEdges, type DesignToolWindowGrip } from './design-tool-window-bounds.js';
 import './design-tool-window.css';
 
-type Props = Pick<ComponentProps<typeof Popover>, 'children' | 'content' | 'contentLabel' | 'onCloseAutoFocus' | 'onOpenChange' | 'placement' | 'sideOffset'>
-  & Readonly<{ kind: string; open: boolean; translate: RendererTranslate }>;
+type Props = Pick<ComponentProps<typeof Popover>, 'children' | 'content' | 'contentLabel' | 'onCloseAutoFocus' | 'onOpenChange'>
+  & Readonly<{ kind: string; open: boolean; placement: DesignToolPopoverPlacement; translate: RendererTranslate }>;
 type WindowDrag = Readonly<{
   id: number;
   grip: DesignToolWindowGrip;
@@ -35,9 +36,10 @@ function measureWindow(target: HTMLElement) {
   return { frame: { x, y, width, height }, minimum: { width: 280 * scale, height: 200 * scale } };
 }
 
-export function DesignToolWindow({ kind, open, content, translate: t, ...popover }: Props) {
+export function DesignToolWindow({ kind, open, content, placement, translate: t, ...popover }: Props) {
   const [frame, setFrame] = useState<Bounds>();
   const drag = useRef<WindowDrag>();
+  const { triggerRef, sideOffset } = useDesignToolWindowOffset(placement, open && !frame);
   const x = frame?.x;
   const y = frame?.y;
   const getAnchorRect = useCallback(() => new DOMRect(x, y, 0, 0), [x, y]);
@@ -92,7 +94,7 @@ export function DesignToolWindow({ kind, open, content, translate: t, ...popover
     onLostPointerCapture: release,
   };
   const label = t('feature.design.toolWindowHandle');
-  return <Popover {...popover} open={open} placement={frame ? 'bottomLeft' : popover.placement} sideOffset={frame ? 0 : popover.sideOffset}
+  return <Popover {...popover} ref={triggerRef} open={open} placement={frame ? 'bottomLeft' : placement} sideOffset={frame ? 0 : sideOffset}
     getAnchorRect={frame ? getAnchorRect : undefined} avoidCollisions={!frame} onInteractOutside={(event) => event.preventDefault()}
     className={`design-tool-popover design-tool-popover--${kind} design-tool-popover--window${frame ? ' design-tool-popover--floating' : ''}`}
     style={frame ? {

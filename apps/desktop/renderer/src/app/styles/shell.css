@@ -565,6 +565,11 @@ body.desktop-terminal-resizing .app-workbench {
   margin-block-start: calc(-1 * var(--app-topbar-height));
 }
 
+/* The catalog header is portaled into the titlebar, which also paints behind the window controls. */
+.app-topbar:has(.design-workspace-home__header--topbar) {
+  background: var(--app-design-catalog-bg);
+}
+
 /* The shared window titlebar stays above the canvas. */
 .app-shell:has(> .app-workbench > .app-design-route-layer:not([inert]) [data-design-workspace-surface='canvas']) > .app-topbar {
   --app-text: light-dark(#242424, #ffffff);

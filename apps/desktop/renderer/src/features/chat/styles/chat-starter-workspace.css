@@ -11,7 +11,13 @@
 }
 .chat-starter-workspace__project { max-width: 60%; }
 .chat-starter-workspace .sd-picker-trigger.sd-button {
+  flex-shrink: 1;
   border-radius: var(--app-radius-full);
+}
+.chat-starter-workspace__location-menu .sd-menu__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :root[data-theme='dark'] .chat-starter-workspace {

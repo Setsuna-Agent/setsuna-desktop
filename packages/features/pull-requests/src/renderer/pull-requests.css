@@ -21,14 +21,7 @@
   font-size: var(--app-ui-font-size, 13px);
 }
 .pr-sidebar__header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-  margin: 10px 8px 8px;
-  padding-left: 8px;
+  margin: 0 var(--app-sidebar-row-gutter) 8px;
 }
 .pr-detail__topline { -webkit-app-region: drag; user-select: none; }
 .pr-sidebar__header h2 { margin: 0; font-size: 16px; font-weight: var(--app-font-weight-semibold, 600); line-height: 24px; }

@@ -1,5 +1,5 @@
-.design-tools[aria-orientation='horizontal'] {
-  anchor-name: --design-horizontal-tools;
+.design-tools {
+  anchor-name: --design-tools;
 }
 
 .design-tools[aria-orientation='vertical'] .design-tools__drawing-toggle {
@@ -11,24 +11,25 @@
   position-anchor: --design-drawing-mode;
   position-visibility: anchors-visible;
   inset-block: var(--design-tools-top) var(--design-panel-edge);
-  inset-inline-start: 0;
+  inset-inline-start: calc(anchor(--design-tools end) + var(--design-panel-gap));
   block-size: max-content;
   align-self: anchor-center;
 }
 
 :is([data-toolbar-position='top'], [data-toolbar-position='bottom']) .design-drawing-controls {
   /* Align to the toolbar while letting the containing block keep every control clear of the panels. */
-  position-anchor: --design-horizontal-tools;
+  position-anchor: --design-tools;
   justify-self: anchor-center;
   inset-inline: 0;
 }
 
 [data-toolbar-position='top'] .design-drawing-controls {
-  inset-block-start: var(--design-work-top);
+  /* The toolbar can sit in the window titlebar, above the canvas work area. */
+  inset-block-start: calc(anchor(bottom) + var(--design-panel-gap));
 }
 
 [data-toolbar-position='bottom'] .design-drawing-controls {
-  inset-block-end: var(--design-work-bottom);
+  inset-block-end: calc(anchor(top) + var(--design-panel-gap));
 }
 
 .design-drawing-controls {

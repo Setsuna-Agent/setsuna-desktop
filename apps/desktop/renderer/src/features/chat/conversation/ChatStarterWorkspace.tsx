@@ -102,9 +102,12 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
   const selectedKey = typeof value === 'string' ? value : value.id;
   const label = typeof value === 'string'
     ? t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local') : worktreeLabel(value, t);
+  const worktreeTitle = typeof value === 'object' ? `${label}\n${value.path}` : undefined;
+  const worktreeItems = worktreeMenuItems(worktrees, t, onChange);
   return <Dropdown
     disabled={disabled}
     placement="topLeft"
+    rootClassName="chat-starter-workspace__location-menu"
     onOpenChange={(open) => { if (open) onOpen(); }}
     menu={{ selectedKeys: [selectedKey], items: [{
       type: 'group', label: t('chat.starter.location'), children: [
@@ -115,16 +118,13 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
           tooltip: canCreateWorktree ? undefined : t('chat.fork.requiresGit'),
           onClick: () => onChange('worktree') },
       ],
-    }, ...(worktrees.length ? [
+    }, ...(worktreeItems.length ? [
       { type: 'divider' as const },
-      ...worktrees.map((worktree) => ({
-        key: worktree.id, label: worktreeLabel(worktree, t), icon: <Split size={14} />, tooltip: worktree.path,
-        onClick: () => onChange(worktree),
-      })),
+      ...worktreeItems,
     ] : [])] }}
   >
     <Button variant="ghost" className="sd-picker-trigger" disabled={disabled} aria-label={t('chat.starter.location')}
-      aria-description={label} title={typeof value === 'string' ? undefined : `${label}\n${value.path}`}>
+      aria-description={worktreeTitle ?? label} title={worktreeTitle}>
       {value === 'local' ? <Laptop size={14} aria-hidden="true" /> : <Split size={14} aria-hidden="true" />}
       <span>{label}</span>
     </Button>
@@ -132,8 +132,18 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
 }
 
 function worktreeLabel(worktree: WorkspaceWorktree, t: Translate): string {
-  return worktree.branch ?? t('chat.starter.detachedWorktree', {
-    commit: worktree.head.slice(0, 7),
-    name: workspacePathName(worktree.gitRoot),
-  });
+  return worktree.branch ?? t('chat.starter.detachedWorktree', { commit: worktree.head.slice(0, 7) });
+}
+
+function worktreeMenuItems(worktrees: WorkspaceWorktree[], t: Translate, onSelect: (worktree: WorkspaceWorktree) => void) {
+  const options = worktrees.map((worktree) => ({ worktree, label: worktreeLabel(worktree, t) }));
+  const counts = new Map<string, number>();
+  for (const { label } of options) counts.set(label, (counts.get(label) ?? 0) + 1);
+
+  // Several checkouts can point to the same commit. Only those need a directory in the row.
+  return options.map(({ worktree, label }) => ({
+    key: worktree.id,
+    label: counts.get(label) === 1 ? label : `${label} · ${workspacePathName(worktree.gitRoot)}`,
+    icon: <Split size={14} />, tooltip: worktree.path, onClick: () => onSelect(worktree),
+  }));
 }

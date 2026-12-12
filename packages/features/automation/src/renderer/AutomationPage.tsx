@@ -28,7 +28,7 @@ export function AutomationPage({ client, threadId, openConversation, onSelectSta
   const isSetupConversation = !task && page.selectedRunId === null;
   const sidebar = (
     <div className="automation-sidebar">
-      <header className="automation-sidebar__header"><h2>{t('feature.automation.title')}</h2>
+      <header className="app-sidebar__page-heading automation-sidebar__header"><h2>{t('feature.automation.title')}</h2>
         <AutomationCreateMenu busy={page.busy} translate={t} onCreateChat={() => void page.newConversation()}
           onCreateForm={() => void actions.create(isSetupConversation ? page.conversationId ?? undefined : undefined)} />
       </header>

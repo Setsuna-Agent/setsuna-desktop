@@ -1,16 +1,6 @@
 .capabilities-sidebar {
-  padding: 10px 8px;
+  padding: 0 var(--app-sidebar-row-gutter) 10px;
   gap: 8px;
-}
-
-.capabilities-sidebar__header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 32px;
-  padding-left: 8px;
 }
 
 .capabilities-sidebar__header h2 {

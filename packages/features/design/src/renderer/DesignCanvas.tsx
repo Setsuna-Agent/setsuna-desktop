@@ -25,6 +25,7 @@ import { DesignZoomControls } from './DesignZoomControls.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
 import { DesignAgentFocusOverlays } from './canvas/DesignAgentFocusOverlay.js';
 import { DesignDrawingControls } from './canvas/DesignDrawingControls.js';
+import { designPanelGap } from './canvas/design-panel-position.js';
 import { DesignWebPreview, type DesignWebPreviewHandle } from './canvas/DesignWebPreview.js';
 import { DesignWebToolbar, designWebToolbarGap, designWebToolbarHeight, type DesignWebLayerControls } from './canvas/DesignWebToolbar.js';
 import { useDesignWebPreviews, type CaptureDesignWebImages, type DesignWebSession } from './canvas/use-design-web-previews.js';
@@ -473,6 +474,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   }
 
   return <div className="design-editor__canvas" style={{
+    // Match the viewport gap of portalled panels inside the zoomed canvas.
+    '--design-panel-gap': `calc(${designPanelGap}px * var(--app-page-scale-inverse, 1))`,
     '--design-web-toolbar-height': `${designWebToolbarHeight}px`,
     '--design-web-toolbar-gap': `${designWebToolbarGap}px`,
   } as CSSProperties}>
