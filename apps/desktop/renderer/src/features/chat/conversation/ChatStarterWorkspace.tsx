@@ -1,4 +1,4 @@
-import { workspacePathName, type WorkspaceProject, type WorkspaceWorktree } from '@setsuna-desktop/contracts';
+import type { WorkspaceProject, WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { ToastNotice, Button, Dropdown, Popover, TextField } from '@setsuna-desktop/renderer-ui';
 import { Check, Laptop, Plus, Search, Split, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -136,14 +136,18 @@ function worktreeLabel(worktree: WorkspaceWorktree, t: Translate): string {
 }
 
 function worktreeMenuItems(worktrees: WorkspaceWorktree[], t: Translate, onSelect: (worktree: WorkspaceWorktree) => void) {
-  const options = worktrees.map((worktree) => ({ worktree, label: worktreeLabel(worktree, t) }));
-  const counts = new Map<string, number>();
-  for (const { label } of options) counts.set(label, (counts.get(label) ?? 0) + 1);
-
-  // Several checkouts can point to the same commit. Only those need a directory in the row.
-  return options.map(({ worktree, label }) => ({
-    key: worktree.id,
-    label: counts.get(label) === 1 ? label : `${label} · ${workspacePathName(worktree.gitRoot)}`,
-    icon: <Split size={14} />, tooltip: worktree.path, onClick: () => onSelect(worktree),
+  const options = worktrees.map((worktree) => ({
+    worktree, label: worktreeLabel(worktree, t), parts: worktree.gitRoot.split(/[\\/]+/u).filter(Boolean),
   }));
+  return options.map(({ worktree, label, parts }) => {
+    const peers = options.filter((other) => other.label === label && other.worktree.id !== worktree.id);
+    let length = 1;
+    // Detached checkouts can share both a commit and a repository name. Show just enough of the path to distinguish them.
+    while (length < parts.length && peers.some((peer) => peer.parts.slice(-length).join('/') === parts.slice(-length).join('/'))) length++;
+    const directory = parts.slice(-length).join('/') || worktree.gitRoot;
+    return {
+      key: worktree.id, label: peers.length ? `${label} · ${directory}` : label,
+      icon: <Split size={14} />, tooltip: worktree.path, onClick: () => onSelect(worktree),
+    };
+  });
 }

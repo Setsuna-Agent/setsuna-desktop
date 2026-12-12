@@ -10,7 +10,7 @@ afterEach(cleanup);
 it('selects the intended worktree when two directories point to the same detached commit', async () => {
   const project = { id: 'project', name: 'App', path: '/repo/app', createdAt: '', updatedAt: '' };
   const worktrees = ['review-one', 'review-two'].map((name) => ({
-    id: name, gitRoot: `/trees/${name}`, path: `/trees/${name}/app`, head: 'a'.repeat(40), canRemove: true,
+    id: name, gitRoot: `/trees/${name}/repo`, path: `/trees/${name}/repo/app`, head: 'a'.repeat(40), canRemove: true,
   }));
   const onChange = vi.fn();
   render(<I18nProvider initialLocale="zh-CN">

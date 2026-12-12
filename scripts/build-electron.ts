@@ -1,6 +1,7 @@
 import { build, type BuildOptions } from 'esbuild';
 import { execFile } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -127,22 +128,35 @@ export function createElectronBuildOptions(projectRoot: string): BuildOptions[] 
   ];
 }
 
-async function buildWindowsScreenshotHelper() {
+export async function buildWindowsScreenshotHelper(signal?: AbortSignal): Promise<void> {
+  if (process.platform !== 'win32') return;
   const compiler = join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  const source = resolve(rootDir, 'native/screenshot-windows/Screenshot.cs');
   const output = resolve(rootDir, 'dist/electron/screenshot/windows-snapshot.exe');
+  const cached = await stat(output).catch(() => undefined);
+  if (cached && cached.mtimeMs >= (await stat(source)).mtimeMs) return;
   await mkdir(dirname(output), { recursive: true });
-  await promisify(execFile)(compiler, ['/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/reference:System.Drawing.dll',
-    '/reference:System.Web.Extensions.dll', `/out:${output}`, resolve(rootDir, 'native/screenshot-windows/Screenshot.cs')], { windowsHide: true });
+  // The running app can request a screenshot while dev prepares the helper. Only expose a complete executable.
+  const pending = `${output}.${randomUUID()}.exe`;
+  try {
+    await promisify(execFile)(compiler, ['/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/reference:System.Drawing.dll',
+      '/reference:System.Web.Extensions.dll', `/out:${pending}`, source], { signal, windowsHide: true });
+    signal?.throwIfAborted();
+    await rename(pending, output);
+  } finally {
+    await rm(pending, { force: true });
+  }
 }
 
-export async function buildNativeHelpers(): Promise<void> {
+export async function buildComputerUseHelper(): Promise<void> {
   if (process.platform === 'darwin') await buildMacComputerHelper();
-  if (process.platform === 'win32') await Promise.all([buildWindowsComputerHelper(), buildWindowsScreenshotHelper()]);
+  if (process.platform === 'win32') await buildWindowsComputerHelper();
 }
 
 export async function buildElectron(): Promise<void> {
   await Promise.all([
-    buildNativeHelpers(),
+    buildComputerUseHelper(),
+    buildWindowsScreenshotHelper(),
     ...createElectronBuildOptions(rootDir).map((options) => build(options)),
     ...createRuntimeBuildOptions(rootDir).map((options) => build(options)),
   ]);

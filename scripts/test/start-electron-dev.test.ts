@@ -2,11 +2,15 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DESKTOP_DEV_RELAUNCH_EXIT_CODE } from '../../apps/desktop/main/src/dev-relaunch-protocol.js';
+import { buildWindowsScreenshotHelper } from '../build-electron.js';
 import { resolveElectronDevApp } from '../prepare-electron-dev-app.js';
 
 vi.mock('electron', () => ({ default: '/original/Electron' }));
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(), spawn: vi.fn() }));
-vi.mock('../build-electron.js', () => ({ buildNativeHelpers: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../build-electron.js', () => ({
+  buildComputerUseHelper: vi.fn().mockResolvedValue(undefined),
+  buildWindowsScreenshotHelper: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../watch-electron-dev.js', () => ({
   watchElectronDev: async () => ({ ready: Promise.resolve(), dispose: async () => undefined }),
 }));
@@ -43,17 +47,23 @@ afterEach(() => {
 });
 
 it('launches and relaunches without waiting for slow preparation, then uses the prepared app on the next launch', async () => {
+  let cancelScreenshot!: (error: Error) => void;
+  vi.mocked(buildWindowsScreenshotHelper).mockImplementationOnce(() => new Promise((_resolve, reject) => { cancelScreenshot = reject; }));
   let ready!: (executable: string) => void;
   const prepare = vi.fn(() => new Promise<string>((resolve) => { ready = resolve; }));
   vi.mocked(resolveElectronDevApp).mockReturnValue({ executable: '/original/Electron', prepare });
 
   await import('../start-electron-dev.js');
   expect(spawn).toHaveBeenCalledExactlyOnceWith('/original/Electron', ['.'], expect.any(Object));
+  expect(vi.mocked(spawn).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(buildWindowsScreenshotHelper).mock.invocationCallOrder[0]);
   expect(vi.mocked(spawn).mock.invocationCallOrder[0]).toBeLessThan(prepare.mock.invocationCallOrder[0]);
   children[0].emit('close', DESKTOP_DEV_RELAUNCH_EXIT_CODE, null);
   expect(spawn).toHaveBeenLastCalledWith('/original/Electron', ['.'], expect.any(Object));
   expect(children).toHaveLength(2);
 
+  const failure = new Error('Screenshot compiler unavailable');
+  cancelScreenshot(failure);
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('screenshot helper'), failure));
   ready('/prepared/Electron');
   await vi.waitFor(() => expect(console.info).toHaveBeenCalledWith(expect.stringContaining('notification app ready')));
   expect(children).toHaveLength(2);

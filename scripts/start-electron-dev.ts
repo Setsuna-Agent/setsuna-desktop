@@ -11,7 +11,7 @@ import {
   isDesktopDevRelaunchExit,
   type DesktopDevReload,
 } from '../apps/desktop/main/src/dev-relaunch-protocol.js';
-import { buildNativeHelpers } from './build-electron.js';
+import { buildComputerUseHelper, buildWindowsScreenshotHelper } from './build-electron.js';
 import { resolveElectronDevApp, type ElectronDevApp } from './prepare-electron-dev-app.js';
 import { watchElectronDev } from './watch-electron-dev.js';
 
@@ -114,15 +114,18 @@ const backend = await watchElectronDev(rootDir, reloadBackend);
 process.once('SIGINT', () => forwardTerminationSignal('SIGINT'));
 process.once('SIGTERM', () => forwardTerminationSignal('SIGTERM'));
 try {
-  await Promise.all([backend.ready, buildNativeHelpers()]);
+  await Promise.all([backend.ready, buildComputerUseHelper()]);
 } catch (error) {
   await backend.dispose();
   throw error;
 }
 if (!terminationSignal) {
   startElectron();
-  // Optional notification setup never delays spawning Electron or a planned relaunch.
-  preparation = devApp.prepare?.(preparationAbort.signal).then((executable) => {
+  // The desktop can start and relaunch while optional native integrations are being prepared.
+  const screenshot = buildWindowsScreenshotHelper(preparationAbort.signal).catch((error: unknown) => {
+    if (!preparationAbort.signal.aborted) console.warn('[electron-dev] screenshot helper preparation failed:', error);
+  });
+  const notifications = devApp.prepare?.(preparationAbort.signal).then((executable) => {
     if (preparationAbort.signal.aborted) return;
     devApp.executable = executable;
     console.info('[electron-dev] notification app ready; it will be used on the next Electron launch');
@@ -130,5 +133,6 @@ if (!terminationSignal) {
     if (!preparationAbort.signal.aborted) {
       console.warn('[electron-dev] notification app preparation failed; Electron continues running:', error);
     }
-  }) ?? Promise.resolve();
+  });
+  preparation = Promise.all([screenshot, notifications]).then(() => undefined);
 }
