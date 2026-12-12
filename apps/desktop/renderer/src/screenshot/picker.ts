@@ -2,30 +2,28 @@ import type { RuntimeInterfaceLanguage, ScreenshotEditorBridge, ScreenshotPick }
 import { trackPointerDrag } from '@setsuna-desktop/renderer-ui/pointer-drag';
 import { createCursorColor } from './cursor-color.js';
 import { between, constrain, inside, type Point, type Rect } from './geometry.js';
-import { clipScreenshot, decodeScreenshot } from './image.js';
+import { decodeScreenshot } from './image.js';
 
 export const afterPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
 type PickerFrame = { image: HTMLImageElement; language: RuntimeInterfaceLanguage; imageBounds: Rect; initialCrop?: Rect };
 
 export async function openPicker(bridge: ScreenshotEditorBridge): Promise<PickerFrame | null> {
-  const { windows, cursor, display, png, language } = await bridge.loadPicker();
-  const preview = await decodeScreenshot(png);
-  const card = createCursorColor(bridge, preview, display);
+  const { windows, cursor, display, language } = await bridge.loadPicker();
+  let preview: Promise<HTMLImageElement> | undefined;
+  const loadImage = () => preview ??= bridge.loadDisplayImage().then(({ data, type }) => decodeScreenshot(data, type));
+  const card = createCursorColor(bridge, loadImage, display);
   const stage = document.querySelector<HTMLElement>('#stage')!;
   const outline = document.querySelector<HTMLElement>('#selection')!;
   document.body.classList.add('picking');
-  preview.hidden = true;
-  Object.assign(preview.style, { left: display.x + 'px', top: display.y + 'px', width: display.width + 'px', height: display.height + 'px' });
-  document.querySelector('#screen')!.replaceWith(preview);
   const frame = { x: 0, y: 0, width: innerWidth, height: innerHeight };
   const windowAt = (at: Point) => windows.findIndex(w => inside(at, w));
   const point = (e: PointerEvent) => constrain({ x: Math.round(e.clientX), y: Math.round(e.clientY) }, frame);
   let activeDrag: AbortController | null = null;
   function highlight(rect?: Rect) {
-    outline.hidden = preview.hidden = !rect;
+    // The transparent hole shows the live window, including when it covers the entire display.
+    outline.hidden = !rect;
     if (!rect) return;
-    clipScreenshot(preview, rect, display);
     Object.assign(outline.style, {
       left: rect.x + 'px', top: rect.y + 'px', width: rect.width + 'px', height: rect.height + 'px',
     });
@@ -52,7 +50,7 @@ export async function openPicker(bridge: ScreenshotEditorBridge): Promise<Picker
         if (!next) { choosing = false; return; }
         stop();
         // Manual crops keep the frozen display so their handles can reach beyond the first drag.
-        resolve('area' in next ? { image: preview, language, imageBounds: display, initialCrop: next.area } :
+        resolve('area' in next ? { image: await loadImage(), language, imageBounds: display, initialCrop: next.area } :
           { image: await decodeScreenshot(next.png), imageBounds: next.imageBounds, language });
       } catch (error) { stop(); reject(error); }
     };
@@ -107,8 +105,9 @@ export async function openPicker(bridge: ScreenshotEditorBridge): Promise<Picker
       }
     }, listen);
   });
-  if (inside(cursor, frame)) { highlight(windows[windowAt(cursor)]); card.move(cursor); }
+  if (inside(cursor, frame)) highlight(windows[windowAt(cursor)]);
   await afterPaint();
-  bridge.pickerReady();
+  await bridge.pickerReady();
+  if (!input.signal.aborted && !activeDrag && inside(cursor, frame)) card.move(cursor);
   return chosen;
 }

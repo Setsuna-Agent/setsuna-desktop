@@ -3,25 +3,29 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { readWindowsWindowList } from './windows-snapshot.js';
 
 export type VisibleWindow = Rectangle & { id: string };
 const run = promisify(execFile);
 
 export async function readWindowBounds(signal: AbortSignal): Promise<VisibleWindow[]> {
-  const mac = process.platform === 'darwin';
-  const script = await readFile(path.join(app.getAppPath(), 'dist', 'electron', 'screenshot', mac ? 'macos.jxa' : 'windows.ps1'), { signal, encoding: 'utf8' });
-  // Read the source through Electron's filesystem so these commands also work from a packaged ASAR.
-  const command = mac ? '/usr/bin/osascript' : path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const args = mac ? ['-l', 'JavaScript', '-e', script] :
-    ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
-  const { stdout } = await run(command, args, { signal, windowsHide: true, timeout: 5000, encoding: 'utf8' });
+  const stdout = process.platform === 'win32' ? (await readWindowsWindowList(signal)).toString('utf8') : await readMacWindowList(signal);
   const entries: VisibleWindow[] = JSON.parse(stdout.trim());
   return entries.filter(w => /^\d+$/u.test(w.id) && [w.x, w.y, w.width, w.height].every(Number.isFinite) && w.width > 1 && w.height > 1);
 }
 
+async function readMacWindowList(signal: AbortSignal) {
+  const script = await readFile(path.join(app.getAppPath(), 'dist', 'electron', 'screenshot', 'macos.jxa'), { signal, encoding: 'utf8' });
+  const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script], { signal, timeout: 5000, encoding: 'utf8' });
+  return stdout;
+}
+
+export const displayPixelBounds = (display: Display) =>
+  process.platform === 'win32' ? screen.dipToScreenRect(null, display.bounds) : display.bounds;
+
 /** Project native window bounds into each display's local DIP coordinate system before hit-testing. */
 export function windowsOnDisplay(windows: VisibleWindow[], display: Display): VisibleWindow[] {
-  const native = process.platform === 'win32' ? screen.dipToScreenRect(null, display.bounds) : display.bounds;
+  const native = displayPixelBounds(display);
   const sx = display.bounds.width / native.width;
   const sy = display.bounds.height / native.height;
   return windows.filter(w => w.x < native.x + native.width && w.y < native.y + native.height &&

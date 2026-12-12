@@ -1,10 +1,28 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ChatStarterWorkspace } from '../../../../../src/features/chat/conversation/ChatStarterWorkspace.js';
 import { I18nProvider } from '../../../../../src/shared/i18n/I18nProvider.js';
 
 afterEach(cleanup);
+
+it('selects the intended worktree when two directories point to the same detached commit', async () => {
+  const project = { id: 'project', name: 'App', path: '/repo/app', createdAt: '', updatedAt: '' };
+  const worktrees = ['review-one', 'review-two'].map((name) => ({
+    id: name, gitRoot: `/trees/${name}/repo`, path: `/trees/${name}/repo/app`, head: 'a'.repeat(40), canRemove: true,
+  }));
+  const onChange = vi.fn();
+  render(<I18nProvider initialLocale="zh-CN">
+    <ChatStarterWorkspace activeProject={project} projects={[project]} onSelectProject={vi.fn()} onCreateProject={vi.fn()}
+      locationSelection={{ value: worktrees[0], worktrees, canCreateWorktree: true, disabled: false, onOpen: vi.fn(), onChange }} />
+  </I18nProvider>);
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: '工作位置' }));
+  await user.click(await screen.findByRole('menuitem', { name: /review-two/u }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(worktrees[1]);
+});
 
 it('finds a project by folder, selects it, and provides global-chat and project-creation actions', async () => {
   const projects = [

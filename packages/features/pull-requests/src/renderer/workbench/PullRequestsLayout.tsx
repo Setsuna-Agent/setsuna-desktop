@@ -10,7 +10,7 @@ export function PullRequestsLayout({ sidebar, sidebarAction, children }: {
   const { Sidebar } = usePullRequestsHost();
   return <>
     <Sidebar className="pr-sidebar">
-      <header className="pr-sidebar__header">
+      <header className="app-sidebar__page-heading pr-sidebar__header">
         <h2>Pull Request</h2>
         {sidebarAction}
       </header>

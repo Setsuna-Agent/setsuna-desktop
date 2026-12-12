@@ -1,6 +1,6 @@
 import type { DesktopActivityPreferences } from './desktop/activity-preferences.js';
 export * from './desktop/activity-preferences.js';
-export type { ScreenshotEditorBridge, ScreenshotFrame, ScreenshotOutput, ScreenshotPick, ScreenshotPoint, ScreenshotRect } from './desktop/screenshot.js';
+export type { ScreenshotDisplayImage, ScreenshotEditorBridge, ScreenshotFrame, ScreenshotOutput, ScreenshotPick, ScreenshotPoint, ScreenshotRect } from './desktop/screenshot.js';
 import type { RuntimeAttachmentUploadInput, RuntimeStoredMessageAttachment } from './attachments.js';
 import type { RuntimeEventBatch } from './events.js';
 import type { RuntimeRequestInput } from './http.js';

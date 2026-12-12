@@ -1,11 +1,12 @@
 import type { ExecFileOptions } from 'node:child_process';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitHubApi } from '../../src/runtime/github-api.js';
 import { GitHubCli } from '../../src/runtime/github-cli.js';
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('node:child_process', () => ({ execFile: execute }));
 beforeEach(() => execute.mockReset());
+afterEach(() => vi.unstubAllEnvs());
 
 function commandResult(stdout: string, code: number | string | null = 0, stderr = '') {
   const input = vi.fn();
@@ -47,12 +48,14 @@ describe('GitHub CLI transport', () => {
     expect(execute.mock.calls.map(([, args]) => args)).toEqual([['--version'], ['--version']]);
   });
 
-  it('validates the active CLI account and reads its identity with one GitHub request', async () => {
+  it('reads the active account with one request even when the parent forces color', async () => {
+    vi.stubEnv('CLICOLOR_FORCE', '1');
     commandResult(http(200, { login: 'alice', avatar_url: 'https://avatars.githubusercontent.com/u/1' }));
     expect(await new GitHubCli().status()).toEqual({ state: 'connected', login: 'alice', avatarUrl: 'https://avatars.githubusercontent.com/u/1', error: null, loginCommand: 'gh auth login --hostname github.com --web' });
     expect(execute.mock.calls.map(([file, args]) => [file, args])).toEqual([
       ['gh', ['api', '/user', '--hostname', 'github.com', '--method', 'GET', '--include']],
     ]);
+    expect(execute.mock.calls[0][2].env.CLICOLOR_FORCE).toBe('0');
   });
 
   it.each([

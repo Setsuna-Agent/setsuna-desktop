@@ -5,7 +5,7 @@ import { platform as hostPlatform } from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, nativeImage, screen, systemPreferences, type WebContents } from 'electron';
 import { captureScreenshot } from '../../src/screenshot/capture-screenshot.js';
-import { windowList } from './screenshot-window-list.js';
+import { bitmapFile, windowList } from './screenshot-window-list.js';
 
 const root = process.argv[2];
 app.setPath('userData', path.join(root, 'profile'));
@@ -19,14 +19,15 @@ async function drag(contents: WebContents, start: number[], end: number[], { tra
   const send = (type: string, [x, y]: number[], buttons: number) =>
     contents.debugger.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
   await send('mousePressed', start, 1);
+  let move = end;
   if (transferCapture) {
     // Move while pressed, then release over a different element before the next movement sample.
     await contents.executeJavaScript(`document.addEventListener('pointermove', e => document.body.setPointerCapture(e.pointerId), { once: true })`);
-    await send('mouseMoved', [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2], 1);
-  } else {
-    await send('mouseMoved', end, 1);
+    move = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2];
   }
-  await send('mouseReleased', end, 0);
+  // The same CDP session delivers input in order. A physical release does not wait for a hidden compositor's move acknowledgement.
+  const moved = (move[0] !== start[0] || move[1] !== start[1]) && send('mouseMoved', move, 1);
+  await Promise.all([moved, send('mouseReleased', end, 0)]);
 }
 
 function click(contents: WebContents, label: string, closesWindow = false) {
@@ -89,7 +90,7 @@ async function main() {
   const mac = process.platform === 'darwin';
   const upper = { x: 120, y: 120, width: 560, height: 340 };
   let windowState: 'visible' | 'overlapped' | 'missing' = 'visible';
-  const windowRequests: Electron.Size[] = [];
+  const windowRequests: Array<Electron.Size | string> = [];
   let captureFailure = false;
   const visibilityAtCapture: boolean[] = [];
   let visible = true;
@@ -101,7 +102,24 @@ async function main() {
   globalShortcut.register = (key, callback) => { keys.set(key, callback); return true; };
   globalShortcut.unregister = key => { keys.delete(key); };
   systemPreferences.getMediaAccessStatus = () => captureFailure ? 'denied' : 'granted';
+  const presented = new WeakSet<BrowserWindow>();
+  const cleanDesktop = () => assert.ok(BrowserWindow.getAllWindows().every(w => !presented.has(w)),
+    'screen pixels and window bounds must be sampled before any picker is shown');
+  windowList.display = rect => {
+    cleanDesktop();
+    if (captureFailure) throw new Error('Display disconnected');
+    visibilityAtCapture.push(visible);
+    if (rect.x === physical.x) { assert.deepEqual(rect, physical); return bitmapFile(fixture); }
+    assert.deepEqual(rect, external.bounds);
+    return bitmapFile(externalPixels);
+  };
+  windowList.window = id => {
+    assert.equal(id, '42', 'ask only the chosen window for its obscured pixels');
+    windowRequests.push(id);
+    return windowState === 'missing' ? Buffer.alloc(0) : fixture.crop(upper).toPNG();
+  };
   desktopCapturer.getSources = async (options) => {
+    assert.ok(mac, 'Windows captures the specified display or HWND directly');
     if (captureFailure) throw new Error('Display disconnected');
     const source = { display_id: String(display.id), id: 'screen:0:0', name: 'fixture', appIcon: nativeImage.createEmpty(), thumbnail: fixture };
     if (options.types.includes('window')) {
@@ -110,7 +128,7 @@ async function main() {
       if (windowState === 'missing') return [];
       return [{ ...source, id: 'window:17:0' }, { ...source, id: 'window:42:1', thumbnail: fixture.crop(upper) }];
     }
-    assert.deepEqual(BrowserWindow.getAllWindows(), [owner], 'sample original pixels before any mask or picker appears');
+    cleanDesktop();
     visibilityAtCapture.push(visible);
     if (displays.length > 1) {
       // getSources fits every screen into the one requested thumbnail size.
@@ -125,7 +143,7 @@ async function main() {
   };
 
   windowList.read = () => {
-    assert.deepEqual(BrowserWindow.getAllWindows(), [owner], 'window discovery must exclude all picker panels');
+    cleanDesktop();
     const front = mac ? { x: 60, y: 60, width: 280, height: 170 } : { ...upper, x: physical.x + upper.x, y: physical.y + upper.y };
     if (windowState === 'missing') front.x -= mac ? 80 : 160;
     const covering = windowState === 'overlapped' ? [{ id: '99', x: front.x + 90, y: front.y + 80, width: 20, height: 20 }] : [];
@@ -135,12 +153,18 @@ async function main() {
   let onReady: (window: BrowserWindow) => void = () => undefined;
   const systemUiOverrides: string[] = [];
   app.on('browser-window-created', (_event, window) => {
-    window.showInactive = () => onReady(window);
+    window.showInactive = () => { presented.add(window); onReady(window); };
     window.show = () => {
       assert.equal(keys.size, 0, 'only the annotation phase may take keyboard focus');
+      presented.add(window);
       onReady(window);
     };
-    window.focus = window.setVisibleOnAllWorkspaces = () => undefined;
+    window.focus = () => {
+      assert.ok(presented.has(window), 'annotation focuses the existing Windows picker');
+      assert.equal(keys.size, 0);
+      onReady(window);
+    };
+    window.setVisibleOnAllWorkspaces = () => undefined;
     // Observe these native requests without changing the desktop running the test.
     window.setSimpleFullScreen = window.setFullScreen = (enabled) => {
       if (enabled) systemUiOverrides.push('fullscreen');
@@ -280,7 +304,7 @@ async function main() {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: saved });
     windowState = 'overlapped';
     const save = await open(true);
-    assert.deepEqual(windowRequests, [{ width: upper.width, height: upper.height }], 'an overlapped window requests its own image at native resolution');
+    assert.deepEqual(windowRequests, mac ? [{ width: upper.width, height: upper.height }] : ['42'], 'an overlapped window requests its own image');
     await click(save.contents, 'Shapes');
     await click(save.contents, 'Solid fill');
     await click(save.contents, 'Color');
@@ -339,11 +363,24 @@ async function main() {
     const pinnedWindow = await pinned;
     const pngWidth = await pinnedWindow.webContents.executeJavaScript('document.querySelector("img").naturalWidth');
     assert.equal(pngWidth, upper.width - 40, 'an unavailable window still exports its visible intersection with the display');
+    const pinnedContents = pinnedWindow.webContents;
+    pinnedContents.debugger.attach('1.3');
+    await pinnedContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 40 });
+    assert.ok(await pinnedContents.executeJavaScript(`document.querySelector('[aria-label="Close pinned image"]').checkVisibility({ opacityProperty: true })`),
+      'hovering the image reveals its close action before the pointer reaches the button');
+    const [left, top] = pinnedWindow.getPosition();
+    const moved = new Promise<void>(resolve => pinnedWindow.once('move', () => resolve()));
+    await drag(pinnedContents, [40, 40], [64, 56]);
+    await moved;
+    assert.deepEqual(pinnedWindow.getPosition(), [left + 24, top + 16], 'drag the same pinned window by the pointer displacement');
     const closed = new Promise<void>((resolve) => pinnedWindow.once('closed', resolve));
-    await click(pinnedWindow.webContents, 'Close pinned image', true);
+    await Promise.race([clickWithPointer(pinnedContents, 'Close pinned image'), closed]);
     await closed;
 
     const cancelled = await startPicker(true);
+    // Opening a Windows picker can emit these notifications without changing a single capture coordinate.
+    displayEvents.emit('display-metrics-changed', {}, display, []);
+    displayEvents.emit('display-metrics-changed', {}, display, ['workArea']);
     let copiedHex = '';
     const written = new Promise<void>(resolve => {
       clipboard.writeText = hex => { copiedHex = hex; resolve(); };
@@ -357,16 +394,18 @@ async function main() {
     assert.equal(await cancelled.result, null);
     assert.equal(keys.size, 0, 'ordinary C and Escape must be returned to the foreground app');
     assert.ok(visible, 'cancelling selection restores the hidden owner');
-    const interrupted = await startPicker(true);
-    displayEvents.emit('display-metrics-changed', {}, display, ['bounds']);
-    assert.equal(await interrupted.result, null);
-    assert.ok(interrupted.picker.isDestroyed(), 'a display change closes the picker');
-    assert.equal(keys.size, 0, 'a display change releases the picker shortcuts');
-    assert.ok(visible, 'a display change restores the hidden owner');
+    for (const metric of ['bounds', 'scaleFactor']) {
+      const interrupted = await startPicker(true);
+      displayEvents.emit('display-metrics-changed', {}, display, [metric]);
+      assert.equal(await interrupted.result, null);
+      assert.ok(interrupted.picker.isDestroyed(), 'a display change closes the picker');
+      assert.equal(keys.size, 0, 'a display change releases the picker shortcuts');
+      assert.ok(visible, 'a display change restores the hidden owner');
+    }
 
     captureFailure = true;
     assert.deepEqual(await captureScreenshot(owner, true, 'en-US'), { ok: false, error: mac
-      ? 'Allow screen recording for Setsuna Desktop in System Settings, then try again.' : 'Display disconnected' });
+      ? 'Allow screen recording for Setsuna Desktop in System Settings, then try again.' : 'Could not capture this display.' });
     assert.ok(visible, 'capture failure restores a hidden window');
     assert.deepEqual(BrowserWindow.getAllWindows(), [owner]);
   } finally {

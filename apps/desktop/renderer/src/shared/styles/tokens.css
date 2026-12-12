@@ -25,6 +25,7 @@
   /* 浅色主内容区保持白色；中性层次用于侧栏、局部表面和浮层。 */
   --app-bg: #ffffff;
   --app-window-bg: var(--app-bg);
+  --app-design-catalog-bg: light-dark(var(--app-bg), #0f1013);
   /* 默认“柔和”预设的外框与侧栏底色。 */
   --app-sidebar-bg: #f6fafd;
   --app-shell-bg: #ededee;
@@ -185,6 +186,7 @@
   /* 侧栏内容与原生窗口控件共用 16px 边距，列表高亮向两侧各延伸一份行内边距。 */
   --app-sidebar-gutter: calc(16px * var(--app-page-scale-inverse));
   --app-sidebar-row-padding: 8px;
+  --app-sidebar-row-height: 27px;
   --app-sidebar-row-gutter: calc(var(--app-sidebar-gutter) - var(--app-sidebar-row-padding));
   /* 列表行尾和各页面的底栏图标共用内收间距。 */
   --app-sidebar-icon-inset: 10px;

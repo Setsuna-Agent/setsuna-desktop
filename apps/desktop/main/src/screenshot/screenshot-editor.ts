@@ -25,8 +25,11 @@ export function createScreenshotPanel(bounds: Rectangle) {
   const panel = createScreenshotWindow({
     ...bounds, hasShadow: false, acceptFirstMouse: true, enableLargerThanScreen: true,
     resizable: false, fullscreenable: false, transparent: true, backgroundColor: '#00000000',
-    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
+    // The standard Windows frame animates even a transparent, frameless window across the desktop.
+    ...(process.platform === 'darwin' ? { type: 'panel' } : { thickFrame: false }),
   });
+  // Both phases wait for painted frames. An inactive picker must receive them at interactive speed.
+  panel.webContents.backgroundThrottling = false;
   if (process.platform === 'darwin') {
     panel.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   }

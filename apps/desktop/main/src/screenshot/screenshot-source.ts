@@ -1,6 +1,8 @@
-import { runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
-import { desktopCapturer, systemPreferences, type Display, type NativeImage, type Rectangle, type Size } from 'electron';
+import { runtimeText, type RuntimeInterfaceLanguage, type ScreenshotDisplayImage } from '@setsuna-desktop/contracts';
+import { desktopCapturer, systemPreferences, type Display, type Rectangle, type Size } from 'electron';
 import { setTimeout as delay } from 'node:timers/promises';
+import { displayPixelBounds } from './window-bounds.js';
+import { readWindowsDisplay, readWindowsWindow } from './windows-snapshot.js';
 
 async function sources(type: 'screen' | 'window', thumbnailSize: Size, language: RuntimeInterfaceLanguage, signal: AbortSignal) {
   const t = runtimeText(language);
@@ -31,6 +33,15 @@ export async function captureDisplays(displays: Display[], language: RuntimeInte
   // getSources fits every display into one requested size. Only share a capture between displays with the same backing resolution.
   const bySize = new Map<string, ReturnType<typeof sources>>();
   const images = await Promise.all(displays.map(async (display) => {
+    if (process.platform === 'win32') {
+      try {
+        const bitmap = await readWindowsDisplay(displayPixelBounds(display), signal);
+        return [display.id, () => ({ type: 'image/bmp' as const, data: imageBytes(bitmap) })] as const;
+      } catch {
+        signal.throwIfAborted();
+        throw new Error(unavailable);
+      }
+    }
     const size = pixelSize(display.bounds, display.scaleFactor);
     const key = `${size.width}x${size.height}`;
     let capture = bySize.get(key);
@@ -42,23 +53,32 @@ export async function captureDisplays(displays: Display[], language: RuntimeInte
     const frame = frames.find(s => s.display_id === String(display.id))
       ?? (displays.length === 1 && frames.length === 1 && !frames[0].display_id ? frames[0] : undefined);
     if (!frame || frame.thumbnail.isEmpty()) throw new Error(unavailable);
-    return [display.id, frame.thumbnail] as const;
+    return [display.id, () => ({ type: 'image/png' as const, data: imageBytes(frame.thumbnail.toPNG()) })] as const;
   }));
-  return new Map(images);
+  return new Map<number, () => ScreenshotDisplayImage>(images);
 }
 
 function pixelSize(area: Size, scaleFactor: number): Size {
   return { width: Math.round(area.width * scaleFactor), height: Math.round(area.height * scaleFactor) };
 }
 
-export const pngBytes = (image: NativeImage) => Uint8Array.from(image.toPNG()).buffer;
+function imageBytes(bytes: Buffer): ArrayBuffer {
+  // Large frames already own a full buffer. Only copy slices so IPC cannot expose adjacent bytes.
+  if (bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) return bytes.buffer;
+  return Uint8Array.from(bytes).buffer;
+}
 
 export async function captureWindow(display: Display, area: Rectangle, windowId: string,
   language: RuntimeInterfaceLanguage, signal: AbortSignal) {
   try {
-    const frames = await sources('window', pixelSize(area, display.scaleFactor), language, signal);
+    const size = pixelSize(area, display.scaleFactor);
+    if (process.platform === 'win32') {
+      const png = await readWindowsWindow(windowId, size, signal);
+      return png.length ? imageBytes(png) : null;
+    }
+    const frames = await sources('window', size, language, signal);
     const window = frames.find(s => s.id.split(':')[1] === windowId);
-    if (window && !window.thumbnail.isEmpty()) return pngBytes(window.thumbnail);
+    if (window && !window.thumbnail.isEmpty()) return imageBytes(window.thumbnail.toPNG());
   } catch {
     signal.throwIfAborted();
   }

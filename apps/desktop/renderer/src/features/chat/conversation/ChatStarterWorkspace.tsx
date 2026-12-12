@@ -1,4 +1,4 @@
-import { workspacePathName, type WorkspaceProject, type WorkspaceWorktree } from '@setsuna-desktop/contracts';
+import type { WorkspaceProject, WorkspaceWorktree } from '@setsuna-desktop/contracts';
 import { ToastNotice, Button, Dropdown, Popover, TextField } from '@setsuna-desktop/renderer-ui';
 import { Check, Laptop, Plus, Search, Split, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -102,9 +102,12 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
   const selectedKey = typeof value === 'string' ? value : value.id;
   const label = typeof value === 'string'
     ? t(value === 'worktree' ? 'chat.starter.newWorktree' : 'chat.starter.local') : worktreeLabel(value, t);
+  const worktreeTitle = typeof value === 'object' ? `${label}\n${value.path}` : undefined;
+  const worktreeItems = worktreeMenuItems(worktrees, t, onChange);
   return <Dropdown
     disabled={disabled}
     placement="topLeft"
+    rootClassName="chat-starter-workspace__location-menu"
     onOpenChange={(open) => { if (open) onOpen(); }}
     menu={{ selectedKeys: [selectedKey], items: [{
       type: 'group', label: t('chat.starter.location'), children: [
@@ -115,16 +118,13 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
           tooltip: canCreateWorktree ? undefined : t('chat.fork.requiresGit'),
           onClick: () => onChange('worktree') },
       ],
-    }, ...(worktrees.length ? [
+    }, ...(worktreeItems.length ? [
       { type: 'divider' as const },
-      ...worktrees.map((worktree) => ({
-        key: worktree.id, label: worktreeLabel(worktree, t), icon: <Split size={14} />, tooltip: worktree.path,
-        onClick: () => onChange(worktree),
-      })),
+      ...worktreeItems,
     ] : [])] }}
   >
     <Button variant="ghost" className="sd-picker-trigger" disabled={disabled} aria-label={t('chat.starter.location')}
-      aria-description={label} title={typeof value === 'string' ? undefined : `${label}\n${value.path}`}>
+      aria-description={worktreeTitle ?? label} title={worktreeTitle}>
       {value === 'local' ? <Laptop size={14} aria-hidden="true" /> : <Split size={14} aria-hidden="true" />}
       <span>{label}</span>
     </Button>
@@ -132,8 +132,22 @@ function ChatStarterLocation({ value, worktrees, canCreateWorktree, disabled, on
 }
 
 function worktreeLabel(worktree: WorkspaceWorktree, t: Translate): string {
-  return worktree.branch ?? t('chat.starter.detachedWorktree', {
-    commit: worktree.head.slice(0, 7),
-    name: workspacePathName(worktree.gitRoot),
+  return worktree.branch ?? t('chat.starter.detachedWorktree', { commit: worktree.head.slice(0, 7) });
+}
+
+function worktreeMenuItems(worktrees: WorkspaceWorktree[], t: Translate, onSelect: (worktree: WorkspaceWorktree) => void) {
+  const options = worktrees.map((worktree) => ({
+    worktree, label: worktreeLabel(worktree, t), parts: worktree.gitRoot.split(/[\\/]+/u).filter(Boolean),
+  }));
+  return options.map(({ worktree, label, parts }) => {
+    const peers = options.filter((other) => other.label === label && other.worktree.id !== worktree.id);
+    let length = 1;
+    // Detached checkouts can share both a commit and a repository name. Show just enough of the path to distinguish them.
+    while (length < parts.length && peers.some((peer) => peer.parts.slice(-length).join('/') === parts.slice(-length).join('/'))) length++;
+    const directory = parts.slice(-length).join('/') || worktree.gitRoot;
+    return {
+      key: worktree.id, label: peers.length ? `${label} · ${directory}` : label,
+      icon: <Split size={14} />, tooltip: worktree.path, onClick: () => onSelect(worktree),
+    };
   });
 }

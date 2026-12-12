@@ -144,10 +144,12 @@
   background: var(--app-menu-highlight-bg);
 }
 
-.app-navigation__entry-label {
+.app-navigation__entry-label,
+.app-navigation__shortcut {
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-navigation__shortcut {
@@ -157,18 +159,11 @@
   font: inherit;
   line-height: 16px;
   text-align: end;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
-.app-navigation__menu-row:hover .app-navigation__shortcut {
-  visibility: hidden;
-}
-
-.app-navigation__app-order .app-navigation__entry-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Release the shortcut's width when the pin takes its place. */
+.app-navigation__menu-row:is(:hover, :focus-within:has(> .app-navigation__pin)) .app-navigation__shortcut {
+  display: none;
 }
 
 .app-navigation__shortcuts .app-navigation__button.sd-button:is(:hover, [data-overlay-open]):not(:disabled) {

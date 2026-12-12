@@ -1,11 +1,11 @@
 import type { Rect } from './geometry.js';
 
-export async function decodeScreenshot(png: ArrayBuffer) {
+export async function decodeScreenshot(data: ArrayBuffer, type = 'image/png') {
   const image = new Image();
   image.id = 'screen';
   image.alt = '';
   image.draggable = false;
-  image.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+  image.src = URL.createObjectURL(new Blob([data], { type }));
   try {
     await image.decode();
     return image;

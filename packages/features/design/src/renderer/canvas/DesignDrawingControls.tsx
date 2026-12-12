@@ -2,7 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Popover, Slider, type PickerColor } from '@setsuna-desktop/renderer-ui';
-import { designToolPopoverPosition } from '../DesignTools.js';
+import { designToolPopoverPosition, type DesignToolPopoverPlacement } from './design-panel-position.js';
 import type { DesignToolbarPosition } from '../context/design-canvas-settings.js';
 import type { DesignFreehandStyle, DesignPaint } from '../../contracts/index.js';
 import { designDefaultColor, splitDesignColor } from '../../contracts/design-color.js';
@@ -53,7 +53,7 @@ function DrawingPresetPicker({ presets, selected, disabled, placement, onChange,
   presets: readonly DesignFreehandStyle['preset'][];
   selected: DesignFreehandStyle['preset'];
   disabled: boolean;
-  placement: ReturnType<typeof designToolPopoverPosition>['placement'];
+  placement: DesignToolPopoverPlacement;
   onChange(preset: DesignFreehandStyle['preset']): void;
   translate: RendererTranslate;
 }>) {

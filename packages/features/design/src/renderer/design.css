@@ -826,7 +826,7 @@
   inset-block: 0;
   inset-inline: var(--design-left-inset) var(--design-right-inset);
   container: design-drawing-options / inline-size;
-  anchor-scope: --design-horizontal-tools, --design-drawing-mode;
+  anchor-scope: --design-tools, --design-drawing-mode;
   pointer-events: none;
 }
 

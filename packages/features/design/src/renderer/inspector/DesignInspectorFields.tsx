@@ -2,6 +2,7 @@ import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent,
   type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { IconButton, parseNumberExpression, TextArea, TextField } from '@setsuna-desktop/renderer-ui';
+import { designPanelGap } from '../canvas/design-panel-position.js';
 
 export function InspectorSection({ title, children, action }: Readonly<{
   title: string; children?: ReactNode; action?: ReactNode;
@@ -293,7 +294,7 @@ function useInspectorField<T extends HTMLInputElement | HTMLTextAreaElement>(
 
 export const designInspectorPopoverPosition = {
   placement: 'leftTop',
-  sideOffset: 6,
+  sideOffset: designPanelGap,
   getAnchorRect(trigger: HTMLElement) {
     const row = trigger.getBoundingClientRect();
     const panel = trigger.closest('.design-editor__inspector, .sd-popover')?.getBoundingClientRect();

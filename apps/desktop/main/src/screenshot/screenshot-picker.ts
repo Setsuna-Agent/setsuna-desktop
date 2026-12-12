@@ -1,7 +1,7 @@
 import { runtimeText, type RuntimeInterfaceLanguage, type ScreenshotPick } from '@setsuna-desktop/contracts';
 import { clipboard, globalShortcut, screen, type BrowserWindow, type Rectangle } from 'electron';
 import { createScreenshotPanel, enableEditorShortcuts, screenshotPage, screenshotResult, type ScreenshotSelection } from './screenshot-editor.js';
-import { captureDisplays, captureWindow, pngBytes } from './screenshot-source.js';
+import { captureDisplays, captureWindow } from './screenshot-source.js';
 import { readWindowBounds, windowsOnDisplay, type VisibleWindow } from './window-bounds.js';
 
 function resolvePick(pick: ScreenshotPick, targets: VisibleWindow[], bounds: Rectangle, view: Rectangle) {
@@ -42,8 +42,9 @@ function visibleArea(area: Rectangle, display: Rectangle): Rectangle {
 export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal: AbortSignal): Promise<ScreenshotSelection | null> {
   const t = runtimeText(language);
   const displays = screen.getAllDisplays();
-  // Read clean pixels once, before the mask or the cursor card exists. Never paint a display bitmap over the live desktop.
-  const [images, windows] = await Promise.all([
+  signal.throwIfAborted();
+  // Load the hidden panels while sampling. Every display must be clean before any panel is revealed.
+  const desktop = Promise.all([
     captureDisplays(displays, language, signal),
     readWindowBounds(signal).catch((error: unknown) => {
       signal.throwIfAborted();
@@ -51,13 +52,19 @@ export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal:
       return [];
     }),
   ]);
-  signal.throwIfAborted();
   const panels = new Map<number, BrowserWindow>();
   const keys = new Set<string>();
   const releaseKeys = () => { for (const key of keys) globalShortcut.unregister(key); keys.clear(); };
   let active: BrowserWindow | undefined;
   let timer: NodeJS.Timeout | undefined;
   let cancel = () => {};
+  // Windows also sends empty metric updates and taskbar work-area changes when a panel opens.
+  const displayChanged = (_event: Electron.Event, _display: Electron.Display, metrics: string[]) => {
+    if (metrics.some(metric => metric === 'bounds' || metric === 'scaleFactor' || metric === 'rotation')) cancel();
+  };
+  let reveal = () => {};
+  const shown = new Promise<void>(resolve => { reveal = resolve; });
+  let finished = false;
   try {
     return await new Promise<ScreenshotSelection | null>((resolve, reject) => {
       cancel = () => resolve(null);
@@ -74,30 +81,40 @@ export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal:
       };
       signal.addEventListener('abort', cancel, { once: true });
       screen.on('display-removed', cancel);
-      screen.on('display-metrics-changed', cancel);
+      screen.on('display-metrics-changed', displayChanged);
       const timedOut = () => reject(new Error(t('Screenshot timed out.', '启动截图超时。')));
-      timer = setTimeout(timedOut, 15_000);
+      void desktop.then(() => { if (!finished) timer = setTimeout(timedOut, 15_000); }, reject);
       let ready = 0;
       for (const display of displays) {
         const { bounds } = display;
-        const targets = windowsOnDisplay(windows, display);
+        let targets: VisibleWindow[] = [];
         const panel = createScreenshotPanel(bounds);
         panels.set(display.id, panel);
         const contents = panel.webContents;
         panel.once('closed', cancel);
         contents.once('render-process-gone', cancel);
-        contents.ipc.handleOnce('screenshot-picker:load', (event) => {
+        contents.ipc.handleOnce('screenshot-picker:load', async (event) => {
           if (event.senderFrame !== contents.mainFrame) return null;
+          const [, windows] = await desktop;
+          if (signal.aborted || panel.isDestroyed()) return null;
+          targets = windowsOnDisplay(windows, display);
           const view = panel.getContentBounds(), cursor = screen.getCursorScreenPoint();
           const x = bounds.x - view.x, y = bounds.y - view.y;
-          const png = pngBytes(images.get(display.id)!);
-          images.delete(display.id);
-          return { png, language, display: { ...bounds, x, y },
+          return { language, display: { ...bounds, x, y },
             windows: targets.map(w => ({ x: w.x + x, y: w.y + y, width: w.width, height: w.height })),
             cursor: { x: cursor.x - view.x, y: cursor.y - view.y } };
         });
-        contents.ipc.once('screenshot-picker:ready', (event) => {
-          if (event.senderFrame !== contents.mainFrame || ++ready !== displays.length) return;
+        contents.ipc.handleOnce('screenshot-picker:image', async (event) => {
+          if (event.senderFrame !== contents.mainFrame) return null;
+          const [images] = await desktop;
+          if (signal.aborted || panel.isDestroyed()) return null;
+          const image = images.get(display.id)!();
+          images.delete(display.id);
+          return image;
+        });
+        contents.ipc.handleOnce('screenshot-picker:ready', (event) => {
+          if (event.senderFrame !== contents.mainFrame) return;
+          if (++ready !== displays.length) return shown;
           clearTimeout(timer);
           register('Escape', cancel);
           register('C', copyUnderCursor);
@@ -107,6 +124,7 @@ export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal:
             if (keys.size === 2 || id !== current) picker.showInactive();
             else picker.show();
           }
+          reveal();
         });
         contents.ipc.handle('screenshot-picker:copy-color', (event, hex: unknown) => {
           if (active || event.senderFrame !== contents.mainFrame || typeof hex !== 'string' || !/^#[0-9A-F]{6}$/u.test(hex)) return false;
@@ -133,7 +151,8 @@ export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal:
           releaseKeys();
           enableEditorShortcuts(contents);
           panel.setFocusable(true);
-          panel.show();
+          if (process.platform === 'win32') panel.focus();
+          else panel.show();
         });
         contents.ipc.on('screenshot-editor:finish', (event, action: unknown, png: unknown) => {
           if (event.senderFrame !== contents.mainFrame) return;
@@ -145,11 +164,13 @@ export async function pickScreenshot(language: RuntimeInterfaceLanguage, signal:
       }
     });
   } finally {
+    finished = true;
+    reveal();
     clearTimeout(timer);
     releaseKeys();
     signal.removeEventListener('abort', cancel);
     screen.off('display-removed', cancel);
-    screen.off('display-metrics-changed', cancel);
+    screen.off('display-metrics-changed', displayChanged);
     for (const panel of panels.values()) if (!panel.isDestroyed()) panel.destroy();
   }
 }

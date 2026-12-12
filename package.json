@@ -1,6 +1,6 @@
 {
   "name": "setsuna-desktop",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "packageManager": "pnpm@7.33.7",
   "description": "Local-first desktop runtime and workbench for Setsuna Agent workflows.",
   "author": {
@@ -241,6 +241,7 @@
       }
     ],
     "asarUnpack": [
+      "dist/electron/screenshot/windows-snapshot.exe",
       "**/node_modules/node-pty/prebuilds/**/*",
       "**/node_modules/@esbuild/**/*",
       "**/node_modules/@rollup/**/*",

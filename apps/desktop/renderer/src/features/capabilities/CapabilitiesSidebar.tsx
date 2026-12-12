@@ -31,7 +31,7 @@ export function CapabilitiesSidebar({
 
   return (
     <AppSidebar className="capabilities-sidebar" aria-label={t('capabilities.sidebar.title')}>
-      <div className="capabilities-sidebar__header">
+      <header className="app-sidebar__page-heading capabilities-sidebar__header">
         <h2>{t('capabilities.sidebar.title')}</h2>
         <IconButton
           ref={searchTriggerRef}
@@ -41,7 +41,7 @@ export function CapabilitiesSidebar({
         >
           <Search size={15} />
         </IconButton>
-      </div>
+      </header>
       {searchOpen ? (
         <TextField
           autoFocus

@@ -1,5 +1,5 @@
-.automation-sidebar { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 10px 8px; overflow: hidden; }
-.automation-sidebar__header { display: flex; flex: 0 0 calc(var(--app-control-height) + 12px); align-items: center; justify-content: space-between; min-height: 0; padding: 0 8px 12px; }
+.automation-sidebar { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 0 var(--app-sidebar-row-gutter) 10px; overflow: hidden; }
+.automation-sidebar__header { margin-bottom: 12px; }
 .automation-sidebar__header h2 { margin: 0; font-size: 15px; font-weight: var(--app-font-weight-semibold, 600); }
 .automation-sidebar-row { box-sizing: border-box; width: 100%; min-width: 0; border: 0; border-radius: 8px; }
 /* Let short task lists size to their content while keeping activity visible for long lists. */

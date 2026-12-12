@@ -24,7 +24,7 @@ body { user-select: none; }
 #selection.shadow { box-shadow: 0 3px 10px #0008, 0 0 0 100vmax var(--shade); }
 /* A single alpha step keeps transparent areas hit-testable on Windows layered windows. */
 .picking { background: rgb(0 0 0 / 0.4%); }
-.picking #screen { position: absolute; }
+.picking #screen { display: none; }
 .picking #stage:has(#selection[hidden]) { background: var(--shade); }
 .picking #selection { pointer-events: none; outline-offset: -1px; }
 .region #stage { overflow: visible; }
@@ -62,9 +62,10 @@ body { user-select: none; }
   field-sizing: content; resize: none; border: 0; outline: 1px dashed var(--accent);
   background: rgb(255 255 255 / 16%); caret-color: currentColor;
 }
-.pinned #stage { cursor: grab; -webkit-app-region: drag; }
+.pinned #stage { cursor: grab; }
+.pinned #stage:active { cursor: grabbing; }
 .pinned > button {
-  -webkit-app-region: no-drag; position: absolute; right: 4px; top: 4px;
+  position: absolute; right: 4px; top: 4px;
   width: 24px; height: 24px; color: #25303a; background: var(--surface); box-shadow: 0 1px 4px #0004;
   opacity: 0;
 }

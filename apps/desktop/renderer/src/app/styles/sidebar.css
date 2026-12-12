@@ -6,7 +6,6 @@
 .sd-drag-preview :is(.desktop-agent-project__select, .desktop-agent-session__select) {
   --app-sidebar-leading-size: 20px;
   --app-sidebar-leading-gap: 6px;
-  --app-sidebar-row-height: 27px;
   --app-sidebar-row-gap: 4px;
   --app-sidebar-section-gap: 16px;
   --app-sidebar-list-text: light-dark(#3f4955, var(--app-sidebar-text));
@@ -56,6 +55,17 @@
 
 .desktop-agent-sidebar[data-scrolled] > .desktop-agent-sidebar__top-actions {
   box-shadow: var(--app-shadow-scroll-edge);
+}
+
+.app-sidebar__page-heading {
+  --app-control-height: var(--app-sidebar-row-height);
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--app-sidebar-row-height);
+  padding-inline-start: var(--app-sidebar-row-padding);
 }
 
 .app-sidebar--list,
