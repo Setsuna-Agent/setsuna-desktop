@@ -1,6 +1,26 @@
-import { app, type BrowserWindow, type RenderProcessGoneDetails, type WebContents } from 'electron';
+import { app, systemPreferences, type BrowserWindow, type RenderProcessGoneDetails, type WebContents } from 'electron';
 import { release } from 'node:os';
 import { DesktopDiagnosticLog } from '@setsuna-desktop/feature-diagnostics/main';
+
+/** Sample only on failure. The renderer may already be unable to answer IPC. */
+function rendererFailureContext(contents?: WebContents) {
+  const fields: Record<string, number | boolean> = {};
+  try {
+    fields.prefersReducedMotion = systemPreferences.getAnimationSettings().prefersReducedMotion;
+    if (contents) {
+      const pid = contents.getOSProcessId();
+      const memory = app.getAppMetrics().find((metric) => metric.pid === pid)?.memory;
+      if (memory) {
+        fields.workingSetKiB = memory.workingSetSize;
+        fields.peakWorkingSetKiB = memory.peakWorkingSetSize;
+        if (memory.privateBytes !== undefined) fields.privateKiB = memory.privateBytes;
+      }
+    }
+  } catch {
+    // The window can close or lose its process before the sample is available.
+  }
+  return fields;
+}
 
 /** Bind before any window loads, including the gap before desktop services are ready. */
 export function registerDesktopDiagnostics(directory: string): DesktopDiagnosticLog {
@@ -18,11 +38,14 @@ export function registerDesktopDiagnostics(directory: string): DesktopDiagnostic
       senderId: contents.id,
       reason: details.reason,
       exitCode: details.exitCode,
+      ...rendererFailureContext(),
     });
   };
   const observeWindow = (_event: unknown, window: BrowserWindow) => {
     const senderId = window.webContents.id;
-    const unresponsive = () => log.record('window-unresponsive', { senderId });
+    const unresponsive = () => log.record('window-unresponsive', {
+      senderId, ...rendererFailureContext(window.webContents),
+    });
     window.on('unresponsive', unresponsive);
     window.once('closed', () => window.removeListener('unresponsive', unresponsive));
   };
