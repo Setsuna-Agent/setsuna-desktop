@@ -30,7 +30,7 @@
   border: 0;
   border-radius: var(--app-radius-xs);
   padding: 5px 8px;
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   color: var(--app-primary-text);
   cursor: pointer;
 }

@@ -30,8 +30,8 @@ export function useWorkspaceFilePanelLifecycle({ panels, workspace, projectId, w
         // Loading an existing selection must not reveal a restored or newly collapsed panel.
         void current.openRootFile(activeFilePath, undefined, activeFilePanel?.rootId, { revealPanel: false });
       }
-    } else if (!previewIsOpen && current.filePreview && !current.fileDraft.dirty) {
-      void current.setFilePreview(null);
+    } else if (!previewIsOpen && current.filePreview) {
+      current.clearFilePreview();
     }
     // A read for a closed tab must never reopen that tab when its response arrives.
     return current.cancelFilePreviewRequests;
@@ -57,14 +57,12 @@ export function useWorkspaceFilePanelLifecycle({ panels, workspace, projectId, w
     const ids = panelIds ? new Set(panelIds) : null;
     const closing = ids ? slotState.panels.filter((panel) => ids.has(panel.id)) : slotState.panels;
     if (!closing.length) return;
-    for (const panel of closing) {
-      if (panel.type !== 'file' || !panel.filePath || !current.projectId) continue;
-      if (!await current.workspace.fileDraft.confirmDiscardChanges({
-        projectId: current.projectId, rootId: panel.rootId, path: panel.filePath,
-      })) return;
-      if (latest.current.targetIdentity !== current.targetIdentity || latest.current.projectId !== current.projectId) return;
-    }
-    // Finish every discard confirmation before removing tabs or releasing their resources.
+    const { projectId, targetIdentity } = current;
+    const files = closing.flatMap((panel) => panel.type === 'file' && panel.filePath && projectId
+      ? [{ projectId, rootId: panel.rootId, path: panel.filePath }] : []);
+    const isCurrent = () => latest.current.targetIdentity === targetIdentity && latest.current.projectId === projectId;
+    if (files.length && !await current.workspace.fileDraft.confirmDiscardChanges(files, isCurrent)) return;
+    if (!isCurrent()) return;
     if (panelIds) current.panels.closeDesktopPanelItems(slot, closing.map((panel) => panel.id));
     else current.panels.closeDesktopPanelSlot(slot);
   }, []);

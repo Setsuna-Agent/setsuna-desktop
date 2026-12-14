@@ -12,15 +12,18 @@ describe('buildSidebarSearchResults', () => {
         summary({
           id: 'message-match',
           projectId: 'project_1',
+          searchMatchMessageId: 'message-1',
           searchMatchPreview: 'Older content with a needle inside it.',
           title: 'General discussion',
         }),
-        summary({ id: 'title-match', title: 'Needle planning' }),
+        summary({ id: 'title-match', title: 'Needle planning', lastMessagePreview: 'needle' }),
       ],
     });
 
     expect(results.map((result) => result.thread.id)).toEqual(['title-match', 'message-match']);
+    expect(results[0].match).toBeUndefined();
     expect(results[1]).toMatchObject({
+      match: { messageId: 'message-1', query: 'needle' },
       matchText: expect.stringContaining('needle'),
       sourceLabel: 'Setsuna',
     });

@@ -56,12 +56,16 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
   const fileDraft = useWorkspaceFileDraft({
     client,
     file: filePreview,
+    project,
     isSaveBlocked,
     onFilePrepared: setFilePreview,
     onFileSaved: setFilePreview,
-    onBackgroundFileSaved: (file) => previewsByScope.current.set(JSON.stringify([file.projectId, file.rootId]), file),
+    onBackgroundFileSaved: (file) => {
+      const key = JSON.stringify([file.projectId, file.rootId]);
+      // A save may finish after another file became this directory's last preview.
+      if (previewsByScope.current.get(key)?.path === file.path) previewsByScope.current.set(key, file);
+    },
   });
-  const { confirmDiscardChanges } = fileDraft;
   const fileDraftRef = useRef(fileDraft);
   fileDraftRef.current = fileDraft;
 
@@ -100,34 +104,6 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
     if (filePreview) previewsByScope.current.set(JSON.stringify([filePreview.projectId, filePreview.rootId]), filePreview);
   }, [filePreview]);
 
-  const openEntry = useCallback(
-    async (entry: WorkspaceEntry) => {
-      if (!activeProjectId) return;
-      const projectId = activeProjectId;
-      const isLatest = filePreviewRequests.begin();
-      if (entry.type === 'directory') {
-        if (!await confirmDiscardChanges()) return;
-        if (!isLatest() || activeProjectIdRef.current !== scopeKey) return;
-        setFilePreview(null);
-        setFileFocusRequest(null);
-        return;
-      }
-      if (filePreview?.path === entry.path && filePreview.projectId === activeProjectId && filePreview.rootId === rootId) {
-        setFileFocusRequest(null);
-        onOpenFilePanel(filePreview.path, filePreview.rootId);
-        return;
-      }
-      if (!await confirmDiscardChanges()) return;
-      if (!isLatest() || activeProjectIdRef.current !== scopeKey) return;
-      const file = await client.readProjectFile(workspaceTarget(projectId, rootId), entry.path);
-      if (!isLatest() || activeProjectIdRef.current !== scopeKey) return;
-      setFilePreview(file);
-      setFileFocusRequest(null);
-      onOpenFilePanel(file.path, file.rootId);
-    },
-    [activeProjectId, rootId, scopeKey, client, confirmDiscardChanges, filePreview, filePreviewRequests, onOpenFilePanel],
-  );
-
   // Search results and restored tabs already identify an exact entry in a bound root.
   const openRootFile = useCallback(
     async (filePath: string, line?: number, targetRootId = rootId,
@@ -144,8 +120,6 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
         if (revealPanel) onOpenFilePanel(filePreview.path, filePreview.rootId);
         return true;
       }
-      if (targetRootId === rootId && !await confirmDiscardChanges()) return false;
-      if (!isLatest() || activeProjectIdRef.current !== scopeKey) return false;
       try {
         const file = await client.readProjectFile(workspaceTarget(projectId, targetRootId), filePath);
         if (!isLatest() || activeProjectIdRef.current !== scopeKey) return false;
@@ -164,7 +138,7 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
         return false;
       }
     },
-    [activeProjectId, rootId, scopeKey, client, confirmDiscardChanges, filePreview, filePreviewRequests, onOpenFilePanel, t, toast],
+    [activeProjectId, rootId, scopeKey, client, filePreview, filePreviewRequests, onOpenFilePanel, t, toast],
   );
 
   const openProjectFile = useCallback((filePath: string, line?: number, selectedRootId = rootId, options?: { revealPanel?: boolean }) => {
@@ -193,16 +167,16 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
     setSearchResults(result.results);
   }, [activeProjectId, rootId, scopeKey, client, contentSearchRequests, searchQuery]);
 
-  const updateFilePreview = useCallback(async (file: WorkspaceFileRead | null): Promise<boolean> => {
-    const isLatest = filePreviewRequests.begin();
-    if (file?.projectId !== filePreview?.projectId || file?.path !== filePreview?.path || file?.rootId !== filePreview?.rootId) {
-      if (!await confirmDiscardChanges()) return false;
-    }
-    if (!isLatest()) return false;
-    setFilePreview(file);
+  const clearFilePreview = useCallback(() => {
+    filePreviewRequests.invalidate();
+    setFilePreview(null);
     setFileFocusRequest(null);
-    return true;
-  }, [confirmDiscardChanges, filePreview?.path, filePreview?.projectId, filePreview?.rootId, filePreviewRequests]);
+  }, [filePreviewRequests]);
+
+  const openEntry = useCallback(async (entry: WorkspaceEntry) => {
+    if (entry.type === 'directory') clearFilePreview();
+    else await openRootFile(entry.path);
+  }, [clearFilePreview, openRootFile]);
 
   const refreshFilePreview = useCallback(async (isCurrent: () => boolean): Promise<void> => {
     const previous = filePreviewRef.current;
@@ -334,6 +308,7 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
 
   return {
     // Effects clear project-bound state after commit; derive visibility now so a switch never renders the previous file.
+    project,
     filePreview: visibleWorkspaceFilePreview(filePreview, activeProjectId, rootId),
     fileFocusRequest,
     fileDraft,
@@ -353,7 +328,7 @@ export function useProjectWorkspace({ activeProjectId, rootId, project, client, 
     searchProjectEntries,
     searchQuery,
     searchResults,
-    setFilePreview: updateFilePreview,
+    clearFilePreview,
     setSearchQuery,
   };
 }

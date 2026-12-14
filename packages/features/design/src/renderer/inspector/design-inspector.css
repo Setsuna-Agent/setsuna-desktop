@@ -422,8 +422,8 @@
 
 .design-inspector .sd-checkbox__control:checked,
 .design-inspector .sd-checkbox__control:indeterminate {
-  border-color: var(--app-primary);
-  background: var(--app-primary);
+  border-color: var(--app-primary-fill);
+  background: var(--app-primary-fill);
 }
 
 .design-inspector .sd-checkbox__box > svg {

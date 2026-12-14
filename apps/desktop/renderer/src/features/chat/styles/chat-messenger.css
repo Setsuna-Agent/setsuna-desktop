@@ -45,7 +45,7 @@
 }
 
 .desktop-chat-panel--messenger .chat-user-bubble {
-  --chat-message-user-bg: var(--app-primary);
+  --chat-message-user-bg: var(--app-primary-fill);
 }
 
 .desktop-chat-panel--messenger .chat-user-bubble .sd-message__content {

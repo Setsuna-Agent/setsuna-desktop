@@ -77,6 +77,7 @@ import {
   buildThreadSearchPreview,
   normalizedThreadSearch,
   threadSearchResult,
+  type ThreadMessageMatch,
 } from './thread-search.js';
 import { registerSqliteThreadSearch, searchSqliteThreadMessagePreviews } from './sqlite-thread-search.js';
 
@@ -225,14 +226,15 @@ export class SqliteThreadStore implements ThreadStore {
     const search = normalizedThreadSearch(query.search);
     const messagePreviews = search
       ? searchSqliteThreadMessagePreviews(this.requireDatabase(), search)
-      : new Map<string, string>();
+      : new Map<string, ThreadMessageMatch>();
     if (search) {
       for (const thread of this.threadCache.values()) {
         messagePreviews.delete(thread.id);
         for (let index = thread.messages.length - 1; index >= 0; index -= 1) {
-          const preview = buildThreadSearchPreview(thread.messages[index]!.content, search);
+          const message = thread.messages[index]!;
+          const preview = buildThreadSearchPreview(message.content, search);
           if (preview) {
-            messagePreviews.set(thread.id, preview);
+            messagePreviews.set(thread.id, { messageId: message.id, preview });
             break;
           }
         }

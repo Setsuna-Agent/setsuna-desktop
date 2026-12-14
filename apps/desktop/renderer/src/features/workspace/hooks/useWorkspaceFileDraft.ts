@@ -4,15 +4,17 @@ import {
   workspaceFileKey,
   type DesktopRuntimeClient,
   type WorkspaceFileRead,
+  type WorkspaceProject,
 } from '@setsuna-desktop/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirm } from '@setsuna-desktop/renderer-ui';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
-import { isWorkspaceEntryWithin, renamedWorkspaceEntryPath } from '../workspaceEntryPaths.js';
+import { isWorkspaceEntryWithin, renamedWorkspaceEntryPath, workspaceFileLabel } from '../workspaceEntryPaths.js';
 
 type WorkspaceFileDraftOptions = {
   client: Pick<DesktopRuntimeClient, 'readProjectFileForEdit' | 'saveProjectFile'>;
   file: WorkspaceFileRead | null;
+  project?: WorkspaceProject;
   isSaveBlocked?: () => boolean;
   onFilePrepared: (file: WorkspaceFileRead) => void;
   onFileSaved: (file: WorkspaceFileRead) => void;
@@ -33,6 +35,7 @@ type WorkspaceFileDraftSession = {
 export function useWorkspaceFileDraft({
   client,
   file,
+  project,
   isSaveBlocked,
   onFilePrepared,
   onFileSaved,
@@ -41,6 +44,8 @@ export function useWorkspaceFileDraft({
   const { t } = useI18n();
   const confirm = useConfirm();
   const [sessions, setSessions] = useState<Record<string, WorkspaceFileDraftSession>>({});
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
   const [prepareError, setPrepareError] = useState<string | null>(null);
   const [preparingFileKey, setPreparingFileKey] = useState<string | null>(null);
   const fileKey = file ? workspaceFileKey(file) : null;
@@ -79,11 +84,14 @@ export function useWorkspaceFileDraft({
 
   useEffect(() => {
     if (previousFileKeyRef.current === fileKey) return;
+    // Inactive tabs only need to retain unsaved edits and pending saves.
+    const previous = previousFileKeyRef.current;
+    updateSession(previous, (draft) => draft?.saving || draft?.content !== draft?.originalContent ? draft : null);
     previousFileKeyRef.current = fileKey;
     editRequestRef.current = null;
     setPrepareError(null);
     setPreparingFileKey(null);
-  }, [fileKey]);
+  }, [fileKey, updateSession]);
 
   useEffect(() => () => {
     editRequestRef.current = null;
@@ -151,8 +159,8 @@ export function useWorkspaceFileDraft({
   }, [canEdit, editing, preparing, prepareError, prepareEditing]);
 
   const updateContent = useCallback((content: string) => {
-    setSession((current) => current ? { ...current, content, error: null } : current);
-  }, [setSession]);
+    updateSession(fileKey, (current) => current ? { ...current, content, error: null } : current);
+  }, [fileKey, updateSession]);
 
   // Mutations also check the request ref, because React may not have rendered saving=true yet.
   const isSaving = useCallback((target?: WorkspaceFileDraftTarget) => {
@@ -193,32 +201,40 @@ export function useWorkspaceFileDraft({
       .filter(([, draft]) => !isDraftWithinEntry(draft.file, target))));
   }, [file]);
 
-  const confirmDiscardChanges = useCallback(async (target?: Pick<WorkspaceFileRead, 'path' | 'projectId' | 'rootId'>): Promise<boolean> => {
-    if (saveRequestRef.current) return false;
-    const key = target ? workspaceFileKey(target) : fileKey;
-    const draft = key ? sessions[key] : null;
-    if (draft && draft.content !== draft.originalContent
-      && !await confirm({ title: t('workspace.files.unsavedConfirm'), danger: true })) return false;
-    if (!target && currentFileKeyRef.current !== key) return false;
-    if (key === currentFileKeyRef.current) {
+  const discardDrafts = useCallback(async (targets: readonly WorkspaceFileDraftTarget[] | null, isCurrent: () => boolean) => {
+    const keys = targets && new Set(targets.map(workspaceFileKey));
+    const savingTarget = () => {
+      const request = saveRequestRef.current;
+      return request && (!keys || keys.has(workspaceFileKey(request.file)));
+    };
+    if (savingTarget()) return false;
+    const dirtyFiles = Object.entries(sessions).filter(([key, draft]) =>
+      (!keys || keys.has(key)) && draft.content !== draft.originalContent);
+    if (dirtyFiles.length) {
+      const [, { file: first }] = dirtyFiles[0];
+      const title = dirtyFiles.length === 1
+        ? t('workspace.files.unsavedConfirm', { path: workspaceFileLabel(project, first.path, first.rootId) })
+        : t('workspace.files.unsavedBatchConfirm', { count: dirtyFiles.length });
+      if (!await confirm({ title, danger: true })) return false;
+    }
+    // A batch has one decision. Never discard a changed draft or partially commit a cancelled close.
+    if (savingTarget() || !isCurrent()) return false;
+    const latest = sessionsRef.current;
+    if (keys ? [...keys].some((key) => latest[key] !== sessions[key]) : latest !== sessions) return false;
+    if (!keys || (currentFileKeyRef.current && keys.has(currentFileKeyRef.current))) {
       editRequestRef.current = null;
       setPrepareError(null);
       setPreparingFileKey(null);
     }
-    updateSession(key, null);
+    setSessions((current) => keys ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.has(key))) : {});
     return true;
-  }, [confirm, fileKey, sessions, t, updateSession]);
+  }, [confirm, project, sessions, t]);
 
-  const confirmDiscardAllChanges = useCallback(async (): Promise<boolean> => {
-    if (saveRequestRef.current) return false;
-    if (hasUnsavedChanges && !await confirm({ title: t('workspace.files.unsavedConfirm'), danger: true })) return false;
-    editRequestRef.current = null;
-    saveRequestRef.current = null;
-    setSessions({});
-    setPrepareError(null);
-    setPreparingFileKey(null);
-    return true;
-  }, [confirm, hasUnsavedChanges, t]);
+  const confirmDiscardChanges = useCallback((
+    targets: readonly WorkspaceFileDraftTarget[] = file ? [file] : [],
+    isCurrent = () => currentFileKeyRef.current === fileKey,
+  ) => discardDrafts(targets, isCurrent), [discardDrafts, file, fileKey]);
+  const confirmDiscardAllChanges = useCallback(() => discardDrafts(null, () => true), [discardDrafts]);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (!file || !activeSession || activeSession.saving || saveRequestRef.current
@@ -238,11 +254,13 @@ export function useWorkspaceFileDraft({
       });
       if (saveRequestRef.current !== saveRequest) return true;
       saveRequestRef.current = null;
-      if (currentFileKeyRef.current === savingFileKey) onFileSaved(saved);
+      const foreground = currentFileKeyRef.current === savingFileKey;
+      if (foreground) onFileSaved(saved);
       else onBackgroundFileSaved?.(saved);
-      updateSession(savingFileKey, (current) => reconcileWorkspaceFileDraftAfterSave(current, {
-        saved, savingContent, savingFileKey,
-      }));
+      updateSession(savingFileKey, (current) => {
+        const next = reconcileWorkspaceFileDraftAfterSave(current, { saved, savingContent, savingFileKey });
+        return foreground || next?.content !== next?.originalContent ? next : null;
+      });
       return true;
     } catch (error) {
       if (saveRequestRef.current !== saveRequest) return false;

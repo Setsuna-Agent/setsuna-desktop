@@ -409,6 +409,33 @@ it('rejects moving a saving file before React renders and lets the save complete
   expect(view.result.current.fileDraft).toMatchObject({ dirty: false, saving: false });
 });
 
+it('preserves the draft and its original revision across a failed open and a same-root switch', async () => {
+  const file: WorkspaceFileRead = {
+    projectId: 'project', path: 'a.ts', content: 'original', size: 8,
+    revision: 'revision-1', preview: { kind: 'text' }, truncated: false,
+  };
+  const client = {
+    readProjectFile: vi.fn().mockResolvedValueOnce(file).mockRejectedValueOnce(new Error('missing file'))
+      .mockResolvedValueOnce({ ...file, path: 'b.ts' })
+      .mockResolvedValueOnce({ ...file, content: 'external edit', revision: 'revision-2' }),
+    saveProjectFile: vi.fn().mockRejectedValueOnce(new Error('revision conflict')),
+  };
+  const view = renderHook(() => useProjectWorkspace({ activeProjectId: file.projectId,
+    client: client as unknown as DesktopRuntimeClient, onOpenFilePanel: vi.fn(),
+  }), { wrapper: WorkspaceProviders });
+  await act(async () => { await view.result.current.openProjectFile(file.path); });
+  act(() => view.result.current.fileDraft.updateContent('local edit'));
+  await act(async () => { expect(await view.result.current.openRootFile('missing.ts')).toBe(false); });
+  expect(view.result.current.fileDraft.content).toBe('local edit');
+  await act(async () => { await view.result.current.openProjectFile('b.ts'); });
+  await act(async () => { await view.result.current.openProjectFile(file.path); });
+  await act(async () => { expect(await view.result.current.fileDraft.save()).toBe(false); });
+  expect(client.saveProjectFile).toHaveBeenCalledExactlyOnceWith(file.projectId, file.path, {
+    content: 'local edit', expectedRevision: 'revision-1',
+  });
+  expect(view.result.current.fileDraft).toMatchObject({ content: 'local edit', dirty: true, error: 'revision conflict' });
+});
+
 it('ignores background reads superseded by local editing or a different file', async () => {
   const file: WorkspaceFileRead = {
     projectId: 'project', path: 'a.ts', content: 'original', size: 8,

@@ -10,6 +10,7 @@ import { DesignFeatureServiceBoundary } from '../../../../src/composition/design
 import { browserTabMentionText, type BrowserTabReference } from '@setsuna-desktop/feature-browser/contracts';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import { ConfirmationProvider } from '@setsuna-desktop/renderer-ui';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ChatComposer } from '../../../../src/features/chat/ChatComposer.js';
 import { UserMessageEditor } from '../../../../src/features/chat/conversation/messages/UserMessageEditor.js';
@@ -587,7 +588,7 @@ it('restores selected Skills by ID and exact range after navigation, and removes
   expect(screen.getByRole('textbox').textContent).toBe('');
 });
 
-it.each([false, true])('takes a queued input into an ordinary draft, overwrites existing text and leaves other queue actions available (attachment only: %s)', async (attachmentOnly) => {
+it.each([false, true])('takes a queued input into an ordinary draft, protects existing text until confirmed and leaves other queue actions available (attachment only: %s)', async (attachmentOnly) => {
   const target = 'thread:thread-1';
   const windowKey = 'primary:0';
   const queued: RuntimeQueuedTurnInput = {
@@ -604,7 +605,12 @@ it.each([false, true])('takes a queued input into an ordinary draft, overwrites 
   render(<SessionHarness target={target} windowKey={windowKey} client={client} send={send}
     queuedTurnInputs={[queued, next]} queuedTurnActions={actions} />);
   paste(screen.getByRole('textbox'), 'Replace this existing draft');
-  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]); });
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '取回编辑' })[0]); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取消' })); });
+  expect(actions.retrieveQueuedTurnInput).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox').textContent).toBe('Replace this existing draft');
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '取回编辑' })[0]); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
   expect(actions.retrieveQueuedTurnInput).toHaveBeenCalledExactlyOnceWith(queued.id);
   const input = screen.getByRole('textbox');
   expect(input.textContent).toBe(queued.input);
@@ -623,6 +629,31 @@ it.each([false, true])('takes a queued input into an ordinary draft, overwrites 
   expect((send.mock.calls[0] as unknown as [string])[0].trim()).toBe(`${queued.input} edited`.trim());
 });
 
+it('keeps an attachment-only draft when retrieval is cancelled or the queue has already dispatched the item', async () => {
+  const queued: RuntimeQueuedTurnInput = { id: 'queued', input: 'Queued task', createdAt: '' };
+  const image = { id: 'image', assetId: 'image', source: 'runtime' as const, name: 'draft.png', type: 'image/png', size: 4 };
+  const client = { linkAttachment: vi.fn(async () => image), deleteAttachment: vi.fn() } as unknown as DesktopRuntimeClient;
+  const actions: ChatQueuedTurnActions = {
+    deleteQueuedTurnInput: vi.fn(), reorderQueuedTurnInputs: vi.fn(), sendQueuedTurnInputNow: vi.fn(),
+    retrieveQueuedTurnInput: vi.fn(async () => null),
+  };
+  const send = vi.fn(async () => true);
+  const view = render(<SessionHarness target="thread:A" client={client} send={send}
+    queuedTurnInputs={[queued]} queuedTurnActions={actions} />);
+  await act(async () => fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(['file'], image.name, { type: image.type })] },
+  }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取消' })); });
+  expect(actions.retrieveQueuedTurnInput).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
+  expect(actions.retrieveQueuedTurnInput).toHaveBeenCalledExactlyOnceWith(queued.id);
+  expect(client.deleteAttachment).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '发送' })); });
+  expect(send).toHaveBeenCalledExactlyOnceWith('', expect.objectContaining({ attachments: [image] }));
+});
+
 it.each(['message', 'goal'] as const)('keeps a late taken %s in its originating draft with its send intent', async (kind) => {
   const queued: RuntimeQueuedTurnInput = { id: 'queued-1', kind, input: 'Taken from A', createdAt: '' };
   let resolveRetrieve!: (input: RuntimeQueuedTurnInput) => void;
@@ -635,7 +666,7 @@ it.each(['message', 'goal'] as const)('keeps a late taken %s in its originating 
   const send = vi.fn(async () => true);
   const view = render(<SessionHarness target="thread:A" client={client} send={send}
     queuedTurnInputs={[queued]} queuedTurnActions={actions} />);
-  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
   view.rerender(<SessionHarness target="thread:B" client={client} send={send} />);
   paste(screen.getByRole('textbox'), 'Keep B draft');
   await act(async () => { resolveRetrieve(queued); });
@@ -670,7 +701,8 @@ it.each(['', ' extra'])('replaces old Skill references in a remounted editor whe
   paste(input, '$Build');
   fireEvent.mouseDown(await screen.findByRole('option', { name: /Build/ }));
   paste(input, 'run tests');
-  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
   view.rerender(<SessionHarness target="thread:B" client={client} send={send} skills={[skill]} />);
   view.rerender(<SessionHarness target="thread:A" client={client} send={send} skills={[skill]} />);
   await act(async () => { resolveRetrieve(queued); });
@@ -687,7 +719,7 @@ it('keeps a form reply in the queue while busy and sends it by its original ID w
   };
   const props = { queuedTurnInputs: [reply], queuedTurnActions: actions };
   const view = render(<Harness {...props} activeTurnId="running" />);
-  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
   fireEvent.click(screen.getByRole('button', { name: '等待当前轮次结束' }));
   expect(actions.retrieveQueuedTurnInput).not.toHaveBeenCalled();
   expect(actions.sendQueuedTurnInputNow).not.toHaveBeenCalled();
@@ -709,7 +741,8 @@ it('waits for queue retrieval before sending through the active-turn footer or k
   render(<Harness activeTurnId="active-turn" send={send} queuedTurnInputs={[queued]} queuedTurnActions={actions} />);
   const input = screen.getByRole('textbox');
   paste(input, 'Existing draft');
-  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
   fireEvent.click(screen.getByRole('button', { name: '加入发送队列' }));
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(send).not.toHaveBeenCalled();
@@ -733,10 +766,11 @@ it('retains the retrieval lock when returning to the original conversation', asy
     queuedTurnInputs={[first, second]} queuedTurnActions={actions} />;
   const view = render(conversation('thread:A'));
   paste(screen.getByRole('textbox'), 'Existing draft');
-  fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]);
+  fireEvent.click(screen.getAllByRole('button', { name: '取回编辑' })[0]);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
   view.rerender(conversation('thread:B'));
   view.rerender(conversation('thread:A'));
-  fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[1]);
+  fireEvent.click(screen.getAllByRole('button', { name: '取回编辑' })[1]);
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   expect(actions.retrieveQueuedTurnInput).toHaveBeenCalledExactlyOnceWith(first.id);
@@ -765,10 +799,11 @@ it('waits for a retained submission before retrieving a Goal after navigation', 
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   view.rerender(conversation('thread:B'));
   view.rerender(conversation('thread:A'));
-  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
   expect(actions.retrieveQueuedTurnInput).not.toHaveBeenCalled();
   await act(async () => { completeSend(true); });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '编辑' })); });
+  fireEvent.click(screen.getByRole('button', { name: '取回编辑' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '确认' })); });
   expect(actions.retrieveQueuedTurnInput).toHaveBeenCalledExactlyOnceWith(queued.id);
   await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
   expect(send).toHaveBeenLastCalledWith(queued.input, expect.objectContaining({ goalMode: true }));
@@ -819,7 +854,7 @@ function Harness({ presentation, preferenceKey, project, newThread = false, init
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const inheritedTabs = useBrowserTabMentions();
-  return <RendererPluginTestHost><BrowserTabMentionsProvider value={tabs ?? inheritedTabs}><ChatComposer
+  return <RendererPluginTestHost><ConfirmationProvider><BrowserTabMentionsProvider value={tabs ?? inheritedTabs}><ChatComposer
     presentation={presentation}
     key={session?.composerKey} attachmentStore={session?.attachmentStore}
     draftSkillReferences={session?.draftSkillReferences}
@@ -833,7 +868,7 @@ function Harness({ presentation, preferenceKey, project, newThread = false, init
     queuedTurnActions={queuedTurnActions ?? { deleteQueuedTurnInput: vi.fn(), retrieveQueuedTurnInput: vi.fn(), reorderQueuedTurnInputs: vi.fn(), sendQueuedTurnInputNow: vi.fn() }}
     onAccessModeChange={vi.fn()} onCancelActiveTurn={vi.fn()} onClearContext={vi.fn()} onCompactContext={vi.fn()}
     onSelectModel={vi.fn()} onStartThreadReview={vi.fn()} onSearchProjectEntries={vi.fn()}
-  /></BrowserTabMentionsProvider></RendererPluginTestHost>;
+  /></BrowserTabMentionsProvider></ConfirmationProvider></RendererPluginTestHost>;
 }
 
 function message(id: string, content: string, role: RuntimeMessage['role'] = 'user'): RuntimeMessage {

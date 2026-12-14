@@ -13,7 +13,7 @@
   --color-card-foreground: var(--app-text);
   --color-popover: var(--app-surface);
   --color-popover-foreground: var(--app-text);
-  --color-primary: var(--app-primary);
+  --color-primary: var(--app-primary-fill);
   --color-primary-foreground: var(--app-primary-text);
   --color-secondary: var(--app-surface-muted);
   --color-secondary-foreground: var(--app-text-secondary);

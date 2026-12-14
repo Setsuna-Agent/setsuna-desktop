@@ -229,6 +229,22 @@ it.each(['loaded', 'failed'] as const)('commits the chat route only with its req
   expect(result.current.currentThread).toEqual(outcome === 'loaded' ? target : original);
 });
 
+it('lets a search hit in the current chat supersede a slow result without reloading the workspace', async () => {
+  const visible = { ...automationThread, id: 'visible', featureId: undefined };
+  const { result, getThread, confirmDiscardProjectFile } = setupAutomationNavigation(visible);
+  let finish!: (thread: RuntimeThread) => void;
+  getThread.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  let pending!: Promise<void>;
+  await act(async () => { pending = result.current.navigation.selectSearchThread('slow', { query: 'old' }); });
+  const match = { query: 'selected', messageId: 'target' };
+  await act(() => result.current.navigation.selectSearchThread(visible.id, match));
+  await act(async () => { finish({ ...visible, id: 'slow' }); await pending; });
+  expect(getThread).toHaveBeenCalledExactlyOnceWith('slow');
+  expect(confirmDiscardProjectFile).toHaveBeenCalledOnce();
+  expect(result.current.currentThread?.id).toBe(visible.id);
+  expect(result.current.navigation.findInChatRequest).toMatchObject({ threadId: visible.id, match });
+});
+
 it('打开助理的请求迟到时，不覆盖后来选中的普通对话', async () => {
   const original = { ...automationThread, id: 'ordinary', featureId: undefined };
   const other = { ...original, id: 'other' };

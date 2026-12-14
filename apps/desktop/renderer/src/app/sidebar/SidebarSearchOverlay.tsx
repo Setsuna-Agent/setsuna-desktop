@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ShortcutHint } from '../../shared/ui/ShortcutTooltip.js';
 import { runtimeClientErrorMessage } from '../../services/runtime-client/runtimeClientErrors.js';
+import type { ChatSearchMatch } from '../types.js';
 import { useToast } from '../providers/ToastProvider.js';
 import { SidebarSearchFilters } from './SidebarSearchFilters.js';
 import { useSidebarSearch } from './useSidebarSearch.js';
@@ -35,7 +36,7 @@ export function SidebarSearchOverlay({
   threads: RuntimeThreadSummary[];
   onChange(value: string): void;
   onClose(): void;
-  onSelectThread(threadId: string): void | Promise<unknown>;
+  onSelectThread(threadId: string, match?: ChatSearchMatch): void | Promise<unknown>;
   onSelectFile(target: SidebarSearchFileTarget): void | Promise<unknown>;
 }) {
   const { t } = useI18n();
@@ -59,7 +60,7 @@ export function SidebarSearchOverlay({
     ...results.threads.slice(0, all ? 8 : undefined).map((result): SearchRow => ({
       id: `thread:${result.thread.id}`, group: 'threads', title: result.thread.title, source: result.sourceLabel, preview: result.matchText,
       icon: result.isBusy ? <LoaderCircle className="is-spinning" size={14} /> : <MessageCircle size={14} />,
-      select: () => onSelectThread(result.thread.id),
+      select: () => onSelectThread(result.thread.id, result.match),
     })),
     ...[...results.files.slice(0, all ? 8 : undefined), ...results.text.slice(0, all ? 8 : undefined)].map((result): SearchRow => ({
       ...result, group: result.kind,

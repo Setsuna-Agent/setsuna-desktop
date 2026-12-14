@@ -453,9 +453,9 @@
 }
 
 .model-provider-settings__thinking-options button.is-active {
-  border-color: var(--app-primary);
+  border-color: var(--app-primary-fill);
   color: var(--app-primary-text);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
 }
 
 .model-provider-settings__thinking-custom {

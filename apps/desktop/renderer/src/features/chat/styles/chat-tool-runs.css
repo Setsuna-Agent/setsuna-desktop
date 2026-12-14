@@ -1002,16 +1002,16 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 }
 
 .chat-tool-run__actions .chat-tool-run__action--primary:not(.sd-button) {
-  border-color: var(--app-primary);
+  border-color: var(--app-primary-fill);
   color: var(--app-primary-text);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   box-shadow: var(--app-shadow-card);
 }
 
 .chat-tool-run__actions .chat-tool-run__action--primary:not(.sd-button):not(:disabled):hover {
-  border-color: var(--app-primary-hover);
+  border-color: var(--app-primary-fill-hover);
   color: var(--app-primary-text);
-  background: var(--app-primary-hover);
+  background: var(--app-primary-fill-hover);
 }
 
 .chat-tool-run__actions .chat-tool-run__action--secondary:not(.sd-button) {

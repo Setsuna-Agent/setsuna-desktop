@@ -164,7 +164,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
 
   const actions = <Button className="chat-prompt__submit" variant="primary" disabled={disabled || (!loading && empty && !allowEmptySubmit)} aria-label={loading ? t('chat.composer.stop') : t('chat.composer.send')}
     onClick={() => loading ? onCancel?.() : onSubmit?.(elementRef.current ? readComposerDocument(elementRef.current, references.current).map(slotText).join('') : value)}>
-    <ChatSubmitIcon stop={Boolean(loading)} />
+    <ChatSubmitIcon action={loading ? 'stop' : 'send'} />
   </Button>;
   // Handle Escape on bubble so an open command menu gets to dismiss itself first.
   const handleEscape = (event: KeyboardEvent<HTMLDivElement>) => {

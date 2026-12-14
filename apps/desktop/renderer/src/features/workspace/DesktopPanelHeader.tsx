@@ -1,3 +1,4 @@
+import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import { Button, CloseIcon, PanelPlacementIcon, Tooltip, useReorderLayout, animateReorderLayout, reorderItemRect } from '@setsuna-desktop/renderer-ui';
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import {
@@ -16,6 +17,7 @@ import { ShortcutTooltip, ShortcutTooltipContent } from '../../shared/ui/Shortcu
 import { usePanelTabCloseTransition } from './hooks/usePanelTabCloseTransition.js';
 import { usePanelTabScroll } from './hooks/usePanelTabScroll.js';
 import { DesktopPanelIcon, desktopPanelTitle } from './PanelChrome.js';
+import { workspaceFileLabel } from './workspaceEntryPaths.js';
 import { PanelTabContextMenu } from './PanelTabContextMenu.js';
 import {
   canMoveDesktopPanelAcrossSlots,
@@ -81,6 +83,7 @@ export function DesktopPanelHeader({
   onToggleBottomTerminal,
   panels,
   placement,
+  project,
   unsavedFilePath,
   isFileDirty,
 }: {
@@ -103,6 +106,7 @@ export function DesktopPanelHeader({
   onToggleBottomTerminal?: () => void;
   panels?: DesktopPanelTab[];
   placement: DesktopPanelPlacement;
+  project?: WorkspaceProject;
   unsavedFilePath?: string | null;
   isFileDirty?: (path: string, rootId?: string) => boolean;
 }) {
@@ -370,7 +374,10 @@ export function DesktopPanelHeader({
             {tabPanels.map((panel) => {
               const closingWidth = closingPanelWidths[panel.id];
               const closing = closingWidth !== undefined;
-              const closeLabel = t('workspace.panel.closeNamed', { title: desktopPanelTitle(panel, t) });
+              const title = panel.type === 'file' && panel.filePath
+                ? workspaceFileLabel(project, panel.filePath, panel.rootId)
+                : desktopPanelTitle(panel, t);
+              const closeLabel = t('workspace.panel.closeNamed', { title });
               const draggable = canDragPanel(panel);
               const tabStyle = closing
                 ? { '--desktop-panel-tab-exit-width': `${closingWidth}px` } as CSSProperties
@@ -398,7 +405,7 @@ export function DesktopPanelHeader({
                     className="chat-file-review-panel__tab-button"
                     disabled={closing}
                     type="button"
-                    title={desktopPanelTitle(panel, t)}
+                    title={title}
                     onClick={(event) => handleTabClick(event, panel.id)}
                   >
                     {renderTabLabel(panel)}

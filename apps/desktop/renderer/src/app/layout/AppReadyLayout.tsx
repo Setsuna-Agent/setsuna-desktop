@@ -8,7 +8,8 @@ import { DesignWorkspaceRoute } from '../../composition/design/DesignWorkspaceRo
 import { TerminalActionsHostProvider, type TerminalActionsHost } from '../../composition/TerminalWorkspaceFeatureBoundary.js';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
 import { AppSidebar, AppSidebarPortal, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
-import { useContentFindTarget } from '../../shared/find/useContentFindTarget.js';
+import { requestContentFind } from '../../shared/find/contentFindTarget.js';
+import { useShortcutTarget } from '../../shared/shortcuts/useShortcutTarget.js';
 import { useThemeTransition } from '../../shared/preferences/useThemeTransition.js';
 import {
   shellOverlaySlot,
@@ -33,6 +34,7 @@ import {
   type AppKeyboardShortcutHandlers,
 } from '../controller/useAppKeyboardShortcuts.js';
 import { workspaceTabShortcutHandlers } from '../controller/workspaceTabShortcuts.js';
+import { chatCancelShortcut } from '../controller/chatCancelShortcut.js';
 import { chatScreenshotShortcutHandlers } from '../controller/chatScreenshotShortcuts.js';
 import { useAppNavigationHistory, type AppNavigationLocation } from '../controller/useAppNavigationHistory.js';
 import { useSidebarThreadNavigation } from '../controller/useSidebarThreadNavigation.js';
@@ -145,10 +147,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const [settingsLocation, setSettingsLocation] = useState<SettingsPageLocation>({ sectionId: 'general', path: [] });
   const [runtimeActivityOpen, setRuntimeActivityOpen] = useState(false);
   const [focusComposerRequest, setFocusComposerRequest] = useState(0);
-  const [findInChatRequest, setFindInChatRequest] = useState(0);
-  const consumeFindInChatRequest = useCallback((requestId: number) => {
-    setFindInChatRequest((current) => current === requestId ? 0 : current);
-  }, []);
   const consumeFocusComposerRequest = useCallback((requestId: number) => {
     setFocusComposerRequest((current) => current === requestId ? 0 : current);
   }, []);
@@ -282,10 +280,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     setSettingsLocation({ sectionId: 'model-provider', path: [] });
     setActiveView('settings');
   }, [setActiveView]);
-  const openFilesPanel = useCallback(async () => {
+  const openFilesPanel = useCallback(() => {
     if (!activeWorkspace?.path) return;
     workspacePanels.closeWorkspaceMenus();
-    if (!await projectWorkspace.setFilePreview(null)) return;
+    projectWorkspace.clearFilePreview();
     if (!workspacePanels.activateDesktopPanelByType('files')) {
       workspacePanels.openDesktopPanel('side', 'files');
     }
@@ -321,7 +319,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const startNewChat = useCallback(() => {
     navigation.startCurrentThread();
   }, [navigation]);
-  const requestContentFind = useContentFindTarget();
+  const getShortcutTarget = useShortcutTarget();
   useEffect(() => window.setsunaDesktop?.windowControls.onNewChat?.(() => { void navigation.startGlobalThread(); }), [navigation]);
   const shortcutHandlers = useMemo<AppKeyboardShortcutHandlers>(() => ({
     'app.newChat': {
@@ -411,19 +409,17 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         const tabId = browserShortcutTabId(event, null);
         if (tabId) {
           void window.setsunaDesktop?.browser.requestFindInPage(tabId).catch(() => undefined);
-        } else if (requestContentFind(event && 'target' in event ? event : undefined)) {
+        } else if (requestContentFind(getShortcutTarget(event && 'target' in event ? event : undefined))) {
           return;
         } else if (activeView === 'chat' && !(event && 'source' in event && event.source?.kind === 'embedded-browser') && runtime.currentThread?.messages.length) {
-          setFindInChatRequest((request) => request + 1);
+          navigation.requestChatFind(runtime.currentThread.id);
         }
       },
     },
-    'chat.cancelTurn': {
-      allowInModal: true,
-      allowInTerminal: true,
-      enabled: Boolean(runtime.activeTurnId),
-      execute: () => void chatActions.cancelActiveTurn(),
-    },
+    'chat.cancelTurn': chatCancelShortcut(
+      getShortcutTarget,
+      isConversationView(activeView) && runtime.activeTurnId ? chatActions.cancelActiveTurn : undefined,
+    ),
     'chat.toggleOverview': {
       enabled: activeView === 'chat',
       execute: handleToggleConversationOverview,
@@ -481,7 +477,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     activeBrowserPanelId,
     activeView,
     activeWorkspace,
-    chatActions,
     handleToggleConversationOverview,
     handleToggleSidebar,
     hasPageSidebar,
@@ -497,6 +492,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openReviewPanel,
     openSettings,
     reloadBrowserPanel,
+    chatActions.cancelActiveTurn,
     runtime.activeTurnId,
     runtime.currentThread,
     runtimeActivityOpen,
@@ -510,7 +506,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     appHistory.goBack,
     appHistory.goForward,
     startNewChat,
-    requestContentFind,
+    getShortcutTarget,
     workspacePanels.sidePanelVisible,
     workspacePanels.toggleBottomPanel,
     workspacePanels.bottomActivePanel,
@@ -606,7 +602,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
                 menuOpen={toolbarMenuOpen}
                 // Windows 移除编辑菜单后，保留一个不依赖快捷键绑定的会话查找入口。
                 onFindCurrentContent={getDesktopPlatform() === 'win32' && currentThread?.messages.length
-                  ? () => setFindInChatRequest((request) => request + 1) : undefined}
+                  ? () => navigation.requestChatFind(currentThread.id) : undefined}
                 onMenuOpenChange={(open) => {
                   setToolbarMenuOpen(open);
                   if (open) navigation.setThreadActionMenuId(null);
@@ -746,8 +742,8 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             composerKey={composerKey}
             attachmentStore={attachmentStore}
             focusComposerRequest={focusComposerRequest}
-            findInChatRequest={findInChatRequest}
-            onFindInChatRequestConsumed={consumeFindInChatRequest}
+            findInChatRequest={navigation.findInChatRequest}
+            onFindInChatRequestConsumed={navigation.consumeChatFind}
             conversationOverviewVisibility={conversationOverviewVisibility}
             draft={draft}
             draftSkillReferences={draftSkillReferences}

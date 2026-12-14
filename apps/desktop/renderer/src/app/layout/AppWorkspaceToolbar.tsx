@@ -54,6 +54,7 @@ export function AppWorkspaceToolbar({
       actions={actions}
       activePanelId={workspacePanels.sidePanelSlot.active}
       panels={workspacePanels.sidePanelSlot.panels}
+      project={projectWorkspace.project}
       isFileDirty={projectWorkspace.isFileDirty}
       bottomPanelOpen={workspacePanels.bottomPanelVisible}
       onClosePanel={(panelId) => workspacePanels.closeDesktopPanelItem('side', panelId)}
@@ -65,13 +66,13 @@ export function AppWorkspaceToolbar({
       onReorderPanels={(panelId, targetPanelId, placement) => {
         workspacePanels.reorderDesktopPanel('side', panelId, targetPanelId, placement);
       }}
-      onSelectPanel={async (panelId) => {
+      onSelectPanel={(panelId) => {
         const panel = workspacePanels.sidePanelSlot.panels.find((item) => item.id === panelId);
         if (panel?.type === 'file' && panel.filePath) {
           void projectWorkspace.openRootFile(panel.filePath, undefined, panel.rootId);
           return;
         }
-        if (panel?.type === 'files' && !await projectWorkspace.setFilePreview(null)) return;
+        if (panel?.type === 'files') projectWorkspace.clearFilePreview();
         workspacePanels.activateDesktopPanel('side', panelId);
       }}
       onToggleTerminal={workspacePanels.toggleBottomPanel}

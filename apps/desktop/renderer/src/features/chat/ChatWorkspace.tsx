@@ -29,6 +29,7 @@ import type {
   ChatImageAttachmentOutcome,
   ChatImageAttachmentRequest,
   ChatCapabilitySelectionRequest,
+  ChatFindRequest,
   ChatWorkspaceMentionRequest,
   ConversationOverviewVisibility,
 } from '../../app/types.js';
@@ -53,6 +54,7 @@ import { CollaborationApprovals } from './CollaborationApprovals.js';
 import type { ChatQueuedTurnActions } from './hooks/useQueuedTurnInputActions.js';
 import { useModelSetupNotice } from './hooks/useModelSetupNotice.js';
 import { useChatStarterTransition } from './hooks/useChatStarterTransition.js';
+import { useChatCancelTarget } from './hooks/useChatCancelTarget.js';
 import { useChatSendPresentation } from './hooks/useChatSendPresentation.js';
 import { useConversationExportPreview } from './export/useConversationExportPreview.js';
 import { ConversationExportOverlay } from './export/ConversationExportOverlay.js';
@@ -146,7 +148,7 @@ export function ChatWorkspace({
   draftWorkspaceReferences?: WorkspaceDraftReference[];
   focusComposerOnReveal?: boolean;
   focusComposerRequest?: number;
-  findInChatRequest?: number;
+  findInChatRequest?: ChatFindRequest;
   onFindInChatRequestConsumed?(requestId: number): void;
   imageAttachmentRequest?: ChatImageAttachmentRequest | null;
   capabilitySelectionRequest: ChatCapabilitySelectionRequest | null;
@@ -185,6 +187,7 @@ export function ChatWorkspace({
   plugins?: RuntimePluginSummary[];
   variant?: 'main' | 'side';
 }) {
+  const workspaceRef = useChatCancelTarget(readOnly ? null : activeTurnId, onCancelActiveTurn);
   const messenger = presentation === 'messenger';
   const canMentionAgents = allowAgentMentions && !messenger && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId;
   const messageHistory = useThreadMessageHistory(client, currentThread);
@@ -335,7 +338,7 @@ export function ChatWorkspace({
     />
   );
   return (
-    <main data-chat-workspace={variant} className={`chat-main-panel desktop-chat-panel ${variant === 'side' ? 'desktop-chat-panel--side' : ''} ${messenger ? 'desktop-chat-panel--messenger' : ''}`}>
+    <main ref={workspaceRef} data-chat-workspace={variant} className={`chat-main-panel desktop-chat-panel ${variant === 'side' ? 'desktop-chat-panel--side' : ''} ${messenger ? 'desktop-chat-panel--messenger' : ''}`}>
       <div className="chat-main-workspace">
         <div className={conversationClassName} ref={conversationRef}>
           {showEmptyStarter ? (

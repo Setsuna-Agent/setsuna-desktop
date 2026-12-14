@@ -23,6 +23,7 @@ import type { ProjectWorkspaceState } from '../../features/workspace/hooks/usePr
 import type { RuntimeClientState } from '../../services/runtime-client/useRuntimeClientState.js';
 import type {
   ChatCapabilitySelectionRequest,
+  ChatFindRequest,
   ConversationOverviewVisibility,
   MainView,
 } from '../types.js';
@@ -52,7 +53,7 @@ export type AppRouteContentProps = Readonly<{
   retrievingQueuedInput?: boolean;
   draftWorkspaceReferences?: WorkspaceDraftReference[];
   focusComposerRequest: number;
-  findInChatRequest?: number;
+  findInChatRequest?: ChatFindRequest;
   onFindInChatRequestConsumed?(requestId: number): void;
   projectWorkspace: ProjectWorkspaceState;
   runtime: RuntimeClientState;

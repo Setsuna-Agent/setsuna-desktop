@@ -359,6 +359,7 @@ export function DesktopWorkspacePanelLayer({
             <BottomToolsPanel
               activePanel={panels.bottomActivePanel}
               panels={panels.bottomPanelSlot.panels}
+              project={context.activeWorkspace}
               isFileDirty={context.isFileDirty}
               resizeMax={layout.terminalMaxHeight}
               resizeMin={layout.terminalMinHeight}

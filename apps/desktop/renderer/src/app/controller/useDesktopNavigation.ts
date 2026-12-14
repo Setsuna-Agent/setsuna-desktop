@@ -9,7 +9,7 @@ import type {
 } from '@setsuna-desktop/contracts';
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useLatestRequestGuard } from '../../shared/hooks/useLatestRequestGuard.js';
-import type { MainView } from '../types.js';
+import type { ChatFindRequest, ChatSearchMatch, MainView } from '../types.js';
 import { isFeatureConversationView } from '../mainViews.js';
 import { isThreadDeletionCancelled, runtimeClientErrorMessage, RuntimeClientError } from '../../services/runtime-client/runtimeClientErrors.js';
 import { isHomeConversationThread } from '../../services/runtime-client/runtimeThreadRelations.js';
@@ -83,6 +83,14 @@ export function useDesktopNavigation({
   const [renamingThread, setRenamingThread] = useState<RuntimeThreadSummary | null>(null);
   const [renameThreadTitle, setRenameThreadTitle] = useState('');
   const navigationRequests = useLatestRequestGuard();
+  const findSequence = useRef(0);
+  const [findInChatRequest, setFindInChatRequest] = useState<ChatFindRequest>();
+  const requestChatFind = useCallback((threadId: string, match?: ChatSearchMatch) => {
+    setFindInChatRequest({ threadId, match, requestId: ++findSequence.current });
+  }, []);
+  const consumeChatFind = useCallback((requestId: number) => {
+    setFindInChatRequest((current) => current?.requestId === requestId ? undefined : current);
+  }, []);
   const currentThreadId = currentThread?.id ?? null;
   const currentProjectId = currentThread ? currentThread.projectId ?? null : activeProjectId;
   const currentWorkspaceId = currentThread?.workspaceId ?? currentThread?.projectId ?? currentThread?.id ?? activeProjectId;
@@ -248,6 +256,14 @@ export function useDesktopNavigation({
     },
     [client, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId],
   );
+
+  const selectSearchThread = useCallback(async (threadId: string, match?: ChatSearchMatch) => {
+    if (activeView === 'chat' && currentThread?.id === threadId) {
+      // A hit in the visible conversation supersedes any pending navigation without reloading the workspace.
+      navigationRequests.invalidate();
+    } else if (!await selectThreadInView(threadId, 'chat')) return;
+    if (match) requestChatFind(threadId, match);
+  }, [activeView, currentThread?.id, navigationRequests, requestChatFind, selectThreadInView]);
 
   const selectThread = useCallback(async (threadId: string) => {
     await selectThreadInView(threadId, 'chat').catch(reportFailure);
@@ -500,6 +516,10 @@ export function useDesktopNavigation({
     saveRenameThread,
     saveProject,
     selectNewThreadProject,
+    selectSearchThread,
+    requestChatFind,
+    consumeChatFind,
+    findInChatRequest: currentThread?.id === findInChatRequest?.threadId ? findInChatRequest : undefined,
     selectThread,
     selectThreadInView,
     forkThread,

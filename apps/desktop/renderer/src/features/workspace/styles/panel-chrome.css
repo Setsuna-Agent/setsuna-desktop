@@ -185,13 +185,13 @@
 .desktop-panel-chrome .chat-file-review-panel__tab-close {
   position: absolute;
   top: 50%;
-  right: 6px;
+  right: 3px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   overflow: hidden;
   border: 0;

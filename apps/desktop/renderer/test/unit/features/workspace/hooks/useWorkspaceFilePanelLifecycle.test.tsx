@@ -122,13 +122,18 @@ it('waits for discard confirmation before closing a batch and leaves the other s
   await view.openFiles('side');
   act(() => view.result.current.panels.openDesktopPanel('bottom', 'chat'));
   const bottom = view.result.current.panels.bottomPanelSlot;
-  const initial = view.result.current.panels.sidePanelSlot;
   act(() => view.result.current.workspace.fileDraft.updateContent('unsaved c'));
+  await act(async () => { await view.result.current.workspace.openRootFile('b.ts'); });
+  act(() => view.result.current.workspace.fileDraft.updateContent('unsaved b'));
+  await act(async () => { await view.result.current.workspace.openEntry({ path: 'c.ts', name: 'c.ts', type: 'file' }); });
+  expect(view.result.current.workspace.fileDraft.content).toBe('unsaved c');
+  const initial = view.result.current.panels.sidePanelSlot;
   let closing!: Promise<void>;
   act(() => { closing = view.result.current.panels.closeDesktopPanelItems('side', ['file:b.ts', 'file:c.ts']); });
   fireEvent.click(await screen.findByRole('button', { name: '取消' }));
   await act(async () => { await closing; });
   expect(view.result.current.panels.sidePanelSlot).toEqual(initial);
+  expect(view.result.current.workspace.isFileDirty('b.ts')).toBe(true);
   expect(view.result.current.workspace.fileDraft).toMatchObject({ content: 'unsaved c', dirty: true });
 
   act(() => { closing = view.result.current.panels.closeDesktopPanelItems('side', ['file:b.ts', 'file:c.ts']); });
@@ -137,4 +142,5 @@ it('waits for discard confirmation before closing a batch and leaves the other s
   await waitFor(() => expect(view.result.current.workspace.filePreview?.path).toBe('a.ts'));
   expect(view.result.current.panels.sidePanelSlot.panels.map((panel) => panel.id)).toEqual(['files', 'file:a.ts']);
   expect(view.result.current.panels.bottomPanelSlot).toEqual(bottom);
+  expect(view.result.current.workspace.fileDraft.hasUnsavedChanges).toBe(false);
 });

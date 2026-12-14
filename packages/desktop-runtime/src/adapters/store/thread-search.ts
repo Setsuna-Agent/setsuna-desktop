@@ -11,27 +11,18 @@ export function normalizeThreadSearchText(value: string): string {
   return compactThreadSearchText(value).toLowerCase();
 }
 
-export function threadSummarySearchMatch(
-  thread: RuntimeThreadSummary,
-  search: string,
-): { matches: boolean; preview?: string } {
-  if (!search) return { matches: true };
-  if (normalizeThreadSearchText(thread.title).includes(search)) return { matches: true };
-  const preview = buildThreadSearchPreview(thread.lastMessagePreview, search);
-  return preview ? { matches: true, preview } : { matches: false };
-}
+export type ThreadMessageMatch = { messageId: string; preview: string };
 
 export function threadSearchResult(
   thread: RuntimeThreadSummary,
   search: string,
-  messagePreview?: string,
+  match?: ThreadMessageMatch,
 ): RuntimeThreadSummary[] {
-  if (!search) return [thread];
-  const summaryMatch = threadSummarySearchMatch(thread, search);
-  const searchMatchPreview = summaryMatch.preview ?? messagePreview;
-  return summaryMatch.matches || searchMatchPreview
-    ? [{ ...thread, searchMatchPreview }]
-    : [];
+  if (!search || normalizeThreadSearchText(thread.title).includes(search)) return [thread];
+  // Keep the snippet and location together, including when the newest message matches.
+  if (match) return [{ ...thread, searchMatchPreview: match.preview, searchMatchMessageId: match.messageId }];
+  const preview = buildThreadSearchPreview(thread.lastMessagePreview, search);
+  return preview ? [{ ...thread, searchMatchPreview: preview }] : [];
 }
 
 export function buildThreadSearchPreview(text: string, search: string): string | undefined {

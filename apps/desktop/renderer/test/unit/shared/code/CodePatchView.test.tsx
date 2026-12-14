@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodePatchView } from '../../../../src/shared/code/PierreCode.js';
 import { codeDiffLinesToPatch, type CodeDiffLine } from '../../../../src/shared/code/diffPatch.js';
 import { WorkspaceContentFind } from '../../../../src/features/workspace/WorkspaceContentFind.js';
-import { CONTENT_FIND_REQUEST } from '../../../../src/shared/find/useContentFindTarget.js';
+import { CONTENT_FIND_REQUEST } from '../../../../src/shared/find/contentFindTarget.js';
 import { APP_LOCALE_STORAGE_KEY, I18nProvider, useI18n } from '../../../../src/shared/i18n/I18nProvider.js';
 
 const highlights = new Map<string, Set<Range>>();

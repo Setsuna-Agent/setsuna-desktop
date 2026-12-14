@@ -10,9 +10,9 @@ import {
 import type { ConversationDebugNode } from './conversationDebugGraph.js';
 import { useConversationDebugVirtualWindow } from './useConversationDebugVirtualWindow.js';
 
-const ACTIVITY_ROW_HEIGHT = 68;
+const ACTIVITY_ROW_HEIGHT = 54;
 const ACTIVITY_LIST_PADDING_START = 6;
-const ACTIVITY_LIST_PADDING_END = 18;
+const ACTIVITY_LIST_PADDING_END = 12;
 const ACTIVITY_LIST_OVERSCAN_ROWS = 8;
 
 export function ConversationDebugActivityList({

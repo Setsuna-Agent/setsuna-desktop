@@ -326,6 +326,11 @@ export function useConversationDebugCanvasNavigation() {
     if (event.button !== 0 || isCanvasInteractiveTarget(event.target)) return;
     const viewport = viewportRef.current;
     if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    if (
+      event.clientX - rect.left >= viewport.clientWidth
+      || event.clientY - rect.top >= viewport.clientHeight
+    ) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
