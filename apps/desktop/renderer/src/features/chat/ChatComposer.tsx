@@ -308,6 +308,7 @@ export function ChatComposer({
   ]);
   const queuedTurnEdit = useQueuedTurnComposerEdit({
     actions: queuedTurnActions,
+    hasDraft: Boolean(draft || draftSkillReferences.length || draftWorkspaceReferences.length || attachmentItems.length),
     replaceComposer: replaceQueuedTurnComposer,
     retrievingControl: retrievingQueuedInput === undefined ? undefined : { value: retrievingQueuedInput, onChange: setRetrievingQueuedInput },
     submitting,

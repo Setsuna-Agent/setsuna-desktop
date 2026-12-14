@@ -194,7 +194,7 @@ export function ChatComposerPrimaryAction({
         disabled={primaryAction.attachmentsBusy || primaryAction.submitting}
         onClick={primaryAction.onSubmit}
       >
-        <ChatSubmitIcon stop={false} />
+        <ChatSubmitIcon action="queue" />
       </UiButton>
     );
   } else if (stopping) {
@@ -205,7 +205,7 @@ export function ChatComposerPrimaryAction({
         aria-label={t('chat.composer.stop')}
         onClick={primaryAction.onCancelActiveTurn}
       >
-        <ChatSubmitIcon stop />
+        <ChatSubmitIcon action="stop" />
       </UiButton>
     );
   } else if (primaryAction.attachmentOnlyReady) {
@@ -217,7 +217,7 @@ export function ChatComposerPrimaryAction({
         disabled={primaryAction.attachmentsBusy || primaryAction.submitting}
         onClick={primaryAction.onSubmit}
       >
-        <ChatSubmitIcon stop={false} />
+        <ChatSubmitIcon action="send" />
       </UiButton>
     );
   }
