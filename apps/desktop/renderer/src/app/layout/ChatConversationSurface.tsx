@@ -37,6 +37,7 @@ import type {
   ChatImageAttachmentOutcome,
   ChatImageAttachmentRequest,
   ChatCapabilitySelectionRequest,
+  ChatFindRequest,
   ChatWorkspaceMentionRequest,
   ConversationOverviewVisibility,
 } from '../types.js';
@@ -66,7 +67,7 @@ export type ChatConversationSurfaceModel = Readonly<{
   retrievingQueuedInput?: boolean;
   draftWorkspaceReferences?: WorkspaceDraftReference[];
   focusComposerRequest: number;
-  findInChatRequest?: number;
+  findInChatRequest?: ChatFindRequest;
   onFindInChatRequestConsumed?(requestId: number): void;
   plugins: RuntimePluginSummary[];
   queuedTurnActions: ChatQueuedTurnActions;
@@ -126,7 +127,7 @@ export function ChatConversationSurface({
 }>) {
   const { focusComposerRequest, findInChatRequest, capabilitySelectionRequest } = model;
   const revealRequests = useMemo(() => [
-    focusComposerRequest, findInChatRequest, imageAttachmentRequest?.requestId,
+    focusComposerRequest, findInChatRequest?.requestId, imageAttachmentRequest?.requestId,
     workspaceMentionRequest?.requestId, capabilitySelectionRequest?.requestId,
   ], [focusComposerRequest, findInChatRequest, imageAttachmentRequest, workspaceMentionRequest, capabilitySelectionRequest]);
   return <WorkspaceChatDock floating={model.workspaceSinglePane} title={model.currentThread?.title} projectName={model.activeWorkspace?.name}
@@ -165,7 +166,7 @@ export function ChatConversationSurface({
         draftWorkspaceReferences={model.draftWorkspaceReferences}
         focusComposerOnReveal={focusOnReveal}
         focusComposerRequest={visible ? focusComposerRequest : 0}
-        findInChatRequest={visible ? findInChatRequest : 0}
+        findInChatRequest={visible ? findInChatRequest : undefined}
         onFindInChatRequestConsumed={model.onFindInChatRequestConsumed}
         imageAttachmentRequest={visible ? imageAttachmentRequest : null}
         plugins={model.plugins}

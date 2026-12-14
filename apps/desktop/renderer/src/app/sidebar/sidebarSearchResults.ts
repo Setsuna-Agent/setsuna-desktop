@@ -1,7 +1,9 @@
 import type { RuntimeThreadSummary } from '@setsuna-desktop/contracts';
+import type { ChatSearchMatch } from '../types.js';
 
 export type SidebarSearchResult = {
   isBusy: boolean;
+  match?: ChatSearchMatch;
   matchText?: string;
   rank: number;
   sourceLabel: string;
@@ -20,7 +22,8 @@ export function buildSidebarSearchResults({
   query: string;
   threads: RuntimeThreadSummary[];
 }): SidebarSearchResult[] {
-  const keyword = query.trim().toLowerCase();
+  const search = compactSearchText(query);
+  const keyword = search.toLowerCase();
   return threads
     .filter((thread) => thread.kind !== 'side' && !thread.parentThreadId)
     .map((thread) => {
@@ -35,7 +38,9 @@ export function buildSidebarSearchResults({
         isBusy: Boolean(thread.activeTurnId),
         thread,
         sourceLabel: thread.projectId ? projectNameById.get(thread.projectId) ?? projectFallback : 'agent',
-        matchText: keyword && messageIncludesKeyword ? buildSearchSnippet(messageText, keyword) : undefined,
+        match: messageIncludesKeyword && !titleIncludesKeyword
+          ? { query: search, messageId: thread.searchMatchMessageId } : undefined,
+        matchText: messageIncludesKeyword && !titleIncludesKeyword ? buildSearchSnippet(messageText, keyword) : undefined,
         rank: !keyword ? 3 : titleStartsWithKeyword ? 0 : titleIncludesKeyword ? 1 : messageIncludesKeyword ? 2 : 9,
         timestamp: Date.parse(thread.updatedAt || thread.createdAt || '') || 0,
       };

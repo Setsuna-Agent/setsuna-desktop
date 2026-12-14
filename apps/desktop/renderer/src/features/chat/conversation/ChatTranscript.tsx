@@ -20,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { ChatFindRequest } from '../../../app/types.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import type { DesktopReviewOpenHandler } from '../../workspace/model.js';
 import {
@@ -94,7 +95,7 @@ type ChatTranscriptProps = ChatTranscriptMutationProps & {
   presentation?: ChatPresentation;
   readingPositionScope?: ChatReadingPositionScope;
   turnNavigationRequest?: ChatTurnNavigationRequest;
-  findRequest?: number;
+  findRequest?: ChatFindRequest;
   onFindRequestConsumed?(requestId: number): void;
   activeTurnId: string | null;
   contextCompactionRunning: boolean;
@@ -126,7 +127,7 @@ export function ChatTranscript({
   presentation = 'workspace',
   readingPositionScope,
   turnNavigationRequest,
-  findRequest = 0,
+  findRequest,
   onFindRequestConsumed,
   activeTurnId,
   contextCompactionRunning: compactionRunning,
@@ -230,14 +231,17 @@ export function ChatTranscript({
     threadId: string;
     beforeMessageId?: string;
   } | null>(null);
-  const [findThreadId, setFindThreadId] = useState<string | null>(null);
-  const findOpen = findThreadId !== null && findThreadId === currentThread?.id;
-  const closeFind = useCallback(() => setFindThreadId(null), []);
-  useLayoutEffect(() => { setFindThreadId(null); }, [currentThread?.id]);
+  const [findSession, setFindSession] = useState<ChatFindRequest>();
+  const findOpen = findSession?.threadId === threadId;
+  const focusRequest = findRequest?.threadId === threadId && (!findRequest.match || findRequest === findSession)
+    ? findRequest.requestId : 0;
+  const closeFind = useCallback(() => setFindSession(undefined), []);
+  useLayoutEffect(() => { setFindSession(undefined); }, [threadId]);
   useLayoutEffect(() => {
-    if (!findRequest) return;
-    setFindThreadId(currentThread?.id ?? null);
-  }, [currentThread?.id, findRequest]);
+    if (findRequest?.threadId !== threadId) return;
+    // Refocusing keeps the local query. A global result starts a fresh search even for the same word.
+    setFindSession((current) => !findRequest.match && current?.threadId === threadId ? current : findRequest);
+  }, [threadId, findRequest]);
   const [expandedWorkHistoryItemIds, setExpandedWorkHistoryItemIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     setFullHistoryThreadId((current) => current === threadId ? current : null);
@@ -506,9 +510,12 @@ export function ChatTranscript({
       </div>
       {findOpen ? (
         <ChatFindBar
+          key={findSession.requestId}
+          initialMatch={findSession.match}
+          items={displayItems}
           contentRef={contentRef}
           scrollRef={scrollRefInternal}
-          focusRequest={findRequest}
+          focusRequest={focusRequest}
           history={messageHistory}
           onLoadOlder={loadEarlierMessages}
           onFocusRequestConsumed={onFindRequestConsumed}

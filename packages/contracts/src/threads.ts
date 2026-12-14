@@ -690,8 +690,9 @@ export type RuntimeThreadSummary = {
   gitInfo?: RuntimeGitInfo | null;
   messageCount: number;
   lastMessagePreview: string;
-  /** Present only on search results when an older message matched the query. */
+  /** Search-only fields. Older runtimes may provide a preview without a message id. */
   searchMatchPreview?: string;
+  searchMatchMessageId?: string;
 };
 export type RuntimeThread = RuntimeThreadSummary & {
   /** Last successful undo/reapply for each tool-call batch, projected from runtime events. */

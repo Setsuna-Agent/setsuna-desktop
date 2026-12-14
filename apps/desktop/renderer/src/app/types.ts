@@ -6,6 +6,17 @@ export type MainView = RendererAppRouteId;
 
 export type ConversationOverviewVisibility = 'auto' | 'hidden' | 'shown';
 
+export type ChatSearchMatch = {
+  query: string;
+  messageId?: string;
+};
+
+export type ChatFindRequest = {
+  threadId: string;
+  requestId: number;
+  match?: ChatSearchMatch;
+};
+
 export type ChatCapabilitySelectionRequest = {
   kind: 'skill' | 'plugin';
   id: string;

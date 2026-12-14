@@ -29,6 +29,7 @@ import type {
   ChatImageAttachmentOutcome,
   ChatImageAttachmentRequest,
   ChatCapabilitySelectionRequest,
+  ChatFindRequest,
   ChatWorkspaceMentionRequest,
   ConversationOverviewVisibility,
 } from '../../app/types.js';
@@ -147,7 +148,7 @@ export function ChatWorkspace({
   draftWorkspaceReferences?: WorkspaceDraftReference[];
   focusComposerOnReveal?: boolean;
   focusComposerRequest?: number;
-  findInChatRequest?: number;
+  findInChatRequest?: ChatFindRequest;
   onFindInChatRequestConsumed?(requestId: number): void;
   imageAttachmentRequest?: ChatImageAttachmentRequest | null;
   capabilitySelectionRequest: ChatCapabilitySelectionRequest | null;

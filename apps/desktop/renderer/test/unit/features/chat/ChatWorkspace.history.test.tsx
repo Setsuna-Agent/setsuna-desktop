@@ -5,6 +5,7 @@ import type { RendererOwnedSlotRenderer } from '@setsuna-desktop/feature-core/re
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ChatSearchMatch } from '../../../../src/app/types.js';
 import { ChatWorkspace } from '../../../../src/features/chat/ChatWorkspace.js';
 import { RendererPluginTestHost } from '../../support/RendererPluginTestHost.js';
 
@@ -149,6 +150,50 @@ it('keeps a cached message in place when the loading row disappears below it', a
   expect(readingMessage.getBoundingClientRect().top).toBe(readingOffset);
 });
 
+it('waits for the selected global hit, then resumes full history search on manual navigation', async () => {
+  const page = deferredPage();
+  const oldest = deferredPage();
+  const load = vi.fn<DesktopRuntimeClient['listThreadMessages']>()
+    .mockImplementationOnce(page.load)
+    .mockImplementationOnce(oldest.load);
+  const thread = { ...snapshot, messagePage: { nextBefore: 3, total: 5 } };
+  render(<Harness loadOlder={load} thread={thread} find={{ query: 'needle', messageId: 'target' }} />);
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: '搜索对话内容' });
+  expect(input.value).toBe('needle');
+  await waitFor(() => expect(page.load).toHaveBeenCalledOnce());
+  expect(highlights.get('content-find-active')?.size).toBe(0);
+  await act(async () => {
+    page.resolve({ messages: [message('other', 'another needle'), message('target', 'requested needle')], nextBefore: 1, total: 5 });
+  });
+  await waitFor(() => expect(activeRange()?.startContainer.textContent).toContain('requested needle'));
+  expect(oldest.load).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(oldest.load).toHaveBeenCalledOnce());
+  await act(async () => { oldest.resolve({ messages: [message('first', 'first needle')], nextBefore: null, total: 5 }); });
+  expect(activeRange().startContainer.textContent).toContain('one needle');
+});
+
+it('reveals the selected reply even when Markdown hides the searched syntax and another message contains it literally', async () => {
+  const page = deferredPage();
+  const thread = { ...snapshot, messages: [message('one', '**needle**'), message('two', 'latest')] };
+  render(<Harness loadOlder={page.load} thread={thread} find={{ query: '**needle**', messageId: 'reply' }} />);
+  await waitFor(() => expect(page.load).toHaveBeenCalledOnce());
+  const viewport = screen.getByLabelText('对话消息');
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const index = Array.from(viewport.querySelectorAll('[data-message-id]')).indexOf(this);
+    return index === -1 ? new DOMRect() : new DOMRect(0, index * 500 - viewport.scrollTop, 600, 500);
+  });
+  await act(async () => {
+    page.resolve({
+      messages: [message('first', 'first prompt'), { ...message('reply', '**needle**'), role: 'assistant' }],
+      nextBefore: null, total: 4,
+    });
+  });
+  expect(highlights.get('content-find-active')?.size).toBe(0);
+  expect(viewport.scrollTop).toBeGreaterThan(100);
+  expect(viewport.scrollTop).toBeLessThanOrEqual(500);
+});
+
 it.each(['next result', 'new query', 'reading scroll'] as const)('keeps the latest %s position when an automatic search page arrives', async (action) => {
   const page = deferredPage();
   render(<Harness loadOlder={page.load} find />);
@@ -286,7 +331,7 @@ const noop = () => undefined;
 
 function Harness({ loadOlder, find = false, thread = snapshot }: {
   loadOlder: DesktopRuntimeClient['listThreadMessages'];
-  find?: boolean;
+  find?: boolean | ChatSearchMatch;
   thread?: RuntimeThread;
 }) {
   const [client] = useState(() => ({ listThreadMessages: loadOlder } as DesktopRuntimeClient));
@@ -298,7 +343,8 @@ function Harness({ loadOlder, find = false, thread = snapshot }: {
       activeTurnId={null} client={client} config={null} canClearContext={false}
       composerKey="test-composer" currentThread={thread} draft={draft} skills={[]}
       capabilitySelectionRequest={null} onCapabilitySelectionRequestConsumed={noop}
-      findInChatRequest={request} onFindInChatRequestConsumed={() => setRequest(0)}
+      findInChatRequest={request ? { requestId: request, threadId: thread.id, match: typeof find === 'object' ? find : undefined } : undefined}
+      onFindInChatRequestConsumed={() => setRequest(0)}
       onDraftChange={setDraft} onSend={async () => false} onAnswerApproval={async () => undefined}
       onDeleteMessages={noop} onEditUserMessage={noop}
       queuedTurnActions={{ deleteQueuedTurnInput: vi.fn(), retrieveQueuedTurnInput: vi.fn(), reorderQueuedTurnInputs: vi.fn(), sendQueuedTurnInputNow: vi.fn() }}

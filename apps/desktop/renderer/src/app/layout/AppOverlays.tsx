@@ -49,7 +49,7 @@ export function AppOverlays({
           threads={threads}
           onChange={navigation.setSidebarSearchValue}
           onClose={navigation.closeSidebarSearch}
-          onSelectThread={navigation.selectThread}
+          onSelectThread={navigation.selectSearchThread}
           onSelectFile={onOpenSearchFile}
         />
       ) : null}

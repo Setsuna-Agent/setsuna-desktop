@@ -147,10 +147,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const [settingsLocation, setSettingsLocation] = useState<SettingsPageLocation>({ sectionId: 'general', path: [] });
   const [runtimeActivityOpen, setRuntimeActivityOpen] = useState(false);
   const [focusComposerRequest, setFocusComposerRequest] = useState(0);
-  const [findInChatRequest, setFindInChatRequest] = useState(0);
-  const consumeFindInChatRequest = useCallback((requestId: number) => {
-    setFindInChatRequest((current) => current === requestId ? 0 : current);
-  }, []);
   const consumeFocusComposerRequest = useCallback((requestId: number) => {
     setFocusComposerRequest((current) => current === requestId ? 0 : current);
   }, []);
@@ -416,7 +412,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         } else if (requestContentFind(getShortcutTarget(event && 'target' in event ? event : undefined))) {
           return;
         } else if (activeView === 'chat' && !(event && 'source' in event && event.source?.kind === 'embedded-browser') && runtime.currentThread?.messages.length) {
-          setFindInChatRequest((request) => request + 1);
+          navigation.requestChatFind(runtime.currentThread.id);
         }
       },
     },
@@ -606,7 +602,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
                 menuOpen={toolbarMenuOpen}
                 // Windows 移除编辑菜单后，保留一个不依赖快捷键绑定的会话查找入口。
                 onFindCurrentContent={getDesktopPlatform() === 'win32' && currentThread?.messages.length
-                  ? () => setFindInChatRequest((request) => request + 1) : undefined}
+                  ? () => navigation.requestChatFind(currentThread.id) : undefined}
                 onMenuOpenChange={(open) => {
                   setToolbarMenuOpen(open);
                   if (open) navigation.setThreadActionMenuId(null);
@@ -746,8 +742,8 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
             composerKey={composerKey}
             attachmentStore={attachmentStore}
             focusComposerRequest={focusComposerRequest}
-            findInChatRequest={findInChatRequest}
-            onFindInChatRequestConsumed={consumeFindInChatRequest}
+            findInChatRequest={navigation.findInChatRequest}
+            onFindInChatRequestConsumed={navigation.consumeChatFind}
             conversationOverviewVisibility={conversationOverviewVisibility}
             draft={draft}
             draftSkillReferences={draftSkillReferences}

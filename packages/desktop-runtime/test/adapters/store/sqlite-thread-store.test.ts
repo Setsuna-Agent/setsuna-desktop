@@ -238,12 +238,13 @@ describe('sqlite thread store', () => {
     await third.close();
   });
 
-  it('searches indexed message history and returns only a matching preview', async () => {
+  it('keeps the latest matching message id paired with its preview before and after reopening the index', async () => {
     const dataDir = await temporaryDirectory();
     const store = new SqliteThreadStore(dataDir, systemClock, new RandomIdGenerator());
     await store.recover();
     const matching = await store.createThread({ title: 'Unrelated title' });
     await store.createThread({ title: 'Another chat' });
+    await store.appendEvent(matching.id, messageCreatedEvent(matching.id, 'msg_older', 'Also a hidden needle.'));
     await store.appendEvent(
       matching.id,
       messageCreatedEvent(matching.id, 'msg_search_match', 'An older message contains the hidden needle.'),
@@ -253,13 +254,23 @@ describe('sqlite thread store', () => {
       messageCreatedEvent(matching.id, 'msg_latest', 'The latest preview does not contain the query.'),
     );
 
-    await expect(store.listThreads({ search: 'hidden needle' })).resolves.toEqual([
-      expect.objectContaining({
-        id: matching.id,
-        searchMatchPreview: expect.stringContaining('hidden needle'),
-      }),
-    ]);
-    await store.close();
+    const expected = [expect.objectContaining({
+      id: matching.id,
+      searchMatchPreview: expect.stringContaining('message contains the hidden needle.'),
+      searchMatchMessageId: 'msg_search_match',
+    })];
+    try {
+      await expect(store.listThreads({ search: 'hidden needle' })).resolves.toEqual(expected);
+    } finally {
+      await store.close();
+    }
+    const reopened = new SqliteThreadStore(dataDir, systemClock, new RandomIdGenerator());
+    try {
+      await reopened.recover();
+      await expect(reopened.listThreads({ search: 'hidden needle' })).resolves.toEqual(expected);
+    } finally {
+      await reopened.close();
+    }
   });
 
   it('normalizes Unicode case and message whitespace before searching', async () => {

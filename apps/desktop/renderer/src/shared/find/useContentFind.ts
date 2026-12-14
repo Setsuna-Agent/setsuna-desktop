@@ -9,12 +9,14 @@ const observerOptions: MutationObserverInit = {
   attributeFilter: ['hidden', 'aria-hidden', 'open', 'class', 'style'],
 };
 
-export function useContentFind({ contentRef, onRevealRange, sources = noSources }: {
+export function useContentFind({ contentRef, onRevealRange, sources = noSources, initialQuery = '', initialMatch }: {
+  initialQuery?: string;
+  initialMatch?(element: HTMLElement): boolean;
   contentRef: RefObject<HTMLDivElement | null>;
   onRevealRange(range: Range): void;
   sources?: readonly ContentFindSource[];
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [result, setResult] = useState({ current: 0, total: 0 });
   const matchesRef = useRef<ContentFindMatch[]>([]);
   const activeKeyRef = useRef<string | null>(null);
@@ -67,6 +69,13 @@ export function useContentFind({ contentRef, onRevealRange, sources = noSources 
         for (const match of source.find(query)) matches.push(match);
       }
       matches.sort((a, b) => compareContentFindElements(a.element, b.element));
+      // Wait for the requested location before selecting a duplicate in a different part of the document.
+      if (initialMatch && activeKeyRef.current === null && query === initialQuery) {
+        const target = matches.findIndex((match) => initialMatch(match.element));
+        matchesRef.current = target < 0 ? [] : matches;
+        select(target, true);
+        return;
+      }
       matchesRef.current = matches;
       const preserved = reset ? -1 : matches.findIndex((match) => match.key === activeKeyRef.current);
       const index = preserved >= 0 ? preserved
@@ -81,7 +90,7 @@ export function useContentFind({ contentRef, onRevealRange, sources = noSources 
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [contentRef, query, select, sources]);
+  }, [contentRef, initialMatch, initialQuery, query, select, sources]);
 
   const move = useCallback((direction: -1 | 1) => {
     const count = matchesRef.current.length;

@@ -738,7 +738,7 @@ function assistantTimelineNode(
 ): ReactNode {
   if (block.type === 'content') {
     return (
-      <div className="chat-assistant-run__segment" key={block.id}>
+      <div className="chat-assistant-run__segment" key={block.id} data-segment-id={block.segment.id}>
         <MarkdownRenderer allowOpenUi
           content={block.content}
           legacyThinkingTags={block.segment.streamParts === undefined}

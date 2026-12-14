@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   buildThreadSearchPreview,
   normalizeThreadSearchText,
+  type ThreadMessageMatch,
 } from './thread-search.js';
 
 type SearchRow = Record<string, string | number | bigint | Uint8Array | null>;
@@ -17,9 +18,9 @@ export function registerSqliteThreadSearch(database: DatabaseSync): void {
 export function searchSqliteThreadMessagePreviews(
   database: DatabaseSync,
   search: string,
-): Map<string, string> {
+): Map<string, ThreadMessageMatch> {
   const rows = database.prepare(`
-    SELECT messages.thread_id,
+    SELECT messages.thread_id, messages.message_id,
            json_extract(messages.message_json, '$.content') AS message_content
     FROM thread_messages AS messages
     INNER JOIN (
@@ -31,13 +32,13 @@ export function searchSqliteThreadMessagePreviews(
       ON matches.thread_id = messages.thread_id
      AND matches.message_index = messages.message_index
   `).all(search) as SearchRow[];
-  const previews = new Map<string, string>();
+  const previews = new Map<string, ThreadMessageMatch>();
   for (const row of rows) {
     const preview = buildThreadSearchPreview(
       requiredText(row, 'message_content'),
       search,
     );
-    if (preview) previews.set(requiredText(row, 'thread_id'), preview);
+    if (preview) previews.set(requiredText(row, 'thread_id'), { messageId: requiredText(row, 'message_id'), preview });
   }
   return previews;
 }
