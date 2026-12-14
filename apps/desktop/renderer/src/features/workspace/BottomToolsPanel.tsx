@@ -1,3 +1,4 @@
+import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import { ResizeHandle } from '@setsuna-desktop/renderer-ui';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
@@ -12,6 +13,7 @@ export function BottomToolsPanel({
   activePanel,
   children,
   panels,
+  project,
   unsavedFilePath,
   isFileDirty,
   onActivatePanel,
@@ -29,6 +31,7 @@ export function BottomToolsPanel({
   activePanel: DesktopPanelTab;
   children?: ReactNode;
   panels: DesktopPanelTab[];
+  project?: WorkspaceProject;
   unsavedFilePath?: string | null;
   isFileDirty?: (path: string, rootId?: string) => boolean;
   onActivatePanel: (panelId: string) => void;
@@ -78,6 +81,7 @@ export function BottomToolsPanel({
         activePanelId={activePanel.id}
         panels={panels}
         placement="bottom"
+        project={project}
         unsavedFilePath={unsavedFilePath}
         isFileDirty={isFileDirty}
         onClose={onHide}

@@ -1,3 +1,4 @@
+import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { ReactNode } from 'react';
 import { DesktopPanelHeader, type DesktopPanelPlacement } from './DesktopPanelHeader.js';
 import type { DesktopPanelDropPlacement, DesktopPanelTab } from './model.js';
@@ -6,6 +7,7 @@ export function WorkspaceTopbar({
   actions,
   activePanelId,
   panels,
+  project,
   unsavedFilePath,
   isFileDirty,
   bottomPanelOpen,
@@ -21,6 +23,7 @@ export function WorkspaceTopbar({
   actions?: ReactNode;
   activePanelId: string | null;
   panels: DesktopPanelTab[];
+  project?: WorkspaceProject;
   unsavedFilePath?: string | null;
   isFileDirty?: (path: string, rootId?: string) => boolean;
   bottomPanelOpen: boolean;
@@ -59,6 +62,7 @@ export function WorkspaceTopbar({
         onToggleBottomTerminal={onToggleTerminal}
         panels={panels}
         placement="side"
+        project={project}
         unsavedFilePath={unsavedFilePath}
         isFileDirty={isFileDirty}
       />

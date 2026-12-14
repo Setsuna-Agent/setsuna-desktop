@@ -282,10 +282,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     setSettingsLocation({ sectionId: 'model-provider', path: [] });
     setActiveView('settings');
   }, [setActiveView]);
-  const openFilesPanel = useCallback(async () => {
+  const openFilesPanel = useCallback(() => {
     if (!activeWorkspace?.path) return;
     workspacePanels.closeWorkspaceMenus();
-    if (!await projectWorkspace.setFilePreview(null)) return;
+    projectWorkspace.clearFilePreview();
     if (!workspacePanels.activateDesktopPanelByType('files')) {
       workspacePanels.openDesktopPanel('side', 'files');
     }

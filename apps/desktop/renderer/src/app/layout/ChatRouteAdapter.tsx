@@ -313,13 +313,13 @@ export function ChatRouteAdapter({
     actions: {
       onSendBrowserAnnotations: sendBrowserAnnotations,
       onAccessModeChange: (selection) => { void runtime.saveRuntimePreferences(selection); },
-      onActivateBottomPanel: async (panelId) => {
+      onActivateBottomPanel: (panelId) => {
         const panel = workspacePanels.bottomPanelSlot.panels.find((item) => item.id === panelId);
         if (panel?.type === 'file' && panel.filePath) {
           void projectWorkspace.openRootFile(panel.filePath, undefined, panel.rootId);
           return;
         }
-        if (panel?.type === 'files' && !await projectWorkspace.setFilePreview(null)) return;
+        if (panel?.type === 'files') projectWorkspace.clearFilePreview();
         workspacePanels.activateDesktopPanel('bottom', panelId);
       },
       onHideBottomSlot: workspacePanels.hideBottomPanel,
@@ -342,8 +342,8 @@ export function ChatRouteAdapter({
       onOpenEntry: (entry) => { void projectWorkspace.openEntry(entry); },
       onOpenFileReviewPanel: openFileReviewPanel,
       onSelectFileRoot: workspacePanels.openFilesPanelForRoot,
-      onOpenFilesPanel: async () => {
-        if (!await projectWorkspace.setFilePreview(null)) return;
+      onOpenFilesPanel: () => {
+        projectWorkspace.clearFilePreview();
         workspacePanels.openDesktopPanel('side', 'files');
       },
       onOpenFileWithApp: workspacePanels.openFileWithWorkspaceApp,
