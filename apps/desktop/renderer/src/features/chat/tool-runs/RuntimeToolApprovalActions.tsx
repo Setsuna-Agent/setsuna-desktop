@@ -241,11 +241,12 @@ export function ApprovalActions({
       <div className="chat-tool-run__actions">
         {decisions.map((decision) => {
           const decisionKey = approvalDecisionKey(decision);
+          const tone = approvalDecisionTone(decision, manualRiskOverride);
           const decisionLabel = approvalDecisionLabel(decision, t, manualRiskOverride);
           const label = decision.type === 'approve' ? approveLabel ?? decisionLabel : decisionLabel;
           return (
-            <Button variant={approvalDecisionTone(decision)}
-              className={`chat-tool-run__action chat-tool-run__action--${approvalDecisionTone(decision)}`}
+            <Button variant={tone}
+              className={`chat-tool-run__action chat-tool-run__action--${tone}`}
               key={decisionKey}
               type="button"
               disabled={Boolean(submittingDecisionKey)}
@@ -417,8 +418,9 @@ function defaultApprovalDecisions(): RuntimeApprovalAvailableDecision[] {
 
 function approvalDecisionTone(
   decision: RuntimeApprovalAvailableDecision,
+  manualRiskOverride: boolean,
 ): 'primary' | 'secondary' | 'danger' {
-  if (decision.type === 'approve') return 'primary';
+  if (decision.type === 'approve') return manualRiskOverride ? 'secondary' : 'primary';
   if (decision.type === 'cancel') return 'danger';
   if (decision.type === 'approve_network_policy_amendment'
     && decision.networkPolicyAmendment.action === 'deny') return 'danger';
