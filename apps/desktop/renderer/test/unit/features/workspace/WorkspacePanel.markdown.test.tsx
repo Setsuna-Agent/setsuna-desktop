@@ -12,7 +12,7 @@ import { useWorkspaceFileTree, type WorkspaceFileRevealRequest } from '../../../
 import { useWorkspaceFileLineWrap } from '../../../../src/features/workspace/hooks/useWorkspaceFileViewMode.js';
 import { createFilePanel, type WorkspaceFileFocusRequest } from '../../../../src/features/workspace/model.js';
 import { I18nProvider } from '../../../../src/shared/i18n/I18nProvider.js';
-import { CONTENT_FIND_REQUEST } from '../../../../src/shared/find/useContentFindTarget.js';
+import { CONTENT_FIND_REQUEST } from '../../../../src/shared/find/contentFindTarget.js';
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const file: WorkspaceFileRead = { projectId: 'project', path: 'README.md', content: '# Original',

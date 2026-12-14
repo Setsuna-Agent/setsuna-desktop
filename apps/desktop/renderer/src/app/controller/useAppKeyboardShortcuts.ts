@@ -13,7 +13,7 @@ import { useKeyboardShortcuts } from '../../shared/shortcuts/KeyboardShortcutsPr
 export type AppKeyboardShortcutEvent = KeyboardEvent | DesktopKeyboardShortcutInput;
 
 export type AppKeyboardShortcutHandler = {
-  enabled?: boolean;
+  enabled?: boolean | ((event?: AppKeyboardShortcutEvent) => boolean);
   allowInModal?: boolean;
   allowInTerminal?: boolean;
   execute: (event?: AppKeyboardShortcutEvent) => void;
@@ -22,6 +22,10 @@ export type AppKeyboardShortcutHandler = {
 export type AppKeyboardShortcutHandlers = Partial<
   Record<KeyboardShortcutCommandId, AppKeyboardShortcutHandler>
 >;
+
+function isEnabled(handler: AppKeyboardShortcutHandler, event?: AppKeyboardShortcutEvent): boolean {
+  return typeof handler.enabled === 'function' ? handler.enabled(event) : handler.enabled !== false;
+}
 
 export function useAppKeyboardShortcuts(handlers: AppKeyboardShortcutHandlers): void {
   const { bindingsFor, recording } = useKeyboardShortcuts();
@@ -33,7 +37,7 @@ export function useAppKeyboardShortcuts(handlers: AppKeyboardShortcutHandlers): 
       const commandId = matchingKeyboardShortcutCommand(event, bindingsFor);
       if (!commandId) return;
       const handler = handlers[commandId];
-      if (!handler || handler.enabled === false) return;
+      if (!handler || !isEnabled(handler, event)) return;
       if (hasVisibleModalDialog() && !handler.allowInModal) return;
       const target = 'target' in event ? event.target : null;
       if (isTerminalEventTarget(target) && !handler.allowInTerminal) return;
@@ -67,7 +71,7 @@ export function activeKeyboardShortcutBindings(
 ): string[] {
   return [...new Set(keyboardShortcutCommands.flatMap((command) => {
     const handler = handlers[command.id];
-    return handler && handler.enabled !== false ? bindingsFor(command.id) : [];
+    return handler && isEnabled(handler) ? bindingsFor(command.id) : [];
   }))];
 }
 

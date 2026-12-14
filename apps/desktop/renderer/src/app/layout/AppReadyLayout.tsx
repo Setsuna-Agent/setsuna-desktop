@@ -8,7 +8,8 @@ import { DesignWorkspaceRoute } from '../../composition/design/DesignWorkspaceRo
 import { TerminalActionsHostProvider, type TerminalActionsHost } from '../../composition/TerminalWorkspaceFeatureBoundary.js';
 import { getDesktopPlatform } from '../../shared/lib/desktopPlatform.js';
 import { AppSidebar, AppSidebarPortal, AppSidebarResizeHandle } from '../../shared/ui/AppSidebar.js';
-import { useContentFindTarget } from '../../shared/find/useContentFindTarget.js';
+import { requestContentFind } from '../../shared/find/contentFindTarget.js';
+import { useShortcutTarget } from '../../shared/shortcuts/useShortcutTarget.js';
 import { useThemeTransition } from '../../shared/preferences/useThemeTransition.js';
 import {
   shellOverlaySlot,
@@ -33,6 +34,7 @@ import {
   type AppKeyboardShortcutHandlers,
 } from '../controller/useAppKeyboardShortcuts.js';
 import { workspaceTabShortcutHandlers } from '../controller/workspaceTabShortcuts.js';
+import { chatCancelShortcut } from '../controller/chatCancelShortcut.js';
 import { chatScreenshotShortcutHandlers } from '../controller/chatScreenshotShortcuts.js';
 import { useAppNavigationHistory, type AppNavigationLocation } from '../controller/useAppNavigationHistory.js';
 import { useSidebarThreadNavigation } from '../controller/useSidebarThreadNavigation.js';
@@ -321,7 +323,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const startNewChat = useCallback(() => {
     navigation.startCurrentThread();
   }, [navigation]);
-  const requestContentFind = useContentFindTarget();
+  const getShortcutTarget = useShortcutTarget();
   useEffect(() => window.setsunaDesktop?.windowControls.onNewChat?.(() => { void navigation.startGlobalThread(); }), [navigation]);
   const shortcutHandlers = useMemo<AppKeyboardShortcutHandlers>(() => ({
     'app.newChat': {
@@ -411,19 +413,17 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         const tabId = browserShortcutTabId(event, null);
         if (tabId) {
           void window.setsunaDesktop?.browser.requestFindInPage(tabId).catch(() => undefined);
-        } else if (requestContentFind(event && 'target' in event ? event : undefined)) {
+        } else if (requestContentFind(getShortcutTarget(event && 'target' in event ? event : undefined))) {
           return;
         } else if (activeView === 'chat' && !(event && 'source' in event && event.source?.kind === 'embedded-browser') && runtime.currentThread?.messages.length) {
           setFindInChatRequest((request) => request + 1);
         }
       },
     },
-    'chat.cancelTurn': {
-      allowInModal: true,
-      allowInTerminal: true,
-      enabled: Boolean(runtime.activeTurnId),
-      execute: () => void chatActions.cancelActiveTurn(),
-    },
+    'chat.cancelTurn': chatCancelShortcut(
+      getShortcutTarget,
+      isConversationView(activeView) && runtime.activeTurnId ? chatActions.cancelActiveTurn : undefined,
+    ),
     'chat.toggleOverview': {
       enabled: activeView === 'chat',
       execute: handleToggleConversationOverview,
@@ -481,7 +481,6 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     activeBrowserPanelId,
     activeView,
     activeWorkspace,
-    chatActions,
     handleToggleConversationOverview,
     handleToggleSidebar,
     hasPageSidebar,
@@ -497,6 +496,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openReviewPanel,
     openSettings,
     reloadBrowserPanel,
+    chatActions.cancelActiveTurn,
     runtime.activeTurnId,
     runtime.currentThread,
     runtimeActivityOpen,
@@ -510,7 +510,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     appHistory.goBack,
     appHistory.goForward,
     startNewChat,
-    requestContentFind,
+    getShortcutTarget,
     workspacePanels.sidePanelVisible,
     workspacePanels.toggleBottomPanel,
     workspacePanels.bottomActivePanel,

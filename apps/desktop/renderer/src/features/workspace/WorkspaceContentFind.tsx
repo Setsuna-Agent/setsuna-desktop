@@ -3,7 +3,7 @@ import { ContentFindBar } from '../../shared/find/ContentFindBar.js';
 import { ContentFindSourcesContext, type ContentFindSource } from '../../shared/find/contentFindSources.js';
 import { revealContentFindRange } from '../../shared/find/revealContentFindRange.js';
 import { useContentFind } from '../../shared/find/useContentFind.js';
-import { CONTENT_FIND_REQUEST } from '../../shared/find/useContentFindTarget.js';
+import { CONTENT_FIND_REQUEST } from '../../shared/find/contentFindTarget.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { DesktopPanelSlot } from './model.js';
 

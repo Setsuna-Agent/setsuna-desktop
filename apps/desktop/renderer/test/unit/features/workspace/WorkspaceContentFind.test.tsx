@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppKeyboardShortcuts } from '../../../../src/app/controller/useAppKeyboardShortcuts.js';
 import { WorkspaceContentFind } from '../../../../src/features/workspace/WorkspaceContentFind.js';
 import { useCodeViewFind } from '../../../../src/shared/code/useCodeViewFind.js';
-import { useContentFindTarget } from '../../../../src/shared/find/useContentFindTarget.js';
+import { requestContentFind } from '../../../../src/shared/find/contentFindTarget.js';
+import { useShortcutTarget } from '../../../../src/shared/shortcuts/useShortcutTarget.js';
 import { KeyboardShortcutsProvider } from '../../../../src/shared/shortcuts/KeyboardShortcutsProvider.js';
 
 const highlights = new Map<string, Set<Range>>();
@@ -74,9 +75,9 @@ function activeRanges() { return [...(highlights.get('content-find-active') ?? [
 
 const sideContent = ['first needle', ...Array.from({ length: 198 }, () => 'other'), 'last needle'].join('\n');
 function Harness({ chatFind }: { chatFind(): void }) {
-  const request = useContentFindTarget();
+  const getTarget = useShortcutTarget();
   useAppKeyboardShortcuts({ 'chat.find': { execute: (event) => {
-    if (!request(event && 'target' in event ? event : undefined)) chatFind();
+    if (!requestContentFind(getTarget(event && 'target' in event ? event : undefined))) chatFind();
   } } });
   return <>
     <input aria-label="composer" />
