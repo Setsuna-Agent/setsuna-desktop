@@ -15,7 +15,8 @@ import { useToast } from '../../providers/ToastProvider.js';
 import { FloatingWorkspacePanelSlot } from '../FloatingWorkspacePanelSlot.js';
 
 /** Keep a single native guest per tab across all shell routes and draft-to-thread claims. */
-export function WorkspaceBrowserPanelLayer({ instances, threads, currentThread, resize, updatePanel }: {
+export function WorkspaceBrowserPanelLayer({ instances, threads, currentThread, conversationVisible, resize, updatePanel }: {
+  conversationVisible: boolean;
   instances: readonly DesktopBrowserPanelInstance[];
   threads: readonly Pick<RuntimeThreadSummary, 'id' | 'projectId'>[];
   currentThread: Pick<RuntimeThreadSummary, 'id' | 'projectId'> | null;
@@ -37,10 +38,10 @@ export function WorkspaceBrowserPanelLayer({ instances, threads, currentThread, 
   const byId = useMemo(() => new Map(instances.map(({ active, panel, placement, targetIdentity }) => {
     const target = desktopWorkspacePanelTargetContext(targetIdentity, projects);
     return [panel.id, {
-      active, panel, placement, target, owner: panel.browserOwnerThreadId ?? target.threadId,
+      active: active && conversationVisible, panel, placement, target, owner: panel.browserOwnerThreadId ?? target.threadId,
       update: (panelId: string, patch: BrowserPanelMetadataPatch) => updatePanel(targetIdentity, panelId, patch),
     }];
-  })), [instances, projects, updatePanel]);
+  })), [conversationVisible, instances, projects, updatePanel]);
   const host = useMemo<BrowserWorkspacePanelHost>(() => ({
     bridge: window.setsunaDesktop?.browser ?? null, notify, selectField: SelectField,
     openExternal: url => { void window.setsunaDesktop?.links.openExternal(url); },

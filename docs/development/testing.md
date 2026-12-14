@@ -162,17 +162,18 @@ Goal 与 Collaboration 使用可重建的持久 checkpoint。从相同事件历�
 
 ## 长对话与流式 Markdown 基准
 
-以下两个命令使用合成输入。比较两次修改时，保持运行平台、Node 版本和依赖一致。记录完整输出，分别看数据量和处理耗时。
+以下基准使用合成输入。比较两次修改时，保持运行平台、Node 版本和依赖一致。记录完整输出，分别看数据量和处理耗时。
 
 ```sh
 pnpm benchmark:large-thread
 pnpm benchmark:streaming-markdown
+pnpm benchmark:streaming-markdown --reduced-motion
 ```
 
 | 入口 | 实际工作负载 | 如何读结果 |
 | --- | --- | --- |
-| [长对话](../../scripts/benchmark-large-thread.ts) | 430 条消息与三份合成二进制删除记录。检查从末尾 160 条消息还原整轮删除范围，按 64 KiB 和 16 KiB 分片处理模拟事件流。 | 对比原快照与投影体积、文件索引、单文件预览、删除范围、二进制差异生成和分片处理。该脚本不打开界面或访问网络。 |
-| [流式 Markdown](../../scripts/benchmark-streaming-markdown.ts) | 在 happy-dom 驱动真实 Hook，使用模拟 60 Hz 时钟，完成时核对全文，卸载后检查是否仍有排队工作。 | `streamedCommits` 反映流式发布次数。`parsing` 和 `markdownRendering` 的中位数和 P95 分开看。结果不能推算 Electron 窗口的实际帧率。 |
+| [长对话](../../scripts/benchmark-large-thread.ts) | 1700 条消息的 Goal 样本对比同一页携带完整和精简请求记录时的大小。另有 430 条消息与三份合成二进制删除记录。检查从末尾 160 条消息还原整轮删除范围，按 64 KiB 和 16 KiB 分片处理模拟事件流。 | 先看 `goalPage` 内的字节数，再对比原快照与投影体积、文件索引、单文件预览、删除范围、二进制差异生成和分片处理。该脚本不打开界面或访问网络。 |
+| [流式 Markdown](../../scripts/benchmark-streaming-markdown.ts) | 在 happy-dom 驱动真实 Hook，使用模拟 60 Hz 时钟，完成时核对全文，卸载后检查是否仍有排队工作。 | 用 `--reduced-motion` 模拟关闭系统动画，对比 `streamedCommits` 所示的流式发布次数。`parsing` 和 `markdownRendering` 的中位数和 P95 分开看。结果不能推算 Electron 窗口的实际帧率。 |
 
 ## Harness 任务对照评测
 

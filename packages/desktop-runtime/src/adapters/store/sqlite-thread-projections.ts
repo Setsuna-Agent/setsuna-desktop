@@ -1,3 +1,4 @@
+import { createMessagePageStepProjector, projectMessagePageFileChanges, projectThreadFilePreviews } from '@setsuna-desktop/contracts';
 import type {
   StoredThreadEvent,
   PendingStoredThreadEvent,
@@ -18,6 +19,20 @@ export function assertThreadEventTargets(threadId: string, events: readonly Pend
     throw new Error('Runtime event thread id does not match its storage thread.');
   }
   return safeThreadId;
+}
+
+export function projectThreadPage(thread: RuntimeThread, query: RuntimeMessagePageQuery): RuntimeThread {
+  const page = projectMessagePageFileChanges(thread.messages, threadTranscriptPage(thread.messages, query));
+  // Resolve Skill anchors against the full transcript before slicing or cloning it.
+  const projectStep = createMessagePageStepProjector(thread.messages);
+  const turns = thread.turns?.map((turn) => !turn.stepSnapshots ? turn : {
+    ...turn,
+    stepSnapshots: turn.stepSnapshots.map((step) => ({ ...step, snapshot: projectStep(step.snapshot) })),
+  });
+  return projectThreadFilePreviews({
+    ...thread, turns, messages: page.messages, messagePage: { nextBefore: page.nextBefore, total: page.total },
+    fileChangeGroups: page.fileChangeGroups,
+  });
 }
 
 /** Keep ordinary prompts together, but a single very long turn must not defeat pagination. */

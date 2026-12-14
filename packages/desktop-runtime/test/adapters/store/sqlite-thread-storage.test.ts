@@ -45,6 +45,31 @@ function stepSnapshot(threadId: string): RuntimeModelRequestStepSnapshot {
 }
 
 describe('incremental SQLite thread storage', () => {
+  it('keeps the last Skill input on chat pages without truncating the stored model request', async () => {
+    const store = openStore(await temporaryDirectory());
+    const { id: threadId } = await store.createThread();
+    const turnId = 'old_turn';
+    for (const id of ['question', 'previous', 'response']) {
+      await store.appendEvent(threadId, {
+        id: `event_${id}`, threadId, turnId, createdAt, type: 'message.created',
+        payload: { message: { id, turnId, role: id === 'question' ? 'user' : 'assistant', content: id, status: 'complete', createdAt } },
+      });
+    }
+    const snapshot = {
+      ...stepSnapshot(threadId),
+      conversationMessageIds: ['question', 'previous', 'synthetic'],
+      selectedSkills: [{ id: 'pdf', name: 'PDF' }],
+    };
+    await store.appendEvent(threadId, {
+      id: 'sample', threadId, turnId, createdAt, type: 'turn.step_snapshot', payload: { snapshot },
+    });
+    const page = await store.getThreadPage(threadId, { limit: 2 });
+    expect(page?.turns?.[0]?.stepSnapshots?.[0]?.snapshot).toMatchObject({
+      conversationMessageIds: ['previous'], messageIds: [], selectedSkills: snapshot.selectedSkills,
+    });
+    expect((await store.getThread(threadId))?.turns?.[0]?.stepSnapshots?.[0]?.snapshot).toEqual(snapshot);
+  });
+
   it.each(['messages', 'image-references'])('keeps checkpoints small and recovers a committed tail when %s is read first', async (firstRead) => {
     const directory = await temporaryDirectory();
     const store = openStore(directory);

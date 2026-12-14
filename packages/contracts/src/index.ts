@@ -46,6 +46,7 @@ export { mailboxMessageId, threadMessageReceiptId, threadMessageTranscriptId, ty
 export * from './threads.js';
 export * from './threads/deletion.js';
 export * from './threads/file-preview-projection.js';
+export { createMessagePageStepProjector } from './threads/message-page.js';
 export * from './usage.js';
 export * from './desktop/diagnostics.js';
 export * from './workspace.js';

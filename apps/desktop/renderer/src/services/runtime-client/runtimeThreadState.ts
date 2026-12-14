@@ -7,7 +7,7 @@ import type {
   RuntimeThreadSummary,
   RuntimeToolRun,
 } from '@setsuna-desktop/contracts';
-import { applyRuntimeEventToThread, isActiveToolRun, isPendingToolApproval } from '@setsuna-desktop/contracts';
+import { applyRuntimeEventToThread, createMessagePageStepProjector, isActiveToolRun, isPendingToolApproval } from '@setsuna-desktop/contracts';
 
 /** Quiet streams reconcile quickly; busy streams still check for missed lifecycle events every five seconds. */
 export function shouldPollThreadSnapshot(lastEventAt: number | null, lastPollAt: number | null, now: number): boolean {
@@ -48,6 +48,12 @@ export function applyCurrentThreadEvent(
   if (!thread || thread.id !== event.threadId || event.seq <= thread.lastSeq) return thread;
   // The persisted projection ignores deletion; the selected renderer owner must release it.
   if (event.type === 'thread.deleted') return null;
+  if (event.type === 'turn.step_snapshot') {
+    // New chats may stream for hours before their first paged read. Retain the
+    // same compact state here, leaving the original event intact for subscribers.
+    const projectStep = createMessagePageStepProjector(thread.messages);
+    return applyRuntimeEventToThread(thread, { ...event, payload: { snapshot: projectStep(event.payload.snapshot) } });
+  }
   return applyRuntimeEventToThread(thread, event);
 }
 

@@ -20,6 +20,8 @@
 
 ### `ChatWorkspace.tsx`
 
+在聊天页切换对话时，[useDesktopNavigation](../../../apps/desktop/renderer/src/app/controller/useDesktopNavigation.ts) 通过未保存文件检查后，先按目标 ID 更新侧栏和标题。加载期间隐藏原对话并暂停对它和工作区的操作，保留行内编辑和滚动位置。只有最后一次选择的快照读取成功，才切换草稿、事件订阅和导航历史。读取失败或点回原对话时恢复原页面，过期请求的结果和错误都会忽略。
+
 组合：
 
 - Thread transcript。
@@ -233,6 +235,11 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 超长单轮也按底层记录分页，不会因为工具输出、同轮引导或压缩摘要而无限扩页。各对话向上滚动接近顶部时自动显示已缓存的较早记录，并通过
 `useThreadMessageHistory` 沿用 SQLite 投影的 `before` 游标分页请求，补入历史后恢复当前滚动锚点。
 新消息追加不会丢弃在途历史请求，已加载的前缀也不会被 SSE 的旧游标重新标记成未加载。
+
+聊天页保留各轮的请求次数、上下文预算、模型和 Skill 信息。分页快照与之后的 `turn.step_snapshot` 更新都会省去每次请求携带的完整消息 ID 列表。带 Skill 的步骤只保留在对话中能定位到的最后一条输入，供时间线定位。完整输入列表可从原始事件和未分页的线程快照读取。
+
+主对话定位到最新消息时，[ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 先挂载末尾 12 个显示项，再以可中断的低优先级分批补到通常的 80 项。活跃轮次始终保留。补入时保持底部跟随或当前阅读位置，切走后停止后续批次。恢复书签、查找和跳转直接使用各自需要的消息范围。
+
 已加载 transcript 使用尾部 display-item window，并限制单个助手组默认展示最后 160 个片段；
 仍在运行或等待审批的工具片段继续保留，展开历史后恢复完整展示，窗口滑动不改变组的渲染身份。
 窗口只设置 `displaySegments`；`segments` 保留完整回合，文件汇总、撤销/重新应用的操作集合和复制不受折叠影响。上下文压缩不删除用户可查看的历史。
@@ -318,7 +325,7 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 流式正文按 parser block 分成已提交稳定区和可变尾部。追加 delta 只对尾部执行修复与块边界词法分析，不重复执行 Markdown 渲染器负责的行内解析；表格、setext heading、列表、fenced code 和未闭合 display math 在后续 block 证明边界前不能提交。引用式链接、引用定义和脚注从首次出现处起保留在同一个可变 Markdown tree，确保稍后到达的定义仍能解析前面的引用。消息进入终态时必须丢弃流式补全字符，并用持久化原文做一次 canonical full parse。虚拟块由持续的 ResizeObserver 维护占位高度，避免文本更新时重建观察器并同步测量，也保留可变尾部变为稳定块前的实际高度。
 
-正文呈现参考 [beUI Streaming Response](https://beui.dev/components/agents/streaming-response)：`useSmoothedStreamingContent` 使用持续的 `requestAnimationFrame` 按约 110 个字素/秒累计内容，网络突发积压时提高推进速度。文本提交间隔至少 50 ms，并通过 React transition 让用户交互优先，避免长列表、代码和引用区域逐帧重解析。新的 delta 只更新目标文本，不重启正在运行的帧循环。普通文本节点直接更新，不再给每个词添加模糊、位移或延迟动画；历史内容、终态、正文改写和减少动态效果偏好直接显示原文。流式容器通过 `aria-busy` 标记状态，已有 Markdown 块和未变化的工具运行区域继续复用。`pnpm benchmark:streaming-markdown` 用合成长思考和实际输出 hook 测量提交次数及解析/渲染耗时，不启动浏览器。
+正文呈现参考 [beUI Streaming Response](https://beui.dev/components/agents/streaming-response)：`useSmoothedStreamingContent` 使用持续的 `requestAnimationFrame` 按约 110 个字素/秒累计内容，网络突发积压时提高推进速度。文本提交间隔至少 50 ms，并通过 React transition 让用户交互优先，避免长列表、代码和引用区域逐帧重解析。新的 delta 只更新目标文本，不重启正在运行的帧循环。普通文本节点直接更新，不再给每个词添加模糊、位移或延迟动画；历史内容、终态（包括停止输出）和正文改写立即显示原文。减少动态效果时跳过逐字动画，首批追加直接显示，密集更新仍按 50 ms 的最小间隔合并，每次显示已收到的全部正文。流式容器通过 `aria-busy` 标记状态，已有 Markdown 块和未变化的工具运行区域继续复用。`pnpm benchmark:streaming-markdown` 用合成长思考和实际输出 hook 测量提交次数及解析/渲染耗时，不启动浏览器。
 
 ### 链接和图片
 

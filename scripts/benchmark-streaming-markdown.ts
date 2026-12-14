@@ -17,15 +17,17 @@ const { reconcileMarkdownRenderBlocks } = await import(streamingModule) as {
     blocks: Array<{ content: string; mutable: boolean }>;
   };
 };
-const hookModule = process.argv[2]
-  ? pathToFileURL(path.resolve(process.argv[2])).href
+const hookPath = process.argv.slice(2).find((arg) => arg !== '--reduced-motion');
+const hookModule = hookPath
+  ? pathToFileURL(path.resolve(hookPath)).href
   : '../apps/desktop/renderer/src/features/chat/markdown/useSmoothedStreamingContent.js';
 const { useSmoothedStreamingContent } = await import(hookModule) as {
   useSmoothedStreamingContent(content: string, streaming: boolean): string;
 };
 
 // Drive the real hook with a deterministic 60 Hz transport/paint clock, without a browser.
-const window = new Window();
+const prefersReducedMotion = process.argv.includes('--reduced-motion') ? 'reduce' : 'no-preference';
+const window = new Window({ settings: { device: { prefersReducedMotion } } });
 let simulatedTime = 0;
 let nextFrame = 0;
 const frames = new Map<number, (now: number) => void>();
@@ -107,6 +109,7 @@ for (const count of rows) {
   await act(() => root.unmount());
   if (frames.size) throw new Error('Unmount left streaming work queued.');
   results.push({
+    prefersReducedMotion,
     characters: source.length,
     sourceUpdates: updates,
     streamedCommits,

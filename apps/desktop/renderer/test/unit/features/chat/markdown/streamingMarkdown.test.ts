@@ -63,7 +63,7 @@ describe('streamingMarkdown', () => {
   it('keeps an open or trailing fenced block in the mutable tail', () => {
     const open = reconcileMarkdownRenderBlocks(
       null,
-      'Intro.\n\n```ts\nconst answer = 42;',
+      'Intro.\n\n```ts\nconst answer = values[0];',
       true,
     );
     expect(open.blocks[0]).toEqual({ content: 'Intro.', mutable: false });
@@ -72,14 +72,14 @@ describe('streamingMarkdown', () => {
 
     const closed = reconcileMarkdownRenderBlocks(
       open.state,
-      'Intro.\n\n```ts\nconst answer = 42;\n```',
+      'Intro.\n\n```ts\nconst answer = values[0];\n```',
       true,
     );
     expect(closed.blocks[1]?.mutable).toBe(true);
 
     const followed = reconcileMarkdownRenderBlocks(
       closed.state,
-      'Intro.\n\n```ts\nconst answer = 42;\n```\n\nAfter.',
+      'Intro.\n\n```ts\nconst answer = values[0];\n```\n\nAfter.',
       true,
     );
     expect(followed.blocks[1]?.mutable).toBe(false);

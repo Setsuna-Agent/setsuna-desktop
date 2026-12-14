@@ -67,6 +67,17 @@ export function usePinnedChatScroll({ contentRef, scrollSignal, showEmptyStarter
     }
     scrollFrameRef.current = null;
   }, []);
+  // A prepend can commit between a wheel gesture and its native scroll event.
+  // Rebase the viewport without clearing that gesture or restarting bottom follow.
+  const restoreHistoryOffset = useCallback((top: number) => {
+    const node = scrollRef.current;
+    if (!node) return;
+    cancelScheduledScroll();
+    setScrollPosition(top, 'auto');
+    lastScrollTopRef.current = node.scrollTop;
+    setShowScrollBottom(!shouldStickToBottomRef.current && scrollDistanceToBottom(node) > scrollBottomThresholdPx);
+  }, [cancelScheduledScroll, scrollDistanceToBottom, setScrollPosition]);
+
   const schedulePinnedScroll = useCallback((immediate = false) => {
     if (showEmptyStarter || scrollbarDragRef.current || !shouldStickToBottomRef.current) return;
     // Streaming updates move the destination; they must not restart an in-flight glide.
@@ -352,6 +363,7 @@ export function usePinnedChatScroll({ contentRef, scrollSignal, showEmptyStarter
     handleScrollWheel,
     isFollowingBottom,
     listRef,
+    restoreHistoryOffset,
     scrollRef,
     scrollToBottom,
     scrollToOffset,

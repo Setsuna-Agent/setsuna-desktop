@@ -159,6 +159,12 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     : (activeView === 'plugin' ? null : activeView);
   const hasAgentSidebar = sidebarLocation === 'chat';
   const currentThread = runtime.currentThread;
+  const { pendingChatThreadId } = navigation;
+  const pendingChat = pendingChatThreadId ? runtime.threads.find((thread) => thread.id === pendingChatThreadId) : undefined;
+  const selectedThreadId = pendingChatThreadId ?? currentThread?.id;
+  const selectedProjectId = pendingChatThreadId ? pendingChat?.projectId ?? null : activeProjectId;
+  const chatReady = activeView === 'chat' && !pendingChatThreadId;
+  const conversationReady = isConversationView(activeView) && !pendingChatThreadId;
   const sidebarPreview = useSidebarHoverPreview(hasPageSidebar && sidebarCollapsed, activeView, chatTargetIdentity);
   const sidebarContentVisible = !sidebarCollapsed || sidebarPreview.phase === 'open';
   const showSidebarFooter = hasPageSidebar && (!sidebarCollapsed || Boolean(sidebarPreview.phase));
@@ -179,7 +185,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
   const pins = usePinnedThreads(runtime.projects, threadsByProjectId, globalThreads);
   const projectPins = usePinnedProjects(runtime.projects);
   const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
-  useEffect(() => setToolbarMenuOpen(false), [activeView, activeProjectId, currentThread?.id]);
+  useEffect(() => setToolbarMenuOpen(false), [activeView, selectedProjectId, selectedThreadId]);
   // Both entry points share one pending-fork guard and the target's actual workspace.
   const threadMenu = useThreadMenu({
     client: runtime.client,
@@ -197,7 +203,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     });
   }, [toast]);
   const sidebarNavigation = useSidebarThreadNavigation({
-    currentThreadId: currentThread?.id ?? null,
+    currentThreadId: selectedThreadId ?? null,
     onOpenThread: navigation.selectThread,
     onError: runtime.setError,
   });
@@ -384,25 +390,26 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       execute: handleToggleSidebar,
     },
     'layout.toggleWorkspace': {
-      enabled: isConversationView(activeView),
+      enabled: conversationReady,
       execute: workspacePanels.toggleSidePanel,
     },
     'layout.toggleTerminal': {
       allowInTerminal: true,
-      enabled: isConversationView(activeView),
+      enabled: conversationReady,
       execute: workspacePanels.toggleBottomPanel,
     },
     'chat.focusComposer': {
+      enabled: !pendingChatThreadId,
       allowInTerminal: true,
       execute: () => {
         setActiveView('chat');
         setFocusComposerRequest((request) => request + 1);
       },
     },
-    ...chatScreenshotShortcutHandlers(isConversationView(activeView) || activeView === 'design'),
+    ...chatScreenshotShortcutHandlers(conversationReady || activeView === 'design'),
     'chat.find': {
-      enabled: isConversationView(activeView) && (
-        (activeView === 'chat' && Boolean(runtime.currentThread?.messages.length))
+      enabled: conversationReady && (
+        (chatReady && Boolean(runtime.currentThread?.messages.length))
         || hasActiveBrowserPanel || workspacePanels.sidePanelVisible || workspacePanels.bottomPanelVisible
       ),
       execute: (event) => {
@@ -411,49 +418,49 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           void window.setsunaDesktop?.browser.requestFindInPage(tabId).catch(() => undefined);
         } else if (requestContentFind(getShortcutTarget(event && 'target' in event ? event : undefined))) {
           return;
-        } else if (activeView === 'chat' && !(event && 'source' in event && event.source?.kind === 'embedded-browser') && runtime.currentThread?.messages.length) {
+        } else if (chatReady && !(event && 'source' in event && event.source?.kind === 'embedded-browser') && runtime.currentThread?.messages.length) {
           navigation.requestChatFind(runtime.currentThread.id);
         }
       },
     },
     'chat.cancelTurn': chatCancelShortcut(
       getShortcutTarget,
-      isConversationView(activeView) && runtime.activeTurnId ? chatActions.cancelActiveTurn : undefined,
+      conversationReady && runtime.activeTurnId ? chatActions.cancelActiveTurn : undefined,
     ),
     'chat.toggleOverview': {
-      enabled: activeView === 'chat',
+      enabled: chatReady,
       execute: handleToggleConversationOverview,
     },
     'workspace.openFiles': {
-      enabled: activeView === 'chat' && Boolean(activeWorkspace?.path),
+      enabled: chatReady && Boolean(activeWorkspace?.path),
       execute: openFilesPanel,
     },
     'workspace.openReview': {
-      enabled: activeView === 'chat' && Boolean(activeWorkspace),
+      enabled: chatReady && Boolean(activeWorkspace),
       execute: openReviewPanel,
     },
     'workspace.openChanges': {
-      enabled: activeView === 'chat' && Boolean(activeWorkspace?.path),
+      enabled: chatReady && Boolean(activeWorkspace?.path),
       execute: openChangesPanel,
     },
     'workspace.openTerminal': {
-      enabled: activeView === 'chat' && Boolean(activeWorkspace?.path),
+      enabled: chatReady && Boolean(activeWorkspace?.path),
       execute: () => workspacePanels.openDesktopPanel('side', 'terminal'),
     },
     'workspace.openSideChat': {
-      enabled: activeView === 'chat',
+      enabled: chatReady,
       execute: () => workspacePanels.openDesktopPanel('side', 'chat'),
     },
     'workspace.openBrowser': {
-      enabled: activeView === 'chat',
+      enabled: chatReady,
       execute: () => workspacePanels.openBrowserPanel(),
     },
     'workspace.openConversationDebug': {
-      enabled: activeView === 'chat' && workspacePanels.conversationDebugEnabled,
+      enabled: chatReady && workspacePanels.conversationDebugEnabled,
       execute: () => workspacePanels.openDesktopPanel('side', 'conversation-debug'),
     },
     ...workspaceTabShortcutHandlers({
-      enabled: activeView === 'chat',
+      enabled: chatReady,
       sidePanels: workspacePanels.sidePanelSlot.panels,
       bottomPanels: workspacePanels.bottomPanelSlot.panels,
       bottomPanelVisible: workspacePanels.bottomPanelVisible,
@@ -463,11 +470,11 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
       openPanel: workspacePanels.openDesktopPanel,
     }),
     'browser.reload': {
-      enabled: activeView === 'chat' && Boolean(activeBrowserPanelId),
+      enabled: chatReady && Boolean(activeBrowserPanelId),
       execute: (event) => reloadBrowserPanel('normal', event),
     },
     'browser.hardReload': {
-      enabled: activeView === 'chat' && Boolean(activeBrowserPanelId),
+      enabled: chatReady && Boolean(activeBrowserPanelId),
       execute: (event) => reloadBrowserPanel('hard', event),
     },
   }), [
@@ -493,6 +500,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openSettings,
     reloadBrowserPanel,
     chatActions.cancelActiveTurn,
+    chatReady,
+    conversationReady,
+    pendingChatThreadId,
     runtime.activeTurnId,
     runtime.currentThread,
     runtimeActivityOpen,
@@ -590,7 +600,10 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           onGoForward={appHistory.goForward}
         />
       )}
-      toolbarTitle={(
+      contentPending={Boolean(pendingChatThreadId)}
+      toolbarTitle={pendingChatThreadId ? (
+        <AppChatToolbarTitle project={runtime.projects.find((project) => project.id === selectedProjectId)} title={pendingChat?.title} />
+      ) : (
         <RendererOwnedSingleSlot
           slot={shellTopbarTitleSlot}
           props={{
@@ -626,7 +639,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
           }}
         />
       )}
-      workspaceToolbar={(
+      workspaceToolbar={pendingChatThreadId ? null : (
         <RendererOwnedSingleSlot
           slot={shellWorkspaceToolbarSlot}
           props={{
@@ -670,8 +683,8 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
               pins={pins}
               projectPins={projectPins}
               onOpenThreadInNewWindow={openThreadInNewWindow}
-              activeProjectId={activeProjectId}
-              activeThreadId={runtime.currentThread?.id}
+              activeProjectId={selectedProjectId}
+              activeThreadId={selectedThreadId}
               runningThreadId={(runtime.activeTurnId || runtime.currentThread?.activeTurnId) ? runtime.currentThread?.id ?? null : null}
               activeView={activeView}
               globalThreads={globalThreads}
@@ -704,6 +717,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
 
       <AppRouteSurface
         activeView={activeView}
+        loadingChat={Boolean(pendingChatThreadId)}
         browserPanels={{ instances: workspacePanels.browserPanelInstances, threads: runtime.threads, currentThread,
           updatePanel: workspacePanels.updateBrowserPanel, resize: { max: workspaceMaxWidth, min: workspaceMinWidth, value: workspaceWidth,
             onResizeStart: handleWorkspaceResizeStart, onResizeStep: handleWorkspaceResizeStep } }}
@@ -785,7 +799,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         <RuntimeErrorNotice message={visibleRuntimeError} />
       ) : null}
 
-      {activeView === 'chat' && currentThread && controller.worktreeRecovery.open ? (
+      {chatReady && currentThread && controller.worktreeRecovery.open ? (
         <MissingWorktreeDialog
           key={`${currentThread.id}:${currentThread.workspaceId}`}
           threadId={currentThread.id}

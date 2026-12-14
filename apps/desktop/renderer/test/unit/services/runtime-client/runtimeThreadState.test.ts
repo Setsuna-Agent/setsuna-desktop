@@ -38,6 +38,24 @@ it('keeps a streamed dispatch completion when its approval response arrives late
 });
 
 describe('applyCurrentThreadEvent', () => {
+  it('bounds live request history before the first page load without stripping subscriber events', () => {
+    const thread = threadWithMessages([]);
+    const snapshot = {
+      threadId: thread.id, turnId: 'goal', threadLastSeq: thread.lastSeq,
+      conversationMessageIds: ['question', 'answer'], messageIds: ['system', 'question', 'answer'],
+      toolNames: [], selectedSkills: [], mcpServerKeys: [], mcpServerCount: 0, featureKeys: [],
+      permissionProfile: 'workspace-write' as const, worldState: { threadMessageCount: 2, threadUpdatedAt: '' },
+    };
+    const result = applyCurrentThreadEventBatch(thread, { events: [{
+      id: 'request', threadId: thread.id, turnId: 'goal', seq: thread.lastSeq + 1, createdAt: '',
+      type: 'turn.step_snapshot', payload: { snapshot },
+    }] });
+    expect(result.thread?.turns?.[0]?.stepSnapshots?.[0]?.snapshot).toMatchObject({
+      conversationMessageIds: [], messageIds: [], threadLastSeq: thread.lastSeq,
+    });
+    expect(result.acceptedEvents[0]?.payload).toMatchObject({ snapshot: { messageIds: ['system', 'question', 'answer'] } });
+  });
+
   it('rejects events from another thread and events that do not advance sequence', () => {
     const thread = threadWithMessages([]);
     thread.lastSeq = 5;

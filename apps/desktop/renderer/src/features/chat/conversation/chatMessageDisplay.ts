@@ -37,6 +37,8 @@ export function chatDisplayItemRenderKey(item: ChatDisplayItem): string {
   return `${item.type}:${item.id}`;
 }
 
+export const chatTailItemLimit = 80;
+
 export type ChatRenderWindow = {
   hiddenItemCount: number;
   hiddenMessageCount: number;
@@ -374,7 +376,7 @@ export function createChatRenderWindow(
   {
     activeTurnId,
     enabled = true,
-    tailItemLimit = 80,
+    tailItemLimit = chatTailItemLimit,
   }: {
     activeTurnId?: string | null;
     enabled?: boolean;

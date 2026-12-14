@@ -24,6 +24,7 @@ export function ShellFrame({
   sidebarNavigationRef,
   sidebarPreview,
   navigationActions,
+  contentPending,
   toolbarTitle,
   workspaceToolbar,
   actions,
@@ -43,6 +44,7 @@ export function ShellFrame({
   sidebarNavigationRef?: Ref<HTMLDivElement>;
   sidebarPreview?: ReturnType<typeof useSidebarHoverPreview>;
   navigationActions?: ReactNode;
+  contentPending?: boolean;
   toolbarTitle?: ReactNode;
   workspaceToolbar?: ReactNode;
   actions?: ReactNode;
@@ -83,7 +85,7 @@ export function ShellFrame({
     .join(' ');
   const routeTopbarSlot = <div className="app-topbar__route-slot" id={appRouteTopbarSlotId} />;
   const contentHeader = (
-    <div className="app-topbar__right">
+    <div className="app-topbar__right" {...{ inert: contentPending ? '' : undefined }}>
       {routeTopbarSlot}
       {toolbarTitle ? <div className="chat-toolbar-title">{toolbarTitle}</div> : null}
       {status}

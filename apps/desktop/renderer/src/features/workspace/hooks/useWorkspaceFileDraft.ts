@@ -226,7 +226,11 @@ export function useWorkspaceFileDraft({
       setPrepareError(null);
       setPreparingFileKey(null);
     }
-    setSessions((current) => keys ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.has(key))) : {});
+    setSessions((current) => {
+      // The common chat switch has no editor to close. Keep it from rendering the old workspace again.
+      if (!Object.keys(current).length) return current;
+      return keys ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.has(key))) : {};
+    });
     return true;
   }, [confirm, project, sessions, t]);
 

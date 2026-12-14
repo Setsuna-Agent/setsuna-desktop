@@ -23,6 +23,12 @@
   transition: grid-template-rows 180ms ease;
 }
 
+.app-conversation-content--active[inert] {
+  /* Preserve viewport geometry for the reading position captured on a successful switch. */
+  opacity: 0;
+  pointer-events: none;
+}
+
 body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .desktop-terminal-resizing) .app-conversation-content--active {
   transition: none;
 }

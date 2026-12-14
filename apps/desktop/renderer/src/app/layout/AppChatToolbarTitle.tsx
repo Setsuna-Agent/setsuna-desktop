@@ -9,14 +9,14 @@ import { threadMenuItems, type ThreadMenuOptions } from '../thread-menu/threadMe
 export function AppChatToolbarTitle({ project, title, menu, menuOpen, onMenuOpenChange, onFindCurrentContent }: {
   project?: WorkspaceProject | null;
   title: ReactNode;
-  menu: ThreadMenuOptions;
+  menu?: ThreadMenuOptions;
   menuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
   onFindCurrentContent?: () => void;
 }) {
   const { t } = useI18n();
   const findOnClose = useRef(false);
-  const items = threadMenuItems(menu, t);
+  const items = menu ? threadMenuItems(menu, t) : [];
   if (onFindCurrentContent) {
     items.unshift({
       key: 'find',
@@ -30,7 +30,7 @@ export function AppChatToolbarTitle({ project, title, menu, menuOpen, onMenuOpen
     <span className="app-chat-toolbar-title" title={project?.path ?? project?.name}>
       {project ? <ProjectIcon icon={project.icon} className="app-chat-toolbar-title__project-icon" size={15} /> : null}
       <span className="app-chat-toolbar-title__label">{title}</span>
-      <Dropdown placement="bottomLeft" open={menuOpen} onOpenChange={onMenuOpenChange} menu={{ items }}
+      {menu ? <Dropdown placement="bottomLeft" open={menuOpen} onOpenChange={onMenuOpenChange} menu={{ items }}
         onCloseAutoFocus={(event) => {
           if (!findOnClose.current) return;
           findOnClose.current = false;
@@ -46,7 +46,7 @@ export function AppChatToolbarTitle({ project, title, menu, menuOpen, onMenuOpen
         >
           <MoreHorizontal size={15} aria-hidden="true" />
         </Button>
-      </Dropdown>
+      </Dropdown> : null}
     </span>
   );
 }

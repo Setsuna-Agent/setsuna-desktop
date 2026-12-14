@@ -12,6 +12,7 @@ import type {
 } from '@setsuna-desktop/contracts';
 import { ArrowDown } from 'lucide-react';
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -44,7 +45,7 @@ import { ChatTurnStartWork } from './activity/ChatTurnStartWork.js';
 import { runtimeHookUsesByTurn, type RuntimeHookUse } from './activity/runtimeHookUsage.js';
 import { usePinnedChatScroll } from './ChatWorkspaceScroll.js';
 import { chatMessageAnchorTop, chatViewportTopInset, readHistoryScrollAnchor, restoredHistoryScrollTop, type HistoryScrollAnchor } from './chatHistoryScrollAnchor.js';
-import { useChatReadingPosition, type ChatReadingPosition, type ChatReadingPositionScope } from './useChatReadingPosition.js';
+import { hasChatReadingPosition, useChatReadingPosition, type ChatReadingPosition, type ChatReadingPositionScope } from './useChatReadingPosition.js';
 import { ChatMessageRail } from './navigation/ChatMessageRail.js';
 import { useChatTurnNavigation } from './navigation/useChatTurnNavigation.js';
 import { ChatFindBar } from './search/ChatFindBar.js';
@@ -58,6 +59,7 @@ import { messengerDisplayItems, messengerItemTimestamp } from './messenger/chatM
 import {
   activeAssistantRunItemId,
   chatDisplayItemRenderKey,
+  chatTailItemLimit,
   createChatDisplayItems,
   createChatRenderWindow,
   createChatScrollSignal,
@@ -72,6 +74,15 @@ const emptyRuntimePluginUses: RuntimePluginUse[] = [];
 const emptyRuntimeHookUses: RuntimeHookUse[] = [];
 const emptyPendingMessages: RuntimeMessage[] = [];
 const earlierHistoryThresholdPx = 120;
+const initialTranscriptBatchSize = 12;
+
+// A new delta changes the selection groups and workspace callbacks. Keep memoized
+// rows subscribed to the latest committed actions without re-rendering the history.
+function useMessageAction<Args extends unknown[], Result>(action: ((...args: Args) => Result) | undefined) {
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; }, [action]);
+  return useCallback((...args: Args) => latest.current?.(...args), []);
+}
 
 type ChatTranscriptMutationProps =
   | {
@@ -278,17 +289,31 @@ export function ChatTranscript({
       return next;
     });
   }, []);
+  const answerApproval = useMessageAction(onAnswerApproval);
+  const applyFileChanges = useMessageAction(onFileChangesAction);
+  const openFileReview = useMessageAction(onOpenFileReview);
+  const startDelete = useMessageAction(startDeleteSelection);
+  const startExport = useMessageAction(startExportSelection);
+  const toggleSelection = useMessageAction(selection.toggle);
   const messageMutationHandlers = readOnly
     ? {}
     : {
         onStartEdit: startEditingMessage,
-        onStartDelete: startDeleteSelection,
-        onStartExport: onExportMessages ? startExportSelection : undefined,
-        onToggleSelection: selection.toggle,
+        onStartDelete: startDelete,
+        onStartExport: onExportMessages ? startExport : undefined,
+        onToggleSelection: toggleSelection,
       };
   const navigatingToTurn = Boolean(turnNavigationRequest && turnNavigationRequest.threadId === currentThread?.id);
   const windowingEnabled = !selectingMessages && !showFullHistory && !findOpen && !navigatingToTurn;
-  const renderWindow = useMemo(() => createChatRenderWindow(displayItems, { activeTurnId, enabled: windowingEnabled }), [activeTurnId, displayItems, windowingEnabled]);
+  // Main transcripts are keyed by thread. A saved reading position needs the
+  // normal window immediately, otherwise mount only the latest replies first.
+  const [tailItemLimit, setTailItemLimit] = useState(() => (
+    readingPositionScope && !hasChatReadingPosition(readingPositionScope) && displayItems.length > initialTranscriptBatchSize
+      ? initialTranscriptBatchSize : chatTailItemLimit
+  ));
+  const renderWindow = useMemo(() => createChatRenderWindow(displayItems, {
+    activeTurnId, enabled: windowingEnabled, tailItemLimit,
+  }), [activeTurnId, displayItems, tailItemLimit, windowingEnabled]);
   const renderedDisplayItems = renderWindow.items;
   const firstRenderedItem = renderedDisplayItems[0];
   const firstRenderedMessageId = firstRenderedItem && ('messageIds' in firstRenderedItem
@@ -340,7 +365,7 @@ export function ChatTranscript({
   }, [firstRenderedMessageId, hasEarlierMessages, hasHiddenHistory, historyLoading, requestEarlierMessages, revealFullHistory, showEmptyStarter, threadId]);
   const {
     handleScroll, handleScrollPointerDown, handleScrollKeyDown, handleScrollTouchStart, handleScrollTouchMove,
-    handleScrollWheel, isFollowingBottom, listRef, scrollRef: scrollRefInternal, scrollToBottom, scrollToOffset, showScrollBottom,
+    handleScrollWheel, isFollowingBottom, listRef, restoreHistoryOffset, scrollRef: scrollRefInternal, scrollToBottom, scrollToOffset, showScrollBottom,
   } = usePinnedChatScroll({
     contentRef,
     onScrollIntent: cancelReadingPositionRestore,
@@ -387,20 +412,37 @@ export function ChatTranscript({
     requestEarlierMessages(scrollNode);
   }, [cancelReadingPositionRestore, requestEarlierMessages, scrollRefInternal, scrollToOffset]);
 
+  useEffect(() => {
+    if (tailItemLimit >= chatTailItemLimit) return;
+    if (!windowingEnabled || renderedDisplayItems.length >= displayItems.length) {
+      setTailItemLimit(chatTailItemLimit);
+      return;
+    }
+    // Let clicks and typing interrupt older rows. A new chat cancels the next batch.
+    const frame = window.requestAnimationFrame(() => {
+      const node = scrollRefInternal.current;
+      if (node) captureHistoryScrollAnchor(node, isFollowingBottom());
+      const nextLimit = tailItemLimit + initialTranscriptBatchSize;
+      startTransition(() => setTailItemLimit(nextLimit >= displayItems.length ? chatTailItemLimit : Math.min(chatTailItemLimit, nextLimit)));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [captureHistoryScrollAnchor, displayItems.length, isFollowingBottom, renderedDisplayItems.length, scrollRefInternal, tailItemLimit, windowingEnabled]);
+
   useLayoutEffect(() => {
     const anchor = historyScrollAnchorRef.current;
     const scrollNode = scrollRefInternal.current;
     if (!anchor || !scrollNode) return;
     if (isFollowingBottom()) {
+      restoreHistoryOffset(Math.max(0, scrollNode.scrollHeight - scrollNode.clientHeight));
       historyScrollAnchorRef.current = null;
       return;
     }
     const loadingRow = activeScrollLoadBoundary ? historyLoadingRowRef.current : null;
     const top = restoredHistoryScrollTop(scrollNode, anchor, loadingRow);
-    if (top !== scrollNode.scrollTop) scrollToOffset(top, 'auto');
+    if (top !== scrollNode.scrollTop) restoreHistoryOffset(top);
     if (historyLoading) captureHistoryScrollAnchor(scrollNode);
     else historyScrollAnchorRef.current = null;
-  }, [activeScrollLoadBoundary, captureHistoryScrollAnchor, historyLoading, isFollowingBottom, messageHistory.nextBefore, messages.length, scrollRefInternal, scrollToOffset, showFullHistory]);
+  }, [activeScrollLoadBoundary, captureHistoryScrollAnchor, historyLoading, isFollowingBottom, messageHistory.nextBefore, messages.length, restoreHistoryOffset, scrollRefInternal, showFullHistory, tailItemLimit]);
 
   useChatReadingPosition({
     scope: readingPositionScope,
@@ -468,9 +510,9 @@ export function ChatTranscript({
                           }) : undefined}
                           item={item}
                           pending={pendingMessageIds.has(item.id)}
-                          onAnswerApproval={onAnswerApproval}
-                          onFileChangesAction={readOnly ? undefined : onFileChangesAction}
-                          onOpenFileReview={onOpenFileReview}
+                          onAnswerApproval={answerApproval}
+                          onFileChangesAction={!readOnly && onFileChangesAction ? applyFileChanges : undefined}
+                          onOpenFileReview={onOpenFileReview ? openFileReview : undefined}
                           onWorkHistoryExpandedChange={handleWorkHistoryExpandedChange}
                           pluginUses={item.type === 'assistant' && item.turnId ? (pluginUsesByTurnId.get(item.turnId) ?? emptyRuntimePluginUses) : emptyRuntimePluginUses}
                           hookUses={item.type === 'assistant' && item.turnId ? (hookUsesByTurnId.get(item.turnId) ?? emptyRuntimeHookUses) : emptyRuntimeHookUses}
