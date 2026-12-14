@@ -166,13 +166,21 @@ sandbox 语义一致。需要 path-specific read deny 的策略会以 unsupporte
 
 ## 网络
 
-Windows Firewall 规则与 WFP `ALE_AUTH_CONNECT` filter 共同按账户区分；WFP 层负责封住 Windows 对
-loopback 流量的防火墙豁免：
+沙箱通过 Windows Filtering Platform（WFP）的 `ALE_AUTH_CONNECT` 按账户限制出站。域、专用和公用
+防火墙配置可以分别关闭或全部关闭，安装、修复和卸载均不改变这些开关。
 
 - offline：阻断 loopback 与 non-loopback 的所有出站；
 - online：阻断所有 non-loopback、所有 loopback UDP、全部 IPv6 loopback、除 `127.0.0.1` 外的
-  IPv4 loopback，以及 `127.0.0.1` 固定代理范围以外的 TCP；另有按账户限定的显式 TCP allow，确保系统
-  默认 outbound policy 为 block 时仍只能到达该固定范围。
+  IPv4 loopback，以及 `127.0.0.1` 固定代理范围以外的 TCP。
+
+两个账户还通过 `ALE_AUTH_RECV_ACCEPT` 拒绝外部发起的非回环连接，保留本机访问开发服务器的能力。
+安装时仍为全部配置写入按账户限定的 Windows Firewall 出站规则，启用的配置可提供额外保护。
+其中显式允许在线账户连接本机代理，以支持默认禁止出站的配置。
+
+安装和修复在变更账户前先连接 BFE。每次执行前检查 WFP 提供程序及过滤器的启用状态、
+账户 SID、过滤条件与阻断动作。随后用实际沙箱账户尝试连接禁止访问的 IPv4 和 IPv6 回环地址，
+仅接受 Winsock 明确返回的访问拒绝。连接成功、超时或端口无人监听都会阻止命令启动。
+设置页的 `doctor` 会分别走一遍离线和在线执行路径，探测无需公网或 DNS。
 
 允许范围为 `127.0.0.1:61080-61089`。Electron main 必须同时占用全部十个端口；任一端口已被其他
 进程占用就 fail closed。所有 listener 使用每次应用启动随机生成的 Basic 凭据。代理拒绝 localhost、
@@ -201,7 +209,7 @@ Windows native sandbox 执行计划会把固定版本、固定 SHA-256 的 curl-
 | `unsupported` | 非 Windows x64 | 无 |
 | `unavailable` | 桌面构建缺少 sidecar | 无 |
 
-防火墙被组策略覆盖、活动 profile 被关闭、WFP 对象缺失、代理端口无法完整占用、配置了上游代理、路径无法由 NTFS ACL
+WFP 对象缺失或被禁用、隔离探测失败、代理端口无法完整占用、配置了上游代理、路径无法由 NTFS ACL
 表达、sidecar 协议不匹配或 supervisor 无法打开时，执行都失败，不进入宿主 shell。存在 active run 时，
 修复和卸载同样 fail closed，要求先终止命令。
 
@@ -210,8 +218,8 @@ Windows native sandbox 执行计划会把固定版本、固定 SHA-256 的 curl-
 - CI 在一次性 `windows-2025` runner 上执行 rustfmt、Windows-target clippy、Rust tests，以及真实受限
   身份、私有 read-only workspace 的既有子项、已有 workspace 文件写入、protected root、带
   `Everyone:Modify` 的未授权外部目录、offline/online 出站、认证代理、临时 ACL 回收和共享父目录不变的 smoke
-  test；网络策略
-  使用随测试构建、但不进入产品包的原生 probe 验证，最后无条件卸载测试身份；
+  test。仅在 GitHub 托管的临时机器上切换防火墙配置，全部关闭后重测 TCP、UDP 和代理认证，
+  并移除一条 WFP 规则验证命令被拒绝和修复恢复。测试结束后恢复原配置并卸载测试身份。
 - release 的 Windows job 从锁定的 `Cargo.lock` 构建 MSVC release binary；
 - before-pack 复制 binary、Apache-2.0 license、NOTICE 和 SHA-256 metadata；
 - after-pack 再校验完整文件清单、哈希、协议、版本和 sidecar `version` 输出；

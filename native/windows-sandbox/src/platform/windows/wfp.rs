@@ -1,7 +1,10 @@
 use super::wide::to_wide;
 use crate::protocol::{SandboxError, SandboxErrorCode};
+use crate::state::{PROXY_PORT_END, PROXY_PORT_START};
 use std::ffi::c_void;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::ptr::{null, null_mut};
+use std::time::Duration;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{
     LocalFree, FWP_E_FILTER_NOT_FOUND, FWP_E_NOT_FOUND, FWP_E_PROVIDER_NOT_FOUND,
@@ -12,15 +15,19 @@ use windows_sys::Win32::NetworkManagement::WindowsFilteringPlatform::{
     FwpmFreeMemory0, FwpmProviderAdd0, FwpmProviderDeleteByKey0, FwpmProviderGetByKey0,
     FwpmSubLayerAdd0, FwpmSubLayerDeleteByKey0, FwpmSubLayerGetByKey0, FwpmTransactionAbort0,
     FwpmTransactionBegin0, FwpmTransactionCommit0, FWPM_ACTION0, FWPM_ACTION0_0,
-    FWPM_CONDITION_ALE_USER_ID, FWPM_CONDITION_IP_PROTOCOL, FWPM_CONDITION_IP_REMOTE_ADDRESS,
-    FWPM_CONDITION_IP_REMOTE_PORT, FWPM_DISPLAY_DATA0, FWPM_FILTER0, FWPM_FILTER0_0,
-    FWPM_FILTER_CONDITION0, FWPM_FILTER_FLAG_PERSISTENT, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
-    FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWPM_PROVIDER0, FWPM_PROVIDER_FLAG_PERSISTENT, FWPM_SESSION0,
-    FWPM_SUBLAYER0, FWPM_SUBLAYER_FLAG_PERSISTENT, FWP_ACTION_BLOCK, FWP_ACTRL_MATCH_FILTER,
-    FWP_BYTE_BLOB, FWP_CONDITION_VALUE0, FWP_CONDITION_VALUE0_0, FWP_EMPTY, FWP_MATCH_EQUAL,
-    FWP_MATCH_GREATER, FWP_MATCH_LESS, FWP_MATCH_NOT_EQUAL, FWP_MATCH_TYPE,
-    FWP_SECURITY_DESCRIPTOR_TYPE, FWP_UINT16, FWP_UINT32, FWP_UINT8, FWP_VALUE0, FWP_VALUE0_0,
+    FWPM_CONDITION_ALE_USER_ID, FWPM_CONDITION_FLAGS, FWPM_CONDITION_IP_PROTOCOL,
+    FWPM_CONDITION_IP_REMOTE_ADDRESS, FWPM_CONDITION_IP_REMOTE_PORT, FWPM_DISPLAY_DATA0,
+    FWPM_FILTER0, FWPM_FILTER0_0, FWPM_FILTER_CONDITION0, FWPM_FILTER_FLAG_DISABLED,
+    FWPM_FILTER_FLAG_PERSISTENT, FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+    FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, FWPM_PROVIDER0,
+    FWPM_PROVIDER_FLAG_DISABLED, FWPM_PROVIDER_FLAG_PERSISTENT, FWPM_SESSION0, FWPM_SUBLAYER0,
+    FWPM_SUBLAYER_FLAG_PERSISTENT, FWP_ACTION_BLOCK, FWP_ACTRL_MATCH_FILTER, FWP_BYTE_BLOB,
+    FWP_CONDITION_FLAG_IS_LOOPBACK, FWP_CONDITION_VALUE0, FWP_CONDITION_VALUE0_0, FWP_EMPTY,
+    FWP_MATCH_EQUAL, FWP_MATCH_FLAGS_NONE_SET, FWP_MATCH_GREATER, FWP_MATCH_LESS,
+    FWP_MATCH_NOT_EQUAL, FWP_MATCH_TYPE, FWP_SECURITY_DESCRIPTOR_TYPE, FWP_UINT16, FWP_UINT32,
+    FWP_UINT8, FWP_VALUE0, FWP_VALUE0_0,
 };
+use windows_sys::Win32::Networking::WinSock::WSAEACCES;
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
@@ -53,6 +60,7 @@ enum AccountKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ConditionSpec {
+    NonLoopback,
     RemoteV4(FWP_MATCH_TYPE, u32),
     Protocol(FWP_MATCH_TYPE, u8),
     RemotePort(FWP_MATCH_TYPE, u16),
@@ -68,6 +76,7 @@ struct FilterSpec {
 }
 
 pub fn install(
+    engine: &Engine,
     owner_sid: &str,
     offline_sid: &str,
     online_sid: &str,
@@ -75,7 +84,6 @@ pub fn install(
     proxy_port_end: u16,
 ) -> Result<(), SandboxError> {
     let specs = filter_specs(proxy_port_start, proxy_port_end)?;
-    let engine = Engine::open()?;
     let mut transaction = engine.begin_transaction()?;
     remove_owned_objects(engine.handle, &specs)?;
     let object_security = ObjectSecurityDescriptor::new(owner_sid)?;
@@ -111,6 +119,35 @@ pub fn verify(
     })
 }
 
+/// Exercise the account-scoped filters without DNS, external traffic or a listener.
+/// A closed port or a timeout is not evidence that Windows enforced the policy.
+pub(super) fn probe_egress(network_access: bool) -> Result<(), SandboxError> {
+    require_blocked((Ipv6Addr::LOCALHOST, PROXY_PORT_START).into())?;
+    if network_access {
+        // Vary one property of the permitted endpoint at a time.
+        require_blocked((Ipv4Addr::new(127, 0, 0, 2), PROXY_PORT_START).into())?;
+        require_blocked((Ipv4Addr::LOCALHOST, PROXY_PORT_START - 1).into())?;
+        require_blocked((Ipv4Addr::LOCALHOST, PROXY_PORT_END + 1).into())
+    } else {
+        require_blocked((Ipv4Addr::LOCALHOST, PROXY_PORT_START).into())
+    }
+}
+
+fn require_blocked(address: SocketAddr) -> Result<(), SandboxError> {
+    match TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
+        Err(error) if error.raw_os_error() == Some(WSAEACCES) => Ok(()),
+        Err(error) => Err(SandboxError::with_source(
+            SandboxErrorCode::NeedsRepair,
+            format!("cannot confirm Windows sandbox network isolation for {address}"),
+            error,
+        )),
+        Ok(_) => Err(SandboxError::new(
+            SandboxErrorCode::NeedsRepair,
+            format!("Windows sandbox unexpectedly reached {address}"),
+        )),
+    }
+}
+
 fn verify_inner(
     offline_sid: &str,
     online_sid: &str,
@@ -141,12 +178,12 @@ pub fn uninstall() -> Result<(), SandboxError> {
     transaction.commit()
 }
 
-struct Engine {
+pub(super) struct Engine {
     handle: HANDLE,
 }
 
 impl Engine {
-    fn open() -> Result<Self, SandboxError> {
+    pub(super) fn open() -> Result<Self, SandboxError> {
         let session_name = to_wide(SESSION_NAME);
         let mut session: FWPM_SESSION0 = unsafe { std::mem::zeroed() };
         session.displayData = FWPM_DISPLAY_DATA0 {
@@ -403,6 +440,16 @@ fn build_conditions(
     conditions.push(user.as_filter_condition());
     for condition in &spec.conditions {
         conditions.push(match *condition {
+            ConditionSpec::NonLoopback => FWPM_FILTER_CONDITION0 {
+                fieldKey: FWPM_CONDITION_FLAGS,
+                matchType: FWP_MATCH_FLAGS_NONE_SET,
+                conditionValue: FWP_CONDITION_VALUE0 {
+                    r#type: FWP_UINT32,
+                    Anonymous: FWP_CONDITION_VALUE0_0 {
+                        uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
+                    },
+                },
+            },
             ConditionSpec::RemoteV4(match_type, value) => FWPM_FILTER_CONDITION0 {
                 fieldKey: FWPM_CONDITION_IP_REMOTE_ADDRESS,
                 matchType: match_type,
@@ -437,10 +484,11 @@ fn verify_provider(engine: HANDLE) -> Result<(), SandboxError> {
     let provider = provider.as_ref();
     if !guid_equal(&provider.providerKey, &PROVIDER_KEY)
         || provider.flags & FWPM_PROVIDER_FLAG_PERSISTENT == 0
+        || provider.flags & FWPM_PROVIDER_FLAG_DISABLED != 0
     {
         return Err(SandboxError::new(
             SandboxErrorCode::NeedsRepair,
-            "Setsuna WFP provider metadata is invalid",
+            "Setsuna WFP provider is disabled or invalid",
         ));
     }
     Ok(())
@@ -512,6 +560,7 @@ fn verify_filter(
         !filter.providerKey.is_null() && guid_equal(unsafe { &*filter.providerKey }, &PROVIDER_KEY);
     if !guid_equal(&filter.filterKey, &spec.key)
         || filter.flags & FWPM_FILTER_FLAG_PERSISTENT == 0
+        || filter.flags & FWPM_FILTER_FLAG_DISABLED != 0
         || !provider_matches
         || !guid_equal(&filter.layerKey, &spec.layer_key)
         || !guid_equal(&filter.subLayerKey, &SUBLAYER_KEY)
@@ -520,7 +569,7 @@ fn verify_filter(
     {
         return Err(SandboxError::new(
             SandboxErrorCode::NeedsRepair,
-            format!("Setsuna WFP filter {} is missing or invalid", spec.name),
+            format!("Setsuna WFP filter {} is disabled or invalid", spec.name),
         ));
     }
     Ok(())
@@ -650,7 +699,41 @@ fn filter_specs(start: u16, end: u16) -> Result<Vec<FilterSpec>, SandboxError> {
             "sandbox WFP proxy port range is invalid",
         ));
     }
+    // Do not rely on a firewall profile's default inbound policy to keep a
+    // sandbox listener off the LAN. Host-only development servers stay usable.
+    let inbound = |key, name, layer_key, account| FilterSpec {
+        key,
+        name,
+        description: "Block non-loopback inbound connections to the Setsuna sandbox account",
+        layer_key,
+        account,
+        conditions: vec![ConditionSpec::NonLoopback],
+    };
     Ok(vec![
+        inbound(
+            GUID::from_u128(0x6ff111fb_dd4f_4cf0_a797_d0fef25c7dce),
+            "setsuna_wfp_offline_inbound_v4",
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+            AccountKind::Offline,
+        ),
+        inbound(
+            GUID::from_u128(0x44df677b_1e22_4f5d_8b73_2def2c320dd9),
+            "setsuna_wfp_offline_inbound_v6",
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+            AccountKind::Offline,
+        ),
+        inbound(
+            GUID::from_u128(0x0f6a2c9a_bbb3_4864_aed0_d449bd47089a),
+            "setsuna_wfp_online_inbound_v4",
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+            AccountKind::Online,
+        ),
+        inbound(
+            GUID::from_u128(0x6f665523_ed63_4d6d_8ec2_8c0ca6051f05),
+            "setsuna_wfp_online_inbound_v6",
+            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+            AccountKind::Online,
+        ),
         FilterSpec {
             key: GUID::from_u128(0x48579d96_dd45_427e_83ef_4c46de83ebdc),
             name: "setsuna_wfp_offline_block_v4",
@@ -778,30 +861,6 @@ mod tests {
         let names = specs.iter().map(|spec| spec.name).collect::<BTreeSet<_>>();
         assert_eq!(keys.len(), specs.len());
         assert_eq!(names.len(), specs.len());
-    }
-
-    #[test]
-    fn online_policy_only_leaves_the_proxy_window_unblocked() {
-        let specs = filter_specs(61_080, 61_089).expect("valid proxy range");
-        let online = specs
-            .iter()
-            .filter(|spec| spec.account == AccountKind::Online)
-            .collect::<Vec<_>>();
-        assert_eq!(online.len(), 5);
-        assert!(online.iter().any(|spec| {
-            spec.conditions
-                == vec![
-                    ConditionSpec::Protocol(FWP_MATCH_EQUAL, TCP_PROTOCOL),
-                    ConditionSpec::RemotePort(FWP_MATCH_LESS, 61_080),
-                ]
-        }));
-        assert!(online.iter().any(|spec| {
-            spec.conditions
-                == vec![
-                    ConditionSpec::Protocol(FWP_MATCH_EQUAL, TCP_PROTOCOL),
-                    ConditionSpec::RemotePort(FWP_MATCH_GREATER, 61_089),
-                ]
-        }));
     }
 
     #[test]

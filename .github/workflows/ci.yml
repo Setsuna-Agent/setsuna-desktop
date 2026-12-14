@@ -168,6 +168,13 @@ jobs:
           $probe = (Resolve-Path "native/windows-sandbox/target/x86_64-pc-windows-msvc/debug/examples/windows-network-probe.exe").Path
           & scripts/windows-sandbox/smoke-test.ps1 -Binary $binary -ProbeBinary $probe
 
+      - name: Verify WFP isolation with Windows Firewall profiles off
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $bin = "native/windows-sandbox/target/x86_64-pc-windows-msvc/debug"
+          & scripts/windows-sandbox/firewall-profiles-ci.ps1 -Binary "$bin/setsuna-sandbox-win.exe" -ProbeBinary "$bin/examples/windows-network-probe.exe"
+
       - name: Remove Windows sandbox smoke-test identities
         if: always()
         shell: pwsh
