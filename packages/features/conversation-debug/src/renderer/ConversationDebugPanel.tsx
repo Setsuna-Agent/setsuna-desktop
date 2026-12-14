@@ -135,7 +135,7 @@ export function ConversationDebugPanel({
                   type="button"
                   onClick={() => selectMode('flow')}
                 >
-                  <GitBranch aria-hidden="true" size={15} />
+                  <GitBranch aria-hidden="true" size={14} />
                   {t('feature.conversationDebug.mode.flow')}
                 </Button>
                 <Button
@@ -145,15 +145,11 @@ export function ConversationDebugPanel({
                   type="button"
                   onClick={() => selectMode('events')}
                 >
-                  <List aria-hidden="true" size={15} />
+                  <List aria-hidden="true" size={14} />
                   {t('feature.conversationDebug.mode.events')}
                 </Button>
               </div>
               <div className="conversation-debug-toolbar__context">
-                <Button variant="ghost" aria-label={t('feature.conversationDebug.export')} title={t('feature.conversationDebug.export')}
-                  disabled={!visibleGraph.nodes.length} onClick={() => downloadConversationDebugExport(thread, visibleGraph)}>
-                  <Download size={14} aria-hidden="true" />
-                </Button>
                 <SelectField
                   aria-label={t('feature.conversationDebug.turn.all')}
                   className="conversation-debug-toolbar__turn-scope"
@@ -168,8 +164,19 @@ export function ConversationDebugPanel({
                   <option value="latest">{t('feature.conversationDebug.turn.latest')}</option>
                   {graph.turns.map((turn, index) => <option key={turn.id} value={turn.id}>{t('feature.conversationDebug.turn.number', { index: index + 1 })}</option>)}
                 </SelectField>
+                <Button
+                  variant="ghost"
+                  aria-label={t('feature.conversationDebug.export')}
+                  className="conversation-debug-toolbar__export"
+                  title={t('feature.conversationDebug.export')}
+                  disabled={!visibleGraph.nodes.length}
+                  onClick={() => downloadConversationDebugExport(thread, visibleGraph)}
+                >
+                  <Download size={14} aria-hidden="true" />
+                </Button>
                 <span className={`conversation-debug-toolbar__status ${eventState.syncing ? 'is-syncing' : 'is-live'}`}>
-                  <Activity aria-hidden="true" size={14} />
+                  <i className="conversation-debug-toolbar__status-dot" aria-hidden="true" />
+                  <Activity aria-hidden="true" size={12} />
                   {t(eventState.syncing ? 'feature.conversationDebug.syncing' : 'feature.conversationDebug.live')}
                 </span>
               </div>

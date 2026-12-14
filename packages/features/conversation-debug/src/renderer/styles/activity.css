@@ -3,7 +3,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--app-surface-subtle);
+  background: var(--app-bg);
   overscroll-behavior: contain;
 }
 
@@ -11,15 +11,15 @@
   position: relative;
   min-width: 0;
   margin: 0;
-  padding: 0 10px;
+  padding: 0 8px;
   list-style: none;
 }
 
 .conversation-debug-activity__canvas li {
   position: absolute;
   top: var(--conversation-debug-activity-top);
-  right: 10px;
-  left: 10px;
+  right: 8px;
+  left: 8px;
   height: var(--conversation-debug-activity-row-height);
 }
 
@@ -27,25 +27,26 @@
   box-sizing: border-box;
   display: grid;
   width: 100%;
-  height: calc(var(--conversation-debug-activity-row-height) - 8px);
-  grid-template-columns: 3px minmax(0, 1fr) auto;
+  height: calc(var(--conversation-debug-activity-row-height) - 4px);
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-sm, 8px);
   color: var(--app-text);
   text-align: left;
-  background: var(--app-surface);
+  background: transparent;
+  transition: background 125ms ease, border-color 125ms ease;
 }
 
 .conversation-debug-activity__item.sd-button:is(:hover, :active):not(:disabled) {
-  border-color: var(--app-border-strong);
-  background: var(--app-surface);
+  border-color: transparent;
+  background: var(--conversation-debug-control-hover);
 }
 
 .conversation-debug-activity__item.sd-button.is-selected:not(:disabled) {
-  border-color: var(--app-primary);
+  border-color: var(--app-accent-border, var(--app-border-strong));
   background: var(--conversation-debug-selection);
 }
 
@@ -55,10 +56,26 @@
 }
 
 .conversation-debug-activity__marker {
-  width: 3px;
-  height: 26px;
+  width: 7px;
+  height: 7px;
   border-radius: var(--app-radius-full);
-  background: var(--app-border-strong);
+  background: var(--conversation-debug-lane-color, var(--app-border-strong));
+}
+
+.conversation-debug-activity__item--user {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-user);
+}
+
+.conversation-debug-activity__item--runtime {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-runtime);
+}
+
+.conversation-debug-activity__item--provider {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-provider);
+}
+
+.conversation-debug-activity__item--tool {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-tool);
 }
 
 .conversation-debug-activity__item--warning .conversation-debug-activity__marker {
@@ -73,7 +90,7 @@
 .conversation-debug-activity__meta {
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: 2px;
 }
 
 .conversation-debug-activity__body strong {

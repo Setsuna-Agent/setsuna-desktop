@@ -1,31 +1,51 @@
 .conversation-debug-inspector {
   --conversation-debug-status-color: var(--app-text-subtle);
+  --conversation-debug-lane-color: var(--app-text-muted);
 
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
   overflow: auto;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-surface);
-  box-shadow: var(--app-shadow-card);
+  background: var(--app-bg);
+}
+
+@container conversation-debug (min-width: 860px) {
+  .conversation-debug-inspector {
+    border-left: 1px solid var(--app-border);
+  }
+}
+
+.conversation-debug-inspector--user {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-user);
+}
+
+.conversation-debug-inspector--runtime {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-runtime);
+}
+
+.conversation-debug-inspector--provider {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-provider);
+}
+
+.conversation-debug-inspector--tool {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-tool);
 }
 
 .conversation-debug-inspector__header {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 16px;
+  padding: 12px 14px;
 }
 
 .conversation-debug-inspector__heading {
   display: grid;
   flex: 1;
   min-width: 0;
-  gap: 8px;
+  gap: 6px;
 }
 
 .conversation-debug-inspector__badges {
@@ -40,9 +60,9 @@
   margin: 0;
   overflow: hidden;
   color: var(--app-text);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: var(--app-font-weight-semibold, 600);
-  line-height: 21px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -53,7 +73,7 @@
   overflow: hidden;
   color: var(--app-text-muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -64,9 +84,9 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-full);
@@ -105,7 +125,12 @@
 }
 
 .conversation-debug-inspector__lane i {
-  display: none;
+  display: block;
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--app-radius-full);
+  background: var(--conversation-debug-lane-color);
 }
 
 .conversation-debug-inspector__status i {
@@ -140,9 +165,9 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 3px;
-  margin: 0 16px 12px;
-  padding: 3px;
+  gap: 2px;
+  margin: 0 14px 10px;
+  padding: 2px;
   border-radius: var(--app-radius-full);
   background: var(--app-segment-track-bg);
 }
@@ -152,7 +177,7 @@
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  height: 32px;
+  height: 26px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--app-radius-full);
@@ -214,8 +239,8 @@
 
 .conversation-debug-inspector__events {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 8px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--app-border);
 }
 
@@ -253,7 +278,7 @@
   flex: 1;
   width: auto;
   min-width: 0;
-  height: 34px;
+  height: 28px;
   border-radius: var(--app-radius-full);
   font-size: 11px;
 }
@@ -263,9 +288,9 @@
   min-width: 0;
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 12px;
+  gap: 8px;
   overflow: hidden;
-  padding: 14px 16px 16px;
+  padding: 10px 14px 14px;
 }
 
 .conversation-debug-inspector__payload > header > span {
@@ -302,7 +327,7 @@
   box-sizing: border-box;
   overflow: auto;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
+  border-radius: var(--app-radius-control, 12px);
   color: var(--app-text-muted);
   font-family: var(--app-code-font-family);
   tab-size: 2;

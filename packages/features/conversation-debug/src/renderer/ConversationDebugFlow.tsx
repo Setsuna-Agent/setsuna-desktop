@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
 } from 'react';
 import { useConversationDebugI18n } from './context.js';
@@ -23,24 +24,23 @@ import { ConversationDebugTurnNavigator } from './ConversationDebugTurnNavigator
 import { ConversationDebugCanvasToolbar } from './flow/ConversationDebugCanvasToolbar.js';
 import { calculateFixedVirtualWindow } from './useConversationDebugVirtualWindow.js';
 import {
-  conversationDebugHorizontalScrollProgress,
   useConversationDebugCanvasNavigation,
 } from './useConversationDebugCanvasNavigation.js';
 
-const FLOW_MIN_CANVAS_WIDTH = 1_000;
-const FLOW_CANVAS_HEIGHT = 720;
+const FLOW_MIN_CANVAS_WIDTH = 860;
+const FLOW_CANVAS_HEIGHT = 532;
 const FLOW_LANE_TOP: Record<ConversationDebugLane, number> = {
-  user: 64,
-  runtime: 224,
-  provider: 384,
-  tool: 544,
+  user: 52,
+  runtime: 170,
+  provider: 288,
+  tool: 406,
 };
-const FLOW_NODE_WIDTH = 228;
-const FLOW_NODE_HEIGHT = 128;
-const FLOW_LANE_NAV_PADDING = 24;
-const FLOW_COLUMN_WIDTH = 272;
-const FLOW_CONTENT_LEFT = 150;
-const FLOW_END_PADDING = 96;
+const FLOW_NODE_WIDTH = 196;
+const FLOW_NODE_HEIGHT = 94;
+const FLOW_LANE_NAV_PADDING = 20;
+const FLOW_COLUMN_WIDTH = 228;
+const FLOW_CONTENT_LEFT = 32;
+const FLOW_END_PADDING = 72;
 const FLOW_OVERSCAN_COLUMNS = 4;
 
 type ConversationDebugTurnLayout = {
@@ -70,6 +70,10 @@ export function ConversationDebugFlow({
   onSelectNode: (node: ConversationDebugNode) => void;
 }) {
   const { locale, t } = useConversationDebugI18n();
+  const [activeLane, setActiveLane] = useState<ConversationDebugLane | null>(null);
+  const toggleLane = useCallback((lane: ConversationDebugLane) => {
+    setActiveLane((current) => (current === lane ? null : lane));
+  }, []);
   const canvasNavigation = useConversationDebugCanvasNavigation();
   const virtualWindow = useMemo(() => calculateFixedVirtualWindow({
     itemCount: nodes.length,
@@ -95,11 +99,6 @@ export function ConversationDebugFlow({
     contentWidth,
     canvasNavigation.metrics.width / canvasNavigation.zoom,
   );
-  const horizontalScrollProgress = conversationDebugHorizontalScrollProgress({
-    contentWidth: canvasWidth * canvasNavigation.zoom,
-    scrollLeft: canvasNavigation.metrics.scrollLeft,
-    viewportWidth: canvasNavigation.metrics.width,
-  });
   const nodeIndexes = useMemo(
     () => new Map(nodes.map((node, index) => [node.id, index])),
     [nodes],
@@ -218,25 +217,17 @@ export function ConversationDebugFlow({
         '--conversation-debug-node-height': `${FLOW_NODE_HEIGHT}px`,
       } as CSSProperties}
     >
-      <ConversationDebugCanvasToolbar
-        canZoomIn={canvasNavigation.canZoomIn}
-        canZoomOut={canvasNavigation.canZoomOut}
-        zoom={canvasNavigation.zoom}
-        onReset={resetCurrentView}
-        onZoomIn={canvasNavigation.zoomIn}
-        onZoomOut={canvasNavigation.zoomOut}
-      />
       <div className="conversation-debug-flow__canvas-area">
-        {horizontalScrollProgress.visible ? (
-          <div aria-hidden="true" className="conversation-debug-flow__scroll-progress">
-            <span
-              style={{
-                transform: `translateX(${horizontalScrollProgress.left}px)`,
-                width: horizontalScrollProgress.width,
-              }}
-            />
-          </div>
-        ) : null}
+        <ConversationDebugCanvasToolbar
+          activeLane={activeLane}
+          canZoomIn={canvasNavigation.canZoomIn}
+          canZoomOut={canvasNavigation.canZoomOut}
+          zoom={canvasNavigation.zoom}
+          onReset={resetCurrentView}
+          onToggleLane={toggleLane}
+          onZoomIn={canvasNavigation.zoomIn}
+          onZoomOut={canvasNavigation.zoomOut}
+        />
         <div
           ref={canvasNavigation.viewportRef}
           className={[
@@ -276,10 +267,10 @@ export function ConversationDebugFlow({
                   className={`conversation-debug-flow__turn-band conversation-debug-flow__turn-band--${turn.status}`}
                   key={turn.id}
                   style={{
-                    height: canvasHeight - 56,
-                    left,
-                    top: 28,
-                    width,
+                    height: canvasHeight - 72,
+                    left: left + 4,
+                    top: 42,
+                    width: width - 8,
                   }}
                 >
                   <span title={turn.inputPreview}>
@@ -307,16 +298,28 @@ export function ConversationDebugFlow({
                   const sourceIndex = nodeIndexes.get(edge.from);
                   const targetIndex = nodeIndexes.get(edge.to);
                   if (sourceIndex === undefined || targetIndex === undefined) return null;
-                  const source = debugNodePosition(nodes[sourceIndex], sourceIndex);
-                  const target = debugNodePosition(nodes[targetIndex], targetIndex);
+                  const sourceNode = nodes[sourceIndex];
+                  const targetNode = nodes[targetIndex];
+                  const source = debugNodePosition(sourceNode, sourceIndex);
+                  const target = debugNodePosition(targetNode, targetIndex);
                   const sourceX = source.left + FLOW_NODE_WIDTH;
                   const targetX = target.left;
                   const distance = targetX - sourceX;
                   const direction = distance >= 0 ? 1 : -1;
-                  const bend = direction * Math.max(24, Math.min(90, Math.abs(distance) / 2));
+                  const bend = direction * Math.max(20, Math.min(72, Math.abs(distance) / 2));
+                  const isConnectedToSelected = selectedNodeId !== null
+                    && (edge.from === selectedNodeId || edge.to === selectedNodeId);
+                  const isDimmedByLane = activeLane !== null
+                    && sourceNode.lane !== activeLane
+                    && targetNode.lane !== activeLane;
                   return (
                     <path
-                      className={`conversation-debug-flow__edge conversation-debug-flow__edge--${edge.kind}`}
+                      className={[
+                        'conversation-debug-flow__edge',
+                        `conversation-debug-flow__edge--${edge.kind}`,
+                        isConnectedToSelected ? 'is-highlighted' : '',
+                        isDimmedByLane ? 'is-dimmed' : '',
+                      ].filter(Boolean).join(' ')}
                       d={`M ${sourceX} ${source.centerY} C ${sourceX + bend} ${source.centerY}, ${targetX - bend} ${target.centerY}, ${targetX} ${target.centerY}`}
                       key={edge.id}
                       markerEnd={`url(#conversation-debug-arrow${edge.kind === 'causal' ? '-causal' : ''})`}
@@ -356,6 +359,7 @@ export function ConversationDebugFlow({
                       `conversation-debug-node--${node.lane}`,
                       `conversation-debug-node--${node.status}`,
                       selectedNodeId === node.id ? 'is-selected' : '',
+                      activeLane !== null && node.lane !== activeLane ? 'is-dimmed' : '',
                     ].filter(Boolean).join(' ')}
                     key={node.id}
                     style={{
@@ -401,14 +405,15 @@ export function ConversationDebugFlow({
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="conversation-debug-flow__footer">
-        <ConversationDebugTurnNavigator
-          activeTurnId={activeTurnId}
-          turns={turns}
-          onNavigate={handleNavigateTurn}
-        />
+        {turns.length ? (
+          <div className="conversation-debug-flow__hud-bottom">
+            <ConversationDebugTurnNavigator
+              activeTurnId={activeTurnId}
+              turns={turns}
+              onNavigate={handleNavigateTurn}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

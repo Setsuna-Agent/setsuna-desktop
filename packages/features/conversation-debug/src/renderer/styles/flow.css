@@ -6,43 +6,99 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  background: var(--app-surface-subtle);
+  background-color: var(--app-surface-subtle);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--app-text) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
   isolation: isolate;
 }
 
-.conversation-debug-flow__toolbar {
+.conversation-debug-flow__hud-top {
+  position: absolute;
+  z-index: 8;
+  top: 10px;
+  right: 10px;
+  left: 10px;
   display: flex;
-  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px 12px;
-  min-width: 0;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-surface);
+  gap: 8px;
+  pointer-events: none;
+}
+
+.conversation-debug-flow__legend,
+.conversation-debug-flow__controls {
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--app-shadow-low);
 }
 
 .conversation-debug-flow__legend {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-full);
+  background: var(--conversation-debug-hud-bg);
 }
 
-.conversation-debug-flow__legend-item {
+.conversation-debug-flow__legend-item.sd-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--app-radius-full);
   color: var(--app-text-muted);
   font-size: 11px;
   font-weight: var(--app-font-weight, 500);
   white-space: nowrap;
+  background: transparent;
+  transition: opacity 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.conversation-debug-flow__legend-item.sd-button:is(:hover, :active):not(:disabled) {
+  color: var(--app-text);
+  background: var(--conversation-debug-control-hover);
+}
+
+.conversation-debug-flow__legend-item.sd-button.is-active:not(:disabled) {
+  color: var(--app-text);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow-card);
+}
+
+.conversation-debug-flow__legend-item.sd-button.is-dimmed {
+  opacity: 0.45;
+}
+
+.conversation-debug-flow__legend-item--user {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-user);
+}
+
+.conversation-debug-flow__legend-item--runtime {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-runtime);
+}
+
+.conversation-debug-flow__legend-item--provider {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-provider);
+}
+
+.conversation-debug-flow__legend-item--tool {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-tool);
 }
 
 .conversation-debug-flow__legend-item i {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--app-radius-full);
   background: var(--conversation-debug-lane-color);
 }
@@ -51,18 +107,18 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   margin-left: auto;
-  padding: 2px;
+  padding: 3px;
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-full);
-  background: var(--app-surface-subtle);
+  background: var(--conversation-debug-hud-bg);
 }
 
 .conversation-debug-flow__controls > .sd-button {
   justify-content: center;
-  min-width: 28px;
-  height: 28px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--app-radius-full);
@@ -72,7 +128,7 @@
 
 .conversation-debug-flow__controls > .sd-button:is(:hover, :active):not(:disabled) {
   color: var(--app-text);
-  background: var(--app-surface);
+  background: var(--conversation-debug-control-hover);
 }
 
 .conversation-debug-flow__controls > .sd-button:focus-visible {
@@ -81,7 +137,7 @@
 }
 
 .conversation-debug-flow__controls > .conversation-debug-flow__zoom-value {
-  min-width: 48px;
+  min-width: 42px;
   color: var(--app-text);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -96,24 +152,6 @@
   overflow: hidden;
 }
 
-.conversation-debug-flow__scroll-progress {
-  position: absolute;
-  z-index: 6;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 2px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.conversation-debug-flow__scroll-progress span {
-  display: block;
-  height: 2px;
-  border-radius: var(--app-radius-full);
-  background: var(--app-text-muted);
-}
-
 .conversation-debug-flow__viewport {
   position: relative;
   flex: 1;
@@ -122,12 +160,34 @@
   overflow: auto;
   cursor: grab;
   overscroll-behavior: contain;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
   touch-action: none;
 }
 
 .conversation-debug-flow__viewport::-webkit-scrollbar {
-  display: none;
+  width: 8px;
+  height: 8px;
+}
+
+.conversation-debug-flow__viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.conversation-debug-flow__viewport::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--app-radius-full);
+  background: color-mix(in srgb, var(--app-text-subtle) 35%, transparent);
+  background-clip: padding-box;
+}
+
+.conversation-debug-flow__viewport::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--app-text-muted) 55%, transparent);
+  background-clip: padding-box;
+}
+
+.conversation-debug-flow__viewport::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .conversation-debug-flow__viewport.is-panning {
@@ -151,22 +211,24 @@
 .conversation-debug-flow__turn-band {
   position: absolute;
   z-index: 0;
-  border: 1px dashed var(--app-border);
-  border-radius: var(--app-radius-xl);
-  background: color-mix(in srgb, var(--app-surface) 50%, transparent);
+  border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-text) 2%, transparent);
   pointer-events: none;
 }
 
 .conversation-debug-flow__turn-band > span {
   position: absolute;
-  top: 10px;
-  left: 12px;
-  padding: 3px 7px;
+  top: 8px;
+  left: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--app-border);
   border-radius: var(--app-radius-full);
   color: var(--app-text-subtle);
   font-size: 10px;
+  font-weight: var(--app-font-weight, 500);
   line-height: 16px;
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
 }
 
 .conversation-debug-flow__turn-band--running {
@@ -188,15 +250,25 @@
 
 .conversation-debug-flow__edge {
   fill: none;
-  stroke: color-mix(in srgb, var(--app-text-subtle) 46%, transparent);
-  stroke-width: 1.2;
+  stroke: color-mix(in srgb, var(--app-text-subtle) 42%, transparent);
+  stroke-width: 1.3;
   vector-effect: non-scaling-stroke;
+  transition: opacity 150ms ease, stroke 150ms ease, stroke-width 150ms ease;
 }
 
 .conversation-debug-flow__edge--causal {
   stroke: color-mix(in srgb, var(--app-text) 46%, transparent);
   stroke-dasharray: 4 3;
   stroke-width: 1.4;
+}
+
+.conversation-debug-flow__edge.is-highlighted {
+  stroke: var(--app-primary);
+  stroke-width: 1.8;
+}
+
+.conversation-debug-flow__edge.is-dimmed {
+  opacity: 0.16;
 }
 
 #conversation-debug-arrow path {
@@ -211,12 +283,13 @@
   position: absolute;
   z-index: 1;
   height: 1px;
-  background: var(--app-border);
+  background: color-mix(in srgb, var(--app-border) 60%, transparent);
   pointer-events: none;
 }
 
 .conversation-debug-node.sd-button {
   --conversation-debug-status-color: var(--app-text-subtle);
+  --conversation-debug-lane-color: var(--app-text-muted);
 
   box-sizing: border-box;
   display: grid;
@@ -225,29 +298,55 @@
   top: var(--conversation-debug-node-top);
   left: var(--conversation-debug-node-left);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 4px;
+  gap: 2px;
   width: var(--conversation-debug-node-width);
   height: var(--conversation-debug-node-height);
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-xl);
+  border-radius: var(--app-radius-control, 12px);
   color: var(--app-text);
   text-align: left;
   background: var(--app-surface);
   box-shadow: var(--app-shadow-card);
-  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+  transition:
+    opacity 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.conversation-debug-node--user {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-user);
+}
+
+.conversation-debug-node--runtime {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-runtime);
+}
+
+.conversation-debug-node--provider {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-provider);
+}
+
+.conversation-debug-node--tool {
+  --conversation-debug-lane-color: var(--conversation-debug-lane-tool);
 }
 
 .conversation-debug-node.sd-button:is(:hover, :active):not(:disabled) {
   border-color: var(--app-border-strong);
   background: var(--app-surface);
-  box-shadow: var(--app-shadow-raised);
+  box-shadow: var(--app-shadow-medium);
+  transform: translateY(-1px);
 }
 
 .conversation-debug-node.sd-button.is-selected:not(:disabled) {
   border-color: var(--app-primary);
   background: var(--app-surface);
-  box-shadow: var(--app-focus-ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-primary) 26%, transparent), var(--app-shadow-medium);
+}
+
+.conversation-debug-node.sd-button.is-dimmed {
+  opacity: 0.28;
 }
 
 .conversation-debug-node.sd-button:focus-visible {
@@ -259,20 +358,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .conversation-debug-node__lane {
-  color: var(--app-text-subtle);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--app-text-muted);
   font-size: 10px;
   font-weight: var(--app-font-weight, 500);
-  line-height: 20px;
+  line-height: 16px;
   white-space: nowrap;
 }
 
 .conversation-debug-node__lane i {
-  display: none;
+  display: block;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--app-radius-full);
+  background: var(--conversation-debug-lane-color);
 }
 
 .conversation-debug-node__status {
@@ -280,15 +387,14 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  height: 20px;
-  padding: 0 7px;
+  height: 16px;
+  padding: 0;
   border-radius: var(--app-radius-full);
   color: var(--conversation-debug-status-color);
   font-size: 10px;
   font-weight: var(--app-font-weight, 500);
   line-height: 1;
   white-space: nowrap;
-  background: var(--app-surface-subtle);
 }
 
 .conversation-debug-node__status i {
@@ -322,9 +428,9 @@
 .conversation-debug-node__title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--app-ui-font-size, 13px);
+  font-size: 12px;
   font-weight: var(--app-font-weight-semibold, 600);
-  line-height: 18px;
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -336,11 +442,11 @@
   overflow: hidden;
   color: var(--app-text-muted);
   font-size: 11px;
-  line-height: 15px;
+  line-height: 14px;
   white-space: normal;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
 }
 
 .conversation-debug-node__meta {
@@ -369,26 +475,34 @@
   font-style: normal;
 }
 
-.conversation-debug-flow__footer {
-  flex: 0 0 auto;
-  min-width: 0;
-  padding: 6px 10px;
-  border-top: 1px solid var(--app-border);
-  background: var(--app-surface);
+.conversation-debug-flow__hud-bottom {
+  position: absolute;
+  z-index: 8;
+  bottom: 16px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  pointer-events: auto;
 }
 
 .conversation-debug-flow__navigator {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   min-width: 0;
-  height: 32px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-full);
+  background: var(--conversation-debug-hud-bg);
+  box-shadow: var(--app-shadow-low);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .conversation-debug-flow__navigator-track {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -407,10 +521,10 @@
 
 .conversation-debug-flow__navigator-track .sd-button {
   justify-content: center;
-  min-width: 30px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid transparent;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
   border-radius: var(--app-radius-full);
   color: var(--app-text-muted);
   font-size: 11px;
@@ -419,19 +533,29 @@
 }
 
 .conversation-debug-flow__navigator-track .sd-button:is(:hover, :active):not(:disabled) {
-  border-color: transparent;
   color: var(--app-text);
   background: var(--conversation-debug-control-hover);
 }
 
 .conversation-debug-flow__navigator-track .sd-button[aria-current='step']:not(:disabled) {
-  border-color: var(--app-border);
   color: var(--app-text);
-  background: var(--app-surface-subtle);
+  background: var(--app-surface);
   box-shadow: var(--app-shadow-card);
 }
 
 .conversation-debug-flow__navigator-track .sd-button:focus-visible {
   outline: 0;
   box-shadow: var(--app-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-debug-node.sd-button,
+  .conversation-debug-flow__edge,
+  .conversation-debug-flow__legend-item.sd-button {
+    transition: none;
+  }
+
+  .conversation-debug-node.sd-button:is(:hover, :active):not(:disabled) {
+    transform: none;
+  }
 }
