@@ -12,55 +12,58 @@ type StreamState = {
   target: string;
   visible: string;
   frame: number | null;
+  nextBatchAt: number;
 };
 
 /** One frame loop consumes the latest text without restarting for each network delta. */
 export function useSmoothedStreamingContent(content: string, streaming: boolean): string {
   const [visibleContent, setVisibleContent] = useState(content);
-  const stateRef = useRef<StreamState>({ target: content, visible: content, frame: null });
+  const stateRef = useRef<StreamState>({ target: content, visible: content, frame: null, nextBatchAt: 0 });
 
   useEffect(() => {
     const state = stateRef.current;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     state.target = content;
 
-    if (!streaming || reducedMotion.matches || !content.startsWith(state.visible)) {
+    if (!streaming || !content.startsWith(state.visible)) {
       cancelStreamFrame(state);
+      state.nextBatchAt = 0;
       state.visible = content;
       setVisibleContent(content);
       return;
     }
     if (state.frame !== null || state.visible === content) return;
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let previousTime = performance.now();
-    let previousRenderTime = previousTime;
+    const startedAt = previousTime;
     let characterBudget = 0;
     const advance = (now: number) => {
       state.frame = null;
-      if (reducedMotion.matches) {
-        state.visible = state.target;
-        setVisibleContent(state.visible);
-        return;
+      // Reduced motion skips the typing animation, but rapid deltas still share
+      // one Markdown render. Each batch publishes all text received so far.
+      const reduce = reducedMotion.matches;
+      if (!reduce) {
+        const pendingLength = state.target.length - state.visible.length;
+        const speed = Math.max(streamCharactersPerSecond, pendingLength * 1000 / streamCatchUpWindowMs);
+        characterBudget += Math.max(0, now - previousTime) * speed / 1000;
       }
-
-      const pendingLength = state.target.length - state.visible.length;
-      const speed = Math.max(streamCharactersPerSecond, pendingLength * 1000 / streamCatchUpWindowMs);
-      characterBudget += Math.max(0, now - previousTime) * speed / 1000;
       previousTime = now;
       const count = Math.floor(characterBudget);
-      if (count > 0 && now - previousRenderTime >= streamRenderIntervalMs) {
-        const offset = nextVisibleOffset(state.target, state.visible.length, count);
+      if (now >= state.nextBatchAt && (reduce || (count > 0 && now - startedAt >= streamRenderIntervalMs))) {
+        const nextContent = reduce
+          ? state.target
+          : state.target.slice(0, nextVisibleOffset(state.target, state.visible.length, count));
         characterBudget -= count;
-        state.visible = state.target.slice(0, offset);
-        previousRenderTime = now;
-        const nextContent = state.visible;
+        state.visible = nextContent;
+        state.nextBatchAt = now + streamRenderIntervalMs;
         startTransition(() => setVisibleContent(nextContent));
       }
       if (state.visible.length < state.target.length) {
         state.frame = window.requestAnimationFrame(advance);
       }
     };
-    state.frame = window.requestAnimationFrame(advance);
+    if (reducedMotion.matches) advance(previousTime);
+    else state.frame = window.requestAnimationFrame(advance);
   }, [content, streaming]);
 
   useEffect(() => {

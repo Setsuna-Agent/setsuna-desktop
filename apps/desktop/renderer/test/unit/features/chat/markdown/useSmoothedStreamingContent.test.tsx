@@ -87,19 +87,32 @@ describe('useSmoothedStreamingContent', () => {
     expect(frames.callbacks.size).toBe(0);
   });
 
-  it('honors reduced motion during a stream and on subsequent updates', () => {
+  it('switches to whole batches without a typing animation and flushes a stopped reply immediately', () => {
     const frames = mockFrames();
     const view = renderHook(
-      ({ content }) => useSmoothedStreamingContent(content, true),
-      { initialProps: { content: '' } },
+      ({ content, streaming }) => useSmoothedStreamingContent(content, streaming),
+      { initialProps: { content: '', streaming: true } },
     );
-    view.rerender({ content: '正在输出一段文字' });
+    const first = '正在输出一段文字';
+    view.rerender({ content: first, streaming: true });
     frames.reduce();
     frames.frame();
-    expect(view.result.current).toBe('正在输出一段文字');
+    expect(view.result.current).toBe(first);
     expect(frames.callbacks.size).toBe(0);
-    view.rerender({ content: '正在输出一段文字，直接显示后续内容' });
-    expect(view.result.current).toBe('正在输出一段文字，直接显示后续内容');
+
+    const latest = first + '，一次显示这整段后续内容';
+    view.rerender({ content: first + '，', streaming: true });
+    frames.frame();
+    view.rerender({ content: latest, streaming: true });
+    expect(view.result.current).toBe(first);
+    expect(frames.callbacks.size).toBe(1);
+    frames.frame(50);
+    expect(view.result.current).toBe(latest);
+    expect(frames.callbacks.size).toBe(0);
+
+    view.rerender({ content: latest + '…', streaming: true });
+    view.rerender({ content: latest + '…停止', streaming: false });
+    expect(view.result.current).toBe(latest + '…停止');
     expect(frames.callbacks.size).toBe(0);
   });
 });

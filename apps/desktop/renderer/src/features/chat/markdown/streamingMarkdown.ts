@@ -1,4 +1,4 @@
-import { Lexer } from 'marked';
+import { Lexer, type Token } from 'marked';
 import remend from 'remend';
 
 export type MarkdownRenderBlock = {
@@ -19,12 +19,22 @@ export type MarkdownRenderReconciliation = {
 
 type MarkdownTokenBoundary = {
   content: string;
+  documentScoped: boolean;
   end: number;
   visible: boolean;
 };
 
-// Shortcut references have no syntactic suffix until a later definition arrives.
-const documentScopedMarkdownPattern = /(?:\[\^[\w-]{1,200}\](?!:)|!?\[[^\]\n]+\]\[[^\]\n]*\]|!?\[(?!\^)[^\]\n]*[^\s\]\n][^\]\n]*\](?!\s*(?:\(|\[|:))|^\s{0,3}\[[^\]\n]+\]:)/m;
+function hasDocumentReference({ type, raw }: Token): boolean {
+  if (type === 'code' || !raw.includes('[')) return false;
+  if (type === 'def' || /^ {0,3}\[[^\]\n]+\]:/m.test(raw)) return true;
+  if (/\[\^[\w-]{1,200}\](?!:)/.test(raw)) return true;
+  // Stop at the next opening bracket as well as the closing one. Retrying the
+  // entire unfinished line at every '[' can block input for a whole stream.
+  if (/\[[^[\]\n]+\]\[[^\]\n]*\]/.test(raw)) return true;
+  // Shortcut references can acquire a definition in a later block. Reject empty
+  // labels with a lookahead so the label itself is scanned only once.
+  return /\[(?!\^|\s*\])[^[\]\n]+\](?!\s*(?:\(|\[|:))/.test(raw);
+}
 
 /**
  * 按解析器确定的块边界拆分 Markdown 文档。引用式链接和脚注保留在同一棵树中，
@@ -32,10 +42,11 @@ const documentScopedMarkdownPattern = /(?:\[\^[\w-]{1,200}\](?!:)|!?\[[^\]\n]+\]
  */
 export function parseMarkdownBlocks(markdown: string): string[] {
   if (!markdown.trim()) return [];
-  if (documentScopedMarkdownPattern.test(markdown)) return [markdown];
 
   try {
-    return lexMarkdownBlocks(markdown)
+    const tokens = lexMarkdownBlocks(markdown);
+    if (tokens.some(hasDocumentReference)) return [markdown];
+    return tokens
       .filter((token) => {
         // MarkdownContentBlock enables skipHtml, so top-level HTML tokens produce no
         // layout box. Keeping them would make virtualization alternate between an
@@ -108,14 +119,12 @@ function partitionStreamingTail(source: string): {
   // The final visible token can still become a table, setext heading, list, or
   // fenced block. References and unmatched display math keep their following scope
   // in one ReactMarkdown tree so later definitions or delimiters can still resolve it.
-  const mutableScopeStart = earliestOffset(
-    documentScopedMarkdownOffset(source),
-    unclosedBlockMathOffset(source),
-  );
-  const candidates = visibleTokens.slice(0, -1);
-  const stableTokens = mutableScopeStart === null
-    ? candidates
-    : candidates.filter((token) => token.end <= mutableScopeStart);
+  const mathStart = unclosedBlockMathOffset(source);
+  const stableTokens: MarkdownTokenBoundary[] = [];
+  for (const token of visibleTokens.slice(0, -1)) {
+    if (token.documentScoped || (mathStart !== null && token.end > mathStart)) break;
+    stableTokens.push(token);
+  }
   const lastStable = stableTokens.at(-1);
   if (!lastStable) return { stableContents: [], tailSource: source };
 
@@ -136,6 +145,7 @@ function markdownTokenBoundaries(markdown: string): MarkdownTokenBoundary[] | nu
       const end = start + token.raw.length;
       boundaries.push({
         content: token.raw,
+        documentScoped: hasDocumentReference(token),
         end,
         visible: token.type !== 'html' && token.raw.trim().length > 0,
       });
@@ -151,10 +161,6 @@ function lexMarkdownBlocks(markdown: string) {
   // Only raw block boundaries are consumed here. Inline parsing belongs to
   // ReactMarkdown; running Marked's inline queue too duplicates it on every delta.
   return new Lexer({ gfm: true }).blockTokens(markdown.replace(/\r\n?/g, '\n'));
-}
-
-function documentScopedMarkdownOffset(markdown: string): number | null {
-  return documentScopedMarkdownPattern.exec(markdown)?.index ?? null;
 }
 
 /** Finds an unmatched display-math delimiter while ignoring Markdown code spans. */
@@ -203,11 +209,6 @@ function unclosedBlockMathOffset(markdown: string): number | null {
   }
 
   return mathStart;
-}
-
-function earliestOffset(...offsets: Array<number | null>): number | null {
-  const present = offsets.filter((offset): offset is number => offset !== null);
-  return present.length ? Math.min(...present) : null;
 }
 
 export function repairStreamingMarkdown(markdown: string): string {
