@@ -864,34 +864,6 @@ mod tests {
     }
 
     #[test]
-    fn online_policy_only_leaves_the_proxy_window_unblocked() {
-        let specs = filter_specs(61_080, 61_089).expect("valid proxy range");
-        let online = specs
-            .iter()
-            .filter(|spec| {
-                spec.account == AccountKind::Online
-                    && (guid_equal(&spec.layer_key, &FWPM_LAYER_ALE_AUTH_CONNECT_V4)
-                        || guid_equal(&spec.layer_key, &FWPM_LAYER_ALE_AUTH_CONNECT_V6))
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(online.len(), 5);
-        assert!(online.iter().any(|spec| {
-            spec.conditions
-                == vec![
-                    ConditionSpec::Protocol(FWP_MATCH_EQUAL, TCP_PROTOCOL),
-                    ConditionSpec::RemotePort(FWP_MATCH_LESS, 61_080),
-                ]
-        }));
-        assert!(online.iter().any(|spec| {
-            spec.conditions
-                == vec![
-                    ConditionSpec::Protocol(FWP_MATCH_EQUAL, TCP_PROTOCOL),
-                    ConditionSpec::RemotePort(FWP_MATCH_GREATER, 61_089),
-                ]
-        }));
-    }
-
-    #[test]
     fn rejects_invalid_proxy_ranges() {
         assert!(filter_specs(0, 10).is_err());
         assert!(filter_specs(10, 9).is_err());

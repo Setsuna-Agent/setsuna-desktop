@@ -59,6 +59,7 @@ foreach ($readableRoot in $preExistingReadableRoots) {
   $preExistingReadableRootSddls[$readableRoot] = (Get-Acl -LiteralPath $readableRoot).Sddl
 }
 $listeners = [System.Collections.Generic.List[System.Net.Sockets.TcpListener]]::new()
+$udpListener = $null
 
 function Write-SandboxRequest([System.Collections.IDictionary]$Request) {
   $json = $Request | ConvertTo-Json -Depth 6
@@ -278,6 +279,24 @@ function Start-BlockedLoopbackListener {
   }
 }
 
+# Check the receiver before and after each completed sandbox process. Only
+# the host marker may arrive, including when Winsock accepted a sandbox send.
+function Assert-HostOnlyUdp([string]$Stage) {
+  $hostSender = [System.Net.Sockets.UdpClient]::new()
+  try {
+    $marker = [Text.Encoding]::ASCII.GetBytes("host-$Stage")
+    [void]$hostSender.Send($marker, $marker.Length, $udpListener.Client.LocalEndPoint)
+    $peer = [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Any, 0)
+    $packet = $udpListener.Receive([ref]$peer)
+    if ($peer.Port -ne $hostSender.Client.LocalEndPoint.Port -or
+        [Text.Encoding]::ASCII.GetString($packet) -cne "host-$Stage" -or $udpListener.Available) {
+      throw "Unexpected UDP delivery on the proxy port during $Stage"
+    }
+  } finally {
+    $hostSender.Dispose()
+  }
+}
+
 function Complete-ProxyRequest(
   [System.Threading.Tasks.Task[System.Net.Sockets.TcpClient]]$AcceptTask,
   [hashtable]$State
@@ -436,6 +455,10 @@ try {
   $blockedListener = Start-BlockedLoopbackListener
   $blockedPort = ([System.Net.IPEndPoint]$blockedListener.LocalEndpoint).Port
   $blockedAccept = $blockedListener.AcceptTcpClientAsync()
+  $udpEndpoint = [System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, $proxyPort)
+  $udpListener = [System.Net.Sockets.UdpClient]::new($udpEndpoint)
+  $udpListener.Client.ReceiveTimeout = 2000
+  Assert-HostOnlyUdp 'control'
   $offlineCommand = @(
     'whoami>identity-offline.txt'
     "(`"$nodeBinaryPath`" node-workspace-realpath-probe.cjs >node-realpath-debug.txt 2>&1 && echo ready>node-realpath-status.txt || echo failed>node-realpath-status.txt)"
@@ -453,6 +476,7 @@ try {
     -NetworkAccess $false `
     -Environment (New-SandboxEnvironment)
   Invoke-SandboxRequest $offlineRequest
+  Assert-HostOnlyUdp 'offline'
 
   if ((Get-Content -LiteralPath (Join-Path $workspace 'identity-offline.txt') -Raw).Trim() -notmatch '\\setsunasboffline$') {
     throw 'Offline command did not run as SetsunaSbOffline'
@@ -545,6 +569,7 @@ try {
       Complete-ProxyRequest $proxyAccept $proxyState
     }
   }
+  Assert-HostOnlyUdp 'online'
 
   if ($null -ne $proxyAccept -and -not $proxyState.Accepted) {
     throw 'Online Windows sandbox did not use the reserved egress proxy'
@@ -588,6 +613,7 @@ try {
   $failedSource = if ($_.InvocationInfo.Line) { $_.InvocationInfo.Line.Trim() } else { '<unknown>' }
   throw "Windows sandbox smoke failed at line ${failedLine}: $failedSource`n$($_.Exception.Message)`n$($_.ScriptStackTrace)"
 } finally {
+  if ($null -ne $udpListener) { $udpListener.Dispose() }
   foreach ($listener in $listeners) {
     $listener.Stop()
   }

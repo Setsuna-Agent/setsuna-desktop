@@ -43,27 +43,13 @@ fn probe_isolation(account: &str, blocked_port: u16, proxy_port: u16) -> io::Res
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
     use windows_sys::Win32::Networking::WinSock::WSAEACCES;
 
-    fn expect_denied<T>(
-        result: io::Result<T>,
-        protocol: &str,
-        address: SocketAddr,
-    ) -> io::Result<()> {
-        match result {
-            Err(error) if error.raw_os_error() == Some(WSAEACCES) => Ok(()),
-            Err(error) => Err(io::Error::other(format!(
-                "{protocol} {address} failed without an access denial: {error}"
-            ))),
-            Ok(_) => Err(io::Error::other(format!(
-                "unexpected {protocol} access to {address}"
-            ))),
-        }
-    }
-
     // Exercise the restricted shell's token, including a non-loopback address
     // on a proxy port. DNS errors and unreachable endpoints must never pass.
     let proxy = SocketAddr::from((Ipv4Addr::LOCALHOST, proxy_port));
     let mut forbidden = vec![
         (Ipv4Addr::LOCALHOST, blocked_port).into(),
+        (Ipv4Addr::LOCALHOST, 61_079).into(),
+        (Ipv4Addr::LOCALHOST, 61_090).into(),
         (Ipv4Addr::new(127, 0, 0, 2), proxy_port).into(),
         (Ipv4Addr::new(192, 0, 2, 1), proxy_port).into(),
         (Ipv6Addr::LOCALHOST, proxy_port).into(),
@@ -79,14 +65,29 @@ fn probe_isolation(account: &str, blocked_port: u16, proxy_port: u16) -> io::Res
         }
     }
     for address in forbidden {
-        expect_denied(
-            TcpStream::connect_timeout(&address, Duration::from_secs(2)),
-            "TCP",
-            address,
-        )?;
+        match TcpStream::connect_timeout(&address, Duration::from_secs(2)) {
+            Err(error) if error.raw_os_error() == Some(WSAEACCES) => {}
+            Err(error) => {
+                return Err(io::Error::other(format!(
+                    "TCP {address} failed without an access denial: {error}"
+                )))
+            }
+            Ok(_) => {
+                return Err(io::Error::other(format!(
+                    "unexpected TCP access to {address}"
+                )))
+            }
+        }
     }
+    // Winsock can complete sendto before filtering. The host checks actual
+    // delivery on the same port as the allowed TCP proxy.
     let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
-    expect_denied(udp.send_to(b"test", proxy), "UDP", proxy)
+    match udp.send_to(account.as_bytes(), proxy) {
+        Ok(sent) if sent == account.len() => Ok(()),
+        Ok(_) => Err(io::Error::other("incomplete UDP probe")),
+        Err(error) if error.raw_os_error() == Some(WSAEACCES) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn parse_u16(value: &str, label: &str) -> io::Result<u16> {
