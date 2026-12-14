@@ -82,6 +82,7 @@ export function runtimePluginUsesByTurn(
 
   for (const turn of thread.turns ?? []) {
     for (const step of turn.stepSnapshots ?? []) {
+      if (!step.snapshot.selectedSkills.length) continue;
       const anchor = anchors.forStep(turn.id, step);
       for (const selectedSkill of step.snapshot.selectedSkills) {
         const currentSkill = skillById.get(selectedSkill.id);

@@ -1,8 +1,8 @@
 import type { RuntimeFileChangePreviewInput, RuntimeMessage, RuntimeMessagePage, RuntimeMessagePageQuery, RuntimeThread } from '@setsuna-desktop/contracts';
-import { projectFileChangePreview, projectMessagePageFileChanges, projectThreadFilePreviews } from '@setsuna-desktop/contracts';
+import { projectFileChangePreview } from '@setsuna-desktop/contracts';
 import type { DatabaseSync } from 'node:sqlite';
 import { assertSafeRuntimeId } from '../../../security/runtime-id.js';
-import { threadMessagePage, threadMessagePageBounds, threadTranscriptPage } from '../sqlite-thread-projections.js';
+import { projectThreadPage, threadMessagePage, threadMessagePageBounds } from '../sqlite-thread-projections.js';
 import {
   cloneThread, normalizeThreadAfterEventReplay, normalizeThreadSnapshot,
   projectRuntimeThreadSamplingState, projectRuntimeTurnActivity,
@@ -77,12 +77,7 @@ export class SqliteThreadReader {
   getThreadPage(threadId: string, query: RuntimeMessagePageQuery = {}) {
     return this.read(threadId, () => {
       const thread = this.fullThread(threadId);
-      if (!thread) return null;
-      const page = projectMessagePageFileChanges(thread.messages, threadTranscriptPage(thread.messages, query));
-      return cloneThread(projectThreadFilePreviews({
-        ...thread, messages: page.messages, messagePage: { nextBefore: page.nextBefore, total: page.total },
-        fileChangeGroups: page.fileChangeGroups,
-      }));
+      return thread ? cloneThread(projectThreadPage(thread, query)) : null;
     });
   }
 

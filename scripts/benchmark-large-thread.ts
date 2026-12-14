@@ -1,14 +1,14 @@
 import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { RuntimeSseParser } from '../apps/desktop/main/src/runtime/runtime-sse-parser.js';
-import { projectFileChangePreview, projectMessagePageFileChanges, projectThreadFilePreviews, resolveMessageDeletionIds, type RuntimeMessage, type RuntimeMessagePage, type RuntimeThread, type RuntimeToolRun } from '@setsuna-desktop/contracts';
+import { projectFileChangePreview, resolveMessageDeletionIds, type RuntimeMessage, type RuntimeThread, type RuntimeToolRun } from '@setsuna-desktop/contracts';
 
 // Like the projection benchmark, resolve concrete runtime adapters at execution time so
 // the diagnostic does not add runtime sources to the Electron TypeScript project.
 const projectionsModule = '../packages/desktop-runtime/src/adapters/store/sqlite-thread-projections.js';
 const diffModule = '../packages/desktop-runtime/src/adapters/tool/pc-local/pc-local-tool-diff.js';
-const { threadTranscriptPage } = await import(projectionsModule) as {
-  threadTranscriptPage(messages: RuntimeMessage[], query: { limit: number }): RuntimeMessagePage;
+const { projectThreadPage } = await import(projectionsModule) as {
+  projectThreadPage(thread: RuntimeThread, query: { limit: number }): RuntimeThread;
 };
 const { buildDeletedFileDiff } = await import(diffModule) as {
   buildDeletedFileDiff(input: { root: string; filePath: string; previousContent: Buffer; beforeMode: number }): unknown;
@@ -43,9 +43,9 @@ const legacy: RuntimeThread = {
     content: `Progress ${index}`, createdAt: '', ...(index === 425 ? { toolRuns: runs } : {}),
   })),
 };
-const project = measured(() => projectThreadPage(legacy));
+const project = measured(() => projectThreadPage(legacy, { limit: 160 }));
 const withoutTurnIds = { ...legacy, messages: legacy.messages.map((message) => ({ ...message, turnId: undefined })) };
-const legacyProject = measured(() => projectThreadPage(withoutTurnIds));
+const legacyProject = measured(() => projectThreadPage(withoutTurnIds, { limit: 160 }));
 const deleteScope = measured(() => resolveMessageDeletionIds(withoutTurnIds.messages, {
   messageIds: withoutTurnIds.messages.slice(-160).map((message) => message.id), scope: 'turns',
 }));
@@ -85,6 +85,7 @@ console.log(JSON.stringify({
   messages: { original: legacy.messages.length, page: project.value.messages.length, nextBefore: project.value.messagePage?.nextBefore },
   snapshotBytes: { original: Buffer.byteLength(JSON.stringify(legacy)), projected: Buffer.byteLength(JSON.stringify(project.value)) },
   displayProjectionMs: project.ms,
+  goalPage: benchmarkGoalPage(),
   fileOperationIndexBytes: Buffer.byteLength(JSON.stringify(project.value.fileChangeGroups)),
   deletionScope: { selectedMessages: 160, resolvedMessages: deleteScope.value.length, ms: deleteScope.ms },
   selectedFilePreview: { projectionAndCloneMs: filePreview.ms, bytes: Buffer.byteLength(JSON.stringify(filePreview.value)) },
@@ -99,11 +100,35 @@ console.log(JSON.stringify({
   streaming,
 }, null, 2));
 
-function projectThreadPage(thread: RuntimeThread): RuntimeThread {
-  const page = projectMessagePageFileChanges(thread.messages, threadTranscriptPage(thread.messages, { limit: 160 }));
-  return projectThreadFilePreviews({ ...thread, messages: page.messages, messagePage: { total: page.total, nextBefore: page.nextBefore },
-    fileChangeGroups: page.fileChangeGroups,
-  });
+/** Hold the visible page fixed while each request references all preceding messages. */
+function benchmarkGoalPage() {
+  const messages: RuntimeMessage[] = Array.from({ length: 1700 }, (_, index) => ({
+    id: `msg_${String(index).padStart(20, '0')}`, turnId: `turn_${Math.floor(index / 2)}`, createdAt: '',
+    role: index % 2 ? 'assistant' : 'user', content: index % 2 ? '合成目标的输出片段。'.repeat(30) : '继续执行目标。',
+  }));
+  const thread: RuntimeThread = {
+    id: 'goal', title: 'Long goal', archived: false, createdAt: '', updatedAt: '', lastSeq: messages.length,
+    messageCount: messages.length, lastMessagePreview: '', messages,
+    turns: messages.flatMap((message, index) => {
+      if (message.role !== 'assistant') return [];
+      const turnId = message.turnId!;
+      const inputs = messages.slice(0, index).map((input) => input.id);
+      return [{
+        id: turnId, taskKind: 'goal', items: [{ id: message.id, kind: 'agent_message', content: message.content }],
+        stepSnapshots: [{ createdAt: '', snapshot: {
+          threadId: 'goal', turnId, threadLastSeq: index, messageIds: inputs, conversationMessageIds: inputs,
+          selectedSkills: [], toolNames: [], mcpServerKeys: [], mcpServerCount: 0, permissionProfile: 'workspace-write',
+          featureKeys: [], worldState: { threadMessageCount: index, threadUpdatedAt: '' },
+        } }],
+      }];
+    }),
+  };
+  const page = measured(() => projectThreadPage(thread, { limit: 160 }));
+  return {
+    messages: messages.length, visible: page.value.messages.length, projectionMs: page.ms,
+    withFullStepsBytes: Buffer.byteLength(JSON.stringify({ ...page.value, turns: thread.turns })),
+    projectedBytes: Buffer.byteLength(JSON.stringify(page.value)),
+  };
 }
 
 function measured<T>(operation: () => T): { value: T; ms: number } {
