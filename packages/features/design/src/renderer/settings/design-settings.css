@@ -106,7 +106,7 @@
   block-size: 17px;
   place-items: center;
   border-radius: var(--app-radius-full);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   color: var(--app-primary-text);
 }
 
@@ -283,7 +283,7 @@
   inline-size: 38px;
   block-size: 38px;
   border-radius: var(--app-radius-control);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   color: var(--app-primary-text);
 }
 

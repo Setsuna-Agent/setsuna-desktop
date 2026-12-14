@@ -52,13 +52,13 @@
 
 .sd-button--primary {
   color: var(--app-primary-text);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   border-color: transparent;
 }
 
 .sd-button--primary:is(:hover, :active, [data-overlay-open]):not(:disabled) {
   color: var(--app-primary-text);
-  background: var(--app-primary-hover);
+  background: var(--app-primary-fill-hover);
   border-color: transparent;
 }
 
@@ -372,8 +372,8 @@
 }
 
 .sd-checkbox__control:checked, .sd-checkbox__control:indeterminate {
-  border-color: var(--app-primary);
-  background: var(--app-primary);
+  border-color: var(--app-primary-fill);
+  background: var(--app-primary-fill);
 }
 
 .sd-checkbox__control:focus-visible {
@@ -404,7 +404,7 @@
 }
 
 .sd-switch[data-state='checked'] {
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
 }
 
 .sd-switch:disabled {

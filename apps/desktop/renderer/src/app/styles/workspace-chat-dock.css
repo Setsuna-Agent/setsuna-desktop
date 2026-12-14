@@ -62,7 +62,7 @@
   padding: 0;
   border-radius: var(--app-radius-full);
   color: var(--app-primary-text);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   box-shadow: var(--app-shadow-raised);
   cursor: grab;
   touch-action: none;
@@ -71,7 +71,7 @@
 
 .workspace-chat-dock__launcher.sd-icon-button:is(:hover, :active) {
   color: var(--app-primary-text);
-  background: var(--app-primary-hover);
+  background: var(--app-primary-fill-hover);
 }
 
 .workspace-chat-dock__launcher > .workspace-chat-dock__activity {

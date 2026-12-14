@@ -137,7 +137,7 @@
   border: 2px solid var(--app-surface-subtle);
   border-radius: 50%;
   color: var(--app-primary-text);
-  background: var(--design-library-accent);
+  background: var(--app-primary-fill);
 }
 
 .design-library__styles,

@@ -88,17 +88,17 @@
   justify-self: start;
   min-height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--app-primary);
+  border: 1px solid var(--app-primary-fill);
   border-radius: var(--app-radius-sm);
   color: var(--app-primary-text);
-  background: var(--app-primary);
+  background: var(--app-primary-fill);
   font: inherit;
   cursor: pointer;
 }
 
 .app-bootstrap-fatal__reload:hover {
-  border-color: var(--app-primary-hover);
-  background: var(--app-primary-hover);
+  border-color: var(--app-primary-fill-hover);
+  background: var(--app-primary-fill-hover);
 }
 
 .app-bootstrap-fatal__reload:focus-visible {

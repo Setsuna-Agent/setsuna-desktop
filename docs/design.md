@@ -58,7 +58,7 @@
 | 窗口与导航 | `--app-shell-bg`、`--app-sidebar-bg`、`--app-sidebar-text*` | 跟随侧栏背景预设，不在各 Feature 自配一套侧栏颜色 |
 | 文本 | `--app-text`、`--app-text-secondary`、`--app-text-muted`、`--app-text-subtle` | 按内容重要性分级；弱化文本仍要可读；当前 secondary 与 muted 是同值别名 |
 | 分隔 | `--app-border`、`--app-border-strong` | 普通边界与交互边界；不能只靠极浅分隔表达关键状态 |
-| 主要操作 | `--app-primary`、`--app-primary-hover`、`--app-primary-text` | 按钮背景与文字成对使用、成对校验 |
+| 主要操作 | `--app-primary-fill`、`--app-primary-fill-hover`、`--app-primary-text` | 实心按钮背景与文字成对校验。链接和焦点沿用 `--app-primary` |
 | 反馈 | `--app-success*`、`--app-warning*`、`--app-danger*` | 成功、警告、错误与破坏性操作；不跟随用户强调色改变语义；错误文字、边框和底色都从 `--app-danger` 派生，不另写红色字面值 |
 | 信息 | `--app-info` | 图表、运行中等中性信息；不跟随强调色，不用于主要操作 |
 | 查找高亮 | `--app-find-*` | 对话与代码查看器共用；亮暗主题各有一组，不跟随强调色 |
@@ -73,7 +73,7 @@
 主题规则：
 
 - 支持浅色、深色、跟随系统；强调色提供 neutral 默认项和 blue / purple / pink / red / orange / amber / green / teal / cyan 高饱和度预设，以带色块的下拉菜单选择。
-- 彩色强调色在浅色、深色主题下均使用白色主按钮文字、图标和开关圆点，由 `--app-primary-text` 统一提供；两套背景色预设分别维护，neutral 默认项保留黑白反色。
+- 彩色主按钮文字、图标和开关圆点均使用白色。实心底色按预设校准，悬停和按下分别适配浅色与深色表面。neutral 默认项保留黑白反色。
 - 用户选择的字体、强调色、侧栏背景与密度由宿主统一应用。Feature 不自行持久化第二套宿主主题。
 - 普通文字按钮、发送按钮、文字链接分别检查实际前景与背景；选用了 token 不等于已经满足对比度要求。
 - 操作菜单的 hover/键盘高亮使用与其他控件一致的中性填充，文字与图标保持自身语义色；输入框上方的命令、Skill、插件和 `@` 候选沿用不透明表面与中性选中态，防止下方正文透出。

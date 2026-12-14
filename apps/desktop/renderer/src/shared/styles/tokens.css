@@ -95,6 +95,9 @@
   --app-primary: var(--app-accent-light, #1b1b1b);
   --app-primary-hover: var(--app-accent-light-hover, #303030);
   --app-primary-text: #ffffff;
+  /* 实心控件单独配色，链接、焦点和浅色选区继续取主题强调色。 */
+  --app-primary-fill: var(--app-accent-fill, var(--app-primary));
+  --app-primary-fill-hover: var(--app-accent-fill-hover, var(--app-primary-hover));
   --app-accent-subtle: color-mix(in srgb, var(--app-primary) 6%, var(--app-surface));
   --app-accent-soft: color-mix(in srgb, var(--app-primary) 10%, var(--app-surface));
   --app-accent-border: color-mix(in srgb, var(--app-primary) 30%, var(--app-border));
@@ -243,9 +246,9 @@
   --chat-code-bg: var(--app-surface-subtle);
   --chat-scrollbar-thumb: #e4e4e5;
   --chat-scrollbar-thumb-hover: #585a5b;
-  --chat-send-bg: var(--app-primary);
-  --chat-send-bg-hover: var(--app-primary-hover);
-  --chat-send-bg-active: var(--app-accent-light-active, #000000);
+  --chat-send-bg: var(--app-primary-fill);
+  --chat-send-bg-hover: var(--app-primary-fill-hover);
+  --chat-send-bg-active: var(--app-accent-fill-active, #000000);
   /* Scoped built-in Feature views consume this small semantic palette instead
      of depending on a light-only fallback or the host's component classes. */
   --sd-color-text: var(--app-text);
@@ -388,7 +391,7 @@
   --chat-message-user-bg: #303030;
   --chat-scrollbar-thumb: #585a5b;
   --chat-scrollbar-thumb-hover: #8a8c8d;
-  --chat-send-bg-active: var(--app-accent-dark-active, #e2e2e2);
+  --chat-send-bg-active: var(--app-accent-fill-active, #e2e2e2);
 }
 
 :root[data-theme='light'][data-sidebar-background-style='plain'],
@@ -434,66 +437,79 @@
 /* 强调色预设由应用选择。两套颜色都可继承，局部主题只取对应的一套。 */
 :root:where([data-accent-color]:not([data-accent-color='neutral'])) {
   --app-accent-text: #ffffff;
+  /* 白字对比度至少 4.5:1，深色下还需与 #262626 表面保持 3:1。 */
+  --app-accent-fill-hover: light-dark(
+    color-mix(in srgb, var(--app-accent-fill) 92%, black),
+    color-mix(in srgb, var(--app-accent-fill) 97%, white)
+  );
+  --app-accent-fill-active: light-dark(
+    color-mix(in srgb, var(--app-accent-fill) 84%, black),
+    color-mix(in srgb, var(--app-accent-fill) 99%, black)
+  );
   --app-accent-light-hover: color-mix(in srgb, var(--app-accent-light) 92%, var(--app-accent-light-mix, #000000));
-  --app-accent-light-active: color-mix(in srgb, var(--app-accent-light) 84%, var(--app-accent-light-mix, #000000));
   --app-accent-light-focus: color-mix(in srgb, var(--app-accent-light) 24%, transparent);
   --app-accent-dark-hover: color-mix(in srgb, var(--app-accent-dark) 76%, #ffffff);
-  --app-accent-dark-active: color-mix(in srgb, var(--app-accent-dark) 52%, #ffffff);
   --app-accent-dark-focus: color-mix(in srgb, var(--app-accent-dark) 28%, transparent);
 }
 
 :root[data-accent-color='blue'] {
+  --app-accent-fill: #146ce8;
   --app-accent-light: #1677ff;
   --app-accent-dark: #60a5fa;
 }
 
 :root[data-accent-color='purple'] {
+  --app-accent-fill: #8d40ff;
   --app-accent-light: #8b3dff;
   --app-accent-dark: #c084fc;
   --app-accent-dark-hover: #d8b4fe;
-  --app-accent-dark-active: #e9d5ff;
   --app-accent-dark-focus: rgb(192 132 252 / 28%);
 }
 
 :root[data-accent-color='pink'] {
+  --app-accent-fill: #d62076;
   --app-accent-light: #ff268d;
   --app-accent-dark: #ff4d9d;
 }
 
 :root[data-accent-color='red'] {
+  --app-accent-fill: #d63228;
   --app-accent-light: #ff3b30;
   --app-accent-dark: #ff4d4f;
 }
 
 :root[data-accent-color='green'] {
+  --app-accent-fill: #008437;
   --app-accent-light: #00c853;
   --app-accent-light-mix: #ffffff;
   --app-accent-dark: var(--app-green);
   --app-accent-dark-hover: var(--app-green-hover);
-  --app-accent-dark-active: var(--app-green-active);
 }
 
 :root[data-accent-color='orange'] {
+  --app-accent-fill: #b55700;
   --app-accent-light: #ff7a00;
   --app-accent-light-mix: #ffffff;
   --app-accent-dark: var(--app-orange);
   --app-accent-dark-hover: var(--app-orange-hover);
-  --app-accent-dark-active: var(--app-orange-active);
 }
 
 :root[data-accent-color='amber'] {
+  --app-accent-fill: #946b00;
   --app-accent-light: #ffb800;
   --app-accent-light-mix: #ffffff;
   --app-accent-dark: #ffc400;
 }
 
 :root[data-accent-color='teal'] {
+  --app-accent-fill: #00816f;
   --app-accent-light: #00bea3;
   --app-accent-light-mix: #ffffff;
   --app-accent-dark: #00c2a8;
 }
 
 :root[data-accent-color='cyan'] {
+  --app-accent-fill: #0079a4;
   --app-accent-light: #00b5f5;
   --app-accent-light-mix: #ffffff;
   --app-accent-dark: #00b8e6;
