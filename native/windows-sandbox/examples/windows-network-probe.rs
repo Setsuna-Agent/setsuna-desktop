@@ -25,11 +25,68 @@ fn run(arguments: Vec<String>) -> io::Result<()> {
         [mode, target_url, timeout_ms] if mode == "proxy" => {
             probe_http_proxy(target_url, parse_timeout(timeout_ms)?)
         }
+        #[cfg(windows)]
+        [mode, account, blocked, proxy] if mode == "isolation" => probe_isolation(
+            account,
+            parse_u16(blocked, "blocked port")?,
+            parse_u16(proxy, "proxy port")?,
+        ),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: windows-network-probe tcp <host> <port> <timeout-ms> | proxy <http-url> <timeout-ms>",
+            "usage: windows-network-probe tcp <host> <port> <timeout-ms> | proxy <http-url> <timeout-ms> | isolation <offline|online> <blocked-port> <proxy-port>",
         )),
     }
+}
+
+#[cfg(windows)]
+fn probe_isolation(account: &str, blocked_port: u16, proxy_port: u16) -> io::Result<()> {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+    use windows_sys::Win32::Networking::WinSock::WSAEACCES;
+
+    fn expect_denied<T>(
+        result: io::Result<T>,
+        protocol: &str,
+        address: SocketAddr,
+    ) -> io::Result<()> {
+        match result {
+            Err(error) if error.raw_os_error() == Some(WSAEACCES) => Ok(()),
+            Err(error) => Err(io::Error::other(format!(
+                "{protocol} {address} failed without an access denial: {error}"
+            ))),
+            Ok(_) => Err(io::Error::other(format!(
+                "unexpected {protocol} access to {address}"
+            ))),
+        }
+    }
+
+    // Exercise the restricted shell's token, including a non-loopback address
+    // on a proxy port. DNS errors and unreachable endpoints must never pass.
+    let proxy = SocketAddr::from((Ipv4Addr::LOCALHOST, proxy_port));
+    let mut forbidden = vec![
+        (Ipv4Addr::LOCALHOST, blocked_port).into(),
+        (Ipv4Addr::new(127, 0, 0, 2), proxy_port).into(),
+        (Ipv4Addr::new(192, 0, 2, 1), proxy_port).into(),
+        (Ipv6Addr::LOCALHOST, proxy_port).into(),
+    ];
+    match account {
+        "offline" => forbidden.push(proxy),
+        "online" => {}
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "unknown sandbox account",
+            ))
+        }
+    }
+    for address in forbidden {
+        expect_denied(
+            TcpStream::connect_timeout(&address, Duration::from_secs(2)),
+            "TCP",
+            address,
+        )?;
+    }
+    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+    expect_denied(udp.send_to(b"test", proxy), "UDP", proxy)
 }
 
 fn parse_u16(value: &str, label: &str) -> io::Result<u16> {

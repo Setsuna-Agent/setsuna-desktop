@@ -92,11 +92,17 @@ pub fn install_elevated(owner_sid: &str) -> Result<CommandOutput, SandboxError> 
     }
     accounts::validate_sid_string(owner_sid)?;
     let store = state_store()?;
-    store.install(|| configure_installation(&store, owner_sid))?;
+    // Fail before invalidating credentials if the filtering engine is unavailable.
+    let engine = wfp::Engine::open()?;
+    store.install(|| configure_installation(&store, owner_sid, &engine))?;
     Ok(CommandOutput::success())
 }
 
-fn configure_installation(store: &StateStore, owner_sid: &str) -> Result<(), SandboxError> {
+fn configure_installation(
+    store: &StateStore,
+    owner_sid: &str,
+    engine: &wfp::Engine,
+) -> Result<(), SandboxError> {
     let provisioned = accounts::provision_accounts()?;
     visibility::hide_users(&[OFFLINE_USERNAME, ONLINE_USERNAME])?;
 
@@ -107,14 +113,15 @@ fn configure_installation(store: &StateStore, owner_sid: &str) -> Result<(), San
     acl::initialize_mutation_lock(&store.acl_lock_path())?;
     acl::protect_state_path(&store.acl_lock_path(), owner_sid, &provisioned.group_sid)?;
     acl::protect_state_path(&store.lifecycle_path(), owner_sid, &provisioned.group_sid)?;
-    firewall::install(
+    wfp::install(
+        engine,
+        owner_sid,
         &provisioned.offline_sid,
         &provisioned.online_sid,
         PROXY_PORT_START,
         PROXY_PORT_END,
     )?;
-    wfp::install(
-        owner_sid,
+    firewall::install(
         &provisioned.offline_sid,
         &provisioned.online_sid,
         PROXY_PORT_START,
@@ -294,6 +301,9 @@ pub fn internal_child(
             error,
         )
     })?;
+    // This is the first trusted process running as the actual sandbox account.
+    // Both doctor and normal commands must pass this check before shell startup.
+    wfp::probe_egress(request.network_access)?;
     let exit_code = process::spawn_restricted_shell(&request, capability_sid)?;
     Ok(CommandOutput::process_exit(exit_code))
 }

@@ -1,12 +1,11 @@
 use crate::protocol::{SandboxError, SandboxErrorCode};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use windows::core::{Interface, BSTR};
-use windows::Win32::Foundation::{S_OK, VARIANT_TRUE};
+use windows::Win32::Foundation::VARIANT_TRUE;
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule3, INetFwRules, NetFwPolicy2, NetFwRule, NET_FW_ACTION,
     NET_FW_ACTION_ALLOW, NET_FW_ACTION_BLOCK, NET_FW_IP_PROTOCOL_ANY, NET_FW_IP_PROTOCOL_TCP,
-    NET_FW_IP_PROTOCOL_UDP, NET_FW_MODIFY_STATE, NET_FW_MODIFY_STATE_OK, NET_FW_PROFILE2_ALL,
-    NET_FW_PROFILE2_DOMAIN, NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_OUT,
+    NET_FW_IP_PROTOCOL_UDP, NET_FW_PROFILE2_ALL, NET_FW_RULE_DIR_OUT,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
@@ -113,7 +112,9 @@ fn with_rules<T>(
                 format!("CoInitializeEx failed for Windows Firewall: {error:?}"),
             )
         })?;
-    let result = unsafe {
+    // These rules add protection on any enabled profile. WFP enforces the
+    // sandbox independently, including during profile switches.
+    let result = (|| unsafe {
         let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)
             .map_err(|error| {
                 SandboxError::new(
@@ -121,7 +122,6 @@ fn with_rules<T>(
                     format!("cannot open Windows Firewall policy: {error:?}"),
                 )
             })?;
-        ensure_local_policy_effective(&policy)?;
         let rules = policy.Rules().map_err(|error| {
             SandboxError::new(
                 SandboxErrorCode::SetupFailed,
@@ -129,53 +129,11 @@ fn with_rules<T>(
             )
         })?;
         operation(&rules)
-    };
+    })();
     unsafe {
         CoUninitialize();
     }
     result
-}
-
-fn ensure_local_policy_effective(policy: &INetFwPolicy2) -> Result<(), SandboxError> {
-    let mut state = NET_FW_MODIFY_STATE::default();
-    let result = unsafe {
-        (Interface::vtable(policy).LocalPolicyModifyState)(Interface::as_raw(policy), &mut state)
-    };
-    if result != S_OK || state != NET_FW_MODIFY_STATE_OK {
-        return Err(SandboxError::new(
-            SandboxErrorCode::SetupFailed,
-            format!(
-                "local Windows Firewall rules are overridden or ineffective: HRESULT={result:?}, state={state:?}"
-            ),
-        ));
-    }
-    // A long-running command can survive a network/profile transition. Every
-    // profile must therefore be enabled before the sandbox is considered ready.
-    for profile in [
-        NET_FW_PROFILE2_DOMAIN,
-        NET_FW_PROFILE2_PRIVATE,
-        NET_FW_PROFILE2_PUBLIC,
-    ] {
-        let enabled = unsafe { policy.get_FirewallEnabled(profile) }.map_err(|error| {
-            SandboxError::new(
-                SandboxErrorCode::SetupFailed,
-                format!(
-                    "cannot query Windows Firewall profile {:?}: {error:?}",
-                    profile
-                ),
-            )
-        })?;
-        if enabled != VARIANT_TRUE {
-            return Err(SandboxError::new(
-                SandboxErrorCode::SetupFailed,
-                format!(
-                    "Windows Firewall profile {:?} is disabled; sandbox cannot fail closed",
-                    profile
-                ),
-            ));
-        }
-    }
-    Ok(())
 }
 
 fn replace_rule(rules: &INetFwRules, spec: &RuleSpec<'_>) -> Result<(), SandboxError> {

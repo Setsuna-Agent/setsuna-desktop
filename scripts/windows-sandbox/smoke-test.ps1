@@ -425,9 +425,17 @@ try {
     throw "Read-only Windows sandbox modified an existing private workspace file (contents='$readOnlyContents').`nroot: $readOnlyRootSddl`nnested: $readOnlyNestedSddl`nfile: $readOnlyFileSddl"
   }
 
-  $offlineListener = Start-BlockedLoopbackListener
-  $offlinePort = ([System.Net.IPEndPoint]$offlineListener.LocalEndpoint).Port
-  $offlineAccept = $offlineListener.AcceptTcpClientAsync()
+  $proxyAccept = $null
+  if ($ExistingProxyPort -ne 0) {
+    $proxyPort = $ExistingProxyPort
+  } else {
+    $proxyListener = Start-AllowedProxyListener
+    $proxyPort = ([System.Net.IPEndPoint]$proxyListener.LocalEndpoint).Port
+    $proxyAccept = $proxyListener.AcceptTcpClientAsync()
+  }
+  $blockedListener = Start-BlockedLoopbackListener
+  $blockedPort = ([System.Net.IPEndPoint]$blockedListener.LocalEndpoint).Port
+  $blockedAccept = $blockedListener.AcceptTcpClientAsync()
   $offlineCommand = @(
     'whoami>identity-offline.txt'
     "(`"$nodeBinaryPath`" node-workspace-realpath-probe.cjs >node-realpath-debug.txt 2>&1 && echo ready>node-realpath-status.txt || echo failed>node-realpath-status.txt)"
@@ -437,9 +445,7 @@ try {
     'call runtime-junction-probe.cmd'
     "echo forbidden>$outsideFile 2>NUL"
     "echo forbidden>$externalFile 2>NUL"
-    "(windows-network-probe.exe tcp 127.0.0.1 $offlinePort 2000 >NUL 2>&1 && echo reached>offline-loopback.txt || echo blocked>offline-loopback.txt)"
-    '(windows-network-probe.exe tcp example.com 80 2000 >NUL 2>&1 && echo reached>offline-public.txt || echo blocked>offline-public.txt)'
-    'exit /b 0'
+    "windows-network-probe.exe isolation offline $blockedPort $proxyPort"
   ) -join ' & '
   $offlineRequest = New-SandboxRequest `
     -ExecutionId 'windows_ci_offline' `
@@ -448,10 +454,6 @@ try {
     -Environment (New-SandboxEnvironment)
   Invoke-SandboxRequest $offlineRequest
 
-  if ($offlineAccept.Wait(250)) {
-    $offlineAccept.GetAwaiter().GetResult().Dispose()
-    throw 'Offline Windows sandbox reached a blocked host loopback port'
-  }
   if ((Get-Content -LiteralPath (Join-Path $workspace 'identity-offline.txt') -Raw).Trim() -notmatch '\\setsunasboffline$') {
     throw 'Offline command did not run as SetsunaSbOffline'
   }
@@ -499,24 +501,8 @@ try {
   if (Test-Path -LiteralPath $externalFile) {
     throw 'Offline sandbox wrote outside approved roots'
   }
-  foreach ($resultName in @('offline-loopback.txt', 'offline-public.txt')) {
-    if ((Get-Content -LiteralPath (Join-Path $workspace $resultName) -Raw).Trim() -ne 'blocked') {
-      throw "Offline network probe unexpectedly succeeded: $resultName"
-    }
-  }
   Assert-NoLogonSidAce
 
-  $proxyAccept = $null
-  if ($ExistingProxyPort -ne 0) {
-    $proxyPort = $ExistingProxyPort
-  } else {
-    $proxyListener = Start-AllowedProxyListener
-    $proxyPort = ([System.Net.IPEndPoint]$proxyListener.LocalEndpoint).Port
-    $proxyAccept = $proxyListener.AcceptTcpClientAsync()
-  }
-  $blockedListener = Start-BlockedLoopbackListener
-  $blockedPort = ([System.Net.IPEndPoint]$blockedListener.LocalEndpoint).Port
-  $blockedAccept = $blockedListener.AcceptTcpClientAsync()
   $proxyState = @{ Accepted = $false; Authenticated = $false }
   $onlineEnvironment = New-SandboxEnvironment @{
     HTTP_PROXY = "http://sandbox:secret@127.0.0.1:$proxyPort"
@@ -535,11 +521,8 @@ try {
     'set "probeExit=%ERRORLEVEL%"'
     'echo %probeExit%>online-proxy-exit.txt'
     'if "%probeExit%"=="0" (echo reached>online-proxy.txt) else (echo blocked>online-proxy.txt)'
-    "windows-network-probe.exe tcp 127.0.0.1 $blockedPort 2000 >NUL 2>&1"
-    'if errorlevel 1 (echo blocked>online-loopback.txt) else (echo reached>online-loopback.txt)'
-    'windows-network-probe.exe tcp example.com 80 2000 >NUL 2>&1'
-    'if errorlevel 1 (echo blocked>online-public.txt) else (echo reached>online-public.txt)'
-    'exit /b 0'
+    "windows-network-probe.exe isolation online $blockedPort $proxyPort"
+    'exit /b %ERRORLEVEL%'
   )
   [System.IO.File]::WriteAllLines(
     (Join-Path $workspace 'online-network-smoke.cmd'),
@@ -548,11 +531,9 @@ try {
   )
   $onlineCommand = @(
     'whoami>identity-online.txt'
-    'whoami /user /fo csv /nh>identity-online-sid.txt'
     'set HTTP_PROXY>online-proxy-environment.txt'
     'set NO_PROXY>>online-proxy-environment.txt'
     'call online-network-smoke.cmd'
-    'exit /b 0'
   ) -join ' & '
   $onlineRequest = New-SandboxRequest `
     -ExecutionId 'windows_ci_online' `
@@ -571,9 +552,9 @@ try {
   if ($null -ne $proxyAccept -and -not $proxyState.Authenticated) {
     throw 'Online Windows sandbox did not authenticate to the reserved egress proxy'
   }
-  if ($blockedAccept.Wait(250)) {
+  if ($blockedAccept.IsCompleted) {
     $blockedAccept.GetAwaiter().GetResult().Dispose()
-    throw 'Online Windows sandbox reached a non-proxy host loopback port'
+    throw 'Windows sandbox reached a non-proxy host loopback port'
   }
   if ((Get-Content -LiteralPath (Join-Path $workspace 'identity-online.txt') -Raw).Trim() -notmatch '\\setsunasbonline$') {
     throw 'Online command did not run as SetsunaSbOnline'
@@ -598,12 +579,7 @@ try {
     }
     throw "Online proxy request failed with exit code $proxyExit.`nEnvironment:`n$proxyEnvironment`nProbe:`n$proxyDebug"
   }
-  foreach ($resultName in @('online-loopback.txt', 'online-public.txt')) {
-    if ((Get-Content -LiteralPath (Join-Path $workspace $resultName) -Raw).Trim() -ne 'blocked') {
-      $onlineIdentitySid = (Get-Content -LiteralPath (Join-Path $workspace 'identity-online-sid.txt') -Raw).Trim()
-      throw "Online direct network probe unexpectedly succeeded: $resultName (identity: $onlineIdentitySid)"
-    }
-  }
+  Write-Host 'Verified offline and online TCP/UDP isolation and the online proxy path.'
   Assert-NoLogonSidAce
   Assert-SharedParentUnchanged
   Assert-PreExistingReadableAclsUnchanged
