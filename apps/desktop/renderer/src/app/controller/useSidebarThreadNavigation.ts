@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 export function useSidebarThreadNavigation({
   currentThreadId,
@@ -9,7 +9,9 @@ export function useSidebarThreadNavigation({
   onOpenThread: (threadId: string) => Promise<unknown>;
   onError: (message: string) => void;
 }) {
-  const navigatingRef = useRef(false);
+  const navigatingRef = useRef<symbol | null>(null);
+  // A mouse selection can return to the same chat while an earlier read is still pending.
+  useLayoutEffect(() => { navigatingRef.current = null; }, [currentThreadId]);
   const navigate = useCallback(async (direction: -1 | 1) => {
     if (navigatingRef.current) return;
     // Closing groups remain mounted for their exit animation but are already inert.
@@ -21,14 +23,15 @@ export function useSidebarThreadNavigation({
     const threadId = threadIds[index + direction];
     if (!threadId) return;
 
-    // Reuse normal selection and serialize it so repeated keys cannot stack discard dialogs.
-    navigatingRef.current = true;
+    // Serialize discard dialogs, but allow the next key as soon as selection moves.
+    const request = Symbol();
+    navigatingRef.current = request;
     try {
       await onOpenThread(threadId);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     } finally {
-      navigatingRef.current = false;
+      if (navigatingRef.current === request) navigatingRef.current = null;
     }
   }, [currentThreadId, onError, onOpenThread]);
 

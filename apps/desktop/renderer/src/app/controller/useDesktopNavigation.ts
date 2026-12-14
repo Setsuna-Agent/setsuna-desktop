@@ -83,6 +83,12 @@ export function useDesktopNavigation({
   const [renamingThread, setRenamingThread] = useState<RuntimeThreadSummary | null>(null);
   const [renameThreadTitle, setRenameThreadTitle] = useState('');
   const navigationRequests = useLatestRequestGuard();
+  const [pendingChatThreadId, setPendingChatThreadId] = useState<string | null>(null);
+  const beginNavigation = useCallback(() => {
+    // Every destination (including a new draft or another view) supersedes the pending chat.
+    setPendingChatThreadId(null);
+    return navigationRequests.begin();
+  }, [navigationRequests]);
   const findSequence = useRef(0);
   const [findInChatRequest, setFindInChatRequest] = useState<ChatFindRequest>();
   const requestChatFind = useCallback((threadId: string, match?: ChatSearchMatch) => {
@@ -111,7 +117,7 @@ export function useDesktopNavigation({
   const changeView = useCallback(async (action: SetStateAction<MainView>) => {
     const nextView = typeof action === 'function' ? action(activeViewRef.current) : action;
     if (nextView === activeViewRef.current) return;
-    const isLatest = navigationRequests.begin();
+    const isLatest = beginNavigation();
     if (isFeatureConversationView(activeViewRef.current) && !isFeatureConversationView(nextView)) {
       const previous = chatBeforeFeatureView.current ?? { threadId: null, projectId: null };
       if (currentThreadId !== previous.threadId || currentProjectId !== previous.projectId) {
@@ -146,7 +152,7 @@ export function useDesktopNavigation({
     if (nextView === 'settings') viewBeforeSettings.current = activeViewRef.current;
     activeViewRef.current = nextView;
     setActiveView(nextView);
-  }, [canRememberChatSelection, client, confirmDiscardProjectFile, currentProjectId, currentThreadId, currentWorkspaceId, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
+  }, [canRememberChatSelection, client, confirmDiscardProjectFile, currentProjectId, currentThreadId, currentWorkspaceId, beginNavigation, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread]);
 
   const returnFromSettings = useCallback(() => changeView(viewBeforeSettings.current).catch(reportFailure), [changeView, reportFailure]);
 
@@ -174,7 +180,7 @@ export function useDesktopNavigation({
   }, [resolveNewChatDraftId, setNewThreadDraftId]);
 
   const startCurrentThread = useCallback(async () => {
-    const isLatest = navigationRequests.begin();
+    const isLatest = beginNavigation();
     if (!await confirmDiscardProjectFile() || !isLatest()) return;
     const currentProject = projects.find((project) => project.id === activeProjectId);
     // 快捷键在侧栏隐藏时也可新建对话，只从仍可用的项目里选择草稿归属。
@@ -193,10 +199,10 @@ export function useDesktopNavigation({
     } else {
       setSessionsCollapsed(false);
     }
-  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, projects, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread, threadsByProjectId]);
+  }, [activeProjectId, confirmDiscardProjectFile, currentWorkspaceId, expandProject, beginNavigation, projects, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread, threadsByProjectId]);
 
   const startGlobalThread = useCallback(async (prepareDraft?: () => string | null | void): Promise<boolean> => {
-    const isLatest = navigationRequests.begin();
+    const isLatest = beginNavigation();
     if (!await confirmDiscardProjectFile() || !isLatest()) return false;
     // Prepare the unsent destination before exposing it; persistence belongs to first send.
     selectDraft(null, prepareDraft);
@@ -208,11 +214,11 @@ export function useDesktopNavigation({
     setActiveProjectId(null);
     setCurrentThread(null);
     return true;
-  }, [confirmDiscardProjectFile, navigationRequests, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread]);
+  }, [confirmDiscardProjectFile, beginNavigation, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread]);
 
   const startProjectThread = useCallback(
     async (projectId: string, draft?: string | (() => string) | null) => {
-      const isLatest = navigationRequests.begin();
+      const isLatest = beginNavigation();
       if (!await confirmDiscardProjectFile() || !isLatest()) return false;
       selectDraft(projectId, draft);
       setActiveView('chat');
@@ -224,21 +230,33 @@ export function useDesktopNavigation({
       setCurrentThread(null);
       return true;
     },
-    [confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread],
+    [confirmDiscardProjectFile, currentWorkspaceId, expandProject, beginNavigation, resetProjectWorkspaceState, selectDraft, setActiveProjectId, setActiveView, setCurrentThread],
   );
 
   const selectThreadInView = useCallback(
     async (destination: string | (() => Promise<string>), view: MainView): Promise<boolean> => {
       // Feature callbacks may finish after their route has already unmounted.
       if (view !== 'chat' && view !== activeViewRef.current) return false;
+      // Keep the loading surface mounted across rapid selections.
       const isLatest = navigationRequests.begin();
-      if (!await confirmDiscardProjectFile() || !isLatest()) return false;
-      setThreadActionMenuId(null);
-      // Resolve lazy destinations inside the navigation guard: creating/opening an
-      // assistant chat must not steal focus after the user selects another thread.
-      const threadId = typeof destination === 'string' ? destination : await destination();
-      if (!isLatest()) return false;
-      const thread = await client.getThread(threadId);
+      let thread: RuntimeThread;
+      try {
+        if (!await confirmDiscardProjectFile() || !isLatest()) return false;
+        setThreadActionMenuId(null);
+        // Lazy assistant creation and the subsequent read share the same navigation guard.
+        const threadId = typeof destination === 'string' ? destination : await destination();
+        if (!isLatest()) return false;
+        if (view === 'chat' && activeViewRef.current === 'chat' && threadId !== currentThreadId) {
+          // Only the visible selection moves early. Drafts, SSE and history need a real snapshot.
+          setPendingChatThreadId(threadId);
+        }
+        thread = await client.getThread(threadId);
+      } catch (error) {
+        if (!isLatest()) return false;
+        throw error;
+      } finally {
+        if (isLatest()) setPendingChatThreadId(null);
+      }
       if (!isLatest()) return false;
       // Commit the route with its thread, so history never sees the old chat on
       // an intermediate page while the requested conversation is still loading.
@@ -254,23 +272,24 @@ export function useDesktopNavigation({
       setCurrentThread(thread);
       return true;
     },
-    [client, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId],
+    [client, confirmDiscardProjectFile, currentThreadId, currentWorkspaceId, expandProject, navigationRequests, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId],
   );
 
-  const selectSearchThread = useCallback(async (threadId: string, match?: ChatSearchMatch) => {
+  const selectChatThread = useCallback(async (threadId: string, match?: ChatSearchMatch) => {
     if (activeView === 'chat' && currentThread?.id === threadId) {
-      // A hit in the visible conversation supersedes any pending navigation without reloading the workspace.
-      navigationRequests.invalidate();
+      // Returning to the visible chat cancels a pending switch without reloading its workspace.
+      beginNavigation();
+      setThreadActionMenuId(null);
     } else if (!await selectThreadInView(threadId, 'chat')) return;
     if (match) requestChatFind(threadId, match);
-  }, [activeView, currentThread?.id, navigationRequests, requestChatFind, selectThreadInView]);
+  }, [activeView, currentThread?.id, beginNavigation, requestChatFind, selectThreadInView]);
 
   const selectThread = useCallback(async (threadId: string) => {
-    await selectThreadInView(threadId, 'chat').catch(reportFailure);
-  }, [reportFailure, selectThreadInView]);
+    await selectChatThread(threadId).catch(reportFailure);
+  }, [reportFailure, selectChatThread]);
 
   const forkThreadFromId = useCallback(async (threadId: string, input: ForkThreadInput) => {
-    const isLatest = navigationRequests.begin();
+    const isLatest = beginNavigation();
     if (!await confirmDiscardProjectFile() || !isLatest()) return;
     const forked = await client.forkThread(threadId, input);
     await reloadThreads();
@@ -282,7 +301,7 @@ export function useDesktopNavigation({
     setNewThreadDraftId?.(null);
     if (forked.projectId) expandProject(forked.projectId);
     setCurrentThread(forked);
-  }, [client, confirmDiscardProjectFile, currentWorkspaceId, expandProject, navigationRequests, reloadThreads, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId]);
+  }, [client, confirmDiscardProjectFile, currentWorkspaceId, expandProject, beginNavigation, reloadThreads, resetProjectWorkspaceState, setActiveProjectId, setActiveView, setCurrentThread, setNewThreadDraftId]);
 
   const forkThread = useCallback(async (input: ForkThreadInput) => {
     if (currentThread) await forkThreadFromId(currentThread.id, input);
@@ -291,13 +310,13 @@ export function useDesktopNavigation({
   const selectNewThreadProject = useCallback(async (projectId: string | null) => {
     if (currentThread || projectId === activeProjectId) return;
     if (projectId !== null && !projects.some((project) => project.id === projectId)) return;
-    const isLatest = navigationRequests.begin();
+    const isLatest = beginNavigation();
     if (!await confirmDiscardProjectFile() || !isLatest()) return;
     onNewThreadProjectChange?.(projectId);
     resetProjectWorkspaceState();
     setActiveProjectId(projectId);
     if (projectId) expandProject(projectId);
-  }, [activeProjectId, confirmDiscardProjectFile, currentThread, expandProject, navigationRequests, onNewThreadProjectChange, projects, resetProjectWorkspaceState, setActiveProjectId]);
+  }, [activeProjectId, confirmDiscardProjectFile, currentThread, expandProject, beginNavigation, onNewThreadProjectChange, projects, resetProjectWorkspaceState, setActiveProjectId]);
 
   const openRenameThread = useCallback((thread: RuntimeThreadSummary) => {
     setThreadActionMenuId(null);
@@ -329,7 +348,7 @@ export function useDesktopNavigation({
       // Deletion checks every window in main; do not discard this window's draft
       // early, since another window can still cancel or the request can fail.
       if (!deleting && currentThread?.id === thread.id && !await confirmDiscardProjectFile()) return;
-      const isLatest = navigationRequests.begin();
+      const isLatest = beginNavigation();
       setThreadActionMenuId(null);
       try {
         await persist();
@@ -360,7 +379,7 @@ export function useDesktopNavigation({
       }
       setCurrentThread(fallback);
     },
-    [client, confirmDiscardProjectFile, currentThread?.id, currentWorkspaceId, expandProject, navigationRequests, reloadThreads, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread],
+    [client, confirmDiscardProjectFile, currentThread?.id, currentWorkspaceId, expandProject, beginNavigation, reloadThreads, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread],
   );
 
   const archiveThread = useCallback(
@@ -433,7 +452,7 @@ export function useDesktopNavigation({
 
   const hideProjectFromNavigation = useCallback(
     async (project: WorkspaceProject, persist: () => Promise<void>) => {
-      const isLatest = navigationRequests.begin();
+      const isLatest = beginNavigation();
       if (!await confirmDiscardProjectFile() || !isLatest()) return false;
       await persist();
       const list = await client.listProjects();
@@ -471,7 +490,7 @@ export function useDesktopNavigation({
       resetProjectWorkspaceState();
       return true;
     },
-    [client, confirmDiscardProjectFile, currentThread?.projectId, expandProject, navigationRequests, reloadThreads, removeCollapsedProject, resetNewThreadWorkspacePanels, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread, setProjects, threadsByProjectId],
+    [client, confirmDiscardProjectFile, currentThread?.projectId, expandProject, beginNavigation, reloadThreads, removeCollapsedProject, resetNewThreadWorkspacePanels, resetProjectWorkspaceState, resetThreadWorkspacePanels, setActiveProjectId, setCurrentThread, setProjects, threadsByProjectId],
   );
 
   const archiveProject = useCallback(
@@ -516,7 +535,8 @@ export function useDesktopNavigation({
     saveRenameThread,
     saveProject,
     selectNewThreadProject,
-    selectSearchThread,
+    pendingChatThreadId,
+    selectSearchThread: selectChatThread,
     requestChatFind,
     consumeChatFind,
     findInChatRequest: currentThread?.id === findInChatRequest?.threadId ? findInChatRequest : undefined,

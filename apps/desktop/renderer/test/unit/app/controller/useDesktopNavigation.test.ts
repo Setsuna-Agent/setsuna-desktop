@@ -30,6 +30,7 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
   },
 ) {
   const getThread = vi.fn(async (id: string): Promise<RuntimeThread> => id === initialThread?.id ? initialThread : automationThread);
+  const onError = vi.fn();
   const confirmDiscardProjectFile = vi.fn(async () => true);
   const createThread = vi.fn(async (): Promise<RuntimeThread> => ({ ...automationThread, id: 'created', featureId: undefined }));
   const sendTurn = vi.fn(async () => ({ turnId: 'turn-1' }));
@@ -45,7 +46,7 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
     const terminalTurnIdsRef = useRef(new Set<string>());
     const navigation = useDesktopNavigation({
       activeView, setActiveView, activeProjectId, setActiveProjectId, currentThread, setCurrentThread, client,
-      ...sidebar, confirmDiscardProjectFile, setProjects: vi.fn(), onError: vi.fn(),
+      ...sidebar, confirmDiscardProjectFile, setProjects: vi.fn(), onError,
       onNewThreadProjectChange: composer.claimForProject,
       setNewThreadDraftId,
       reloadThreads, resetProjectWorkspaceState: vi.fn(),
@@ -65,7 +66,7 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
     });
     return { navigation, activeView, currentThread, activeProjectId, newThreadDraftId, composer, actions, starter, setCurrentThread };
   });
-  return { ...hook, getThread, createThread, sendTurn, reloadThreads, confirmDiscardProjectFile };
+  return { ...hook, getThread, createThread, sendTurn, reloadThreads, confirmDiscardProjectFile, onError };
 }
 
 it('starts a recent-mode chat in the last active project and keeps the previous project draft', async ({ onTestFinished }) => {
@@ -229,6 +230,44 @@ it.each(['loaded', 'failed'] as const)('commits the chat route only with its req
   expect(result.current.currentThread).toEqual(outcome === 'loaded' ? target : original);
 });
 
+it('moves the sidebar selection before loading and keeps drafts and failures with their owning chats', async () => {
+  const original = { ...automationThread, id: 'original', featureId: undefined };
+  const target = { ...original, id: 'target', projectId: 'project' };
+  const { result, getThread, onError } = setupAutomationNavigation(original);
+  act(() => result.current.composer.setDraft('unsent in original'));
+  let rejectSlow!: (error: Error) => void;
+  let finishTarget!: (thread: RuntimeThread) => void;
+  getThread
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectSlow = reject; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishTarget = resolve; }));
+  let slow!: Promise<void>;
+  let latest!: Promise<void>;
+  await act(async () => { slow = result.current.navigation.selectThread('slow'); });
+  expect(getThread).toHaveBeenCalledWith('slow');
+  expect(result.current.navigation.pendingChatThreadId).toBe('slow');
+  await act(async () => { latest = result.current.navigation.selectThread(target.id); });
+  expect(getThread).toHaveBeenLastCalledWith(target.id);
+  expect(result.current.navigation.pendingChatThreadId).toBe(target.id);
+  await act(async () => { rejectSlow(new Error('Failed to open slow chat')); await slow; });
+  expect(onError).not.toHaveBeenCalled();
+  expect(result.current.navigation.pendingChatThreadId).toBe(target.id);
+  expect(result.current.currentThread).toEqual(original);
+  expect(result.current.composer.draft).toBe('unsent in original');
+
+  await act(async () => { finishTarget(target); await latest; });
+  expect(result.current.navigation.pendingChatThreadId).toBeNull();
+  expect(result.current.currentThread).toEqual(target);
+  expect(result.current.activeProjectId).toBe(target.projectId);
+  expect(result.current.composer.draft).toBe('');
+  getThread.mockRejectedValueOnce(new Error('Unavailable'));
+  await act(() => result.current.navigation.selectThread(original.id));
+  expect(onError).toHaveBeenCalledExactlyOnceWith('Unavailable');
+  expect(result.current.navigation.pendingChatThreadId).toBeNull();
+  expect(result.current.currentThread).toEqual(target);
+  await act(() => result.current.navigation.selectThread(original.id));
+  expect(result.current.composer.draft).toBe('unsent in original');
+});
+
 it('lets a search hit in the current chat supersede a slow result without reloading the workspace', async () => {
   const visible = { ...automationThread, id: 'visible', featureId: undefined };
   const { result, getThread, confirmDiscardProjectFile } = setupAutomationNavigation(visible);
@@ -238,6 +277,7 @@ it('lets a search hit in the current chat supersede a slow result without reload
   await act(async () => { pending = result.current.navigation.selectSearchThread('slow', { query: 'old' }); });
   const match = { query: 'selected', messageId: 'target' };
   await act(() => result.current.navigation.selectSearchThread(visible.id, match));
+  expect(result.current.navigation.pendingChatThreadId).toBeNull();
   await act(async () => { finish({ ...visible, id: 'slow' }); await pending; });
   expect(getThread).toHaveBeenCalledExactlyOnceWith('slow');
   expect(confirmDiscardProjectFile).toHaveBeenCalledOnce();

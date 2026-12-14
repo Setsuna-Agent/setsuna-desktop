@@ -132,6 +132,8 @@ export function useRuntimeThreadState({
       const next = typeof action === 'function'
         ? action(currentThreadRef.current)
         : action;
+      // The first render of the destination must never expose the previous turn's stop action.
+      if (next?.id !== currentThreadRef.current?.id) setActiveTurnId(null);
       currentThreadRef.current = next;
       currentThreadLastSeqRef.current = next?.lastSeq ?? 0;
       currentThreadCommit.commitNow(next);
@@ -260,7 +262,6 @@ export function useRuntimeThreadState({
     lastThreadEventAtRef.current = null;
     lastThreadPollAtRef.current = null;
     terminalTurnIdsRef.current.clear();
-    setActiveTurnId(null);
   }, [currentThreadId]);
 
   const recoverThreadSnapshot = useThreadSnapshotRecovery(client, currentThreadId, (threadId, snapshot) => {

@@ -41,6 +41,24 @@ async function press(target: HTMLElement, code: string, overrides: KeyboardEvent
 }
 
 describe('sidebar conversation shortcuts', () => {
+  it('allows a new shortcut after returning to the original row while the previous read is still pending', async () => {
+    mountRows();
+    let finish!: () => void;
+    const onOpenThread = vi.fn<(id: string) => Promise<void>>()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue(undefined);
+    const view = renderHook((currentThreadId) => useSidebarThreadNavigation({
+      currentThreadId, onOpenThread, onError: vi.fn(),
+    }), { initialProps: 'b' });
+    act(() => view.result.current.goNext());
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith('c');
+    view.rerender('c');
+    view.rerender('b');
+    act(() => view.result.current.goPrevious());
+    expect(onOpenThread).toHaveBeenLastCalledWith('a');
+    await act(async () => { finish(); });
+  });
+
   it('serializes pending selection, stays on the current chat after cancellation or failure, and allows retry', async () => {
     mountRows();
     let finishSelection!: () => void;

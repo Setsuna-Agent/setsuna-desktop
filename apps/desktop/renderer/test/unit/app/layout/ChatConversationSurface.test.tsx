@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { chatScreenshotShortcutHandlers } from '../../../../src/app/controller/chatScreenshotShortcuts.js';
 import { useDesktopNavigation } from '../../../../src/app/controller/useDesktopNavigation.js';
+import { AppRouteSurface } from '../../../../src/app/layout/AppRouteSurface.js';
 import { ChatConversationSurface, type ChatConversationSurfaceModel } from '../../../../src/app/layout/ChatConversationSurface.js';
 import { ChatStarterWorkspace } from '../../../../src/features/chat/conversation/ChatStarterWorkspace.js';
 import { chatComposerTargetIdentity, useChatComposerSession } from '../../../../src/features/chat/hooks/useChatComposerSession.js';
@@ -54,6 +55,26 @@ it.each([false, true])('starts another conversation while its first send is crea
   await user.click(screen.getByRole('button', { name: 'Open first conversation' }));
   expect(await screen.findByText('你好')).toBeTruthy();
   expect(screen.queryByText('123')).toBeNull();
+});
+
+it('can submit an unfinished inline edit after a conversation switch is abandoned', async () => {
+  const user = userEvent.setup();
+  const edit = vi.fn();
+  const routeSlots: RendererOwnedSlotRenderer = {
+    ...slots, keyed: (_slot, _key, props) => (props as { renderDefault(): ReactNode }).renderDefault(),
+  };
+  const chat = (loadingChat: boolean) => <RendererPluginTestHost slots={routeSlots}>
+    <AppRouteSurface activeView="chat" loadingChat={loadingChat}
+      pluginProps={{ refreshRequests: {}, selectedViewKey: null, onBack: noop }}
+      renderDefault={() => <Harness floating={false} send={vi.fn()} edit={edit} />} />
+  </RendererPluginTestHost>;
+  const view = render(chat(false));
+  await user.click(screen.getByRole('button', { name: '编辑' }));
+  await user.paste(' with changes');
+  view.rerender(chat(true));
+  view.rerender(chat(false));
+  await act(async () => { fireEvent.keyDown(screen.getByRole('textbox', { name: '编辑' }), { key: 'Enter' }); });
+  expect(edit).toHaveBeenCalledExactlyOnceWith('last', expect.objectContaining({ content: 'Show the preview with changes' }));
 });
 
 it('keeps a dragged bubble closed and lets the next click resume and submit a new conversation draft', async () => {
@@ -240,7 +261,8 @@ function NewChatHarness({ client, floating: initialFloating }: { client: Desktop
   </>;
 }
 
-function Harness({ floating, send, runtimeClient = client, currentThread = thread, starterControls, composer }: {
+function Harness({ floating, send, edit = noop, runtimeClient = client, currentThread = thread, starterControls, composer }: {
+  edit?: ChatConversationSurfaceModel['onEditUserMessage'];
   floating: boolean; send: ChatConversationSurfaceModel['onSend']; runtimeClient?: DesktopRuntimeClient;
   currentThread?: RuntimeThread | null; starterControls?: ReactNode; composer?: ReturnType<typeof useChatComposerSession>;
 }) {
@@ -264,7 +286,7 @@ function Harness({ floating, send, runtimeClient = client, currentThread = threa
         starterLocationSelection: { value: 'local', worktrees: [], canCreateWorktree: false, disabled: false, onOpen: noop, onChange: noop },
         queuedTurnActions: { deleteQueuedTurnInput: vi.fn(), retrieveQueuedTurnInput: vi.fn(), reorderQueuedTurnInputs: vi.fn(), sendQueuedTurnInputNow: vi.fn() },
         onAccessModeChange: noop, onAnswerApproval: noop, onCancelActiveTurn: noop, onClearContext: noop, onCompactContext: noop,
-        onConversationOverviewRenderedChange: noop, onDeleteMessages: noop, onEditUserMessage: noop,
+        onConversationOverviewRenderedChange: noop, onDeleteMessages: noop, onEditUserMessage: edit,
         onOpenBrowser: noop, onOpenMarkdownWebLink: noop, onOpenModelSettings: noop, onOpenProjectFile: noop,
         onOpenSideChat: noop, onOpenWorkspaceDirectory: noop, onSearchProjectEntries: vi.fn(), onSelectModel: noop,
         onCapabilitySelectionRequestConsumed: noop, onStartThreadReview: vi.fn(),
