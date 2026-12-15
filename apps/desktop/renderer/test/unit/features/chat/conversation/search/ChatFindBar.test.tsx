@@ -76,7 +76,9 @@ describe('conversation find interactions', () => {
     render(<Harness client={client} thread={thread([message('3', 'recent')], { nextBefore: 2, total: 3 })} />);
     const input = screen.getByRole('textbox', { name: '搜索对话内容' });
     fireEvent.change(input, { target: { value: 'needle' } });
-    await waitFor(() => expect(client.listThreadMessages).toHaveBeenCalledExactlyOnceWith('thread-1', { before: 2, limit: 160 }));
+    await waitFor(() => expect(client.listThreadMessages).toHaveBeenCalledExactlyOnceWith('thread-1', {
+      before: 2, beforeMessageId: '3', limit: 160,
+    }));
     await act(async () => { resolvePage({ messages: [message('2', 'older needle')], nextBefore: 1, total: 3 }); });
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('第 1 项，共 1 项'));
     await waitFor(() => expect(client.listThreadMessages).toHaveBeenCalledTimes(2));

@@ -7,6 +7,8 @@ export type RuntimeThreadMessagePageInfo = {
 
 export type RuntimeMessagePageQuery = {
   before?: number;
+  /** Prefer the current position of this message if compaction shifted the numeric cursor. */
+  beforeMessageId?: string;
   /** Target record count; transcript pages keep prompts together up to a hard cap of 200 records. */
   limit?: number;
 };

@@ -41,7 +41,7 @@ export function threadTranscriptPage(
   query: RuntimeMessagePageQuery,
 ): RuntimeMessagePage {
   const total = messages.length;
-  const before = normalizedMessageBefore(query.before, total);
+  const before = messagePageCursor(messages, query);
   const targetStart = Math.max(0, before - normalizedMessageLimit(query.limit));
   const seenTurns = new Set<string>();
   let firstPromptSeen = false;
@@ -72,12 +72,19 @@ export function threadMessagePage(
 ): RuntimeMessagePage {
   // The cache includes the committed event tail that has not reached the checkpoint yet.
   const total = messages.length;
-  const { before, start } = threadMessagePageBounds(total, query);
+  const { before, start } = threadMessagePageBounds(total, query, messagePageCursor(messages, query));
   return { messages: structuredClone(messages.slice(start, before)), nextBefore: start > 0 ? start : null, total };
 }
 
-export function threadMessagePageBounds(total: number, query: RuntimeMessagePageQuery) {
-  const before = normalizedMessageBefore(query.before, total);
+function messagePageCursor(messages: RuntimeMessage[], query: RuntimeMessagePageQuery): number {
+  const before = normalizedMessageBefore(query.before, messages.length);
+  if (!query.beforeMessageId || messages[before]?.id === query.beforeMessageId) return before;
+  const index = messages.findIndex((message) => message.id === query.beforeMessageId);
+  return index < 0 ? before : index;
+}
+
+export function threadMessagePageBounds(total: number, query: RuntimeMessagePageQuery, anchor?: number) {
+  const before = anchor ?? normalizedMessageBefore(query.before, total);
   return { before, start: Math.max(0, before - normalizedMessageLimit(query.limit)) };
 }
 

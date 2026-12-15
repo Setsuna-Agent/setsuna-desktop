@@ -54,7 +54,7 @@ it('loads earlier pages as the reader scrolls up and keeps the latest reading po
     scrollUpTo(viewport, 80);
     scrollUpTo(viewport, 25);
   });
-  expect(load).toHaveBeenCalledExactlyOnceWith(thread.id, { before: 2, limit: 160 });
+  expect(load).toHaveBeenCalledExactlyOnceWith(thread.id, { before: 2, beforeMessageId: thread.messages[0].id, limit: 160 });
 
   await act(async () => { page.resolve({ messages: [message('old', 'earlier question')], nextBefore: 1, total: 4 }); });
   expect(screen.getByText('earlier question')).toBeTruthy();
@@ -62,7 +62,7 @@ it('loads earlier pages as the reader scrolls up and keeps the latest reading po
   expect(load).toHaveBeenCalledOnce();
 
   scrollUpTo(viewport);
-  expect(load).toHaveBeenLastCalledWith(thread.id, { before: 1, limit: 160 });
+  expect(load).toHaveBeenLastCalledWith(thread.id, { before: 1, beforeMessageId: 'old', limit: 160 });
   fireEvent.click(screen.getByRole('button', { name: '滚动到底部' }));
   await act(async () => { oldest.resolve({ messages: [message('oldest', 'first question')], nextBefore: null, total: 4 }); });
   expect(screen.getByText('first question')).toBeTruthy();
@@ -135,7 +135,7 @@ it('keeps a cached message in place when the loading row disappears below it', a
 
   await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(120));
   scrollUpTo(viewport, 80);
-  expect(page.load).toHaveBeenCalledExactlyOnceWith(thread.id, { before: 1, limit: 160 });
+  expect(page.load).toHaveBeenCalledExactlyOnceWith(thread.id, { before: 1, beforeMessageId: thread.messages[0].id, limit: 160 });
   const readingMessage = screen.getByText('history 0 needle').closest<HTMLElement>('[data-message-id]')!;
   vi.spyOn(readingMessage, 'getBoundingClientRect').mockImplementation(() => {
     const precedingMessages = Array.from(viewport.querySelectorAll('[data-message-id]')).indexOf(readingMessage);
