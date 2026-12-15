@@ -222,6 +222,7 @@ export class ToolOrchestrator {
       const startPreview = effective.rejectionReason
         ? null
         : await this.options.toolHost.previewToolCall?.(runToolCall.name, runArguments, stepContext).catch(() => null);
+      throwIfAborted(stepContext.signal);
       startResultPreview = startPreview?.resultPreview;
       expectedPreviewIntegrityToken = startPreview?.integrityToken;
       startedAtMs = this.options.clock.now().getTime();
@@ -235,7 +236,7 @@ export class ToolOrchestrator {
         ? null
         : (await this.options.toolHost.toolRuntimeProfile?.(runToolCall.name, stepContext) ?? null);
       const approval = runOptions.checkApproval === false
-        ? { decision: 'approve' as const, sandboxBypass: false, fileAccessGrant: undefined }
+        ? { decision: 'approve' as const, requiresApproval: false, sandboxBypass: false, fileAccessGrant: undefined }
         : await this.approvals.approveToolCall(
             runToolCall,
             runArguments,
@@ -254,6 +255,10 @@ export class ToolOrchestrator {
       }
 
       throwIfAborted(stepContext.signal);
+      // A file access grant can precede the first permitted read. Otherwise
+      // an empty or failed preview must never turn into a write while waiting.
+      const grantingAccess = approval.fileAccessGrant && (runToolCall.name !== 'apply_patch' || startPreview?.fileAccessBase);
+      const bindFilePreview = FILE_MUTATION_TOOL_NAMES.has(runToolCall.name) && !grantingAccess;
       const sandboxWorkspaceWrite = this.sandboxWorkspaceWriteForRun(stepContext, mergeSandboxWorkspaceWrite(additionalSandboxPermissions?.sandboxWorkspaceWrite, approval.fileAccessGrant));
       const networkAccessApprovedForSession = this.options.approvalStore?.hasAny(networkRetryApprovalKeys(runToolCall, runArguments, stepContext), stepContext.turnId) ?? false;
       const fullAccess = approvalPolicy === 'full' && stepContext.permissionProfile === 'danger-full-access';
@@ -280,7 +285,9 @@ export class ToolOrchestrator {
             : {}),
         },
         toolCallId: runToolCall.id,
-        expectedPreviewIntegrityToken,
+        expectedPreviewIntegrityToken: expectedPreviewIntegrityToken ?? (bindFilePreview ? null : undefined),
+        automaticFileBase: approval.requiresApproval ? undefined : startPreview?.fileBase,
+        fileAccessBase: approval.fileAccessGrant ? startPreview?.fileAccessBase : undefined,
         onToolOutputDelta: (delta) => {
           if (!acceptingOutputDeltas) return;
           const publish = this.options.events.publishToolOutputDelta(runToolCall, delta).catch(() => undefined);

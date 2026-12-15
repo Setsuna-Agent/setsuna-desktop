@@ -60,8 +60,12 @@ export type ToolExecutionContext = {
   sandbox?: ToolSandboxAttempt;
   signal?: AbortSignal;
   onToolOutputDelta?(delta: ToolOutputDelta): void;
-  /** Opaque snapshot binding produced by previewToolCall and verified by the host before mutation. */
-  expectedPreviewIntegrityToken?: string;
+  /** An opaque snapshot binds execution. Null means a file preview produced no applicable change. */
+  expectedPreviewIntegrityToken?: string | null;
+  /** Only auto-authorized local edits may reconcile a changed preview. */
+  automaticFileBase?: ReadonlyMap<string, string | null>;
+  /** Versions already accessible before a patch requested extra paths. */
+  fileAccessBase?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -123,6 +127,9 @@ export type ToolExecutionPreview = {
   argumentsPreview?: string;
   resultPreview?: string;
   integrityToken?: string;
+  /** Ephemeral, host-only base. Never included in resultPreview or stored events. */
+  fileBase?: ReadonlyMap<string, string | null>;
+  fileAccessBase?: ReadonlyMap<string, string>;
 };
 
 export type ToolExternalContext = {

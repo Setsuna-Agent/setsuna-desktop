@@ -78,7 +78,7 @@ export type WorkspaceProjectStore = {
     options?: WorkspaceFileReadOptions,
   ): Promise<WorkspaceFileRead>;
   readImage(projectId: WorkspaceProjectTarget, relativePath: string): Promise<WorkspaceImageRead>;
-  writeFile(projectId: WorkspaceProjectTarget, relativePath: string, content: string): Promise<WorkspaceFileWrite>;
+  writeFile(projectId: WorkspaceProjectTarget, relativePath: string, content: string, expectedRevision?: string): Promise<WorkspaceFileWrite>;
   writeBinaryFile(projectId: WorkspaceProjectTarget, relativePath: string, content: Uint8Array): Promise<WorkspaceFileWrite>;
   deleteFile(projectId: WorkspaceProjectTarget, relativePath: string): Promise<void>;
   applyFileChanges(projectId: WorkspaceProjectTarget, changes: WorkspaceFileChange[], action: WorkspaceFileChangeAction, persist?: () => Promise<void>): Promise<void>;

@@ -42,7 +42,6 @@ type PcToolState = Omit<ReturnType<typeof pcTools.createLocalToolState>, 'sandbo
   sandboxWorkspaceWrite: RuntimeSandboxWorkspaceWrite;
   shellEnvironment?: Record<string, string>;
   shellToolchain?: ShellToolchain;
-  expectedMutationIntegrityToken?: string;
 };
 
 type ProjectToolState = {
@@ -267,11 +266,13 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const projectState = await this.projectStateFor(context);
     const toolState = this.toolStateForContext(projectState, context);
     assertLocalFileMutationPolicy(normalized.name, normalized.args, toolState);
-    const preview = await previewForTool(normalized.name, normalized.args, toolState);
+    const preview = FILE_MUTATION_TOOL_NAMES.has(normalized.name)
+      ? await pcTools.previewFileMutation(normalized.name, normalized.args, toolState)
+      : null;
     return {
       argumentsPreview: previewArguments(normalized.args),
-      ...(preview ? { resultPreview: previewPayload(preview) } : {}),
-      ...(preview && stringArg(recordInput(preview).integrityToken) ? { integrityToken: stringArg(recordInput(preview).integrityToken) } : {}),
+      ...(preview?.diff ? { resultPreview: previewPayload(preview) } : {}),
+      ...(preview ? { integrityToken: preview.integrityToken, fileBase: preview.fileBase, fileAccessBase: preview.fileAccessBase } : {}),
     };
   }
 
@@ -291,7 +292,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const partialArgs = normalizePartialToolArgs(normalizedName, parsePartialArguments(normalizedName, rawArguments));
     if (!partialArgs) return null;
     assertLocalFileMutationPolicy(normalizedName, partialArgs, toolState);
-    const preview = partialArgs.preview ?? await previewForTool(normalizedName, partialArgs, toolState);
+    const preview = partialArgs.preview ?? await pcTools.previewFileMutation(normalizedName, partialArgs, toolState, true);
     return {
       argumentsPreview: previewArguments(partialArgs),
       ...(preview ? { resultPreview: previewPayload(preview) } : {}),
@@ -383,15 +384,9 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       toolState.osSandbox = true;
       toolState.sandboxWorkspaceWrite = { ...toolState.sandboxWorkspaceWrite, writableRoots: [], networkAccess: false };
     }
-    const preview = await previewForTool(normalized.name, normalized.args, toolState);
-    const previewIntegrityToken = stringArg(recordInput(preview).integrityToken);
-    if (context.expectedPreviewIntegrityToken && previewIntegrityToken !== context.expectedPreviewIntegrityToken) {
-      throw new ToolExecutionError('Files changed after the approved preview. Review the updated diff and approve again.', {
-        failureKind: 'preview_changed',
-        failureStage: 'preflight',
-      });
-    }
-    toolState.expectedMutationIntegrityToken = context.expectedPreviewIntegrityToken || previewIntegrityToken;
+    toolState.expectedMutationIntegrityToken = context.expectedPreviewIntegrityToken;
+    toolState.automaticFileBase = context.automaticFileBase;
+    toolState.fileAccessBase = context.fileAccessBase;
     const result = await pcTools.executeLocalTool(normalized.name, normalized.args, toolState, {
       interfaceLanguage: context.interfaceLanguage,
       signal: context.signal,
@@ -411,9 +406,10 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(result) : result;
     if (!result?.ok) {
       if (stringArg(result.failure_kind) === 'cancelled') {
-        const cancellation = context.signal?.reason instanceof Error
-          ? context.signal.reason
-          : new Error(typeof context.signal?.reason === 'string' ? context.signal.reason : 'Tool execution cancelled.');
+        const reason = context.signal?.reason;
+        if (reason instanceof Error && reason.name === 'AbortError') throw reason;
+        const cancellation = new Error(reason instanceof Error ? reason.message
+          : typeof reason === 'string' ? reason : 'Tool execution cancelled.');
         cancellation.name = 'AbortError';
         throw cancellation;
       }
@@ -428,7 +424,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
 
     return {
       content: stringArg(result.content || result.display),
-      preview: result.diff ? previewPayload(result) : preview ? previewPayload(preview) : undefined,
+      preview: result.diff ? previewPayload(result) : undefined,
       data,
     };
   }
@@ -514,8 +510,8 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       turnFileStates: new Map(),
       lastUsedAt: Date.now(),
     };
-    await this.refreshPolicyAmendments(created);
     this.projectStates.set(root, created);
+    await this.refreshPolicyAmendments(created);
     await this.evictProjectStates(root);
     return created;
   }
@@ -537,6 +533,8 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     return {
       ...projectState.toolState,
       reads: turnFileState.reads,
+      signal: context.signal,
+      threadId: context.threadId,
       samplingStepId: context.samplingStepId,
       environmentId: context.environment?.id ?? projectState.toolState.environmentId,
       permissionProfile: context.readOnly ? 'read-only' : context.permissionProfile ?? 'workspace-write',
@@ -697,15 +695,6 @@ function normalizeDirectToolArgs(name: string, args: Record<string, unknown>): R
 
 function normalizePartialToolArgs(name: string, args: Record<string, unknown> | null): Record<string, unknown> | null {
   return args ? normalizeDirectToolArgs(name, args) : null;
-}
-
-async function previewForTool(name: string, args: Record<string, unknown>, state: PcToolState): Promise<unknown> {
-  if (name === 'apply_patch') return pcTools.previewApplyPatchDiff(args, state);
-  if (name === 'write_file') return pcTools.previewWriteFileDiff(args, state);
-  if (name === 'append_file') return pcTools.previewAppendFileDiff(args, state);
-  if (name === 'delete_file') return pcTools.previewDeleteFileDiff(args, state);
-  if (name === 'edit' || name === 'edit_file') return pcTools.previewEditFileDiff(args, state);
-  return null;
 }
 
 function parsePartialArguments(name: string, rawArguments: string): Record<string, unknown> | null {

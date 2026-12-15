@@ -252,6 +252,7 @@ export function applyPatchHunks(
   content: unknown,
   chunks: ReadonlyArray<ApplyPatchUpdateChunk>,
   label: string,
+  strict = false,
 ): ApplyPatchHunksResult {
   const original = String(content || '');
   if (!chunks.length) return { ok: true, content: original };
@@ -265,7 +266,7 @@ export function applyPatchHunks(
   let cursor = 0;
   for (const [chunkIndex, chunk] of chunks.entries()) {
     if (chunk.changeContext !== null) {
-      const contextIndex = seekSequence(lines, [chunk.changeContext], cursor, false);
+      const contextIndex = seekSequence(lines, [chunk.changeContext], cursor, false, strict);
       if (contextIndex === null) {
         return { ok: false, error: patchMatchFailure(lines, [chunk.changeContext], cursor, false, label, chunkIndex) };
       }
@@ -279,7 +280,7 @@ export function applyPatchHunks(
       continue;
     }
 
-    const start = seekSequence(lines, chunk.oldLines, cursor, chunk.isEndOfFile);
+    const start = seekSequence(lines, chunk.oldLines, cursor, chunk.isEndOfFile, strict);
     if (start === null) {
       return {
         ok: false,
@@ -354,6 +355,7 @@ function seekSequence(
   pattern: readonly string[],
   start: number,
   endOfFile: boolean,
+  strict = false,
 ): number | null {
   if (!pattern.length) return Math.min(start, lines.length);
   if (pattern.length > lines.length) return null;
@@ -364,6 +366,17 @@ function seekSequence(
     ? [[lastStart, lastStart]]
     : [[searchStart, lastStart]];
 
+  if (strict) {
+    let match: number | null = null;
+    for (const [from, to] of ranges) {
+      for (let index = from; index <= to; index += 1) {
+        if (!pattern.every((expected, offset) => lines[index + offset] === expected)) continue;
+        if (match !== null) return null;
+        match = index;
+      }
+    }
+    return match;
+  }
   const matchers: Array<(value: string) => string> = [
     (value) => value,
     (value) => value.trimEnd(),

@@ -384,6 +384,8 @@ export type WorkspaceFileChangePatch = {
   insert: string;
   /** Text removed by undo, needed to reapply. Absent in older undo-only records. */
   removed?: string;
+  /** A targeted edit with unique whole-line ranges, safe to relocate on unrelated edits. */
+  linewise?: boolean;
   /** Permission bits captured before deletion / when a move creates its destination. */
   beforeMode?: number;
   afterMode?: number;

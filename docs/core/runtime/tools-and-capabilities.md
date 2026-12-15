@@ -181,7 +181,8 @@ QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画�
 | `*-definitions.ts` / `*-arguments.ts` | Schema 与参数 normalize |
 | `*-paths.ts` / `*-secure-read.ts` | Workspace 路径与读取 |
 | `*-file-observation.ts` | 实际读取记录与整文件覆盖校验 |
-| `*-files.ts` | List/read/write/edit/append/delete |
+| `*-files.ts` | 文件查找与读取 |
+| `*-file-mutations.ts` | 解析目标、预览、冲突判断与实际写入 |
 | `*-file-transaction.ts` | Staging、backup、rename、rollback |
 | `*-patch.ts` / `*-diff.ts` | Apply patch 与 diff |
 | `*-shell-policy.ts` | Shell risk/allow policy |
@@ -190,7 +191,16 @@ QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画�
 | `*-prompt.ts` | Tool system instructions |
 | `*-constants.ts` / `*-utils.ts` | 共享边界 |
 
-文件写入：
+### 并发修改同一文件
+
+同一个 runtime 内，文件工具、编辑器保存和聊天卡片的撤销/重做共用[按实际路径排队的协调器](../../../packages/desktop-runtime/src/adapters/workspace/workspace-file-coordinator.ts)。多文件操作一次确定所有目标，包含移动目的地，按固定顺序获取队列。不同文件可并行。预览完成后释放队列，等待模型和审批时不占用文件。执行时重新校验目标，在队列内读取当前内容、计算差异、提交或回滚。排队中取消的操作不得落盘。
+
+- 自动执行的 `edit` 和仅更新已有文本的 `apply_patch` 会核对已读原文、预览和磁盘版本。版本变化后，只有原区块仍能精确且唯一定位，并且重新计算得到相同的修改时才写入。已完整实现的同一修改返回未写入，不重复生成撤销记录。`append_file` 以最新内容为起点。
+- 整文件覆盖、新建、删除和移动保留严格预览校验。需要审批的写入始终绑定审批时的预览，变化后返回 `preview_changed`。一批操作中任一目标冲突，整批不写入。
+- `FILE_EDIT_CONFLICT` 向模型返回冲突路径、原因、来源、是否已应用及恢复动作。仅当最近一次写入的内容哈希匹配时才标记对话来源，不返回另一个对话的标识或内容。模型需要重新读取相关原文，或根据新预览重新请求审批。
+- Shell 和外部程序不受进程内队列控制。Shell 返回时检查本轮最近读取的少量文件，发现变化就提示模型重新读取。写入时仍会校验磁盘快照，事务无法阻止外部进程在系统调用之间改写文件。
+
+### 文件写入规则
 
 - 现有文件的定向修改优先使用 `edit`。同一文件可通过 `edits: [{ old_string, new_string }]` 一次提交多处替换；所有条目在同一份原文中唯一定位，重叠或任一匹配失败时整批拒绝，全部通过后再由现有文件事务写入。新增、删除、移动组合或更适合补丁表达的修改使用 `apply_patch`，不因涉及多个文件而强制改用补丁。
 - `edit` 仅在匹配时统一 LF/CRLF/CR，替换内容沿用原文件首个换行符的风格，未修改区域与 BOM 原样保留；不忽略缩进、尾部空白或归一化代码字符。旧的顶层 `old_string` / `new_string`（含 `old_text` / `new_text` 别名和 `replace_all`）仍可执行，但不能与 `edits` 混用。参数缺失不能隐式变成删除；流式参数未完整到达前只暴露目标路径，不生成差异预览。

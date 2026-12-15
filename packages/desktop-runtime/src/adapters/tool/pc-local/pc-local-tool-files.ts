@@ -1,11 +1,10 @@
-/** Workspace file discovery, reading, mutation, and preview calculation. */
+/** Workspace file discovery and validated reads. */
 
 import type {
   RuntimePermissionProfile,
   RuntimeSandboxWorkspaceWrite,
 } from '@setsuna-desktop/contracts';
-import { existsSync } from 'node:fs';
-import { lstat, readdir, readlink, stat, type FileHandle } from 'node:fs/promises';
+import { readdir, stat, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   WorkspaceSearchEngine,
@@ -16,7 +15,6 @@ import { estimateUtf8Tokens, TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS } from '../../../
 import {
   buildFileMentionIndex,
   findFileMentionSuggestions,
-  invalidateFileMentionIndex,
   type FileMentionEntry,
 } from '../file-mentions.js';
 import {
@@ -28,38 +26,27 @@ import {
   MAX_SEARCH_RESULTS,
   MAX_TEXT_BYTES,
 } from './pc-local-tool-constants.js';
-import {
-  buildDeletedFileDiff,
-  buildFileDiff,
-  formatFileMutationReceipt,
-  patchDiffFromDiffs,
-  type FileDiff,
-  type LocalToolDiff,
-} from './pc-local-tool-diff.js';
-import { overwriteObservationError, priorReadGuard, rememberRead, type FileReadCacheState } from './pc-local-tool-file-observation.js';
+import { withWorkspaceFiles, workspaceFileKey } from '../../workspace/workspace-file-coordinator.js';
+import { observationKey, rememberMissingRead, rememberRead, type FileReadCacheState } from './pc-local-tool-file-observation.js';
+import type { FileMutationState } from './pc-local-tool-file-transaction.js';
 export { rememberRead } from './pc-local-tool-file-observation.js';
-import {
-  commitFileChanges,
-  mutationIntegrityToken,
-  type FileMutationState,
-  type LocalFileChange,
-} from './pc-local-tool-file-transaction.js';
-import {
-  applyPatchHunks,
-  parseApplyPatch,
-} from './pc-local-tool-patch.js';
-import { applyTextEdits, parseTextEditRequest } from './pc-local-tool-edit.js';
+export {
+  appendLocalFile,
+  applyLocalPatch,
+  deleteLocalFile,
+  editLocalFile,
+  writeLocalFile,
+} from './pc-local-tool-file-mutations.js';
 import {
   deniedSandboxRuleForPath,
   formatAccessiblePath,
   formatPath,
   normalizePermissionProfile,
   resolveReadablePath,
-  resolveWritablePath,
   workspaceRelativePath,
 } from './pc-local-tool-paths.js';
 import { pathWithinRoot } from '../../../security/workspace-path-policy.js';
-import { openValidatedReadableFile, readValidatedFileBytes, readValidatedFileText } from './pc-local-tool-secure-read.js';
+import { openValidatedReadableFile } from './pc-local-tool-secure-read.js';
 import {
   boundedInteger,
   errorResult,
@@ -78,56 +65,12 @@ export type FileReadRange = {
 export type PcLocalFileState = FileMutationState & FileReadCacheState & {
   root: string;
   environmentId?: string;
+  automaticFileBase?: ReadonlyMap<string, string | null>;
+  fileAccessBase?: ReadonlyMap<string, string>;
   permissionProfile?: RuntimePermissionProfile;
   sandboxWorkspaceWrite?: RuntimeSandboxWorkspaceWrite;
   directToolReadableRoots?: readonly string[];
   workspaceSearchEngine?: WorkspaceSearchEngine;
-};
-
-type FileCalculationFailure = {
-  ok: false;
-  error: string;
-};
-
-type FileMutationCalculation = {
-  ok: true;
-  filePath: string;
-  existed: boolean;
-  previousContent: string;
-  nextContent: string;
-  diff: FileDiff;
-};
-
-type FileDeleteCalculation = {
-  ok: true;
-  filePath: string;
-  previousContent: string | Buffer;
-  previousMode: number;
-  symbolicLink: boolean;
-  diff: FileDiff;
-};
-
-type ApplyPatchCalculation = {
-  ok: true;
-  changes: LocalFileChange[];
-  diffs: FileDiff[];
-  diff: LocalToolDiff | null;
-};
-
-type CalculatedMutationForIntegrity = {
-  ok: boolean;
-  changes?: LocalFileChange[];
-  filePath?: string;
-  existed?: boolean;
-  previousContent?: string | Buffer;
-  previousMode?: number;
-  nextContent?: string;
-  symbolicLink?: boolean;
-  diff?: LocalToolDiff | null;
-};
-
-type PriorReadOptions = {
-  enforcePriorRead?: boolean;
 };
 
 export async function listDirectory(args: ToolArguments, state: PcLocalFileState) {
@@ -232,7 +175,14 @@ export async function searchText(
 
 export async function readLocalFile(args: ToolArguments, state: PcLocalFileState) {
   const filePath = resolveReadablePath(args?.file_path, state);
-  const opened = await openValidatedReadableFile(filePath, state);
+  return withWorkspaceFiles([filePath], () => readLockedFile(filePath, args, state), state.signal);
+}
+
+async function readLockedFile(filePath: string, args: ToolArguments, state: PcLocalFileState) {
+  const opened = await openValidatedReadableFile(filePath, state).catch((error: unknown) => {
+    if (isNodeErrorCode(error, 'ENOENT')) rememberMissingRead(state, filePath);
+    throw error;
+  });
   try {
     const info = opened.info;
     if (!info.isFile()) return errorResult(`Path is not a file: ${formatAccessiblePath(filePath, state)}`);
@@ -255,7 +205,10 @@ export async function readLocalFile(args: ToolArguments, state: PcLocalFileState
     // can still be clipped before sampling, so it cannot authorize an overwrite.
     const complete = !range && body.length <= MAX_TEXT_BYTES
       && estimateUtf8Tokens(content) <= TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS;
-    rememberRead(state, filePath, info, complete ? body : undefined);
+    const key = workspaceFileKey(filePath);
+    const prior = observationKey(state, key, true);
+    if (prior !== key) state.reads.delete(prior);
+    rememberRead(state, key, info, complete ? body : undefined);
     return okResult(content, `read ${formatAccessiblePath(filePath, state)}`);
   } finally {
     await opened.handle.close().catch(() => undefined);
@@ -335,450 +288,6 @@ async function streamFileRange(handle: FileHandle, range: FileReadRange) {
   };
 }
 
-export async function applyLocalPatch(args: ToolArguments, state: PcLocalFileState) {
-  const result = await calculateApplyPatch(args, state);
-  if (!result.ok) return errorResult(result.error);
-
-  await commitFileChanges(result.changes, state);
-  for (const change of result.changes) {
-    state.reads.delete(change.filePath);
-    invalidateFileMentionIndex(change.filePath);
-  }
-
-  return okResult(
-    `Successfully applied patch to ${result.changes.length} file${result.changes.length === 1 ? '' : 's'}.\n${formatFileMutationReceipt(result.diffs)}`,
-    result.changes.length === 1
-      ? `patched ${result.diffs[0].path}`
-      : `patched ${result.changes.length} files`,
-    result.diff ? { diff: result.diff } : {},
-  );
-}
-
-export async function writeLocalFile(args: ToolArguments, state: PcLocalFileState) {
-  const result = await calculateWriteFile(args, state);
-  if (!result.ok) return errorResult(result.error);
-  if (result.existed) {
-    const error = overwriteObservationError(state, result.filePath, result.previousContent);
-    if (error) return errorResult(error);
-  }
-
-  await commitFileChanges([{
-    action: 'write',
-    filePath: result.filePath,
-    existed: result.existed,
-    previousContent: result.previousContent,
-    nextContent: result.nextContent,
-  }], state);
-  invalidateFileMentionIndex(result.filePath);
-  state.reads.delete(result.filePath);
-
-  return okResult(
-    (result.existed
-      ? `Successfully overwrote file: ${formatPath(result.filePath, state.root)}.`
-      : `Successfully created and wrote to new file: ${formatPath(result.filePath, state.root)}.`)
-      + `\n${formatFileMutationReceipt([result.diff])}`,
-    `${result.existed ? 'wrote' : 'created'} ${formatPath(result.filePath, state.root)}`,
-    result.diff.additions || result.diff.deletions ? { diff: result.diff } : {},
-  );
-}
-
-export async function calculateWriteFile(
-  args: ToolArguments,
-  state: PcLocalFileState,
-): Promise<FileMutationCalculation | FileCalculationFailure> {
-  const filePath = resolveWritablePath(args?.file_path, state);
-  const content = String(args?.content ?? '');
-  let existed = false;
-  let existingStats = null;
-  let previousContent = '';
-
-  try {
-    existingStats = await stat(filePath);
-    existed = true;
-    if (!existingStats.isFile()) {
-      return { ok: false, error: `Path is not a writable file: ${formatPath(filePath, state.root)}` };
-    }
-  } catch (error) {
-    if (!isNodeErrorCode(error, 'ENOENT')) throw error;
-  }
-
-  if (existed) {
-    previousContent = await readValidatedFileText(filePath, state);
-  }
-
-  const diff = buildFileDiff({
-    filePath,
-    root: state.root,
-    existed,
-    previousContent,
-    nextContent: content,
-  });
-  return { ok: true, filePath, existed, previousContent, nextContent: content, diff };
-}
-
-export async function calculateApplyPatch(
-  args: ToolArguments,
-  state: PcLocalFileState,
-): Promise<ApplyPatchCalculation | FileCalculationFailure> {
-  const operations = parseApplyPatch(String(args?.patch || ''));
-  if (!operations.ok) return operations;
-  const requestedEnvironmentId = String(args?.environment_id ?? args?.environmentId ?? '').trim();
-  const patchEnvironmentId = operations.environmentId || '';
-  const activeEnvironmentId = String(state.environmentId || '').trim();
-  const environmentId = requestedEnvironmentId || patchEnvironmentId;
-  if (requestedEnvironmentId && patchEnvironmentId && requestedEnvironmentId !== patchEnvironmentId) {
-    return { ok: false, error: `apply_patch environment_id mismatch: argument ${requestedEnvironmentId} does not match patch preamble ${patchEnvironmentId}.` };
-  }
-  if (environmentId && activeEnvironmentId && environmentId !== activeEnvironmentId) {
-    return { ok: false, error: `apply_patch environment_id ${environmentId} does not match active environment ${activeEnvironmentId}.` };
-  }
-  if (environmentId && !activeEnvironmentId) {
-    return { ok: false, error: `apply_patch environment_id ${environmentId} cannot be used without an active environment.` };
-  }
-  const patchRoot = args?.workdir ? path.resolve(state.root || process.cwd(), String(args.workdir)) : state.root;
-
-  const changes: LocalFileChange[] = [];
-  const touched = new Set<string>();
-  for (const operation of operations.operations) {
-    const filePath = operation.type === 'delete'
-      ? resolveWritablePath(operation.path, state, patchRoot, true)
-      : resolveWritablePath(operation.path, state, patchRoot);
-    if (touched.has(filePath)) return { ok: false, error: `同一个补丁中重复修改了文件：${formatPath(filePath, state.root)}` };
-    touched.add(filePath);
-
-    if (operation.type === 'add') {
-      if (existsSync(filePath)) return { ok: false, error: `文件已存在，无法新增：${formatPath(filePath, state.root)}` };
-      changes.push({
-        action: 'write',
-        filePath,
-        existed: false,
-        previousContent: '',
-        nextContent: operation.content,
-      });
-      continue;
-    }
-
-    const moveToPath = operation.moveTo ? resolveWritablePath(operation.moveTo, state, patchRoot) : null;
-    if (moveToPath) {
-      if (touched.has(moveToPath)) return { ok: false, error: `同一个补丁中重复修改了文件：${formatPath(moveToPath, state.root)}` };
-      touched.add(moveToPath);
-      if (existsSync(moveToPath)) return { ok: false, error: `目标文件已存在，无法移动到：${formatPath(moveToPath, state.root)}` };
-    }
-    const info = await lstat(filePath).catch((error: unknown) => {
-      if (isNodeErrorCode(error, 'ENOENT')) return null;
-      throw error;
-    });
-    if (!info) return { ok: false, error: `找不到文件，无法${operation.type === 'delete' ? '删除' : '修改'}：${formatPath(filePath, state.root)}` };
-    if (!info.isFile() && !(operation.type === 'delete' && info.isSymbolicLink())) {
-      return { ok: false, error: `Path is not a file: ${formatPath(filePath, state.root)}` };
-    }
-
-    const previousContent = info.isSymbolicLink()
-      ? `[symbolic link -> ${await readlink(filePath)}]`
-      : operation.type === 'delete'
-        ? await readValidatedFileBytes(filePath, state)
-        : await readValidatedFileText(filePath, state);
-    const previousMode = info.mode & 0o777;
-    if (operation.type === 'delete') {
-      changes.push({
-        action: 'delete',
-        filePath,
-        existed: true,
-        previousContent,
-        nextContent: '',
-        symbolicLink: info.isSymbolicLink(),
-        previousMode,
-      });
-      continue;
-    }
-
-    const update = applyPatchHunks(String(previousContent), operation.chunks, formatPath(filePath, state.root));
-    if (!update.ok) return update;
-    if (!moveToPath && update.content === previousContent) return { ok: false, error: `补丁没有改变文件：${formatPath(filePath, state.root)}` };
-    if (moveToPath) {
-      changes.push({
-        action: 'delete',
-        filePath,
-        existed: true,
-        previousContent,
-        nextContent: '',
-        previousMode,
-      });
-      changes.push({
-        action: 'write',
-        filePath: moveToPath,
-        existed: false,
-        previousContent: '',
-        nextContent: update.content,
-        nextMode: previousMode,
-      });
-      continue;
-    }
-    changes.push({
-      action: 'write',
-      filePath,
-      existed: true,
-      previousContent,
-      nextContent: update.content,
-      previousMode,
-    });
-  }
-
-  if (!changes.length) return { ok: false, error: '补丁中没有可应用的文件变更。' };
-
-  const diffs = changes.map((change) =>
-    change.action === 'delete'
-      ? buildDeletedFileDiff({
-          filePath: change.filePath,
-          root: state.root,
-          previousContent: change.previousContent,
-          beforeMode: change.previousMode,
-          symbolicLink: change.symbolicLink,
-        })
-      : buildFileDiff({
-          filePath: change.filePath,
-          root: state.root,
-          existed: change.existed,
-          previousContent: change.previousContent,
-          nextContent: change.nextContent,
-          beforeMode: change.previousMode,
-          afterMode: change.nextMode ?? change.previousMode,
-        })
-  );
-  return {
-    ok: true,
-    changes,
-    diffs,
-    diff: patchDiffFromDiffs(diffs),
-  };
-}
-
-export async function appendLocalFile(args: ToolArguments, state: PcLocalFileState) {
-  const result = await calculateAppendFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return errorResult(result.error);
-
-  await commitFileChanges([{
-    action: 'write',
-    filePath: result.filePath,
-    existed: result.existed,
-    previousContent: result.previousContent,
-    nextContent: result.nextContent,
-  }], state);
-  invalidateFileMentionIndex(result.filePath);
-  state.reads.delete(result.filePath);
-
-  return okResult(
-    (result.existed
-      ? `Successfully appended to file: ${formatPath(result.filePath, state.root)}.`
-      : `Successfully created and wrote to new file: ${formatPath(result.filePath, state.root)}.`)
-      + `\n${formatFileMutationReceipt([result.diff])}`,
-    `${result.existed ? 'appended' : 'created'} ${formatPath(result.filePath, state.root)}`,
-    result.diff.additions || result.diff.deletions ? { diff: result.diff } : {},
-  );
-}
-
-export async function deleteLocalFile(args: ToolArguments, state: PcLocalFileState) {
-  const result = await calculateDeleteFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return errorResult(result.error);
-
-  await commitFileChanges([{
-    action: 'delete',
-    filePath: result.filePath,
-    existed: true,
-    previousContent: result.previousContent,
-    nextContent: '',
-    symbolicLink: result.symbolicLink,
-    previousMode: result.previousMode,
-  }], state);
-  invalidateFileMentionIndex(result.filePath);
-  state.reads.delete(result.filePath);
-
-  return okResult(
-    `Successfully deleted file: ${formatPath(result.filePath, state.root)}.\n${formatFileMutationReceipt([result.diff])}`,
-    `deleted ${formatPath(result.filePath, state.root)}`,
-    { diff: result.diff },
-  );
-}
-
-export async function editLocalFile(args: ToolArguments, state: PcLocalFileState) {
-  const result = await calculateEditFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return errorResult(result.error);
-
-  await commitFileChanges([{
-    action: 'write',
-    filePath: result.filePath,
-    existed: result.existed,
-    previousContent: result.previousContent,
-    nextContent: result.nextContent,
-  }], state);
-  invalidateFileMentionIndex(result.filePath);
-  state.reads.delete(result.filePath);
-
-  return okResult(
-    (result.existed
-      ? `Successfully edited file: ${formatPath(result.filePath, state.root)}.`
-      : `Successfully created file: ${formatPath(result.filePath, state.root)}.`)
-      + `\n${formatFileMutationReceipt([result.diff])}`,
-    `${result.existed ? 'edited' : 'created'} ${formatPath(result.filePath, state.root)}`,
-    result.diff.additions || result.diff.deletions ? { diff: result.diff } : {},
-  );
-}
-
-export async function calculateEditFile(
-  args: ToolArguments,
-  state: PcLocalFileState,
-  options: PriorReadOptions = {},
-): Promise<FileMutationCalculation | FileCalculationFailure> {
-  const filePath = resolveWritablePath(args?.file_path, state);
-  const parsed = parseTextEditRequest(args);
-  if (!parsed.ok) return parsed;
-  const { request } = parsed;
-  let existed = false;
-  let existingStats = null;
-  let previousContent = '';
-
-  try {
-    existingStats = await stat(filePath);
-    existed = true;
-    if (!existingStats.isFile()) {
-      return { ok: false, error: `Path is not a writable file: ${formatPath(filePath, state.root)}` };
-    }
-  } catch (error) {
-    if (!isNodeErrorCode(error, 'ENOENT')) throw error;
-  }
-
-  if (!existed) {
-    if (!request.allowCreate || request.edits[0].old_string !== '') {
-      return { ok: false, error: `找不到文件，无法编辑：${formatPath(filePath, state.root)}` };
-    }
-    const newString = request.edits[0].new_string;
-    const diff = buildFileDiff({
-      filePath,
-      root: state.root,
-      existed,
-      previousContent: '',
-      nextContent: newString,
-    });
-    return { ok: true, filePath, existed, previousContent: '', nextContent: newString, diff };
-  }
-
-  if (options.enforcePriorRead) {
-    const guard = await priorReadGuard(state, filePath, existingStats!, '编辑');
-    if (guard) return { ok: false, error: guard.display };
-  }
-
-  previousContent = await readValidatedFileText(filePath, state);
-  const applied = applyTextEdits(previousContent, request, formatPath(filePath, state.root));
-  if (!applied.ok) return applied;
-  const nextContent = applied.content;
-  const diff = buildFileDiff({
-    filePath,
-    root: state.root,
-    existed,
-    previousContent,
-    nextContent,
-  });
-  return { ok: true, filePath, existed, previousContent, nextContent, diff };
-}
-
-export async function calculateAppendFile(
-  args: ToolArguments,
-  state: PcLocalFileState,
-  options: PriorReadOptions = {},
-): Promise<FileMutationCalculation | FileCalculationFailure> {
-  const filePath = resolveWritablePath(args?.file_path, state);
-  const content = String(args?.content ?? '');
-  let existed = false;
-  let existingStats = null;
-  let previousContent = '';
-
-  try {
-    existingStats = await stat(filePath);
-    existed = true;
-    if (!existingStats.isFile()) {
-      return { ok: false, error: `Path is not a writable file: ${formatPath(filePath, state.root)}` };
-    }
-  } catch (error) {
-    if (!isNodeErrorCode(error, 'ENOENT')) throw error;
-  }
-
-  if (existed) {
-    if (options.enforcePriorRead) {
-      const guard = await priorReadGuard(state, filePath, existingStats!, '追加');
-      if (guard) return { ok: false, error: guard.display };
-    }
-    previousContent = await readValidatedFileText(filePath, state);
-  }
-
-  const nextContent = `${previousContent}${content}`;
-  const diff = buildFileDiff({
-    filePath,
-    root: state.root,
-    existed,
-    previousContent,
-    nextContent,
-  });
-  return { ok: true, filePath, existed, previousContent, nextContent, diff };
-}
-
-export async function integrityTokenForCalculatedMutation(
-  result: CalculatedMutationForIntegrity,
-  state: FileMutationState,
-): Promise<string> {
-  if (!result?.ok) return '';
-  if (Array.isArray(result.changes)) return mutationIntegrityToken(result.changes, state?.root);
-  if (!result.filePath) return '';
-  return mutationIntegrityToken([{
-    action: result.diff?.action === 'Deleted' ? 'delete' : 'write',
-    filePath: result.filePath,
-    existed: result.existed ?? true,
-    previousContent: result.previousContent ?? '',
-    nextContent: result.nextContent ?? '',
-    symbolicLink: result.symbolicLink,
-    previousMode: result.previousMode,
-  }], state?.root);
-}
-
-export async function calculateDeleteFile(
-  args: ToolArguments,
-  state: PcLocalFileState,
-  options: PriorReadOptions = {},
-): Promise<FileDeleteCalculation | FileCalculationFailure> {
-  const filePath = resolveWritablePath(args?.file_path, state, state.root, true);
-  let existingStats = null;
-
-  try {
-    existingStats = await lstat(filePath);
-  } catch (error) {
-    if (isNodeErrorCode(error, 'ENOENT')) {
-      return { ok: false, error: `找不到文件，无法删除：${formatPath(filePath, state.root)}` };
-    }
-    /* node:coverage ignore next */
-    throw error;
-  }
-
-  if (!existingStats.isFile() && !existingStats.isSymbolicLink()) {
-    return { ok: false, error: `Path is not a deletable file: ${formatPath(filePath, state.root)}` };
-  }
-  if (options.enforcePriorRead) {
-    const guard = await priorReadGuard(state, filePath, existingStats, '删除');
-    if (guard) return { ok: false, error: guard.display };
-  }
-
-  const previousContent = existingStats.isSymbolicLink()
-    ? `[symbolic link -> ${await readlink(filePath)}]`
-    : await readValidatedFileBytes(filePath, state);
-  const previousMode = existingStats.mode & 0o777;
-  const diff = buildDeletedFileDiff({
-    filePath,
-    root: state.root,
-    previousContent,
-    symbolicLink: existingStats.isSymbolicLink(),
-    beforeMode: previousMode,
-  });
-  return { ok: true, filePath, diff, previousContent, previousMode, symbolicLink: existingStats.isSymbolicLink() };
-}
-
 function filterFilesByScope(
   index: FileMentionEntry[],
   scopePath: string,
@@ -817,8 +326,4 @@ function formatSearchMatch(match: WorkspaceTextSearchMatch): string {
     lines.push(`${match.path}-${match.lineNumber + index + 1}-${line}`);
   });
   return lines.join('\n');
-}
-
-export function isEditToolName(name: string): boolean {
-  return name === 'edit' || name === 'edit_file';
 }

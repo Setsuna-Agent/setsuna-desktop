@@ -128,12 +128,10 @@ describe('saveRuntimeWorkspaceFile', () => {
     truncated: false,
   };
 
-  it('writes and returns the refreshed file when its revision still matches', async () => {
+  it('returns the revision committed by this save when its base still matches', async () => {
     const refreshed = { ...currentFile, content: 'export const value = 2;\n', revision: 'revision_2' };
     const workspaceProjects = {
-      readFile: vi.fn()
-        .mockResolvedValueOnce(currentFile)
-        .mockResolvedValueOnce(refreshed),
+      readFile: vi.fn(async () => currentFile),
       writeFile: vi.fn(async () => ({
         projectId: currentFile.projectId,
         path: currentFile.path,
@@ -148,16 +146,12 @@ describe('saveRuntimeWorkspaceFile', () => {
       currentFile.projectId,
       currentFile.path,
       { content: refreshed.content, expectedRevision: currentFile.revision! },
-    )).resolves.toBe(refreshed);
+    )).resolves.toMatchObject({ content: refreshed.content, revision: refreshed.revision, truncated: false });
     expect(workspaceProjects.writeFile).toHaveBeenCalledWith(
       currentFile.projectId,
       currentFile.path,
       refreshed.content,
-    );
-    expect(workspaceProjects.readFile).toHaveBeenLastCalledWith(
-      currentFile.projectId,
-      currentFile.path,
-      { maxTextBytes: WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES },
+      currentFile.revision,
     );
   });
 
@@ -184,13 +178,12 @@ describe('saveRuntimeWorkspaceFile', () => {
     };
     const refreshed = { ...largePreview, content: 'complete edited file\n', truncated: false };
     const workspaceProjects = {
-      readFile: vi.fn()
-        .mockResolvedValueOnce(largePreview)
-        .mockResolvedValueOnce(refreshed),
+      readFile: vi.fn(async () => largePreview),
       writeFile: vi.fn(async () => ({
         projectId: currentFile.projectId,
         path: currentFile.path,
         size: refreshed.content.length,
+        revision: refreshed.revision,
         created: false,
       })),
     };
@@ -200,11 +193,12 @@ describe('saveRuntimeWorkspaceFile', () => {
       currentFile.projectId,
       currentFile.path,
       { content: refreshed.content, expectedRevision: currentFile.revision! },
-    )).resolves.toBe(refreshed);
+    )).resolves.toMatchObject({ content: refreshed.content, revision: refreshed.revision, truncated: false });
     expect(workspaceProjects.writeFile).toHaveBeenCalledWith(
       currentFile.projectId,
       currentFile.path,
       refreshed.content,
+      currentFile.revision,
     );
   });
 

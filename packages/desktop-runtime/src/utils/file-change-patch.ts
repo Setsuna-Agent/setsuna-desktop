@@ -1,12 +1,13 @@
 import type { WorkspaceFileChangeAction, WorkspaceFileChangePatch } from '@setsuna-desktop/contracts';
 import { createHash } from 'node:crypto';
+import { mergeFileChange } from './file-change-merge.js';
 
-export function fileContentHash(content: string): string {
-  return createHash('sha256').update(content, 'utf8').digest('hex');
+export function fileContentHash(content: string | Buffer): string {
+  return createHash('sha256').update(content).digest('hex');
 }
 
 /** Keep raw text, including line endings and EOF, independently of the folded display diff. */
-export function createFileChangePatch(before: string | null, after: string | null): WorkspaceFileChangePatch {
+export function createFileChangePatch(before: string | null, after: string | null, targeted = false): WorkspaceFileChangePatch {
   const previous = before ?? '';
   const next = after ?? '';
   let start = 0;
@@ -17,7 +18,28 @@ export function createFileChangePatch(before: string | null, after: string | nul
     previousEnd -= 1;
     nextEnd -= 1;
   }
+  // Retain one neighboring line on each side for relocation. Keep exact hashes
+  // for creation, deletion, whole-file writes and older records.
+  let linewise = false;
+  if (targeted && before !== null && after !== null && previous !== next) {
+    const first = start ? previous.lastIndexOf('\n', start - 1) + 1 : 0;
+    const lineStart = first > 1 ? previous.lastIndexOf('\n', first - 2) + 1 : 0;
+    const last = previous.indexOf('\n', previousEnd);
+    const end = last < 0 ? -1 : previous.indexOf('\n', last + 1);
+    const extra = (end < 0 ? previous.length : end + 1) - previousEnd;
+    const oldBlock = previous.slice(lineStart, previousEnd + extra);
+    const newBlock = next.slice(lineStart, nextEnd + extra);
+    if (oldBlock.length + newBlock.length <= 128 * 1024
+      && mergeFileChange(oldBlock, newBlock, previous) === next
+      && mergeFileChange(newBlock, oldBlock, next) === previous) {
+      start = lineStart;
+      previousEnd += extra;
+      nextEnd += extra;
+      linewise = true;
+    }
+  }
   return {
+    ...(linewise ? { linewise } : {}),
     beforeHash: before === null ? null : fileContentHash(before),
     afterHash: after === null ? null : fileContentHash(after),
     start,
@@ -50,6 +72,13 @@ export function applyFileChangePatch(
   const expectedHash = undo ? patch.afterHash : patch.beforeHash;
   const resultHash = undo ? patch.beforeHash : patch.afterHash;
   if ((current === null ? null : fileContentHash(current)) !== expectedHash) {
+    if (patch.linewise === true && current !== null && expectedHash && resultHash
+      && typeof patch.removed === 'string' && patch.removed.length === patch.deleteCount) {
+      const result = undo
+        ? mergeFileChange(patch.removed, patch.insert, current)
+        : mergeFileChange(patch.insert, patch.removed, current);
+      if (result !== null) return result;
+    }
     throw new Error('File changed after this operation.');
   }
   if (!undo && (typeof patch.removed !== 'string' || patch.removed.length !== patch.deleteCount)) {

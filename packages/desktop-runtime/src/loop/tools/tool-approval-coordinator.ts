@@ -55,6 +55,7 @@ export type ToolApprovalCoordinatorEvents =
   & ToolApprovalLifecycleEvents;
 
 type ToolApprovalResult = {
+  requiresApproval: boolean;
   decision: RuntimeApprovalDecision;
   sandboxBypass: boolean;
   fileAccessGrant?: RuntimeSandboxWorkspaceWrite;
@@ -124,6 +125,7 @@ export class ToolApprovalCoordinator {
       }
       return {
         decision,
+        requiresApproval: requirement.action === 'ask',
         sandboxBypass: decision !== 'reject' && requirement.action === 'ask' && requirement.retryKind === 'sandbox_bypass',
         ...(fileAccessGrant ? { fileAccessGrant } : {}),
       };
