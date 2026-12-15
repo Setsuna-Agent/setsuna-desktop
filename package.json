@@ -67,6 +67,7 @@
     "electron-chrome-web-store": "0.13.0",
     "node-pty": "^1.1.0",
     "proxy-chain": "3.0.0",
+    "@napi-rs/canvas": "1.2.1",
     "sharp": "0.35.5",
     "undici": "7.30.2"
   },
@@ -246,6 +247,7 @@
       "**/node_modules/node-pty/prebuilds/**/*",
       "**/node_modules/@esbuild/**/*",
       "**/node_modules/@rollup/**/*",
+      "**/node_modules/@napi-rs/canvas*/**/*",
       "**/node_modules/sharp/**/*",
       "**/node_modules/@img/**/*"
     ],

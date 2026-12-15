@@ -7,7 +7,7 @@ export type ToolProgramRuntime = {
     toolCatalog?: Array<{ name: string; description: string }>;
     signal: AbortSignal;
     /** Worker-owned count of successful results delivered before this call was submitted. */
-    callTool(name: string, input: unknown, observationStep: number): Promise<unknown>;
+    callTool(name: string, input: unknown, observationStep: number, png?: Uint8Array): Promise<unknown>;
   }): Promise<string>;
   releaseThread?(threadId: string): void;
   shutdown?(): void;

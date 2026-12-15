@@ -73,8 +73,29 @@ describe('isolated tool programs', () => {
     const input = { runtime, toolNames: [], signal: new AbortController().signal,
       canRunInParallel: async () => false, callTool: async () => { throw new Error('must not execute'); } };
     await runToolProgram({ ...input, arguments: { code: 'globalThis.saved = 42;' } });
-    expect(await runToolProgram({ ...input, arguments: { code: 'print(typeof saved);' } })).toBe('undefined');
+    expect(await runToolProgram({ ...input, arguments: { code: 'print(typeof saved, typeof createCanvas);' } })).toBe('undefined undefined');
     await expect(runToolProgram({ ...input, arguments: { code: 'await tools.unavailable({});' } })).rejects.toThrow();
+  });
+
+  it('rejects invalid canvas sizes, external sources and filenames before any import', async () => {
+    const runtime = new QuickJsToolProgramRuntime();
+    let calls = 0;
+    const result = await runToolProgram({
+      runtime, toolNames: ['design_asset'], signal: new AbortController().signal,
+      canRunInParallel: async () => false,
+      callTool: async () => { calls++; throw new Error('Unexpected import'); },
+      arguments: { code: `
+        const c = createCanvas(16, 16), ctx = c.getContext('2d');
+        for (const fn of [
+          () => createCanvas(4096, 4096), () => ctx.getImageData(0, 0, 1, 1000000),
+          () => ctx.drawImage('file:///local.png', 0, 0), () => c.toImageAsset('../image.png')
+        ]) {
+          try { await fn(); text('allowed'); } catch { text('rejected'); }
+        }
+      ` },
+    });
+    expect(result.split('\n')).toEqual(Array(4).fill('rejected'));
+    expect(calls).toBe(0);
   });
 
   it('locates a syntax error in the submitted source before any tool call executes', async () => {

@@ -253,12 +253,12 @@ export class RuntimeToolCallExecutor {
           toolCatalog: programTools.map(tool => ({ name: tool.name, description: tool.description })),
           toolNames: programTools.map(tool => tool.name),
           canRunInParallel: (name, args) => toolRouter.canRunInParallel({ id: '', name, arguments: JSON.stringify(args) }, args),
-          callTool: async (name, args, signal, observationStep) => {
+          callTool: async (name, args, signal, observationStep, png) => {
             const nested = { id: this.options.ids.id('tool_call'), name, arguments: JSON.stringify(args) };
             const capture: { content?: string } = {};
             this.nestedCalls.set(nested.id, capture);
             try {
-              const message = await this.runSingleToolCall(nested, { ...context, signal,
+              const message = await this.runSingleToolCall(nested, { ...context, signal, programImage: png ? () => png : undefined,
                 samplingStepId: observationStep === 0 ? context.samplingStepId : `${toolCall.id}:${observationStep}` }, toolRouter, runtimeConfig, effects);
               // A successful save remains an effect even if later program code fails.
               effects.memorySavedByTool ||= this.options.memoryControl().isSuccessfulRememberMessage(message);

@@ -2,6 +2,8 @@ import type { ModelRequest, ModelStreamEvent } from '@setsuna-desktop/contracts'
 import { describe, expect, it, vi } from 'vitest';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
+import { DesignToolHost } from '../../../src/adapters/tool/design-tool-host.js';
 import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
 import { QuickJsToolProgramRuntime } from '../../../src/adapters/tool-program/quickjs-tool-program-runtime.js';
 import { InMemoryEventBus } from '../../../src/adapters/event/in-memory-event-bus.js';
@@ -38,6 +40,76 @@ describe('programmatic tools in the agent loop', () => {
     const saved = await threadStore.getThread(thread.id);
     expect(saved?.messages).toContainEqual(expect.objectContaining({ toolName: 'read_file', visibility: 'transcript', content: expect.stringContaining('RAW_SHOULD_NOT_ENTER_CONTEXT') }));
     expect((await threadStore.listEvents(thread.id)).filter(event => event.type === 'tool.completed')).toHaveLength(2);
+  });
+
+  it('imports a procedural PNG through the bound design host without putting image bytes in tool history', async () => {
+    const ids = new RandomIdGenerator();
+    const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const thread = await threadStore.createThread({ title: 'Canvas asset' });
+    const host = new DesignToolHost({ threads: threadStore, attachments: { resolveForThread: vi.fn() } });
+    const assetPath = 'design-assets/星空.png';
+    const requests: ModelRequest[] = [];
+    let png: Buffer | undefined;
+    let edit: unknown;
+    host.bind({
+      definitions: ['design_asset', 'design_edit'].map(name => ({ name, description: name, inputSchema: { type: 'object' } })),
+      chatCanvasRole: () => 'owner', scope: () => undefined, join: vi.fn(), leave: vi.fn(),
+      captureSelection: vi.fn(), restoreSelection: vi.fn(),
+      async execute(_threadId, name, args) {
+        if (name === 'design_asset') png = Buffer.from((args as { base64: string }).base64, 'base64');
+        if (name === 'design_edit') edit = args;
+        return { content: JSON.stringify(name === 'design_asset' ? assetPath : { applied: true }), containsExternalContext: true };
+      },
+    });
+    const code = `
+      const c = createCanvas(384,384), ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0,0,384,0);
+      g.addColorStop(0,'#ff0000'); g.addColorStop(1,'#0000ff');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.rect(0,0,384,384); ctx.fill();
+      const image = ctx.getImageData(0,0,384,384);
+      // Make the encoded image larger than the ordinary 256 KiB argument budget.
+      let seed = 1;
+      for (let i = 4; i < image.data.length - 4; i++) {
+        if (i % 4 !== 3) image.data[i] = (seed = Math.imul(seed,1664525) + 1013904223) >>> 24;
+      }
+      image.data.set([10,20,30,255], 4);
+      ctx.putImageData(image,0,0);
+      const crop = createCanvas(384,384);
+      crop.getContext('2d').drawImage(c,0,0);
+      const assetPath = await crop.toImageAsset('星空.png');
+      const saved = await tools.design_edit({action:'insert', fields:{kind:'image',assetPath}});
+      text(saved.data);
+    `;
+    const runtime = new QuickJsToolProgramRuntime();
+    const loop = new AgentLoop({ ids, threadStore, eventBus: new InMemoryEventBus(), clock: systemClock,
+      toolProgramRuntime: runtime, toolHost: host,
+      modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: 'tool_calls', toolCalls: [{ id: 'draw', name: 'run_code', arguments: JSON.stringify({ code }) }] };
+          yield { type: 'done', finishReason: 'tool_calls' };
+        } else { yield { type: 'text_delta', text: 'Done.' }; yield { type: 'done', finishReason: 'stop' }; }
+      } },
+    });
+    try {
+      await loop.sendTurn(thread.id, { input: 'Insert a generated poster.' });
+      expect(requests[1].messages).toContainEqual(expect.objectContaining({ toolCallId: 'draw', content: '{"applied":true}' }));
+      expect(edit).toEqual({ action: 'insert', fields: { kind: 'image', assetPath } });
+      expect(png!.length).toBeGreaterThan(256 * 1024);
+      const { info, data } = await sharp(png!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toEqual([384, 384]);
+      // Compare the gradient direction independently of backend rounding at the two ends.
+      expect(data[0]).toBeGreaterThan(data[2]);
+      expect(data.at(-2)).toBeGreaterThan(data.at(-4)!);
+      expect([...data.subarray(4, 8)]).toEqual([10, 20, 30, 255]);
+      const events = await threadStore.listEvents(thread.id);
+      const imported = events.find(event => event.type === 'tool.started' && event.payload.toolName === 'design_asset');
+      expect(imported?.payload).toMatchObject({ argumentsPreview: expect.stringContaining('星空.png') });
+      expect(JSON.stringify(events)).not.toContain(png!.toString('base64', 0, 48));
+    } finally {
+      runtime.shutdown();
+      await threadStore.close();
+    }
   });
 
   it('requires an observed result before overwriting, even when concurrent calls are serialized', async () => {

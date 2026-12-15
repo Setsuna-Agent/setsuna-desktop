@@ -2,20 +2,21 @@ import { parentPort } from 'node:worker_threads';
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant, type QuickJSDeferredPromise } from 'quickjs-emscripten-core';
 import { TOOL_PROGRAM_MAX_CALLS, TOOL_PROGRAM_OUTPUT_BYTES, TOOL_PROGRAM_TIMEOUT_MS } from '../../ports/tool-program-runtime.js';
+import { installProgramCanvas } from './program-canvas.js';
 import { ToolProgramState } from './program-state.js';
 
 const port = parentPort;
 if (!port) throw new Error('Tool programs require a managed worker.');
 const pending = new Map<number, { resolve(value: string): void; reject(error: Error): void }>();
 let started = false;
-port.on('message', (message: { type: string; code: string; toolNames: string[]; toolCatalog?: Array<{ name: string; description: string }>; state?: [string, string][]; returnValue?: boolean; id: number; value: string; error?: string }) => {
+port.on('message', (message: { type: string; code: string; toolNames: string[]; toolCatalog?: Array<{ name: string; description: string }>; state?: [string, string][]; returnValue?: boolean; maxImageBytes?: number; id: number; value: string; error?: string }) => {
   if (message.type === 'result') {
     const call = pending.get(message.id);
     pending.delete(message.id);
     if (message.error) call?.reject(new Error(message.error)); else call?.resolve(message.value);
   } else if (message.type === 'start' && !started) {
     started = true;
-    execute(message.code, message.toolNames, message.state, message.toolCatalog, message.returnValue).then(
+    execute(message.code, message.toolNames, message.state, message.toolCatalog, message.returnValue, message.maxImageBytes).then(
       output => port.postMessage({ type: 'done', output }),
       error => port.postMessage({ type: 'error', error: Buffer.from(error instanceof Error ? error.message : String(error))
         .subarray(0, TOOL_PROGRAM_OUTPUT_BYTES).toString() }),
@@ -35,7 +36,7 @@ function sourcePosition(code: string, wrapperLine: number, column: number) {
 }
 
 async function execute(code: string, toolNames: string[], snapshot: [string, string][] = [], catalog: Array<{ name: string; description: string }> = [],
-  returnValue = false): Promise<string> {
+  returnValue = false, maxImageBytes = 0): Promise<string> {
   // NodeNext sees the CommonJS namespace; bundled and tsx imports may unwrap it.
   const engine = await newQuickJSWASMModuleFromVariant(variant.default ?? variant);
   const runtime = engine.newRuntime();
@@ -52,16 +53,15 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
   let observationStep = 0;
   let alive = true;
   let pump = () => {};
-  const call = vm.newFunction('__call', (name, args) => {
+  function submit(name: string, serialized: string, png?: Uint8Array) {
     if (++callCount > TOOL_PROGRAM_MAX_CALLS) throw new Error('Tool program call limit exceeded.');
-    const serialized = vm.getString(args);
     if (Buffer.byteLength(serialized) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB.');
     const promise = vm.newPromise();
     deferred.add(promise);
     const id = callCount;
     new Promise<string>((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      port!.postMessage({ type: 'call', id, name: vm.getString(name), arguments: serialized, observationStep });
+      port!.postMessage({ type: 'call', id, name, arguments: serialized, observationStep, png });
     }).then(value => {
       if (alive) {
         // Host completion may race ahead of messages from this synchronous batch.
@@ -73,7 +73,8 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       if (alive) { const handle = vm.newError(String(error)); promise.reject(handle); handle.dispose(); }
     }).finally(() => { if (alive) pump(); });
     return promise.handle;
-  });
+  }
+  const call = vm.newFunction('__call', (name, args) => submit(vm.getString(name), vm.getString(args)));
   const print = vm.newFunction('print', value => {
     const line = vm.getString(value);
     bytes += Buffer.byteLength(line) + 1;
@@ -119,6 +120,9 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       const ALL_TOOLS = Object.freeze(${JSON.stringify(catalog)}.map(tool => Object.freeze(tool)));
     `;
     vm.unwrapResult(vm.evalCode(bootstrap)).dispose();
+    if (!returnValue && toolNames.includes('design_asset') && maxImageBytes > 0) {
+      installProgramCanvas(vm, maxImageBytes, (name, png) => submit('design_asset', JSON.stringify({ action: 'image', name }), png));
+    }
     const evaluated = vm.evalCode(`(async () => {\n${code}\n})()`, 'tool-program.js');
     if (evaluated.error) {
       const error = vm.dump(evaluated.error);

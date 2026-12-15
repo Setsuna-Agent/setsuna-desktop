@@ -1,3 +1,4 @@
+import { MAX_WORKSPACE_IMAGE_BYTES } from '@setsuna-desktop/contracts';
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -51,7 +52,7 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
         input.signal.addEventListener('abort', cancel, { once: true });
         worker.once('error', reject);
         worker.once('exit', code => { if (!finished) reject(new Error(`Tool program worker exited (${code}).`)); });
-        worker.on('message', (message: { type: string; id: number; name: string; values: [string, string][]; arguments: string; observationStep: number; output: string; error: string }) => {
+        worker.on('message', (message: { type: string; id: number; name: string; values: [string, string][]; arguments: string; png?: Uint8Array; observationStep: number; output: string; error: string }) => {
           if (finished || input.signal.aborted) return;
           if (message.type === 'done') {
             if (typeof message.output !== 'string' || Buffer.byteLength(message.output) > TOOL_PROGRAM_OUTPUT_BYTES) reject(new Error('Invalid tool program output.'));
@@ -67,7 +68,11 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
               try {
                 if (++count > TOOL_PROGRAM_MAX_CALLS || !input.toolNames.includes(message.name)) throw new Error('Tool is outside this program catalog or call budget.');
                 if (Buffer.byteLength(message.arguments) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB.');
-                const result = await input.callTool(message.name, JSON.parse(message.arguments), message.observationStep);
+                if (message.png !== undefined && (message.name !== 'design_asset' || !(message.png instanceof Uint8Array)
+                  || !message.png.byteLength || message.png.byteLength > MAX_WORKSPACE_IMAGE_BYTES)) {
+                  throw new Error('Invalid canvas image or PNG exceeds the design image size limit.');
+                }
+                const result = await input.callTool(message.name, JSON.parse(message.arguments), message.observationStep, message.png);
                 const value = JSON.stringify(result ?? null);
                 if (Buffer.byteLength(value) > TOOL_PROGRAM_VALUE_BYTES) throw new Error('Tool value exceeds 2 MiB; request a smaller range.');
                 if (!finished) worker.postMessage({ type: 'result', id: message.id, value });
@@ -77,7 +82,7 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
             })();
           }
         });
-        worker.postMessage({ type: 'start', code: input.code, toolNames: input.toolNames, returnValue: input.output === 'return',
+        worker.postMessage({ type: 'start', code: input.code, toolNames: input.toolNames, maxImageBytes: MAX_WORKSPACE_IMAGE_BYTES, returnValue: input.output === 'return',
           state: state.snapshot(), toolCatalog: input.toolCatalog ?? input.toolNames.map(name => ({ name, description: '' })) });
         if (input.signal.aborted) cancel();
       });
