@@ -1,6 +1,6 @@
 import type { RuntimeToolDefinition } from '@setsuna-desktop/contracts';
-import { canAccessChatDesign, chatDesignTool, createDesignDocument, designDocumentFileName, designMentionText, parseDesignMentions,
-  type ChatDesignTools, type ChatDesignScope, type DesignConversationOwner, type DesignWorkspaceDocument,
+import { canAccessChatDesign, chatDesignTool, designMentionText, parseDesignMentions,
+  type ChatDesignTools, type DesignConversationOwner, type DesignWorkspaceDocument,
   type DesignWorkspaceFiles } from '../contracts/index.js';
 import { bundledDesignLibraryDocumentId, findBundledDesignLibrary } from '../contracts/design-library-presets.js';
 import { parseDesignSelectionMentions } from '../contracts/design-selection-mention.js';
@@ -11,38 +11,29 @@ import type { DesignTasks } from './design-tasks.js';
 
 export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'projectDesigns' | 'resolveResourceRoot' | 'list'>, documents: DesignDocumentService,
   tasks: Pick<DesignTasks, 'openChatCanvas' | 'chatCanvasRole' | 'leave'>): ChatDesignTools {
-  function definition(writable: boolean, canvasOpen: boolean): RuntimeToolDefinition {
-    const actions = ['list', 'open'];
-    if (writable) actions.push('create');
-    if (canvasOpen) actions.push('finish');
-    return { name: chatDesignTool, description: 'Find designs linked to this project, including externally stored drafts. ' +
-      (writable ? 'Create a blank local design or open an existing design in the live editor. ' : 'Open a linked design in the live editor. ') +
-      'Pass the complete design mention from the user or list result. After opening, use the native design tools on the canvas.',
+  function definition(canvasOpen: boolean): RuntimeToolDefinition {
+    const actions = canvasOpen ? ['finish'] : ['list', 'open'];
+    return { name: chatDesignTool, description: canvasOpen ? 'Finish editing the bound canvas.' :
+      'List drafts linked to this project or open the existing draft the user chose. Pass its complete design or selection mention. Ask the user to create a draft if needed.',
       inputSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: {
         action: { type: 'string', enum: actions },
-        reference: { type: 'string', description: 'Complete draft or design-selection://canvas mention. Pass a picked board or layer mention unchanged to start with that selection.' }, name: { type: 'string' },
+        reference: { type: 'string', description: 'Complete draft or design-selection://canvas mention. Pass a picked board or layer mention unchanged to start with that selection.' },
       } },
     };
   }
-  async function create(name: unknown, scope: ChatDesignScope, signal: AbortSignal): Promise<DesignConversationOwner> {
-    if (typeof name !== 'string' || !name.trim()) throw new Error('A draft name is required.');
-    const input = createDesignDocument.input.parse({ storageId: 'local', parentPath: '.', name: designDocumentFileName(name.trim()) });
-    const created = await documents.create(input, signal, scope);
-    const ref = { storageId: 'local', path: created.path };
-    return { ref, documentId: (await documents.read(ref, signal)).document.documentId };
-  }
-  return { definition, async execute(input, scope, { writable, networkAccess }, signal) {
-    const { action, name, reference } = designTaskRecord(input);
+  return { definition, async execute(input, scope, { networkAccess }, signal) {
+    const { action, reference } = designTaskRecord(input);
     if (action === 'finish' && tasks.chatCanvasRole(scope.threadId, scope.turnId) === 'owner') {
       await tasks.leave(scope.threadId, scope.turnId);
       return { content: 'Canvas editing finished. The draft remains open.', containsExternalContext: true };
     }
+    if (tasks.chatCanvasRole(scope.threadId, scope.turnId)) throw new Error('Use the current design canvas.');
     if (action === 'list') {
       const owners = scope.projectId ? await files.projectDesigns(scope.projectId, signal) : [];
       return { content: JSON.stringify(owners.map((owner) => ({ reference: designMentionText(owner), directory: owner.directory }))), containsExternalContext: true };
     }
-    if (action !== 'open' && !(writable && action === 'create')) throw new Error('Open the canvas, then use design_edit.');
-    const { owner, selection } = action === 'create' ? { owner: await create(name, scope, signal), selection: [] } : referencedDesign(reference);
+    if (action !== 'open') throw new Error('Choose an existing design. Only the user can create a draft.');
+    const { owner, selection } = referencedDesign(reference);
     const allowed = async (ref: DesignConversationOwner['ref'], id: string, file: DesignWorkspaceDocument) => {
       const association = await file.linkedProject?.(id);
       return canAccessChatDesign(scope, association === undefined ? ref.projectId : association, async () => file.chatOrigin?.(id));

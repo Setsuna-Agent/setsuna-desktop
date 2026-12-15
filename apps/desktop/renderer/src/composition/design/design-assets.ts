@@ -4,7 +4,6 @@ import {
 import { designImageFileExtensions } from '@setsuna-desktop/feature-design/contracts';
 import { browserDeviceProfiles, DESKTOP_BROWSER_PREVIEW_PARTITION } from '@setsuna-desktop/feature-browser/contracts';
 import type { DesignAssets } from '@setsuna-desktop/feature-design/renderer';
-import { copyTextToClipboard } from '../../shared/lib/clipboard.js';
 
 export function watchDesignDirectories(
   root: string, directories: readonly string[], changed: () => void, options?: DesktopWorkspaceEntriesWatchOptions,
@@ -14,7 +13,7 @@ export function watchDesignDirectories(
 
 export function createDesignAssets(
   runtime: Pick<DesktopRuntimeClient, 'readProjectFile' | 'searchProjectEntries'>,
-  desktop: Omit<DesignAssets['output'], 'copyText'> & Partial<Pick<SetsunaDesktopBridge['desktop'], 'pasteDesign'>>,
+  desktop: Omit<DesignAssets['output'], 'copyText'> & Pick<SetsunaDesktopBridge['desktop'], 'copyDesignText'> & Partial<Pick<SetsunaDesktopBridge['desktop'], 'pasteDesign'>>,
   pasteByWindowControls: () => Promise<boolean>,
 ): DesignAssets {
   const browser = window.setsunaDesktop?.browser;
@@ -51,7 +50,7 @@ export function createDesignAssets(
       copyImageToClipboard: (input) => desktop.copyImageToClipboard(input),
       copyDesignLayers: (content) => desktop.copyDesignLayers(content),
       readDesignLayers: () => desktop.readDesignLayers(),
-      copyText: copyTextToClipboard,
+      copyText: (content) => desktop.copyDesignText(content),
     },
   };
 }

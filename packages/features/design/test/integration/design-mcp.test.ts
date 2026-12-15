@@ -19,6 +19,7 @@ import { resolveDesignScene } from '../../src/renderer/design-layout.js';
 import { readDesignMcpCanvas, type DesignMcpCanvasView } from '../../src/renderer/mcp/read-design-canvas.js';
 
 const fullReviewNote = 'Review the checkout navigation and confirm the updated payment summary.\n核对订单明细与总额。📝\n'.repeat(1_500);
+const artwork = '<svg viewBox="0 0 10 10"><desc>Original artwork</desc><path d="M0 0H10V10Z"/></svg>';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==';
 
@@ -29,7 +30,9 @@ async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
     documentId: 'catalog', schemaVersion: designDocumentVersion, rootIds: ['grid', 'list', 'notes', 'loose'], nodes: {
       grid: frame('Grid', ['grid-header']), 'grid-header': frame('Header', ['grid-title']), 'grid-title': title('A'),
       list: frame('List', ['list-header']), 'list-header': frame('Header', ['list-title']), 'list-title': title('B'),
-      notes: frame('Notes', []), loose: { kind: 'rectangle', name: 'Loose', x: -20, y: 0, width: 10, height: 10, cornerRadius: 0 },
+      notes: frame('Notes', []), loose: { kind: 'vector', name: 'Loose', x: -20, y: 0, width: 10, height: 10,
+        geometry: { kind: 'svg', viewBox: { x: 0, y: 0, width: 10, height: 10 }, paths: [{ data: 'M0 0H8V8Z' }] },
+        svgSource: { markup: artwork, modified: true } },
     }, annotations: [
       { id: 'grid-review', kind: 'note', text: 'Check keyboard navigation.\n检查键盘导航。', anchor: { frameId: 'grid-header', x: 10, y: 24 } },
       { id: 'grid-callout', kind: 'note', text: 'Review this badge.', anchor: { x: 350, y: 20 }, target: { frameId: 'grid', x: 280, y: 36 } },
@@ -40,7 +43,7 @@ async function inspectionCanvas(): Promise<DesignMcpCanvasView> {
   const layoutEngine = await loadDesignLayoutEngine();
   return { name: 'Catalog', revision: 'edit:1', selection: ['notes'], document, layoutEngine, projected: document,
     resources: emptyDesignLibraryResources, scene: resolveDesignScene(layoutEngine, document, () => ({ width: 200, height: 20 })),
-    preview: async (_ids, _signal, _network, rect) => ({ image: 'data:image/png;base64,' + png, bounds: rect ?? { x: 0, y: 0, width: 320, height: 160 } }) };
+    preview: async (_ids, _signal, _network, rect, scale) => ({ image: 'data:image/png;base64,' + png, bounds: rect ?? { x: 0, y: 0, width: 320, height: 160 }, scale }) };
 }
 
 it('serves only the active canvas over stdio and revokes a disabled client independently', async () => {
@@ -117,20 +120,24 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
     canvas.reply(1, pending.requestId, { ok: true, value: { content: 'Previous canvas' } });
     await expect(preview).resolves.toMatchObject({ isError: true, content: [{ text: expect.stringContaining('active design changed') }] });
     expect(cancelled).toContain(pending.requestId);
-    const cropped = await codex.callTool({ name: 'preview_design', arguments: { layerId: 'grid', rect: { x: -4, y: 142, width: 20, height: 40 } } });
+    const cropped = await codex.callTool({ name: 'preview_design', arguments: { layerId: 'grid', rect: { x: -4, y: 142, width: 20, height: 40 }, scale: 3 } });
     expect(cropped).toMatchObject({ content: [{ type: 'text' }, { type: 'image', mimeType: 'image/png', data: png }] });
     expect(JSON.parse((cropped.content as { text: string }[])[0].text)).toMatchObject({
-      layerIds: ['grid'], coordinateSpace: 'board', bounds: { x: 0, y: 142, width: 16, height: 18 },
+      layerIds: ['grid'], coordinateSpace: 'board', bounds: { x: 0, y: 142, width: 16, height: 18 }, scale: 3,
     });
+    const grid = await codex.callTool({ name: 'preview_design', arguments: { layerIds: ['list', 'grid'], layout: 'grid' } });
+    expect(JSON.parse((grid.content as { text: string }[])[0].text)).toMatchObject({ layerIds: ['list', 'grid'], coordinateSpace: 'grid' });
     // In production the renderer supplies the native canvas metrics.
     const context = { measureText: (text: string) => ({ width: text.length * 8 }) };
     const createCanvas = vi.spyOn(Util, 'createCanvasElement').mockReturnValue({ getContext: () => context } as unknown as HTMLCanvasElement);
     try {
       const measured = await codex.callTool({ name: 'measure_design_text', arguments: { items: [{
         text: 'data: 你好', fontSize: 14, runs: [{ start: 6, end: 8, fontSize: 22 }], maxWidth: 24,
-      }] } });
+      }, { layerId: 'list-title', text: 'Another title', lineHeight: { value: 28, unit: 'px' }, runs: [{ start: 0, end: 7 }] }] } });
       expect(measured.isError).toBeFalsy();
-      const [item] = JSON.parse((measured.content as { text: string }[])[0].text).items;
+      const [item, title] = JSON.parse((measured.content as { text: string }[])[0].text).items;
+      expect(title.lineHeightPx).toBe(28);
+      expect(title.constrained).toEqual(title.natural);
       expect(item.natural.width).toBe(64);
       expect(item.constrained.height).toBeGreaterThan(item.natural.height);
       const labels = Array.from({ length: 256 }, () => ({ text: '字'.repeat(100), fontSize: 14, runs: [{ start: 0, end: 100 }] }));
@@ -155,10 +162,29 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
       if (reply.isError || content?.type !== 'text') throw new Error(content?.text ?? 'Missing inspection result.');
       return JSON.parse(content.text);
     }
+    const image = await inspect({ mode: 'capabilities', layerKind: 'image' });
+    expect(image.editableFields).toContain('assetPath');
+    expect(image.editableFields).not.toContain('cornerRadius');
+    expect(image.unsupportedFields.cornerRadius).toContain('clip:true');
     const found = await inspect({ mode: 'index', namePrefix: 'Hea', parentId: 'list', minY: 0, maxY: 1,
       rect: { x: 10, y: 10, width: 10, height: 10 } });
     expect(found.layers).toMatchObject([{ id: 'list-header' }]);
-    expect((await inspect({ mode: 'index', parentId: null, namePrefix: 'Loo' })).layers).toMatchObject([{ id: 'loose' }]);
+    const matches = await inspect({ mode: 'index', parentId: null, name: ['Loose', 'Notes', 'Header'] });
+    expect(matches.layers).toMatchObject([{ id: 'notes' }, { id: 'loose', svgSource: { modified: true } }]);
+    const current = await inspect({ layerId: 'loose' });
+    expect(current.layers[0].node.geometry.paths).toMatchObject([{ data: 'M0 0H8V8Z' }]);
+    expect(current.layers[0].node).not.toHaveProperty('svgSource');
+    await expect(inspect({ mode: 'svg' })).rejects.toThrow('layerId');
+    await expect(inspect({ mode: 'svg', layerId: 'loose', revision: 'edit:0' })).rejects.toThrow('revision changed');
+    expect(await inspect({ mode: 'svg', layerId: 'loose' })).toMatchObject({ id: 'loose', modified: true, markup: artwork });
+    await expect(inspect({ mode: 'audit', changesOnly: true, baseRevision: 'unseen' })).rejects.toThrow('BASE_REVISION_UNAVAILABLE');
+    const filtered = await inspect({ mode: 'layout', name: 'Header', parentId: 'list', checks: ['outOfBounds'] });
+    expect(filtered).toMatchObject({ total: 2, checked: 2, findings: [] });
+    const corner = { layerId: 'grid', rect: { x: 300, y: 130, width: 4, height: 4 } };
+    const region = await inspect({ ...corner, mode: 'index' });
+    expect(region.layers.map(({ id }: { id: string }) => id)).toEqual(['grid', 'grid-header']);
+    expect(await inspect({ ...corner, mode: 'audit', checks: ['outOfBounds'] }))
+      .toMatchObject({ checked: region.layers.length, canEditSharedResources: false });
     const audit = await inspect({ mode: 'audit', layerId: 'grid', checks: ['outOfBounds'] });
     expect(audit).toMatchObject({ checked: 3, issueCount: 0, issues: [] });
     const layout = { mode: 'layout', layerId: 'grid', limit: 2, checks: ['outOfBounds'] };

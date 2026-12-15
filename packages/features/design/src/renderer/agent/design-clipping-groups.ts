@@ -9,9 +9,9 @@ export function boundsAreClipped(paint: Bounds, visible: Bounds | null) {
 
 // Attribute each layer to the nearest boundary that cuts its own paint bounds. Comparing
 // against inherited visibleBounds here would misattribute an outer clip to every inner frame.
-export function groupDesignClipping(view: DesignReportView, roots: ReadonlySet<string>, clipped: Iterable<string>) {
+export function groupDesignClipping(view: DesignReportView, clipped: Iterable<string>, sampleLimit: number) {
   const { projected, scene } = view;
-  const groups = new Map<string, { id: string; clipperId?: string; affectedCount: number; examples: string[]; overflow: DesignOverflowMeasurement[] }>();
+  const groups = new Map<string, { id: string; clipperId?: string; maskId?: string; affectedCount: number; examples: string[]; overflow: DesignOverflowMeasurement[] }>();
   const boundaries = new Map<string, Bounds | null | undefined>();
   function clipBoundary(id: string) {
     if (boundaries.has(id)) return boundaries.get(id);
@@ -28,40 +28,36 @@ export function groupDesignClipping(view: DesignReportView, roots: ReadonlySet<s
   }
   for (const id of clipped) {
     const paint = scene[id].paintBounds;
-    let current = id;
-    let boundaryId: string | undefined;
     let clipperId: string | undefined;
-    let inScope = true;
-    for (let child = id; scene[child].parentId; ) {
-      if (roots.has(child)) inScope = false;
-      child = scene[child].parentId!;
-      if (inScope) current = child;
-      const boundary = clipBoundary(child);
+    // Filters limit the affected layers, but the clipping frame can be outside the query.
+    for (let parent = scene[id].parentId; parent; parent = scene[parent].parentId) {
+      const boundary = clipBoundary(parent);
       if (boundary !== undefined && boundsAreClipped(paint, boundary && intersectBounds(paint, boundary))) {
-        boundaryId = child;
-        if (inScope) clipperId = child;
+        clipperId = parent;
         break;
       }
     }
-    // An inherited clip still has measurable edges. Keep the selectable location inside the audit scope.
-    const key = clipperId === undefined ? 'inherited:' + current : 'local:' + clipperId;
+    const container = clipperId && projected.nodes[clipperId];
+    const mask = container && container.kind === 'frame' && designFrameMask(projected, container);
+    const maskId = mask && boundsAreClipped(paint, intersectBounds(paint, scene[mask.id].paintBounds)) ? mask.id : undefined;
+    const key = JSON.stringify(clipperId ? [clipperId, maskId] : [id]);
     let group = groups.get(key);
     if (!group) {
-      group = { id, clipperId, affectedCount: 0, examples: [], overflow: [] };
+      group = { id, clipperId, maskId, affectedCount: 0, examples: [], overflow: [] };
       groups.set(key, group);
     }
     group.affectedCount++;
-    if (group.examples.length < 4) group.examples.push(id);
+    if (group.examples.length < sampleLimit) group.examples.push(id);
     // One ruler per edge covers the whole group, including layers outside the four examples.
-    for (const measure of boundaryId ? designOverflowMeasurements(view, id, boundaryId, true) : []) {
+    for (const measure of clipperId ? designOverflowMeasurements(view, id, clipperId, true) : []) {
       const index = group.overflow.findIndex(({ edge }) => edge === measure.edge);
       if (index < 0) group.overflow.push(measure);
       else if (group.overflow[index].distance < measure.distance) group.overflow[index] = measure;
     }
     // A clipped card and its contents should focus the card. Sibling overflows focus their container.
     let ancestor = id;
-    while (ancestor !== group.id && ancestor !== current && scene[ancestor].parentId) ancestor = scene[ancestor].parentId!;
-    if (ancestor !== group.id) group.id = current;
+    while (ancestor !== group.id && ancestor !== clipperId && scene[ancestor].parentId) ancestor = scene[ancestor].parentId!;
+    if (ancestor !== group.id && clipperId) group.id = clipperId;
   }
   return [...groups.values()];
 }

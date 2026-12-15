@@ -94,5 +94,5 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
     height += line.height;
     return positioned;
   });
-  return { width, height, pieces };
+  return { width, height, pieces, lineCount: lines.length };
 }

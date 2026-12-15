@@ -51,7 +51,7 @@ export function useDesignLayerActions({ document, projected, resources, scene, l
   const libraryPath = sourceId && linkedDesignPath(document, sourceId);
   const canDetach = sourceId && designResourceNode(document, sourceId, resources)?.kind === 'frame' && !selectedBox?.locked;
   const library = designComponentDefinitions(document, resources).map(({ id, node }) => ({ id,
-    name: [node.name || t('feature.design.component'), node.variantName, linkedDesignPath(document, id)].filter(Boolean).join(' · '),
+    name: [node.name || t('feature.design.component'), node.name === node.variantName ? undefined : node.variantName, linkedDesignPath(document, id)].filter(Boolean).join(' · '),
   }));
 
   async function apply(edits: readonly DesignEdit[], selected: readonly string[]) {
@@ -112,7 +112,7 @@ export function useDesignLayerActions({ document, projected, resources, scene, l
       const origin = unionBounds(branches.map((id) => scene[id].paintBounds));
       if (!origin) return;
       const ids = orderDesignBranches(document, branches);
-      await output.copyDesignLayers(copyDesignBranches(documentRef, projected, scene, ids, origin));
+      await output.copyDesignLayers(copyDesignBranches(documentRef, projected, scene, ids, origin, document));
       toast.success(t('feature.design.copied'));
     });
   }

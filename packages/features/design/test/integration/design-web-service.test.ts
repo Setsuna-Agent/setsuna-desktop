@@ -84,13 +84,13 @@ server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.add
         stop: (sessionId) => post(base + '/tasks/stop', { sessionId }),
       },
       ref, selection: ['panel'], threadId, onReady: ready.resolve, signal: lifetime.signal,
-      synchronize: async () => draft = await read(), approve: async () => true,
+      synchronize: async () => draft = await read(),
       view: () => ({
         document: draft.document, projected: draft.document, layoutEngine, resources: emptyDesignLibraryResources,
         scene: resolveDesignScene(layoutEngine, draft.document, () => ({ width: 0, height: 0 })), preview: vi.fn(),
         editor: {
           ref, client, translate: (key) => key, scripts: new Map(), settings: defaultDesignCanvasSettings,
-          canvas: () => null, select: vi.fn(), toggleSetting: vi.fn(), refreshFonts: vi.fn(), deliver: vi.fn(),
+          canvas: () => null, select: vi.fn(), toggleSetting: vi.fn(), deliver: vi.fn(),
         },
       }),
     }).catch((error) => { if (!lifetime.signal.aborted || error?.name !== 'AbortError') throw error; });

@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Group, Layer, Stage } from 'react-konva';
 import { MAX_DESKTOP_IMAGE_BYTES } from '@setsuna-desktop/contracts';
+import { maxDesignPreviewEdge, maxDesignPreviewPixels } from '../../contracts/design-publication.js';
 import { DesignCanvasLayers } from '../DesignCanvasLayers.js';
 import type { Bounds } from '../design-geometry.js';
 import type { DesignShaderRender } from '../shaders/design-canvas-shader.js';
@@ -13,10 +14,13 @@ import type { DesignExportSelection } from './design-export-scene.js';
 
 const maxPngEdge = 32_767;
 const maxPngPixels = 16_000_000;
+// The base64 data URL must fit both the MCP bridge (6M characters) and the design chat.
+const maxInspectionPngBytes = 4 * 1024 ** 2;
 type PngRaster = Readonly<{ width: number; height: number; scale: number }>;
 
-export function readDesignPixels(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages, pixelRatio: number): Uint8ClampedArray {
-  const bitmap = renderDesignBitmap(selection, bounds, images, { pixelRatio });
+export function readDesignPixels(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages, pixelRatio: number,
+  sources?: DesignShaderSources): Uint8ClampedArray {
+  const bitmap = renderDesignBitmap(selection, bounds, images, { pixelRatio, shaders: sources && { sources } });
   try {
     const context = bitmap.getContext('2d');
     if (!context) throw new Error('The design pixels could not be read.');
@@ -39,11 +43,17 @@ function boardLocalSelection(selection: DesignExportSelection, id: string): Desi
   return { ...selection, ids: [id], scene: { ...selection.scene, [id]: { ...box, absoluteX: 0, absoluteY: 0, angle: 0, scaleX: 1, scaleY: 1 } } };
 }
 
-export function renderBoardRegionPng(selection: DesignExportSelection, rect: Bounds, images: DesignPaintImages, sources?: DesignShaderSources) {
-  // A wide strip can stay at 1x while respecting the pixel budget of a full-board preview.
-  const scale = Math.min(1, 2048 / Math.max(rect.width, rect.height));
-  const raster = fitPngRaster(rect.width, rect.height, scale, 1024 ** 2);
-  return designPngDataUrl(renderDesignBitmap(boardLocalSelection(selection, selection.ids[0]), rect, images, { raster, shaders: sources && { sources } }));
+export async function renderDesignInspectionPng(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages,
+  sources: DesignShaderSources | undefined, requestedScale: number | undefined, boardLocal: boolean, signal: AbortSignal) {
+  // Preserve lightweight overviews. An explicit scale requests the full preview raster budget.
+  const edge = requestedScale === undefined ? (boardLocal ? 2048 : 1024) : maxDesignPreviewEdge;
+  const pixels = requestedScale === undefined ? 1024 ** 2 : maxDesignPreviewPixels;
+  const scale = Math.min(requestedScale ?? 1, edge / Math.max(bounds.width, bounds.height));
+  const target = boardLocal ? boardLocalSelection(selection, selection.ids[0]) : selection;
+  const png = await renderBoundedPng(bounds, scale, signal, { pixels, bytes: maxInspectionPngBytes },
+    (raster) => renderDesignBitmap(target, bounds, images, { raster, shaders: sources && { sources } }));
+  const limitedBy = png.limitedBy ?? (scale < (requestedScale ?? 1) ? 'edge' : undefined);
+  return { image: png.dataUrl, bounds, requestedScale, scale: png.scale, pixelWidth: png.width, pixelHeight: png.height, limitedBy };
 }
 
 function designPngDataUrl(output: HTMLCanvasElement) {
@@ -58,25 +68,31 @@ export async function renderDesignExportPng(selection: DesignExportSelection, bo
   const width = Math.max(1, Math.ceil(bounds.width));
   const height = Math.max(1, Math.ceil(bounds.height));
   if (![bounds.x, bounds.y, width, height].every(Number.isFinite)) throw new Error('The design has invalid PNG export bounds.');
+  return renderBoundedPng({ width, height }, requestedScale, signal, { pixels: maxPngPixels, bytes: MAX_DESKTOP_IMAGE_BYTES },
+    (raster) => renderDesignBitmap(selection, bounds, images, {
+      pixelRatio: requestedScale, raster: raster.scale < requestedScale ? raster : undefined, shaders: sources && { sources },
+    }));
+}
+
+async function renderBoundedPng({ width, height }: Pick<Bounds, 'width' | 'height'>, requestedScale: number, signal: AbortSignal,
+  limits: { pixels: number; bytes: number }, render: (raster: PngRaster) => HTMLCanvasElement) {
   let scale = requestedScale;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     signal.throwIfAborted();
-    // Leave room for PNG filtering and container overhead if compression still exceeds the desktop byte limit.
-    const pixelBudget = attempt < 2 ? maxPngPixels : Math.floor(MAX_DESKTOP_IMAGE_BYTES / 5);
+    // A last retry leaves room for PNG overhead even when the pixels compress poorly.
+    const pixelBudget = attempt < 2 ? limits.pixels : Math.min(limits.pixels, Math.floor(limits.bytes / 5));
     const raster = fitPngRaster(width, height, scale, pixelBudget);
-    const bitmap = renderDesignBitmap(selection, bounds, images, {
-      pixelRatio: requestedScale, raster: raster.scale < requestedScale ? raster : undefined, shaders: sources && { sources },
-    });
-    const blob = await encodeDesignPng(bitmap);
+    const blob = await encodeDesignPng(render(raster));
     signal.throwIfAborted();
-    if (blob?.size && blob.size <= MAX_DESKTOP_IMAGE_BYTES) {
+    if (blob?.size && blob.size <= limits.bytes) {
       const dataUrl = await pngDataUrl(blob);
       signal.throwIfAborted();
-      return { ...raster, dataUrl };
+      const limitedBy = attempt > 0 ? 'bytes' : raster.scale < requestedScale ? 'pixels' : undefined;
+      return { ...raster, dataUrl, limitedBy };
     }
-    scale = raster.scale * (blob?.size ? Math.sqrt(MAX_DESKTOP_IMAGE_BYTES / blob.size) * 0.98 : 0.5);
+    scale = raster.scale * (blob?.size ? Math.sqrt(limits.bytes / blob.size) * 0.98 : 0.5);
   }
-  throw new Error('The PNG could not be encoded within the export limit.');
+  throw new Error('The PNG could not be encoded within the image size limit.');
 }
 
 function fitPngRaster(width: number, height: number, maximumScale: number, pixelBudget: number): PngRaster {

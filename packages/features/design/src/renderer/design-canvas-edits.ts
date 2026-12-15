@@ -396,6 +396,24 @@ export function alignDesignLayers(document: DesignDocument, scene: DesignScene, 
   });
 }
 
+// Duplicate and same-draft paste both create instances of masters, without copying projected children.
+export function copiedDesignNode(node: DesignNode, source: string, mapping: ReadonlyMap<string, string>): DesignNode {
+  if (node.kind === 'frame' && node.component) {
+    return {
+      kind: 'frame', instanceOf: source, childIds: [], name: node.name, x: node.x, y: node.y,
+      width: node.width, height: node.height, absolute: node.absolute, rotation: node.rotation,
+      // The master supplies its contents. The instance owns its sizing and position in the copied parent.
+      widthMode: node.widthMode, heightMode: node.heightMode, minWidth: node.minWidth, maxWidth: node.maxWidth,
+      variableModeIds: node.variableModeIds,
+      variableIds: node.variableIds && Object.fromEntries(Object.entries(node.variableIds).filter(([field]) =>
+        ['x', 'y', 'rotation', 'width', 'height', 'minWidth', 'maxWidth', 'hidden'].includes(field))),
+      flipX: node.flipX, flipY: node.flipY, hidden: node.hidden, locked: node.locked,
+    };
+  }
+  const copy = { ...remapDesignLayerReferences(node, mapping, true), componentSlot: undefined };
+  return copy.kind === 'frame' ? { ...copy, childIds: [] } : copy;
+}
+
 export function duplicateDesignLayers(document: DesignDocument, scene: DesignScene, ids: readonly string[]) {
   const edits: DesignEdit[] = [];
   const copies: string[] = [];
@@ -413,18 +431,8 @@ export function duplicateDesignLayers(document: DesignDocument, scene: DesignSce
       x: (original.variableIds?.x ? scene[source].x : original.x) + offset,
       y: (original.variableIds?.y ? scene[source].y : original.y) + offset,
     }) : original;
-    if (node.kind === 'frame' && node.component) {
-      edits.push({ kind: 'insert', nodeId, parentId, node: {
-        kind: 'frame', instanceOf: source, childIds: [], name: node.name, x: node.x, y: node.y,
-        width: node.width, height: node.height, absolute: node.absolute, rotation: node.rotation,
-        variableIds: node.variableIds?.rotation ? { rotation: node.variableIds.rotation } : undefined,
-        flipX: node.flipX, flipY: node.flipY, hidden: node.hidden, locked: node.locked,
-      } });
-      return nodeId;
-    }
-    const duplicate = { ...remapDesignLayerReferences(node, mapping, true), componentSlot: undefined };
-    edits.push({ kind: 'insert', nodeId, parentId, node: duplicate.kind === 'frame' ? { ...duplicate, childIds: [] } : duplicate });
-    if (original.kind === 'frame') original.childIds.forEach((child) => copy(child, nodeId, 0));
+    edits.push({ kind: 'insert', nodeId, parentId, node: copiedDesignNode(node, source, mapping) });
+    if (original.kind === 'frame' && !original.component) original.childIds.forEach((child) => copy(child, nodeId, 0));
     return nodeId;
   }
   for (const id of ids) {

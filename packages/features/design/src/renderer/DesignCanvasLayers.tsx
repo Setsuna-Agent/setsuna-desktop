@@ -2,7 +2,7 @@ import { createContext, memo, useContext } from 'react';
 import { Ellipse, Group, Image, Label, Rect, Tag, Text } from 'react-konva';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { resolveDesignNodeStyles, type DesignDocument, type DesignPathGeometry } from '../contracts/index.js';
-import { designFrameMask } from '../contracts/design-references.js';
+import { designFrameMask, isDesignSvgGroup } from '../contracts/design-references.js';
 import { designStylesForModes } from '../contracts/design-styles.js';
 import { DesignAlignedStroke } from './DesignAlignedStroke.js';
 import type { DrawingPreview } from './canvas/design-drawing.js';
@@ -146,6 +146,7 @@ const DesignCanvasLayerTree = memo(function DesignCanvasLayerTree({ document, sc
       return <>
         {node.kind === 'frame' ? <>
           {fills.map((fill, index) => <Rect key={index} name="design-frame-interior" width={width} height={height}
+            fillEnabled={fill.fill !== 'transparent' || !!fill.shaderRef || !isDesignSvgGroup(document.nodes, node)}
             cornerRadius={radius} {...designCanvasFillProps(fill)} {...designPaintAt(paint, index, fills.length)} />)}
           {clipsChildren || node.instanceOf ? <Group listening={!node.instanceOf} clipFunc={clipsChildren ? (context) => {
             context.beginPath();

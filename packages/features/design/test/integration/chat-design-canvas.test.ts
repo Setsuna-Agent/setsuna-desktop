@@ -127,11 +127,11 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
         copyDesignLayers: vi.fn(), readDesignLayers: vi.fn(), copyText: vi.fn() } });
     const layoutEngine = await loadYoga();
     exchange = runDesignSelectionTask({ client, canvasRequestId: draft.canvasRequestId, ref: draft.ref, selection: [], threadId,
-      signal: live.signal, onReady() {}, synchronize: async () => snapshot = await read(), approve: async () => false,
+      signal: live.signal, onReady() {}, synchronize: async () => snapshot = await read(),
       view() { const { document } = snapshot;
         return { document, projected: document, layoutEngine, scene: resolveDesignScene(layoutEngine, document, () => ({ width: 40, height: 18 })),
           editor: { client: editorClient, ref: draft.ref, translate: (key) => key, scripts: new Map(), settings: defaultDesignCanvasSettings,
-            canvas: () => null, select: vi.fn(), toggleSetting: vi.fn(), refreshFonts: vi.fn(), deliver: vi.fn() },
+            canvas: () => null, select: vi.fn(), toggleSetting: vi.fn(), deliver: vi.fn() },
           resources: emptyDesignLibraryResources, showFocus: (value) => { if (value) focus.push(value); },
           preview: async () => { throw new Error('Unexpected preview'); } }; },
     }).catch((error: unknown) => { if (!live.signal.aborted) throw error; });

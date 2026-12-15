@@ -5,21 +5,22 @@ import { defineCapability } from '@setsuna-desktop/feature-core/capability';
 import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import type { DesignConversationOwner, DesignConversation } from './design-conversations.js';
-import { parseDesignEdit, type DesignEdit } from './document.js';
+import { designDocumentCodec, parseDesignEdit, type DesignEdit, type DesignDocument } from './document.js';
 import { readDesignDocument, type DesignDocumentRef } from './operations.js';
 
 export { designLayoutChecks } from './inspection/layout-checks.js';
+export const maxDesignTaskResultChars = 200_000;
 export const maxDesignTaskEdits = 20_000;
-export const designToolNames = ['design_measure_text', 'design_diff', 'design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset', 'design_document'] as const;
+export const designToolNames = ['design_measure_text', 'design_diff', 'design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset'] as const;
 export type DesignToolName = typeof designToolNames[number];
-export const designActions = ['update', 'bindTokens', 'insert', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
-  'delete', 'paste', 'replace', 'front', 'back', 'component', 'detach', 'mask', 'removeMask', 'union', 'subtract', 'variant', 'override', 'createVariant', 'insertInstance', 'insertSvg', 'freehand', 'convertScript', 'reparent', 'reorder',
+export const designActions = ['batch', 'update', 'bindTokens', 'insert', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
+  'delete', 'paste', 'replace', 'front', 'back', 'component', 'detach', 'mask', 'removeMask', 'union', 'subtract', 'variant', 'override', 'createVariant', 'insertInstance', 'insertSvg', 'replaceSvg', 'freehand', 'convertScript', 'reparent', 'reorder',
   'setStyle', 'setVariableCollection', 'moveVariable', 'linkLibrary', 'unlinkLibrary', 'addNote'] as const;
 
 export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; selection: string[]; threadId: string };
 export type DesignAgent = Readonly<{ threadId: string; turnId: string; name: string; colorIndex: number }>;
-export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: { revision: string; edits: DesignEdit[] } };
-export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; libraryId?: string; networkAccess?: boolean; selection?: string[] }
+export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: { revision: string; edits: DesignEdit[]; operationSizes?: number[] } };
+export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
   | { kind: 'applied'; id: string; revision: string; agent?: DesignAgent }
   | { kind: 'agentDone'; id: string; agent: DesignAgent }
   | { kind: 'ready'; id: string }
@@ -30,7 +31,7 @@ export type DesignTaskReply = { sessionId: string; id: string } & (
   | { kind?: never; result: DesignTaskResult }
 );
 export type DesignInputBinding = { sessionId: string; clientId: string; selection: string[] };
-export type DesignToolPolicy = { networkAccess: boolean; inputClientId?: string };
+export type DesignToolPolicy = { networkAccess: boolean; readOnly?: boolean; inputClientId?: string };
 export type DesignTaskClient = {
   watchCommand(input: DesignCommandKey, signal: AbortSignal): Promise<null>;
   bindInput(input: DesignInputBinding, signal: AbortSignal): Promise<null>;
@@ -54,7 +55,7 @@ export function designEditTargetRoots(args: Record<string, unknown>) {
 
 /** An explicit root destination applies to this edit; it does not clear the task's selection scope. */
 export function requestedDesignRootEdit(args: Record<string, unknown>): 'insert' | 'reparent' | undefined {
-  if (args.action === 'insert' && Array.isArray(args.ids) && args.ids.length === 0) return 'insert';
+  if ((args.action === 'insert' || args.action === 'insertSvg') && Array.isArray(args.ids) && args.ids.length === 0) return 'insert';
   if (args.action === 'reparent' && designTaskRecord(args.fields ?? {}).parentId === null) return 'reparent';
 }
 
@@ -82,8 +83,24 @@ const step = defineRuntimeCodec<DesignTaskStep>((input) => {
   const name = designToolNames.find((item) => item === value.name);
   if (value.kind !== 'tool' || !name) throw new Error('Unknown design tool.');
   return { kind: 'tool', ...identity, id: token(value.id), name, args: designTaskRecord(value.args), libraryId: value.libraryId === undefined ? undefined : string(value.libraryId, 256), networkAccess: value.networkAccess === true,
+    canEditSharedResources: value.canEditSharedResources === true,
+    baseline: value.baseline === undefined ? undefined : designDocumentCodec.parse(value.baseline),
     selection: value.selection === undefined ? undefined : readDesignSelection(value.selection) };
 });
+// Offsets are JavaScript string indices. Keep each JSON string within its encoded budget and never split a surrogate pair.
+export function designSourcePage(source: string, start: number, limit: number, byteBudget: number) {
+  if (!Number.isSafeInteger(start) || start < 0 || start >= source.length || /[\uDC00-\uDFFF]/u.test(source[start])) {
+    throw new Error('Invalid source offset. Use the returned nextOffset.');
+  }
+  const encoder = new TextEncoder();
+  let end = Math.min(source.length, start + limit);
+  while (encoder.encode(JSON.stringify(source.slice(start, end))).length > byteBudget) {
+    end = start + Math.floor((end - start) / 2);
+  }
+  if (end < source.length && /[\uD800-\uDBFF]/u.test(source[end - 1])) end--;
+  return { content: source.slice(start, end), nextOffset: end < source.length ? end : undefined };
+}
+
 export function designResourcePage(values: readonly unknown[], args: Record<string, unknown>) {
   const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
   const filtered = query ? values.filter((item) => JSON.stringify(item).toLowerCase().includes(query)) : values;
@@ -117,8 +134,12 @@ export const replyDesignTask = defineFeatureOperation({
     }
     const mutation = plan === undefined ? undefined : designTaskRecord(plan);
     if (mutation && (!Array.isArray(mutation.edits) || mutation.edits.length > maxDesignTaskEdits)) throw new Error('Invalid design command batch.');
-    return { ...key, result: { content: string(content, 200_000), image, failed: failed === true,
-      plan: mutation && { revision: string(mutation.revision, 256), edits: (mutation.edits as unknown[]).map(parseDesignEdit) } } };
+    const sizes = mutation?.operationSizes;
+    if (sizes !== undefined && (!Array.isArray(sizes) || sizes.length > 64 || sizes.some(n => !Number.isSafeInteger(n) || n < 0))) {
+      throw new Error('Invalid design operation sizes.');
+    }
+    return { ...key, result: { content: string(content, maxDesignTaskResultChars), image, failed: failed === true,
+      plan: mutation && { revision: string(mutation.revision, 256), edits: (mutation.edits as unknown[]).map(parseDesignEdit), operationSizes: sizes } } };
   }), output: step,
 });
 export const watchDesignCommand = defineFeatureOperation({

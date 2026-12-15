@@ -1,5 +1,6 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { maxDesignTreeDepth, parseDesignEdit, type DesignEdit } from '../../contracts/document.js';
+import { designInteractionHint, maxDesignTreeDepth, parseDesignEdit, type DesignEdit } from '../../contracts/document.js';
+import { designUnknownField } from '../../contracts/inspection/layer-capabilities.js';
 import { designTaskRecord, maxDesignTaskEdits } from '../../contracts/design-task.js';
 import { designDrawnVector, drawnDesignLayer, isSegmentDrawingTool } from '../canvas/design-shape-drawing.js';
 import { diagnoseInsertFields, errorMessage, type LayerIssue } from './design-insert-validation.js';
@@ -7,6 +8,8 @@ import { diagnoseInsertFields, errorMessage, type LayerIssue } from './design-in
 const drawingTools = ['frame', 'rectangle', 'ellipse', 'text', 'web', 'script', 'line', 'arrow', 'polygon', 'star'] as const;
 
 function insertLayer(fields: Record<string, unknown>, nodeId: string, parentId: string | null, translate: RendererTranslate) {
+  if (['prototype', 'interactions', 'prototypeTargetId'].some((key) => Object.hasOwn(fields, key))) throw new Error(designInteractionHint);
+  if (fields.svgSource !== undefined) throw new Error('Use insertSvg with markup to create an SVG layer.');
   const shape = drawingTools.find((tool) => tool === fields.kind);
   if (!shape && fields.kind !== 'image' && fields.kind !== 'vector') {
     throw new Error('Expected one of: ' + [...drawingTools, 'image', 'vector'].join(', ') + '.');
@@ -23,7 +26,7 @@ function insertLayer(fields: Record<string, unknown>, nodeId: string, parentId: 
       throw new Error(key + ' is controlled by the text content. To center it vertically, place it inside a fixed-height frame with horizontal layout and align:"center".');
     }
     if (!Object.hasOwn(edit.node, key) && !['fill', 'fillOpacity', 'fillHidden', 'stroke'].includes(key)) {
-      throw new Error('Unknown field "' + key + '" on ' + fields.kind + '.');
+      throw new Error(designUnknownField(edit.node.kind, key));
     }
   }
   if (edit.node.kind === 'frame' && edit.node.layout && fields.layout && typeof fields.layout === 'object') {

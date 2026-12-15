@@ -109,7 +109,7 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
     const ready = Promise.withResolvers<void>();
     const sessionId = randomUUID();
     const exchange = runDesignSelectionTask({ sessionId, client, ref, selection: ['a', 'b', 'c'], threadId,
-      onReady: ready.resolve, signal: live.signal, view, synchronize: read, approve: async () => true });
+      onReady: ready.resolve, signal: live.signal, view, synchronize: read });
     const released = exchange.catch((error) => { if (!live.signal.aborted) throw error; });
     await ready.promise;
     const prompt = 'Arrange the selected cards, preview and refine.';
@@ -248,7 +248,7 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
     const reopenedEditor = new AbortController();
     const bound = Promise.withResolvers<void>();
     const running = runDesignSelectionTask({ client, ref, threadId, selection: ['c'], signal: reopenedEditor.signal,
-      onReady: bound.resolve, view, synchronize: read, approve: async () => true }).catch((error) => {
+      onReady: bound.resolve, view, synchronize: read }).catch((error) => {
       if (!reopenedEditor.signal.aborted) throw error;
     });
     try {

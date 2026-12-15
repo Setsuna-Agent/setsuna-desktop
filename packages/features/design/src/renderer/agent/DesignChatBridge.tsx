@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { useConfirm, useToast } from '@setsuna-desktop/renderer-ui';
+import { useToast } from '@setsuna-desktop/renderer-ui';
 import type { DesignSelectionReference } from '../../contracts/design-selection-mention.js';
 import type { DesignConversationOwner, DesignSnapshot } from '../../contracts/index.js';
 import type { DesignTaskClient } from '../../contracts/design-task.js';
@@ -25,7 +25,6 @@ export function DesignChatBridge(props: {
   onRunning(running: boolean): void; renderChat?: RenderDesignChat; canvasRequest?: { threadId: string; id: string };
 }) {
   const panel = useContext(DesignChatPanelContext);
-  const confirm = useConfirm();
   const toast = useToast();
   const latest = useRef(props);
   const mounted = useRef(false);
@@ -67,8 +66,7 @@ export function DesignChatBridge(props: {
     onRunning(true);
     const finished = import('./design-selection-task.js').then(({ runDesignSelectionTask }) =>
       runDesignSelectionTask({ sessionId, clientId, canvasRequestId, client, ref: owner.ref, threadId, selection: requested, signal: controller.signal,
-        onReady: () => { accepted = true; accept(); }, synchronize, view: () => latest.current.view,
-        approve: (tool, description, signal) => confirm({ title: tool, description }, signal) }))
+        onReady: () => { accepted = true; accept(); }, synchronize, view: () => latest.current.view }))
       .then(() => {
         if (accepted) return;
         if (canvasRequestId) accept();
@@ -86,7 +84,7 @@ export function DesignChatBridge(props: {
       });
     session.current = { sessionId, threadId, controller, ready, finished };
     return ready;
-  }, [confirm, toast]);
+  }, [toast]);
 
   const requestId = props.canvasRequest?.id;
   const threadId = props.canvasRequest?.threadId;

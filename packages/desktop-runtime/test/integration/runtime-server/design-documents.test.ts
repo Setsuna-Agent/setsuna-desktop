@@ -41,10 +41,13 @@ it('keeps design chats with a renamed or transferred file and isolates an identi
     expect(await list(renamed)).toEqual([]);
     expect(await list(moved)).toEqual([originalChat]);
     expect(await list({ ...copy, path: 'screens/copy.design.json' })).toEqual([copyChat]);
+    // The old task parameters are rejected even when a valid manual operation would be allowed.
     const expired = new URLSearchParams({ ...moved, sessionId: 'expired', commandId: 'old' });
-    await expect(harness.runtimeFetch('/v1/features/design/documents?' + expired, { method: 'DELETE' })).rejects.toThrow('OPERATION_CANCELLED');
+    await expect(harness.runtimeFetch('/v1/features/design/documents?' + expired, { method: 'DELETE' })).rejects.toThrow('INVALID_INPUT');
     const session = { sessionId: randomUUID(), ref: moved, documentId, threadId: originalChat.id, selection: [] };
     expect(await post('/v1/features/design/tasks', session)).toMatchObject({ kind: 'ready' });
+    await expect(post('/v1/features/design/documents', { ...moved, parentPath: '.', name: 'another.design.json',
+      command: { sessionId: session.sessionId, id: randomUUID() } })).rejects.toThrow('INVALID_INPUT');
     await post('/v1/features/design/tasks/stop', { sessionId: session.sessionId });
   } finally { await harness.close(); }
 });

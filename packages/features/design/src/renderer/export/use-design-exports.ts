@@ -12,7 +12,7 @@ import type { Bounds } from '../design-geometry.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignShaderAssetsContext } from '../shaders/use-design-shader-assets.js';
 import { DesignFontsContext } from '../text/use-design-fonts.js';
-import { designExportBounds, designExportFontRequests, designExportShaderPaths,
+import { designExportBounds, designExportFontRequests, designExportShaderPaths, designPreviewGrid,
   loadExportImages, loadExportWebImages, type DesignExportSelection } from './design-export-scene.js';
 import type { DesignCodeFormat } from './export-design-html.js';
 import { DesignExportPreviewContext } from './DesignExportPreviewProvider.js';
@@ -20,7 +20,7 @@ import { copyDesignLayerExport, saveDesignLayerExport } from './design-layer-exp
 
 export type DesignPngScale = 1 | 2 | 3;
 export type DesignExportRequest =
-  | { kind: 'code'; format: DesignCodeFormat; action: 'copy' | 'save' }
+  | { kind: 'code'; format: DesignCodeFormat; action: 'copy' | 'save' | 'return' }
   | { kind: 'svg'; action: 'save' }
   | { kind: 'sketch'; action: 'save' }
   | { kind: 'image'; scale: DesignPngScale; action: 'copy' | 'save' };
@@ -50,15 +50,16 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
     return { captured, images, sources, fontCss };
   }
 
-  async function preview(selection: DesignExportSelection, signal: AbortSignal, rect?: Bounds) {
-    const bounds = rect ?? designExportBounds(selection);
+  async function preview(selection: DesignExportSelection, signal: AbortSignal, rect?: Bounds, scale?: number, grid?: boolean) {
+    const montage = grid ? designPreviewGrid(selection) : undefined;
+    const bounds = montage?.bounds ?? rect ?? designExportBounds(selection);
     if (!bounds || fonts?.loading) throw new Error('The selection is not ready to render.');
     const { captured, images, sources } = await prepare(selection, signal, false);
-    const { renderDesignPng, renderBoardRegionPng } = await import('./export-design-png.js');
+    const { renderDesignInspectionPng } = await import('./export-design-png.js');
     signal.throwIfAborted();
-    if (rect) return { image: renderBoardRegionPng(captured, rect, images, sources), bounds };
-    const ratio = Math.min(1, 1024 / Math.max(1, bounds.width, bounds.height));
-    return { image: renderDesignPng(captured, bounds, images, ratio, sources), bounds };
+    const target = montage ? { ...captured, scene: montage.scene } : captured;
+    const preview = await renderDesignInspectionPng(target, bounds, images, sources, scale, !!rect, signal);
+    return { ...preview, tiles: montage?.tiles };
   }
 
   async function generate(selection: DesignExportSelection, name: string, request: Exclude<DesignExportRequest, { kind: 'sketch' }>,
@@ -113,6 +114,7 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
     if (request.action === 'save' && present) return present((previewSignal) => generate(selection, name, request, previewSignal), signal);
     const file = await generate(selection, name, request, signal);
     signal.throwIfAborted();
+    if (request.action === 'return') return { html: file.content };
     return request.action === 'copy' ? copyDesignLayerExport(output, file) : saveDesignLayerExport(output, file);
   }
 

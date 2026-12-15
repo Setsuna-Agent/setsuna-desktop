@@ -1,26 +1,27 @@
 import type { DesignDocument } from '../document.js';
+import { designSvgSummary } from '../design-references.js';
 
 type Change = { kind: 'added' | 'removed' | 'updated' | 'moved' | 'reordered'; id: string | null; name?: string; field?: string; before?: unknown; after?: unknown; beforeIndex?: number; afterIndex?: number };
 type Fields = Readonly<Record<string, unknown>>;
 
 // Design values are acyclic records, arrays and scalars. Object key order has no meaning.
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameDesignValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameValue(value, b[index]));
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameDesignValue(value, b[index]));
   }
   const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameValue((a as Fields)[key], (b as Fields)[key]));
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameDesignValue((a as Fields)[key], (b as Fields)[key]));
 }
 
 function* fieldChanges(id: string | null, before: Fields, after: Fields, name?: string): Generator<Change> {
   if (before === after) return;
   for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (id !== null && field === 'childIds') continue;
+    if (id !== null && (field === 'childIds' || field === 'svgSource')) continue;
     const from = Object.hasOwn(before, field) ? before[field] : undefined;
     const to = Object.hasOwn(after, field) ? after[field] : undefined;
-    if (!sameValue(from, to)) yield { kind: 'updated', id, name, field, before: from, after: to };
+    if (!sameDesignValue(from, to)) yield { kind: 'updated', id, name, field, before: from, after: to };
   }
 }
 
@@ -46,7 +47,7 @@ function* changes(before: DesignDocument, after: DesignDocument): Generator<Chan
     // Insertion, removal and reparenting already have their own entries. Compare only surviving siblings.
     const retained = previous.filter((child) => currentPositions.get(child)?.parentId === id);
     const next = current.filter((child) => previousPositions.get(child)?.parentId === id);
-    if (!sameValue(retained, next)) yield { kind: 'reordered', id, field: id === null ? 'rootIds' : 'childIds', before: retained, after: next };
+    if (!sameDesignValue(retained, next)) yield { kind: 'reordered', id, field: id === null ? 'rootIds' : 'childIds', before: retained, after: next };
   }
   yield* order(null, before.rootIds, after.rootIds);
   for (const id of new Set([...previousPositions.keys(), ...currentPositions.keys()])) {
@@ -70,6 +71,11 @@ function* changes(before: DesignDocument, after: DesignDocument): Generator<Chan
         beforeIndex: oldPosition.index, afterIndex: position.index };
     }
     yield* fieldChanges(id, from, to, to.name);
+    const previousSource = 'svgSource' in from ? from.svgSource : undefined;
+    const currentSource = 'svgSource' in to ? to.svgSource : undefined;
+    if (!sameDesignValue(previousSource, currentSource)) {
+      yield { kind: 'updated', id, name: to.name, field: 'svgSource', before: designSvgSummary(from), after: designSvgSummary(to) };
+    }
     if (from.kind === 'frame' && to.kind === 'frame') yield* order(id, from.childIds, to.childIds);
   }
   for (const field of ['styles', 'variableCollections', 'libraries'] as const) {

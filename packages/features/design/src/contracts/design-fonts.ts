@@ -1,4 +1,4 @@
-import { designCommandFromQuery, designCommandQuery } from './design-command-key.js';
+import { rejectDesignCommand } from './design-command-key.js';
 import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 
@@ -76,12 +76,16 @@ const emptyInput = defineRuntimeCodec<undefined>((input) => {
   return undefined;
 });
 const fontRef = defineRuntimeCodec<Readonly<{ id: string }>>((input) => {
-  const { id } = record(input);
+  const value = record(input);
+  rejectDesignCommand(value);
+  const { id } = value;
   if (!isDesignFontId(id)) throw new Error('Invalid design font ID.');
   return { id };
 });
 const fontData = defineRuntimeCodec<Readonly<{ base64: string }>>((input) => {
-  const { base64 } = record(input);
+  const value = record(input);
+  rejectDesignCommand(value);
+  const { base64 } = value;
   if (typeof base64 !== 'string' || !base64 || base64.length > Math.ceil(maxDesignFontBytes / 3) * 4) {
     throw new Error('The design font is empty or too large.');
   }
@@ -110,7 +114,7 @@ export const readDesignFont = defineFeatureOperation({
 
 export const removeDesignFont = defineFeatureOperation({
   id: 'design.font.remove', path: route, method: 'DELETE',
-  input: defineRuntimeCodec((input) => ({ ...fontRef.parse(input), ...designCommandQuery(designCommandFromQuery(record(input))) })),
+  input: fontRef,
   output: defineRuntimeCodec<null>((value) => {
     if (value !== null) throw new Error('Invalid design font removal result.');
     return null;

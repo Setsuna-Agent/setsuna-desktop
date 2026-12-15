@@ -1,68 +1,84 @@
 import type { DesignNode, DesignText } from '../../contracts/document.js';
-import { designLayoutChecks } from '../../contracts/inspection/layout-checks.js';
+import { designChecks, designLayoutChecks } from '../../contracts/inspection/layout-checks.js';
 import { designFrameMask } from '../../contracts/design-references.js';
-import { containsBounds, intersectBounds, layerOutline } from '../design-geometry.js';
+import { intersectBounds, layerOutline, type Bounds } from '../design-geometry.js';
 import { orderDesignBranches } from '../design-canvas-edits.js';
 import { designSizeMode, type DesignLayerBox } from '../design-layout.js';
-import { createPlainDesignText } from '../design-text.js';
-import { layoutRichDesignText } from '../text/design-rich-text.js';
+import { layoutDesignText } from '../design-text.js';
 import type { DesignCommandContext } from './design-command.js';
-import { designAuditSiblings } from './design-audit-siblings.js';
-import { checkDesignTextContrast, opaqueInteriorColor } from './design-text-contrast.js';
+import { classifyDesignOverlap, designAuditSiblings } from './design-audit-siblings.js';
+import { checkDesignTextContrast, coveredOutsideSelection, textCoverage } from './design-text-contrast.js';
 import { boundsAreClipped } from './design-clipping-groups.js';
 import { layoutTolerance as tolerance } from './design-overflow-measurements.js';
+import { reportBounds, reportSize } from './design-report-geometry.js';
 
 export const maxLayoutPageLayers = 32;
-export type DesignReportView = Pick<DesignCommandContext, 'projected' | 'scene' | 'loadImage'> & { signal?: AbortSignal };
+export const auditExampleLimit = 4;
+export type DesignReportView = Pick<DesignCommandContext, 'projected' | 'scene' | 'loadImage' | 'scriptResults' | 'shaderSources'> & {
+  layoutEngine?: DesignCommandContext['layoutEngine'];
+  compareGroups?: boolean;
+  preset?: unknown; document?: DesignCommandContext['document']; signal?: AbortSignal;
+  region?: { ids: ReadonlySet<string>; intersects: (bounds: Bounds) => boolean };
+};
 
-export function designLayerPath({ scene, projected }: DesignReportView, roots: ReadonlySet<string>, id: string) {
+export function designLayerPath({ scene, projected }: DesignReportView, id: string) {
   const path = [];
-  for (let current: string | null = id; current && path.length < 8; current = scene[current].parentId) {
+  for (let current: string | null = id; current; current = scene[current].parentId) {
     const layer = projected.nodes[current];
-    path.unshift((layer.name || layer.kind + ' (' + current + ')').slice(0, 120));
-    if (roots.has(current)) break;
+    path.push((layer.name || layer.kind + ' (' + current + ')').slice(0, 120));
   }
-  return path;
+  // Keep the same root and nearest ancestors regardless of the query, within the report budget.
+  if (path.length > 8) path.splice(6, path.length - 7, '…');
+  return path.reverse();
 }
 
-function textOverflow(node: DesignText, box: DesignLayerBox) {
-  if (node.runs?.length) {
-    const { pieces, height } = layoutRichDesignText(node, box.width);
-    if (height > box.height + tolerance || pieces.some((piece) => piece.x < -tolerance || piece.x + piece.width > box.width + tolerance)) return 'glyphOverflow';
-  } else {
-    const shape = createPlainDesignText(node, box.width);
-    try {
-      // Konva may drop a glyph if even one character cannot fit the wrapping width.
-      const lines = shape.textArr.map((line) => line.text).join('').replace(/\s/gu, '');
-      if (lines !== node.text.replace(/\s/gu, '') || shape.getTextWidth() > box.width + tolerance
-        || shape.height() > box.height + tolerance) return 'glyphOverflow';
-    } finally { shape.destroy(); }
-  }
+function occlusion(id: string, textId: string) {
+  return { kind: 'occludedText' as const, id, hiddenTextIds: [textId], count: 1 };
+}
+
+function textOverflow(node: DesignText, box: DesignLayerBox, { pieces, height }: ReturnType<typeof layoutDesignText>) {
+  if (height > box.height + tolerance || pieces.some(({ x, width }) => x < -tolerance || x + width > box.width + tolerance)) return 'glyphOverflow';
+  // Konva may drop a glyph if even one character cannot fit the wrapping width.
+  if (!node.runs?.length && pieces.map(piece => piece.text).join('').replace(/\s/gu, '') !== node.text.replace(/\s/gu, '')) return 'glyphOverflow';
 }
 
 export async function designLayoutReport(view: DesignReportView, roots: readonly string[], revision: string, offset: number,
   includeExpectedOverlaps: boolean, requestedChecks: unknown, limit = maxLayoutPageLayers, reportBudget?: number) {
-  if (requestedChecks !== undefined && (!Array.isArray(requestedChecks) || !requestedChecks.length || requestedChecks.some((check) => !designLayoutChecks.includes(check)))) {
-    throw new Error('checks must contain one or more of: ' + designLayoutChecks.join(', '));
-  }
-  const checks = new Set<string>(Array.isArray(requestedChecks) ? requestedChecks : designLayoutChecks.filter((check) => check !== 'possibleOverlap'));
+  const checkedRules = designChecks(requestedChecks, view.preset);
+  const checks = new Set<string>(checkedRules);
+  const skippedRules = designLayoutChecks.filter((rule) => !checks.has(rule));
   const { projected, scene } = view;
   const rootIds = new Set(roots);
   const ids: string[] = [];
   const possibleOverlap = checks.has('possibleOverlap');
-  const behind = designAuditSiblings(view);
+  const checkOverlaps = possibleOverlap || includeExpectedOverlaps;
+  const sampleLimit = view.compareGroups ? Infinity : auditExampleLimit;
+  let samplingView: DesignReportView | undefined;
+  const { siblings: behind, overlapBounds } = designAuditSiblings(view);
   const inScope = new Set<string>();
+  // An overlap may need a descendant's lines before its overflow check. Never reuse them across edits.
+  const layouts = new Map<string, ReturnType<typeof layoutDesignText>>();
+  function textLayout(id: string, node: DesignText) {
+    const cached = layouts.get(id);
+    if (cached) return cached;
+    const layout = layoutDesignText(node, scene[id].width);
+    if (checkOverlaps) layouts.set(id, layout);
+    return layout;
+  }
+  const classify = classifyDesignOverlap(view, inScope, textLayout);
   function collect(id: string) {
     const node = projected.nodes[id];
     if (!scene[id].visible || node.opacity === 0) return;
     inScope.add(id);
     ids.push(id);
-    if (node.kind === 'frame') {
+    if (!view.region && node.kind === 'frame') {
       const mask = designFrameMask(projected, node)?.id;
       for (const child of node.childIds) if (child !== mask) collect(child);
     }
   }
-  for (const id of roots.length > 1 ? orderDesignBranches(projected, roots) : roots) {
+  // Spatial matches already include every matching descendant in index order.
+  const targets = view.region?.ids ?? (roots.length > 1 ? orderDesignBranches(projected, roots) : roots);
+  for (const id of targets) {
     let visible = true;
     for (let current: string | null = id; current; current = scene[current].parentId) {
       const parentId: string | null = scene[current].parentId;
@@ -91,8 +107,8 @@ export async function designLayoutReport(view: DesignReportView, roots: readonly
       if (outside || clipped) {
         const frame = projected.nodes[box.parentId];
         const visibility: 'clipped' | 'unverifiedClipping' | 'outsideParent' = clipped ? 'clipped' : frame.kind === 'frame' && frame.clip !== false ? 'unverifiedClipping' : 'outsideParent';
-        findings.push({ kind: 'outOfBounds' as const, visibility, id, name: node.name?.slice(0, 120) || node.kind, path: designLayerPath(view, rootIds, id),
-          parentId: box.parentId, bounds, parentSize: { width: parent.width, height: parent.height } });
+        findings.push({ kind: 'outOfBounds' as const, visibility, id, name: node.name?.slice(0, 120) || node.kind, path: designLayerPath(view, id),
+          parentId: box.parentId, bounds: reportBounds(bounds), parentSize: reportSize(parent) });
       }
     }
     if (checks.has('fillInHug') && box.parentId && !node.absolute) {
@@ -103,52 +119,57 @@ export async function designLayoutReport(view: DesignReportView, roots: readonly
           const parentMode = axis === 'width' ? parent.widthMode : parent.heightMode;
           return mode === 'fill' && parentMode === 'hug' && designSizeMode(node, parent, axis) === 'fixed';
         });
-        if (axes.length) findings.push({ kind: 'fillInHug' as const, id, parentId: box.parentId, axes, width: box.width, height: box.height });
+        if (axes.length) findings.push({ kind: 'fillInHug' as const, id, parentId: box.parentId, axes, ...reportSize(box) });
       }
     }
-    const canHideText = (node.kind === 'frame' || node.kind === 'rectangle') && checks.has('occludedText');
-    if ((possibleOverlap || canHideText || includeExpectedOverlaps) && box.visibleBounds) {
+    // A selected cover can also hide text in an unselected sibling branch.
+    if (checks.has('occludedText') && rootIds.has(id) && box.visibleBounds
+      && (node.kind === 'frame' || node.kind === 'rectangle')) {
+      for (const textId of coveredOutsideSelection(view, behind, id, inScope)) findings.push(occlusion(id, textId));
+    }
+    const area = checkOverlaps && overlapBounds(id);
+    if (area) {
+      const urgent: string[] = [];
       const peers: string[] = [];
-      const backdrops: string[] = [];
-      const hiddenTextIds: string[] = [];
+      const expected: { id: string; relation: string }[] = [];
       let count = 0;
       let expectedCount = 0;
-      let hiddenCount = 0;
-      for (const { id: other } of behind(id, box.visibleBounds)) {
+      for (const { id: other } of behind(id, area)) {
         if (!inScope.has(other)) continue;
-        const lower = projected.nodes[other];
-        const bounds = scene[other].visibleBounds;
-        const overlap = bounds && intersectBounds(bounds, box.visibleBounds);
+        const bounds = overlapBounds(other);
+        const overlap = bounds && intersectBounds(bounds, area);
         if (overlap && overlap.width > tolerance && overlap.height > tolerance) {
-          if (lower.kind === 'text' && opaqueInteriorColor(node, box, bounds)) {
-            if (canHideText && ++hiddenCount <= 4) hiddenTextIds.push(other);
-            continue;
-          }
-          // A label or glyph fully contained by a lower card or badge is a common composition.
-          if ((node.kind === 'text' || node.kind === 'vector') && !scene[other].angle
-            && (lower.kind === 'rectangle' || lower.kind === 'ellipse' || (lower.kind === 'frame' && !lower.childIds.length))
-            && containsBounds(bounds, box.visibleBounds)) {
-            if (++expectedCount <= 4) backdrops.push(other);
-            continue;
-          }
-          if (possibleOverlap && ++count <= 4) peers.push(other);
+          const relation = classify(id, other, overlap);
+          if (relation === 'occluded') continue;
+          if (relation === 'high' || relation === 'possible') {
+            if (!possibleOverlap) continue;
+            count++;
+            const sample = relation === 'high' ? urgent : peers;
+            if (sample.length < sampleLimit) sample.push(other);
+          } else if (includeExpectedOverlaps && ++expectedCount <= sampleLimit) expected.push({ id: other, relation });
         }
       }
-      if (count) findings.push({ kind: 'possibleOverlap' as const, id, peers, count });
-      if (hiddenCount) findings.push({ kind: 'occludedText' as const, id, hiddenTextIds, count: hiddenCount });
-      if (includeExpectedOverlaps && expectedCount) findings.push({ kind: 'expectedOverlap' as const, id, peers: backdrops, count: expectedCount });
+      if (count) findings.push({ kind: 'possibleOverlap' as const, id, count,
+        priority: urgent.length ? 'high' as const : undefined, peers: [...urgent, ...peers].slice(0, sampleLimit) });
+      if (includeExpectedOverlaps && expectedCount) findings.push({ kind: 'expectedOverlap' as const, id,
+        peers: expected.map(peer => peer.id), relations: expected.map(peer => peer.relation), count: expectedCount });
     }
     if (node.kind === 'text' && node.text.trim()) {
       if (checks.has('textOverflow')) {
         if (boundsAreClipped(box.paintBounds, box.visibleBounds)) findings.push({ kind: 'textOverflow' as const, id, reason: 'clipped' as const });
-        const reason = textOverflow(node, box);
+        const reason = textOverflow(node, box, textLayout(id, node));
         if (reason) findings.push({ kind: 'textOverflow' as const, id, reason });
       }
-      if (checks.has('lowContrast') && box.visibleBounds) {
-        let contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind);
+      const coverage = box.visibleBounds && (checks.has('lowContrast') || checks.has('occludedText'))
+        ? textCoverage(view, id, box.visibleBounds, behind) : undefined;
+      if (coverage?.coveredBy) {
+        if (checks.has('occludedText')) findings.push(occlusion(coverage.coveredBy, id));
+      } else if (coverage && checks.has('lowContrast') && box.visibleBounds) {
+        let contrast = checkDesignTextContrast(view, id, node, box.visibleBounds, behind, coverage.overlaps);
         if (contrast === undefined) {
-          const { sampleDesignTextContrast } = await import('./design-sampled-contrast.js');
-          contrast = await sampleDesignTextContrast(view, id, node, box.visibleBounds);
+          const { contrastSamplingView, sampleDesignTextContrast } = await import('./design-sampled-contrast.js');
+          samplingView ??= contrastSamplingView(view);
+          contrast = await sampleDesignTextContrast(samplingView, id, node, box.visibleBounds);
         }
         if (contrast === undefined) unverifiedContrast.push(id);
         else if (contrast) findings.push({ kind: 'lowContrast' as const, id, ...contrast });
@@ -165,6 +186,19 @@ export async function designLayoutReport(view: DesignReportView, roots: readonly
     }
     checked++;
   }
+  // Group only the rows that fit on this page, so a resumed query never counts a label twice.
+  const covers = new Map<string, ReturnType<typeof occlusion>>();
+  const grouped = findings.filter((issue) => {
+    if (issue.kind !== 'occludedText') return true;
+    const group = covers.get(issue.id);
+    if (!group) {
+      covers.set(issue.id, issue);
+      return true;
+    }
+    group.count++;
+    if (group.count <= sampleLimit) group.hiddenTextIds.push(issue.hiddenTextIds[0]);
+    return false;
+  });
   const next = offset + checked;
-  return { revision, total: ids.length, checked, findings, unverifiedContrast, ...(next < ids.length ? { nextOffset: next } : {}) };
+  return { revision, total: ids.length, checkedRules, skippedRules, checked, findings: grouped, unverifiedContrast, ...(next < ids.length ? { nextOffset: next } : {}) };
 }

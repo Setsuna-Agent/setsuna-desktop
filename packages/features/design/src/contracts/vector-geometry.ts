@@ -53,6 +53,15 @@ export function parseDesignSvgNumber(value: unknown): number {
   throw new Error('Invalid SVG coordinate.');
 }
 
+/** Source is inert document data. Rendering and export only consume decoded paths and paint. */
+export function parseDesignSvgMarkup(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > MAX_DESIGN_SVG_BYTES
+    || new TextEncoder().encode(value).length > MAX_DESIGN_SVG_BYTES || /<!DOCTYPE\b|<!ENTITY\b|<\?xml-stylesheet\b/iu.test(value)) {
+    throw new Error('Invalid SVG source. Use static SVG markup up to 512 KiB without a DTD or external stylesheet.');
+  }
+  return value;
+}
+
 export function parseDesignSvgPathData(value: unknown): string {
   const data = typeof value === 'string' ? value.trim() : '';
   if (data.length > MAX_DESIGN_SVG_BYTES || !/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]+$/u.test(data)) {

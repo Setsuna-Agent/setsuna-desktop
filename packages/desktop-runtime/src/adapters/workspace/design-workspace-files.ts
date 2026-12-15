@@ -156,7 +156,7 @@ export function createDesignWorkspaceFiles(
       return installDesignPackage(dataDirectory, root, input, { storage, ownership, convertSketch }, signal);
     },
     async catalog(signal) {
-      // The local watcher needs a real directory before the first chat-created draft is saved.
+      // The local watcher needs a real directory before the first local draft is saved.
       const localRoot = storage.resolve({ storageId: 'local' }).catch(() => undefined);
       const [directories, associations] = await Promise.all([storage.list(), ownership.associations(signal), localRoot]);
       return { directories, associations: associations.map(({ file, projectId }) => ({ file, projectId })) };
@@ -224,7 +224,7 @@ export function createDesignWorkspaceFiles(
         if (!isNodeError(error) || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR')) return { path };
       }
     }),
-    async create(input, content, signal, chat) {
+    async create(input, content, signal) {
       const root = await storage.resolve(input);
       const { autoNumber, linkedProjectId, name: requestedName } = input;
       if (!isValidWorkspaceEntryName(requestedName)) throw new Error('Invalid design file name.');
@@ -241,8 +241,7 @@ export function createDesignWorkspaceFiles(
           const name = ordinal === 1 ? requestedName : `${stem} ${ordinal}${extension}`;
           if (existing?.has(name)) continue;
           const target = path.join(parent, name);
-          if (chat) await ownership.setProject(target, documentId, root, chat.projectId ?? null, chat.threadId);
-          else if (linkedProjectId || (input.storageId && input.storageId !== 'local')) {
+          if (linkedProjectId || (input.storageId && input.storageId !== 'local')) {
             await ownership.setProject(target, documentId, root, linkedProjectId ?? null);
           } else await ownership.remember(target, documentId, root);
           try {

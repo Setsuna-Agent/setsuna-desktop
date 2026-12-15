@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
+import { Util } from 'konva/lib/Util.js';
 import { loadYoga } from 'yoga-layout/load';
 import { designDocumentVersion, type DesignDocument } from '../../../src/contracts/index.js';
+import { emptyDesignLibraryResources } from '../../../src/renderer/components/design-library-resources.js';
+import { designCandidate } from '../../../src/renderer/agent/design-edit-preflight.js';
 import { auditDesignBoard } from '../../../src/renderer/agent/design-board-audit.js';
 import { sampledTextContrast } from '../../../src/renderer/agent/design-sampled-contrast.js';
 import { resolveDesignScene } from '../../../src/renderer/design-layout.js';
@@ -11,7 +14,9 @@ function grayscale(...values: number[]) {
 }
 
 it('checks text across two flat colors and reports fully covered text only as occluded', async () => {
-  const projected: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'cards', rootIds: ['covered', 'board'], nodes: {
+  const projected: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'cards', rootIds: ['covered', 'board', 'neighbor'], nodes: {
+    neighbor: { kind: 'frame', x: 20, y: 0, width: 40, height: 40, childIds: ['script'] },
+    script: { kind: 'script', x: 0, y: 0, width: 40, height: 40 },
     covered: { kind: 'text', x: 0, y: 0, width: 60, fontSize: 14, text: 'Hidden' },
     board: { kind: 'frame', x: 0, y: 0, width: 100, height: 40, fills: [{ color: '#000000' }], childIds: ['light', 'caption'] },
     light: { kind: 'rectangle', x: 50, y: 0, width: 50, height: 40, cornerRadius: 0, fills: [{ color: '#ffffff' }] },
@@ -26,12 +31,41 @@ it('checks text across two flat colors and reports fully covered text only as oc
     const view = { projected, scene };
     const report = await auditDesignBoard(view, projected.rootIds, 'r', ['lowContrast', 'occludedText']);
     expect(report.summary).toEqual({ occludedText: 1, lowContrast: 1 });
+    expect(read.mock.calls[0][0].ids).toEqual(['board']);
     expect(report.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'occludedText', id: 'board', hiddenTextIds: ['covered'] }),
       expect.objectContaining({ kind: 'lowContrast', id: 'caption', ratio: 1, minimum: 4.5 }),
     ]));
     expect((await auditDesignBoard(view, ['covered'], 'r', ['lowContrast'])).issues).toEqual([]);
   } finally { read.mockRestore(); }
+});
+
+it('samples completed script output without counting generated layers or reusing stale paint in a trial', async () => {
+  const label = { kind: 'text', x: 0, y: 0, width: 80, widthMode: 'fixed', fontSize: 14, text: 'Price', fills: [{ color: '#ffffff' }] } as const;
+  const script = { kind: 'script', scriptPath: 'seats.js', x: 0, y: 0, width: 100, height: 40 } as const;
+  const projected: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'cinema', rootIds: ['board'], nodes: {
+    board: { kind: 'frame', x: 0, y: 0, width: 100, height: 40, childIds: ['seats', 'label'] }, seats: script, label,
+  } };
+  const output: DesignDocument = { ...projected, rootIds: ['paint'], nodes: {
+    paint: { kind: 'rectangle', x: 0, y: 0, width: 100, height: 40, cornerRadius: 0, fills: [{ color: '#ffffff' }] },
+  } };
+  const layoutEngine = await loadYoga();
+  const scene = resolveDesignScene(layoutEngine, projected, () => ({ width: 80, height: 18 }));
+  const view = { layoutEngine, scene, projected, document: projected, scriptResults: new Map([['seats', output]]),
+    resources: emptyDesignLibraryResources };
+  const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
+  const canvas = vi.spyOn(Util, 'createCanvasElement').mockReturnValue({ getContext: () => metrics } as unknown as HTMLCanvasElement);
+  const read = vi.spyOn(raster, 'readDesignPixels').mockImplementation(({ document }) => {
+    const label = document.nodes.label;
+    if (label.kind === 'text' && label.fills?.[0]?.color === '#ff0000') return Uint8ClampedArray.of(255, 0, 0, 255);
+    return grayscale(document.nodes['seats/~script/paint'] ? 255 : 0);
+  });
+  try {
+    const checks = ['lowContrast'];
+    expect(await auditDesignBoard(view, ['board'], 'r', checks)).toMatchObject({ checked: 3, summary: { lowContrast: 1 } });
+    const resized = designCandidate(view, { ...projected, nodes: { ...projected.nodes, seats: { ...script, width: 150 } } });
+    expect((await auditDesignBoard(resized, ['board'], 'r', checks)).summary).toEqual({ unverifiedContrast: 1 });
+  } finally { read.mockRestore(); canvas.mockRestore(); }
 });
 
 it('checks ink under each run at its own threshold, ignoring whitespace and antialiased edges', () => {

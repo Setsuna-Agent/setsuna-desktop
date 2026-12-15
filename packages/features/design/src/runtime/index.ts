@@ -14,7 +14,6 @@ import { importDesignFont, listDesignFonts, readDesignFont, removeDesignFont } f
 import { designScriptParameterValue } from '../contracts/design-script-parameters.js';
 import { designToolsCapability, designTurnHostCapability, startDesignTask, replyDesignTask, bindDesignInput, watchDesignCommand, stopDesignTask } from '../contracts/design-task.js';
 import { createDesignConversation, listDesignConversations } from '../contracts/design-conversations.js';
-import { designCommandFromQuery } from '../contracts/design-command-key.js';
 import { prepareDesignLibraryPreset } from '../contracts/operations.js';
 import { importDesignPackage, prepareDesignPackage } from '../contracts/design-package.js';
 import { listLocalDesignFiles, removeUnusedDesignAssets } from '../contracts/design-cleanup.js';
@@ -59,7 +58,7 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, listDesignFonts, (_, { signal }) => fonts.list(signal));
     routes.register(scope, importDesignFont, ({ base64 }, { signal }) => fonts.import(base64, signal));
     routes.register(scope, readDesignFont, ({ id }, { signal }) => fonts.read(id, signal));
-    routes.register(scope, removeDesignFont, (input, { signal }) => fonts.remove(input.id, tasks.fileOperationSignal(designCommandFromQuery(input), signal)));
+    routes.register(scope, removeDesignFont, (input, { signal }) => fonts.remove(input.id, signal));
     routes.register(scope, importDesignImage, ({ ref, name, base64 }, { signal }) => {
       const bytes = Buffer.from(base64, 'base64');
       const mimeType = detectWorkspacePreviewImageMimeType(bytes);
@@ -113,10 +112,10 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, searchDesignImages, ({ ref, query }, { signal }) => files.searchImages(ref, query, signal));
     routes.register(scope, listDesignDocuments, (workspace, { signal }) => files.list(workspace, signal));
     routes.register(scope, listDesignDocumentEntries, (workspace, { signal }) => files.listEntries(workspace, signal));
-    routes.register(scope, createDesignDocument, (input, { signal }) => documents.create(input, tasks.fileOperationSignal(input.command, signal)));
+    routes.register(scope, createDesignDocument, (input, { signal }) => documents.create(input, signal));
     routes.register(scope, prepareDesignLibraryPreset, async ({ ref, presetId }, { signal }) =>
       documents.prepareLibraryPreset(await files.resolveResourceRoot(ref, signal), presetId, signal));
-    routes.register(scope, moveDesignDocument, (input, { signal }) => files.move(input, tasks.fileOperationSignal(input.command, signal)));
+    routes.register(scope, moveDesignDocument, (input, { signal }) => files.move(input, signal));
     routes.register(scope, prepareDesignPackage, (input, { signal }) => files.preparePackage(input, async (path) =>
       (await documents.read({ ...input.ref, path }, signal)).revision, signal));
     routes.register(scope, importDesignPackage, async (input, { signal }) => {
@@ -124,7 +123,7 @@ export const designRuntimeFeature = defineRuntimeFeature({
       return files.importPackage(input, signal, convertSketch);
     });
     routes.register(scope, deleteDesignDocument, async (ref, { signal }) => {
-      await files.delete(ref, tasks.fileOperationSignal(designCommandFromQuery(ref), signal));
+      await files.delete(ref, signal);
       return null;
     });
     routes.register(scope, readDesignDocument, (input, { signal }) => documents.read(input, signal));

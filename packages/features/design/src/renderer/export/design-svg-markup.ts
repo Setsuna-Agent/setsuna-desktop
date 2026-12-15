@@ -2,12 +2,11 @@ import type { DesignNode, DesignPaint, DesignShadow, DesignStroke, DesignSvgPath
 import { splitDesignColor } from '../../contracts/design-color.js';
 import type { Bounds } from '../design-geometry.js';
 import { colorWithOpacity, compositeDesignFill, designStrokeBounds, visibleDesignStrokes } from '../design-paint.js';
-import { createPlainDesignText, designHanTextBaselines, designTextStyle } from '../design-text.js';
+import { designHanTextBaselines, layoutDesignText, type DesignTextPiece } from '../design-text.js';
 import { designGradientGeometry } from '../styles/design-gradient-geometry.js';
 import { designGradientTile } from '../styles/design-gradient-tile.js';
 import { designGradientStops, hasLayeredDesignPaint, visibleDesignFills, type DesignPaintImages } from '../styles/design-gradients.js';
 import { designVectorPathFill } from '../vectors/design-vector.js';
-import { layoutRichDesignText } from '../text/design-rich-text.js';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeDesignMarkup = (text: string) => text.replace(/[&<>"']/gu, (match) => entities[match]);
@@ -142,28 +141,13 @@ export function svgPaintedPaths(
   ].join('');
 }
 
-type SvgTextPiece = { text: string; x: number; y: number; style: ReturnType<typeof designTextStyle>;
-  baselineFromCenter?: number; color?: string; wordSpacing?: number };
+type SvgTextPiece = DesignTextPiece & { baselineFromCenter?: number };
 
 function svgTextPieces(node: DesignText, width: number): readonly SvgTextPiece[] {
   const baselines = designHanTextBaselines(node.text);
-  if (node.runs?.length) return layoutRichDesignText(node, width).pieces.map((piece) => ({
+  return layoutDesignText(node, width).pieces.map((piece) => ({
     ...piece, baselineFromCenter: baselines?.(piece.style)?.fromCenter,
   }));
-  // Use the canvas engine's line breaks to keep text aligned with the exported layer.
-  const shape = createPlainDesignText(node, width);
-  const style = designTextStyle(node);
-  const baselineFromCenter = baselines?.(style)?.fromCenter;
-  try {
-    return shape.textArr.map((line, index) => {
-      const spare = width - line.width;
-      const spaces = style.textAlign === 'justify' && !line.lastInParagraph ? line.text.split(' ').length - 1 : 0;
-      return { text: line.text, style, baselineFromCenter, x: style.textAlign === 'right' ? spare : style.textAlign === 'center' ? spare / 2 : 0,
-        y: index * style.fontSize * style.lineHeight, wordSpacing: spaces ? spare / spaces : undefined };
-    });
-  } finally {
-    shape.destroy();
-  }
 }
 
 export function svgDesignText(node: DesignText, width: number, fills: readonly SvgFill[], strokes: readonly SvgStroke[]) {

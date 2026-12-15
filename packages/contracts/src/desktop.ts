@@ -188,6 +188,7 @@ export type SetsunaDesktopBridge = {
     saveImageAs(input: DesktopImageInput): Promise<DesktopImageActionResult>;
     saveDesignHtml(input: DesktopDesignHtmlInput): Promise<DesktopDesignHtmlResult>;
     saveDesignSvg(input: DesktopDesignSvgInput): Promise<DesktopDesignHtmlResult>;
+    copyDesignText(content: string): Promise<void>;
     copyDesignLayers(content: string): Promise<void>;
     readDesignLayers(): Promise<string | null>;
     pasteDesign(acceptSvg: boolean): Promise<DesktopDesignPasteResult>;

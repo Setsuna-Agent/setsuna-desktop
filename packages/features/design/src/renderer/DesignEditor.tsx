@@ -130,11 +130,12 @@ export default function DesignEditor({ layoutEngine, ...props }: DesignDocumentS
 }
 
 function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: documentBusy, synchronize, editFields, appendStroke, commit, navigate,
-  currentRevision, projected, resources, scene, layoutEngine, loadImage, projects, linkedProjectId, chatActivity, renderChat, onFileAction, onOpenLibrary, onOpenPresetLibrary, watchAssetDirectories, libraryPreview, colorScheme, visible = true }:
+  currentRevision, projected, resources, scene, layoutEngine, loadImage, linkedProjectId, chatActivity, renderChat, onOpenLibrary, onOpenPresetLibrary, watchAssetDirectories, libraryPreview, colorScheme, visible = true }:
   DesignDocumentSurfaceProps & ReturnType<typeof useDesignDocument> & { snapshot: DesignEditorSnapshot; projected: DesignDocument;
     resources: DesignLibraryResources; scene: DesignScene; layoutEngine: Yoga; loadImage: LoadDesignImage },
 ) {
   const fontCatalog = useContext(DesignFontsContext);
+  const shaderSources = useContext(DesignShaderAssetsContext)?.sources;
   const [fitRequest, setFitRequest] = useState<readonly string[] | null>(() => libraryPreview ? snapshot.document.rootIds : null);
   const { running: agentRunning, focus: agentFocus, setRunning: setAgentRunning, showFocus } = useDesignAgentActivity(chatActivity ? setFitRequest : undefined);
   const [agentNetworkAccess, setAgentNetworkAccess] = useState(false);
@@ -761,12 +762,14 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       : toolPanel?.kind === 'icon' ? <DesignIconPicker translate={t} onInsert={(source) => importSvg(source, toolPanel.target)}
         onClose={() => changeToolPanel('icon', false)} /> : imagePicker;
 
-  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds) {
-    const selection = { ...projectOutput(), ids: orderDesignBranches(projected, ids), networkAccess };
+  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds, grid?: boolean) {
+    const selection = { ...projectOutput(), ids: grid ? ids : orderDesignBranches(projected, ids), networkAccess };
     return prepareDesignExportSelection(selection, t, rect);
   }
-  const designView = { document, projected, resources, scene, layoutEngine, loadImage, prepareFonts: fontCatalog?.prepareFonts,
-    preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds) => exportActions.preview(projectExport(ids, network, rect), signal, rect) };
+  const designView = { document, projected, resources, scene, layoutEngine, loadImage, scriptResults: currentScripts, shaderSources,
+    prepareFonts: fontCatalog?.prepareFonts,
+    preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds, scale?: number, grid?: boolean) =>
+      exportActions.preview(projectExport(ids, network, rect, grid), signal, rect, scale, grid) };
   const mcp = useDesignMcpCanvas(visible, { ...designView, name: documentRef.path.split('/').at(-1)!, selection: selectedIds });
   const bridge = !libraryPreview && (renderChat || chatActivity) && client.tasks ? <DesignChatBridge client={client.tasks}
     canvasRequest={chatActivity?.request} renderChat={renderChat && ((binding) => renderChat(binding, linkedProjectId))}
@@ -774,8 +777,8 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
     view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
-      editor: { client, ref: documentRef, projects, settings, toggleSetting, completeFileAction: onFileAction, scripts: currentScripts,
-        translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'), refreshFonts: () => fontCatalog?.updateCatalog() ?? Promise.resolve(),
+      editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
+        translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
         deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
     }} /> : undefined;
 

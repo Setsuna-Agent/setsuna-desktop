@@ -27,7 +27,7 @@ it('saves an undoable note from a selected layer and keeps arrow targets in its 
   let snapshot = await documents.read(ref, signal);
   const ready = Promise.withResolvers<void>();
   const exchange = runDesignSelectionTask({ client: tasks, ref, selection: ['button'], threadId: 'review-chat', signal,
-    onReady: ready.resolve, approve: async () => true,
+    onReady: ready.resolve,
     synchronize: async (signal) => snapshot = await documents.read(ref, signal),
     view() {
       const { document } = snapshot;

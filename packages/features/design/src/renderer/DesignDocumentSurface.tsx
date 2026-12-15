@@ -1,6 +1,5 @@
 import type { DesignCanvasSelection, RenderDesignChat } from './agent/DesignChatBridge.js';
 import { lazy, Suspense } from 'react';
-import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { UiThemeContext } from '@setsuna-desktop/renderer-ui';
 import { designFileKey, type DesignDocumentRef } from '../contracts/index.js';
@@ -24,8 +23,6 @@ export type DesignDocumentSurfaceProps = Readonly<{
   client: DesignClient;
   renderChat?: RenderDesignChat;
   documentRef: DesignDocumentRef;
-  projects?: readonly WorkspaceProject[];
-  onFileAction?(destination?: DesignDocumentRef): void;
   readOnly?: boolean;
   libraryPreview?: DesignLibraryColorScheme;
   colorScheme?: DesignLibraryColorScheme;

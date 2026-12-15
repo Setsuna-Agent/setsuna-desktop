@@ -2,15 +2,36 @@ import { splitDesignColor } from '../../contracts/design-color.js';
 import { designLayerImagePaths } from '../../contracts/design-image-references.js';
 import { designFrameMask } from '../../contracts/design-references.js';
 import type { DesignNode, DesignPaint, DesignText, DesignTextRun } from '../../contracts/document.js';
+import { projectDesignScriptOutput } from '../canvas/design-script-layers.js';
+import { designShaderUniformValue, readDesignShaderUniforms } from '../shaders/design-shader-uniforms.js';
 import { intersectBounds, type Bounds } from '../design-geometry.js';
 import { designFills, visibleDesignStrokes } from '../design-paint.js';
 import { paintedBounds, type DesignExportSelection } from '../export/design-export-scene.js';
 import { designTextSegments } from '../text/design-rich-text.js';
-import { designContrastRatio, designLuminance, minimumTextContrast } from './design-text-contrast.js';
+import { designAuditBoardRoot } from './design-audit-siblings.js';
+import { reportedContrast, designContrastRatio, designLuminance, minimumTextContrast, suggestTextColor } from './design-text-contrast.js';
 import type { DesignReportView } from './design-layout-report.js';
 
-// Crop to the glyph region but keep both sides of the text in document paint order.
-function contrastScene({ projected, scene }: DesignReportView, target: string, bounds: Bounds) {
+// Expand only the canvas's completed script results, once per report. Generated nodes
+// supply background paint without becoming inspection targets or triggering script execution.
+export function contrastSamplingView(view: DesignReportView): DesignReportView {
+  if (!view.scriptResults?.size || !view.layoutEngine) return view;
+  const { document, scene } = projectDesignScriptOutput(view.projected, view.scene, view.scriptResults, view.layoutEngine);
+  return { ...view, projected: document, scene };
+}
+
+function canSamplePaint(view: DesignReportView, { shader }: DesignPaint) {
+  if (!shader) return true;
+  const source = view.shaderSources?.get(shader.assetPath);
+  // A time-varying shader changes between the ink and background passes. A cropped
+  // backdrop cannot reconstruct pixels outside the glyph bounds.
+  return source && readDesignShaderUniforms(source).every((uniform) => uniform.kind !== 'time'
+    && (uniform.kind !== 'sampler' || designShaderUniformValue(uniform, shader).kind === 'image'));
+}
+
+// Crop to glyphs in the same paint context used by the solid-color check.
+function contrastScene(view: DesignReportView, target: string, bounds: Bounds) {
+  const { projected, scene } = view;
   const nodes: Record<string, DesignNode> = Object.create(null);
   const paths = new Set<string>();
   let reachedText = false;
@@ -30,7 +51,7 @@ function contrastScene({ projected, scene }: DesignReportView, target: string, b
     if (id === target) reachedText = true;
     if (hit) {
       const paints = [...designFills(node), ...(node.strokes ?? [])].filter((paint) => !paint.hidden && paint.opacity !== 0);
-      if (node.kind === 'script' || node.kind === 'web' || paints.some((paint) => paint.shader)) unsupported = true;
+      if (node.kind === 'script' || node.kind === 'web' || paints.some((paint) => !canSamplePaint(view, paint))) unsupported = true;
       if (above) recordForeground(paints);
       for (const path of designLayerImagePaths(node, true)) paths.add(path);
     }
@@ -56,7 +77,8 @@ function contrastScene({ projected, scene }: DesignReportView, target: string, b
     return true;
   }
   const ids: string[] = [];
-  for (const root of projected.rootIds) {
+  const board = designAuditBoardRoot(view, target);
+  for (const root of board ? [board] : projected.rootIds) {
     if (visit(root, bounds)) ids.push(root);
   }
   if (!reachedText || unsupported) return;
@@ -112,10 +134,12 @@ function differentPixel(a: Uint8ClampedArray, b: Uint8ClampedArray, i: number) {
 }
 
 export function sampledTextContrast(bg: Uint8ClampedArray, ink: Uint8ClampedArray, coverage: Uint8ClampedArray,
-  visibleAt?: (offset: number) => boolean | undefined) {
+  visibleAt?: (offset: number) => boolean | undefined, editableInk?: DesignText) {
   let measured = false;
   let covered = false;
   let incomplete = false;
+  let darkest = 1;
+  let lightest = 0;
   let worst: { ratio: number; minimum: number } | null = null;
   for (let i = 0; i < coverage.length; i += 4) {
     const alpha = coverage[i + 3] / 255;
@@ -132,11 +156,15 @@ export function sampledTextContrast(bg: Uint8ClampedArray, ink: Uint8ClampedArra
     const r = fullCoverageByte(bg[i], ink[i], alpha);
     const g = fullCoverageByte(bg[i + 1], ink[i + 1], alpha);
     const b = fullCoverageByte(bg[i + 2], ink[i + 2], alpha);
-    const ratio = designContrastRatio(designLuminance(r, g, b), designLuminance(bg[i], bg[i + 1], bg[i + 2]));
+    const light = designLuminance(bg[i], bg[i + 1], bg[i + 2]);
+    darkest = Math.min(darkest, light);
+    lightest = Math.max(lightest, light);
+    const ratio = designContrastRatio(designLuminance(r, g, b), light);
     const minimum = coverage[i] > coverage[i + 2] ? 4.5 : 3;
     if (ratio < minimum && (!worst || ratio / minimum < worst.ratio / worst.minimum)) worst = { ratio, minimum };
   }
-  if (worst) return { ...worst, ratio: Number(worst.ratio.toFixed(3)) };
+  if (worst) return { ...worst, ratio: reportedContrast(worst),
+    suggestedColor: editableInk && !incomplete ? suggestTextColor(editableInk, worst.minimum, darkest, lightest) : undefined };
   return (measured || covered) && !incomplete ? null : undefined;
 }
 
@@ -165,8 +193,9 @@ export async function sampleDesignTextContrast(view: DesignReportView, id: strin
     view.signal?.throwIfAborted();
     const withoutText = new Set(Object.keys(selection.document.nodes));
     withoutText.delete(id);
-    const background = readDesignPixels({ ...selection, paintedLayerIds: withoutText }, bounds, images, pixelRatio);
-    const ink = readDesignPixels(selection, bounds, images, pixelRatio);
+    const sample = (layers: DesignExportSelection) => readDesignPixels(layers, bounds, images, pixelRatio, view.shaderSources);
+    const background = sample({ ...selection, paintedLayerIds: withoutText });
+    const ink = sample(selection);
     const mask = readDesignPixels(maskSelection, bounds, images, pixelRatio);
     const probes = new Map<string, Uint8ClampedArray>();
     // Equal pixels can mean 1:1 contrast or an opaque cover. Change only this glyph's ink
@@ -176,7 +205,7 @@ export async function sampleDesignTextContrast(view: DesignReportView, id: strin
         let pixels = probes.get(color);
         if (!pixels) {
           const nodes = { ...selection.document.nodes, [id]: markedText(node, () => color) };
-          pixels = readDesignPixels({ ...selection, document: { ...selection.document, nodes } }, bounds, images, pixelRatio);
+          pixels = sample({ ...selection, document: { ...selection.document, nodes } });
           probes.set(color, pixels);
         }
         if (differentPixel(background, pixels, offset)) return true;
@@ -184,7 +213,11 @@ export async function sampleDesignTextContrast(view: DesignReportView, id: strin
       // Nonlinear blend modes can map both probes to the same color while retaining other ink colors.
       return foregroundBlends ? undefined : false;
     }
-    return sampledTextContrast(background, ink, mask, hasForeground ? visibleAt : undefined);
+    let editableInk = !hasForeground;
+    for (let parent = view.scene[id].parentId; parent && editableInk; parent = view.scene[parent].parentId) {
+      editableInk = (view.projected.nodes[parent].opacity ?? 1) === 1;
+    }
+    return sampledTextContrast(background, ink, mask, hasForeground ? visibleAt : undefined, editableInk ? node : undefined);
   } catch {
     // Missing assets or unreadable pixels leave only this text layer unverified.
     view.signal?.throwIfAborted();

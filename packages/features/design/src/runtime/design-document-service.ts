@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { WORKSPACE_ENTRY_EXISTS_ERROR_CODE, WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES } from '@setsuna-desktop/contracts';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import {
-  designDocumentCodec, designDocumentVersion, indexDesignParents, type ChatDesignScope, type DesignEdit, type CommitDesignEditsInput, type CreateDesignDocumentInput, type DesignDocument,
+  designDocumentCodec, designDocumentVersion, indexDesignParents, type DesignEdit, type CommitDesignEditsInput, type CreateDesignDocumentInput, type DesignDocument,
   type DesignDocumentRef, type DesignSnapshot, type DesignWorkspaceDocument, type DesignWorkspaceFiles,
   type NavigateDesignHistoryInput,
 } from '../contracts/index.js';
@@ -13,6 +13,13 @@ import { designLibraryPresetIdPrefix, designLibraryPresets, findBundledDesignLib
 
 const historyDepth = 32;
 const historyDocuments = 12;
+
+type CommitOptions = {
+  dryRun?: boolean;
+  authorize?(document: DesignDocument, file: DesignWorkspaceDocument): Promise<void>;
+  operationSizes?: readonly number[];
+  checkOperation?(document: DesignDocument, edits: readonly DesignEdit[], index: number): void;
+};
 
 type DesignHistory = {
   revision: string;
@@ -27,10 +34,10 @@ export class DesignDocumentService {
 
   constructor(private readonly files: Pick<DesignWorkspaceFiles, 'create' | 'withDocument'>) {}
 
-  create({ initialLayers, ...input }: CreateDesignDocumentInput, signal: AbortSignal, chat?: ChatDesignScope) {
+  create({ initialLayers, ...input }: CreateDesignDocumentInput, signal: AbortSignal) {
     const { rootIds = [], nodes = {} } = initialLayers ?? {};
     const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: randomUUID(), rootIds, nodes };
-    return this.files.create(input, serializeDocument(document), signal, chat);
+    return this.files.create(input, serializeDocument(document), signal);
   }
 
   async prepareLibraryPreset(ref: DesignDocumentRef, presetId: DesignLibraryPresetId, signal: AbortSignal) {
@@ -106,7 +113,7 @@ export class DesignDocumentService {
     });
   }
 
-  diff(ref: DesignDocumentRef, documentId: string, args: Record<string, unknown>, signal: AbortSignal,
+  revisionPair(ref: DesignDocumentRef, documentId: string, args: Record<string, unknown>, signal: AbortSignal,
     authorize?: (documentId: string, file: DesignWorkspaceDocument) => Promise<void>) {
     const { baseRevision, revision, offset = 0 } = args;
     if ((baseRevision !== undefined && typeof baseRevision !== 'string') || (revision !== undefined && typeof revision !== 'string')
@@ -120,25 +127,41 @@ export class DesignDocumentService {
       const base = baseRevision === current.revision ? current : baseRevision === undefined ? current.recent.at(-1)
         : current.recent.find((snapshot) => snapshot.revision === baseRevision);
       if (!base) throw new Error(JSON.stringify({ code: 'BASE_REVISION_UNAVAILABLE', revision: current.revision }));
-      return designDocumentDiff(base.document, current.document, base.revision, current.revision, offset);
+      return { base, current, offset };
     });
   }
 
-  commit(input: CommitDesignEditsInput, signal: AbortSignal, check?: (document: DesignDocument, file: DesignWorkspaceDocument) => void | Promise<void>, dryRun = false): Promise<DesignSnapshot> {
+  async diff(...args: Parameters<DesignDocumentService['revisionPair']>) {
+    const { base, current, offset } = await this.revisionPair(...args);
+    return designDocumentDiff(base.document, current.document, base.revision, current.revision, offset);
+  }
+
+  commit(input: CommitDesignEditsInput, signal: AbortSignal, options: CommitOptions = {}): Promise<DesignSnapshot> {
     return this.files.withDocument(input.ref, signal, async (file) => {
       const state = await this.readHistory(file);
       assertEditableDocument(state.document);
-      await check?.(state.document, file);
+      await options.authorize?.(state.document, file);
       assertRevision(state, input.expectedRevision);
       signal.throwIfAborted();
       if (!input.edits.length) return toSnapshot(state);
-      const edited = applyDesignEdits(state.document, input.edits);
+      // Replay the planner's operation boundaries in memory. For example, a freshly
+      // imported SVG becomes the baseline for a later recolor in the same undo step.
+      let edited = state.document;
+      let start = 0;
+      for (const [index, size] of (options.operationSizes ?? [input.edits.length]).entries()) {
+        signal.throwIfAborted();
+        const edits = input.edits.slice(start, start + size);
+        options.checkOperation?.(edited, edits, index);
+        if (edits.length) edited = applyDesignEdits(edited, edits);
+        start += size;
+      }
+      if (start !== input.edits.length) throw new Error('Invalid design operation sizes.');
       const content = serializeDocument(edited);
       if (content === serializeDocument(state.document)) return toSnapshot(state);
       const lastEditedLayerId = lastSavedLayer(state.document, edited, input.edits);
       const document = lastEditedLayerId === edited.lastEditedLayerId ? edited : { ...edited, lastEditedLayerId };
       const savedContent = document === edited ? content : serializeDocument(document);
-      if (dryRun) return toSnapshot(state);
+      if (options.dryRun) return toSnapshot(state);
       return this.replace(file, state, savedContent, {
         document, undo: [...state.undo, state.document].slice(-historyDepth), redo: [],
       });

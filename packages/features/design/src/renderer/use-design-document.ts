@@ -234,7 +234,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
 }
 
 function changesLayerTree(edit: DesignEdit) {
-  return edit.kind === 'insert' || edit.kind === 'remove' || edit.kind === 'reparent' || edit.kind === 'reorder' || edit.kind === 'unlinkLibrary';
+  return edit.kind === 'insert' || edit.kind === 'remove' || edit.kind === 'replaceSvg' || edit.kind === 'reparent' || edit.kind === 'reorder' || edit.kind === 'unlinkLibrary';
 }
 
 function errorMessage(error: unknown): string {

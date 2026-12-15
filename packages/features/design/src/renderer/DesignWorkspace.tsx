@@ -437,7 +437,7 @@ function DesignWorkspaceContent(props: DesignWorkspaceProps & { canvas: ReturnTy
       const selected = current && !preview;
       const root = current ? workspaceRoot : scopeFor(ref)?.root.path;
       return <DesignWorkspaceEditor key={key} selected={selected} visible={selected && visible} toolbar={selected ? toolbar : undefined}
-        documentRef={ref} client={client} projects={projects} renderChat={props.renderChat} colorScheme={props.colorScheme} translate={t}
+        documentRef={ref} client={client} renderChat={props.renderChat} colorScheme={props.colorScheme} translate={t}
         linkedProject={root ? projectFor(ref, root) ?? null : null} workspaceRoot={root} watchDirectories={watchDirectories} canRefresh={canRefresh}
         onOpenLibrary={selected ? openFile : undefined} onOpenPresetLibrary={selected ? (source) => {
           if (latestDocument.current.key === key && latestWorkspace.current.visible) setPresetPreview({ ownerKey: key, source });

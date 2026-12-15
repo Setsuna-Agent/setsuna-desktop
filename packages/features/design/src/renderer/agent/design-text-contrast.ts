@@ -8,7 +8,15 @@ import { designTextSegments } from '../text/design-rich-text.js';
 import type { designAuditSiblings } from './design-audit-siblings.js';
 import type { DesignReportView } from './design-layout-report.js';
 
-function simplePaint(node: DesignNode) {
+type SiblingQuery = ReturnType<typeof designAuditSiblings>['siblings'];
+
+// A failing ratio must stay below the threshold in the serialized report too.
+export function reportedContrast({ ratio, minimum }: { ratio: number; minimum: number }) {
+  const rounded = Number(ratio.toFixed(3));
+  return rounded < minimum ? rounded : ratio;
+}
+
+export function simplePaint(node: DesignNode) {
   const fills = designFills(node).filter((fill) => !fill.hidden && fill.opacity !== 0);
   if (!fills.length) return null;
   const fill = fills.at(-1)!;
@@ -47,7 +55,7 @@ export function opaqueInteriorColor(node: DesignNode, box: DesignLayerBox, bound
   if (paint?.alpha === 1 && interiorCovers(node, box, bounds)) return paint.color;
 }
 
-function background(view: DesignReportView, id: string, bounds: Bounds, behind: ReturnType<typeof designAuditSiblings>) {
+function background(view: DesignReportView, id: string, bounds: Bounds, behind: SiblingQuery) {
   const { scene, projected } = view;
   // A translucent ancestor composites the entire subtree against its backdrop.
   for (let parent = scene[id].parentId; parent; parent = scene[parent].parentId) {
@@ -100,19 +108,52 @@ export function designContrastRatio(ink: number, background: number) {
   return (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
 }
 
+// A single opaque fill can be adjusted toward black or white. Require the candidate
+// to pass against the entire measured luminance range, including the worst edge.
+export function suggestTextColor(node: DesignText, minimum: number, darkest: number, lightest = darkest) {
+  const paint = simplePaint(node);
+  if (paint?.alpha !== 1 || (node.opacity ?? 1) !== 1 || designFills(node).length !== 1 ||
+    node.runs?.length || visibleDesignStrokes(node).length || node.shadow) return;
+  const rgb = channels(paint.color);
+  function candidate(end: number) {
+    const mix = (step: number) => rgb.map((start) => Math.round(start + (end - start) * step / 255));
+    function passes(step: number) {
+      const [r, g, b] = mix(step);
+      const light = designLuminance(r, g, b);
+      return end === 0 ? light <= darkest && designContrastRatio(light, darkest) >= minimum
+        : light >= lightest && designContrastRatio(light, lightest) >= minimum;
+    }
+    if (!passes(255)) return;
+    let low = 0;
+    let high = 255;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (passes(mid)) high = mid;
+      else low = mid;
+    }
+    const values = mix(high);
+    return { color: '#' + values.map((value) => value.toString(16).padStart(2, '0')).join(''),
+      distance: values.reduce((sum, value, i) => sum + (value - rgb[i]) ** 2, 0) };
+  }
+  const dark = candidate(0);
+  const light = candidate(255);
+  return dark && (!light || dark.distance <= light.distance) ? dark.color : light?.color;
+}
+
 export function minimumTextContrast(node: DesignText, run?: DesignTextRun) {
   const size = run?.fontSize ?? node.fontSize;
   const bold = (run?.fontWeight ?? node.fontWeight ?? 400) >= 700;
   return size >= 24 || (bold && size >= 56 / 3) ? 3 : 4.5;
 }
 
-function textCoverage({ projected, scene }: DesignReportView, id: string, bounds: Bounds, siblings: ReturnType<typeof designAuditSiblings>) {
+export function textCoverage({ projected, scene }: DesignReportView, id: string, bounds: Bounds, siblings: SiblingQuery) {
   const branch: string[] = [];
   let overlaps = false;
   for (let layer: string | null = id; layer; layer = scene[layer].parentId) branch.push(layer);
   for (const layer of branch.reverse()) {
     const above = siblings(layer, bounds, 'above');
-    if (above.some(({ id }) => opaqueInteriorColor(projected.nodes[id], scene[id], bounds))) return 'covered';
+    const cover = above.find(({ id }) => opaqueInteriorColor(projected.nodes[id], scene[id], bounds));
+    if (cover) return { coveredBy: cover.id, overlaps: true };
     if (above.length) overlaps = true;
     const node = projected.nodes[layer];
     const box = scene[layer];
@@ -122,14 +163,33 @@ function textCoverage({ projected, scene }: DesignReportView, id: string, bounds
     // Paint within a translucent ancestor cannot by itself prove the text is fully covered.
     if ((node.opacity ?? 1) < 1) break;
   }
-  return overlaps ? 'overlap' : 'clear';
+  return { overlaps };
+}
+
+export function* coveredOutsideSelection(view: DesignReportView, siblings: SiblingQuery,
+  cover: string, targets: ReadonlySet<string>) {
+  const { projected, scene } = view;
+  const bounds = scene[cover].visibleBounds;
+  if (!bounds || scene[cover].angle || (projected.nodes[cover].opacity ?? 1) < 1 || simplePaint(projected.nodes[cover])?.alpha !== 1) return;
+  const pending = siblings(cover, bounds).map(({ id }) => id);
+  while (pending.length) {
+    const id = pending.pop()!;
+    const node = projected.nodes[id];
+    const { visible, visibleBounds } = scene[id];
+    if (targets.has(id) || !visible || node.opacity === 0) continue;
+    if (node.kind === 'frame') {
+      for (const child of node.childIds) if (child !== node.maskId) pending.push(child);
+    } else if (node.kind === 'text' && visibleBounds && node.text.trim() && containsBounds(bounds, visibleBounds)) {
+      if (view.region && !view.region.intersects(scene[id].paintBounds)) continue;
+      if (textCoverage(view, id, visibleBounds, siblings).coveredBy === cover) yield id;
+    }
+  }
 }
 
 // undefined needs sampling or review. null means there is no visible contrast failure.
-export function checkDesignTextContrast(view: DesignReportView, id: string, node: DesignText, bounds: Bounds, siblings: ReturnType<typeof designAuditSiblings>) {
-  const coverage = textCoverage(view, id, bounds, siblings);
-  if (coverage === 'covered') return null;
-  if (coverage === 'overlap' || visibleDesignStrokes(node).length) return;
+export function checkDesignTextContrast(view: DesignReportView, id: string, node: DesignText, bounds: Bounds,
+  siblings: SiblingQuery, overlaps: boolean) {
+  if (overlaps || visibleDesignStrokes(node).length) return;
   const backdrop = background(view, id, bounds, siblings);
   const base = simplePaint(node);
   if (!backdrop) return;
@@ -146,5 +206,5 @@ export function checkDesignTextContrast(view: DesignReportView, id: string, node
     const minimum = minimumTextContrast(node, run);
     if (ratio < minimum && (!worst || ratio / minimum < worst.ratio / worst.minimum)) worst = { ratio, minimum };
   }
-  return worst && { ...worst, ratio: Number(worst.ratio.toFixed(3)) };
+  return worst && { ...worst, ratio: reportedContrast(worst), suggestedColor: suggestTextColor(node, worst.minimum, light) };
 }
