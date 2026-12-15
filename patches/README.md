@@ -2,6 +2,19 @@
 
 The root [package manifest](../package.json) pins these patches. When updating a dependency, check the behavior described here against the unpatched version first.
 
+## quickjs-emscripten-core 0.32.0
+
+The asynchronous job loop allocates an output pointer before calling
+`QTS_ExecutePendingJob`. Running JS can grow the WASM heap and detach the
+original typed array. Reading that stale view yields `undefined`, creates a
+second context and aborts runtime disposal after a tool may already have written.
+
+In the published ESM and CommonJS builds the patch reads the same pointer from
+the current heap immediately after the call, before disposing the allocation.
+When upgrading, check that the asynchronous large HTML scan in
+[tool-program.test.ts](../packages/desktop-runtime/test/integration/adapters/tool-program.test.ts)
+returns its write receipt once with an unpatched build.
+
 ## @pierre/diffs 1.3.3
 
 `@pierre__diffs@1.3.3.patch` keeps the renderer's live text cache during plain-text

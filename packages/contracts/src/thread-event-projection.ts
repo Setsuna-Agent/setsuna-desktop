@@ -210,7 +210,7 @@ export function cloneMemoryCitation(citation: NonNullable<RuntimeMessage['memory
 }
 
 /**
- * 合并上下文压缩后的消息窗口，并把旧可见消息降级为 transcript。
+ * 按采样顺序合并模型窗口。持久化和分页记录由 projectCompactedMessages 保留原始顺序。
  *
  * @param previousMessages 压缩前的线程消息列表。
  * @param compactedMessages 压缩事件给出的新消息窗口。
@@ -294,8 +294,14 @@ export function upsertPendingHookRun(thread: RuntimeThread, input: RuntimeHookRu
 }
 
 export function attachPendingHookRunsToMessages(thread: RuntimeThread, createdAt: string): void {
-  if (!thread.pendingHookRuns?.length) return;
-  for (const message of thread.messages) attachPendingHookRunsToMessage(thread, message, createdAt);
+  for (const [index, message] of thread.messages.entries()) {
+    if (!thread.pendingHookRuns?.length) break;
+    if (!message.turnId || !thread.pendingHookRuns.some((run) => run.turnId === message.turnId)) continue;
+    // Compaction shares unchanged messages with the previous snapshot.
+    const target = { ...message };
+    thread.messages[index] = target;
+    attachPendingHookRunsToMessage(thread, target, createdAt);
+  }
 }
 
 export function attachPendingHookRunsToMessage(thread: RuntimeThread, message: RuntimeMessage, createdAt: string): void {

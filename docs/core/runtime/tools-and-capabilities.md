@@ -156,6 +156,11 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模型，附件沿用现有资产链路。
 `ALL_TOOLS` 提供允许目录，`store/load` 显式保留线程内 JSON，普通变量不跨次保留。
 
+仅当当前目录允许 `design_asset` 时，Worker 才向工具程序暴露 `createCanvas`。首次绘图时加载原生 Canvas 2D 模块。
+QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画布。导出时 PNG 单独随嵌套调用传递，
+事件和审批参数保留操作和文件名。设计宿主检查当前稿件与写权限后才将字节交给图片导入流程。
+普通工具参数仍限制在 256 KiB 内，画布脚本和只读 MCP 无此绘图入口。
+
 `ToolCallScheduler` 为普通只读批次和程序提供最多六个并发槽，独占操作形成队列屏障。
 审批始终检查 hook/extension 改写后的实际参数，不能把并发预判当作最终批准。
 程序里一起提交的调用共享采样步骤；观察步骤由 Worker 在结果交给 QuickJS 后推进，并随调用发送，

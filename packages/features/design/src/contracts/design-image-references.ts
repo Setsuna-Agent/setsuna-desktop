@@ -28,6 +28,10 @@ export function designLayerImagePaths(node: DesignNode, visibleOnly = false): re
 
 export function designNodeAssetPaths(node: DesignNode, imagesOnly = false) {
   const paths = [...designLayerImagePaths(node)];
+  // Keep stored stroke overrides available for a redraw even if the visible paths were edited.
+  if ('svgSource' in node) {
+    for (const stroke of node.svgSource?.strokes ?? []) if (stroke.image) paths.push(stroke.image.assetPath);
+  }
   if (node.kind === 'frame') {
     for (const override of Object.values(node.contentOverrides ?? {})) if (override.kind === 'image') paths.push(override.assetPath);
   }

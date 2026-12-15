@@ -3,9 +3,10 @@ import { Path } from 'konva/lib/shapes/Path.js';
 import { Transform } from 'konva/lib/Util.js';
 import {
   maxDesignSvgPaths, parseDesignSvgPathData,
-  type DesignEdit, type DesignFill, type DesignStroke, type DesignSvgGeometry, type DesignSvgPath, type DesignSvgViewBox,
+  type DesignEdit, type DesignFill, type DesignFrame, type DesignStroke, type DesignSvgGeometry, type DesignSvgPath, type DesignSvgViewBox, type DesignVector,
 } from '../../contracts/index.js';
-import { unionBounds, type Bounds, type Point } from '../design-geometry.js';
+import { parseDesignSvgMarkup } from '../../contracts/vector-geometry.js';
+import { layerTransform, toWorld, unionBounds, type Bounds, type Point } from '../design-geometry.js';
 import { centerDesignLayer } from '../design-insertion.js';
 import type { DesignLayerBox } from '../design-layout.js';
 import { svgLength, svgMatrix, svgNumbers, svgShapePath, svgSize, svgTransform, svgViewBox, svgViewport, type SvgAttribute } from './design-svg-shapes.js';
@@ -17,7 +18,7 @@ import type { DesignSvgSource } from './design-svg-source.js';
 type PathStyle = Pick<DesignSvgPath, 'fillRule' | 'lineCap' | 'dash' | 'dashOffset'>;
 type VectorPaint = Readonly<{ fills: readonly DesignFill[]; stroke?: DesignStroke; opacity: number }>;
 type SvgPart = Readonly<{ path: DesignSvgPath; paint: VectorPaint; name?: string }>;
-type SvgAsset = Readonly<{ name?: string; viewBox: DesignSvgViewBox; width: number; height: number; clip: boolean; parts: readonly SvgPart[]; icon?: string }>;
+type SvgAsset = Readonly<{ name?: string; viewBox: DesignSvgViewBox; width: number; height: number; clip: boolean; parts: readonly SvgPart[]; icon?: string; markup?: string }>;
 type SvgPresentation = PathStyle & Readonly<{
   fill: string; stroke: string; color: string; fillOpacity: number; strokeOpacity: number; strokeWidth: number;
   opacity: number; join: DesignStroke['join']; visibility: string;
@@ -31,11 +32,8 @@ const unsupportedEffects = ['clip-path', 'mask', 'filter', 'marker', 'marker-sta
 
 export async function readDesignSvg(source: DesignSvgSource): Promise<SvgAsset> {
   if ('file' in source && source.file.size > MAX_DESIGN_SVG_BYTES) throw new Error('SVG source is too large.');
-  const markup = 'file' in source ? await source.file.text() : source.markup;
-  if (markup.length > MAX_DESIGN_SVG_BYTES || /<!DOCTYPE\b|<!ENTITY\b|<\?xml-stylesheet\b/iu.test(markup)) {
-    throw new Error('Invalid SVG source.');
-  }
-  // Read an inert XML tree. Only parsed geometry and local paint definitions can leave the importer.
+  const markup = parseDesignSvgMarkup('file' in source ? await source.file.text() : source.markup);
+  // Never mount the XML tree. The source is only read back as text for further edits.
   const xml = new DOMParser().parseFromString(markup, 'image/svg+xml');
   const root = xml.documentElement;
   function isSvgElement(element: Element) {
@@ -101,7 +99,8 @@ export async function readDesignSvg(source: DesignSvgSource): Promise<SvgAsset> 
   const explicitName = 'file' in source ? source.file.name.replace(/\.svg$/iu, '') : 'icon' in source ? source.name : undefined;
   const title = Array.from(root.children).find((element) => element.localName === 'title')?.textContent;
   return { name: (explicitName?.trim() || title?.trim())?.slice(0, 120),
-    ...svgViewport(viewBox, naturalWidth, naturalHeight, get('preserveAspectRatio')), parts, icon: 'icon' in source ? source.icon : undefined };
+    ...svgViewport(viewBox, naturalWidth, naturalHeight, get('preserveAspectRatio')), parts,
+    ...('icon' in source ? { icon: source.icon } : { markup }) };
 }
 
 export function designSvgGeometry(asset: SvgAsset): DesignSvgGeometry {
@@ -110,18 +109,54 @@ export function designSvgGeometry(asset: SvgAsset): DesignSvgGeometry {
   return { kind: 'svg', viewBox: asset.viewBox, paths, icon: asset.icon };
 }
 
-export type DesignSvgPlacement = Partial<Bounds> & { strokes?: readonly DesignStroke[]; absolute?: boolean; name?: string };
+export type DesignSvgPlacement = Partial<Bounds> & {
+  strokes?: readonly DesignStroke[]; absolute?: boolean; name?: string; bounds?: 'viewport' | 'content';
+  replace?: { id: string; node: DesignFrame | DesignVector; allowModified?: boolean };
+};
+
+function svgPlacement(asset: SvgAsset, viewBox: Bounds, center: Point, frame: DesignLayerBox | undefined, options: DesignSvgPlacement) {
+  const previous = options.replace?.node;
+  const viewport = previous?.svgSource?.viewport;
+  const size = previous ? { width: previous.width * (viewport?.width ?? 1), height: previous.height * (viewport?.height ?? 1) }
+    : svgSize(asset, options.width, options.height);
+  const scaleX = size.width / asset.viewBox.width;
+  const scaleY = size.height / asset.viewBox.height;
+  const dx = (viewBox.x - asset.viewBox.x) * scaleX;
+  const dy = (viewBox.y - asset.viewBox.y) * scaleY;
+  const width = viewBox === asset.viewBox ? size.width : viewBox.width * scaleX;
+  const height = viewBox === asset.viewBox ? size.height : viewBox.height * scaleY;
+  let position: Point;
+  if (previous && !viewport && viewBox === asset.viewBox) {
+    position = { x: previous.x, y: previous.y };
+  } else if (previous) {
+    // A tight group pivots around its own center. Keep the original SVG coordinate system
+    // stationary when a redraw moves that center, including on rotated or flipped artwork.
+    const pivot = toWorld(layerTransform(previous, previous), {
+      x: (viewport?.x ?? 0) * previous.width + dx + width / 2,
+      y: (viewport?.y ?? 0) * previous.height + dy + height / 2,
+    });
+    position = { x: pivot.x - width / 2, y: pivot.y - height / 2 };
+  } else {
+    const origin = centerDesignLayer(center, size, frame);
+    position = { x: (options.x ?? origin.x) + dx, y: (options.y ?? origin.y) + dy };
+  }
+  const placement = { ...position, width, height, absolute: previous?.absolute ?? options.absolute };
+  const sourceViewport = viewBox === asset.viewBox ? undefined : { x: -dx / width, y: -dy / height, width: size.width / width, height: size.height / height };
+  const strokes = options.strokes ?? previous?.svgSource?.strokes;
+  const svgSource = asset.markup ? { markup: asset.markup, viewport: sourceViewport, strokes } : undefined;
+  return { placement, scaleX, scaleY, strokes, svgSource };
+}
 
 export function insertDesignSvg(asset: SvgAsset, parentId: string | null, center: Point, frame: DesignLayerBox | undefined,
   fallbackName: string, options: DesignSvgPlacement = {}) {
-  const { viewBox, parts } = asset;
-  const { width, height } = svgSize(asset, options.width, options.height);
-  const scaleX = width / viewBox.width;
-  const scaleY = height / viewBox.height;
-  const centered = centerDesignLayer(center, { width, height }, frame);
-  const placement = { x: options.x ?? centered.x, y: options.y ?? centered.y, width, height, absolute: options.absolute };
-  const name = options.name ?? asset.name ?? fallbackName;
-  const id = crypto.randomUUID();
+  const { parts } = asset;
+  const previous = options.replace?.node;
+  const tight = options.bounds === undefined ? !!previous?.svgSource?.viewport : options.bounds === 'content';
+  const boxes = tight && !asset.clip ? parts.map((part) => svgPartBox(svgPathBounds(part.path))) : undefined;
+  const viewBox = boxes ? unionBounds(boxes)! : asset.viewBox;
+  const { placement, scaleX, scaleY, strokes, svgSource } = svgPlacement(asset, viewBox, center, frame, options);
+  const name = options.name ?? previous?.name ?? asset.name ?? fallbackName;
+  const id = options.replace?.id ?? crypto.randomUUID();
   const paint = parts[0].paint;
 
   function layer(bounds: Bounds, geometry: DesignSvgGeometry, style: VectorPaint, layerName?: string) {
@@ -133,19 +168,24 @@ export function insertDesignSvg(asset: SvgAsset, parentId: string | null, center
     return {
       ...bounds, kind: 'vector' as const, name: layerName, geometry,
       fills: style.fills.map((fill) => relativePaint(fill)), opacity: style.opacity === 1 ? undefined : style.opacity,
-      strokes: options.strokes ?? (style.stroke && [{ ...style.stroke, ...relativePaint(style.stroke, designStrokeBounds(geometry.viewBox, style.stroke.width)), width: style.stroke.width * Math.max(scaleX, scaleY) }]),
+      strokes: strokes ?? (style.stroke && [{ ...style.stroke, ...relativePaint(style.stroke, designStrokeBounds(geometry.viewBox, style.stroke.width)), width: style.stroke.width * Math.max(scaleX, scaleY) }]),
     };
   }
 
   const paintKey = JSON.stringify(paint);
   const edits: DesignEdit[] = [];
-  if (!asset.clip && (asset.icon || parts.every((part) => JSON.stringify(part.paint) === paintKey))) {
+  function root(node: DesignVector | DesignFrame) {
+    edits.push(options.replace ? { kind: 'replaceSvg', nodeId: id, node, allowModified: options.replace.allowModified }
+      : { kind: 'insert', nodeId: id, parentId, node });
+  }
+  if (previous?.kind !== 'frame' && !asset.clip && (asset.icon || parts.every((part) => JSON.stringify(part.paint) === paintKey))) {
     const style = asset.icon ? { ...paint, fills: [] } : paint;
-    edits.push({ kind: 'insert', nodeId: id, parentId, node: layer(placement, designSvgGeometry(asset), style, name) });
+    root({ ...previous, ...layer(placement, designSvgGeometry({ ...asset, viewBox }), style, name), svgSource });
   } else {
-    edits.push({ kind: 'insert', nodeId: id, parentId, node: { ...placement, kind: 'frame', name, childIds: [], group: true, clip: asset.clip, fills: [] } });
-    for (const part of parts) {
-      const box = svgPartBox(svgPathBounds(part.path));
+    const group = previous?.kind === 'vector' ? { ...previous, fills: [], strokes: undefined, opacity: undefined } : previous;
+    root({ ...group, ...placement, kind: 'frame', name, childIds: [], group: true, clip: asset.clip, fills: group?.fills ?? [], svgSource });
+    for (const [index, part] of parts.entries()) {
+      const box = boxes?.[index] ?? svgPartBox(svgPathBounds(part.path));
       const bounds = { x: (box.x - viewBox.x) * scaleX, y: (box.y - viewBox.y) * scaleY, width: box.width * scaleX, height: box.height * scaleY };
       edits.push({ kind: 'insert', nodeId: crypto.randomUUID(), parentId: id,
         node: layer(bounds, { kind: 'svg', viewBox: box, paths: [part.path] }, part.paint, part.name) });

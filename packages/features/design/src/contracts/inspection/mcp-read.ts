@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { designFontStyles, designFontWeights } from '../design-fonts.js';
-import { designLayoutChecks } from './layout-checks.js';
+import { designLayerKinds } from './layer-capabilities.js';
+import { designAuditPresets, designLayoutChecks } from './layout-checks.js';
 
 const layerId = z.string().min(1).max(1024);
 const snapshot = {
@@ -13,21 +14,30 @@ const designTarget = { ...snapshot,
 
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() });
 export const inspectDesignInput = { ...designTarget,
-  mode: z.enum(['index', 'layers', 'annotations', 'audit', 'layout']).optional().describe('Layer tree, properties, notes, whole-board audit, or paged layout diagnostics. Defaults to layers.'),
+  mode: z.enum(['index', 'layers', 'svg', 'annotations', 'audit', 'layout', 'references', 'capabilities']).optional().describe('Use index for a compact tree, layers (default) for properties, svg for one imported layer’s saved source, annotations for notes, audit for totals, layout for per-layer diagnostics, references for dependencies on layerIds (also accepts style IDs or asset paths).'),
+  layerKind: z.enum(designLayerKinds).optional().describe('For capabilities, list editable fields and actions available in the editor for this layer type. MCP remains read-only.'),
+  preset: z.enum(designAuditPresets).optional().describe('Instead of checks in layout/audit. Quick checks geometry. Full also checks contrast, occlusion and possible overlaps. Audit presets include references.'),
+  baseRevision: z.string().min(1).max(256).optional().describe('For changesOnly audit, use a get_active_design revision from this connection.'),
+  changesOnly: z.boolean().optional().describe('Compare audit findings, bounds and wrapping to baseRevision. In wrapChanges, beforeLines/afterLines count displayed lines and before/after count automatic wraps.'),
   layerIds: z.array(layerId).min(1).max(32).readonly().optional().describe('Read or filter by up to 32 layer or artboard roots. Use in place of layerId.'),
-  name: z.string().min(1).max(1024).optional().describe('Exact layer name to find within the requested scope.'),
-  namePrefix: z.string().min(1).max(1024).optional().describe('Case-sensitive name prefix in index/layers.'),
+  name: z.union([layerId, z.array(layerId).min(1).max(256)]).optional().describe('Match any of up to 256 exact layer names in index/layers/layout/audit. A single string also works.'),
+  namePrefix: z.string().min(1).max(1024).optional().describe('Case-sensitive name prefix in index/layers/layout/audit.'),
   parentId: layerId.nullable().optional().describe('Direct parent ID. null matches document roots.'),
-  rect: rect.optional().describe('Match bounds intersecting this canvas-space rectangle in index/layers.'),
+  projected: z.boolean().optional().describe('True for instance projections, false for authored layers.'),
+  locked: z.boolean().optional().describe('Match effective locks, including locked ancestors.'),
+  rect: rect.optional().describe('Match bounds intersecting this canvas-space rectangle in index/layers/layout/audit.'),
   minY: z.number().optional().describe('Inclusive lower bound for the layer top in canvas coordinates.'),
   maxY: z.number().optional().describe('Exclusive upper bound for the layer top in canvas coordinates.'),
   checks: z.array(z.enum(designLayoutChecks)).min(1).optional().describe('Checks to run in audit/layout mode.'),
-  includeExpectedOverlaps: z.boolean().optional().describe('Include expected overlaps in audit/layout mode.'),
+  includeExpectedOverlaps: z.boolean().optional().describe('Include expectedOverlap in audit/layout. Each relation matches a peer in order. Values are background, decoration, illustration, overlay and spacing (only empty space intersects).'),
   maxDepth: z.number().int().nonnegative().optional().describe('Depth below the requested roots. 0 returns only the roots, 1 includes direct children. Omit to include all descendants.'),
-  limit: z.number().int().min(1).max(256).optional().describe('Maximum entries per page. Index caps at 256, layout at 32 layers, layers/annotations at 64. Audit pages issues after checking the entire scope. Large entries may shorten the page.'),
+  limit: z.number().int().min(1).max(256).optional().describe('Maximum entries per page. Index caps at 256, layout at 32 layers, layers/annotations at 64. Audit pages issues after checking the whole scope. SVG source pages have a separate byte budget.'),
   offset: z.number().int().nonnegative().optional().describe('Continue at nextOffset with the same targets, filters, and revision.'),
 };
-export const previewDesignInput = { ...designTarget, rect: rect.optional().describe('Crop in board-local coordinates. Supply one visible top-level frame in layerId.') };
+export const previewDesignInput = { ...designTarget, rect: rect.optional().describe('Crop in board-local coordinates. Supply one visible top-level frame in layerId.'),
+  layerIds: z.array(layerId).min(1).max(32).readonly().optional().describe('Preview multiple layers instead of layerId. For a grid, supply visible top-level frames in comparison order.'),
+  layout: z.enum(['canvas', 'grid']).optional().describe('Keep canvas positions by default. Grid packs 2–32 boards in order at a common scale, without rect.'),
+  scale: z.number().positive().optional().describe('Omit for a compact overview. Set 1 for original size or 2 for double size, up to 8192 px per edge, 16 million pixels and 4 MiB PNG.') };
 
 const fontSize = z.number().positive();
 const font = { fontFamily: z.string().min(1).max(128).optional(), fontWeight: z.literal(designFontWeights).optional() };
@@ -36,10 +46,13 @@ const run = z.strictObject({
   color: z.string().optional(), styleId: z.string().optional(),
 });
 const textMeasurement = z.strictObject({
-  text: z.string(), ...font, fontSize, fontStyle: z.enum(designFontStyles).optional(),
+  layerId: layerId.optional().describe('Inherit text, rich runs, typography and wrapping width from this text layer. Supply text or other fields to override them.'),
+  text: z.string().optional(), ...font, fontSize: fontSize.optional(), fontStyle: z.enum(designFontStyles).optional(),
   textAlign: z.enum(['left', 'center', 'right', 'justify']).optional(), letterSpacing: z.number().optional(),
-  lineHeight: z.number().positive().optional(), maxWidth: z.number().positive().optional(), runs: z.array(run).max(4096).optional(),
-});
+  lineHeight: z.union([z.number().positive(), z.strictObject({ value: z.number().positive(), unit: z.enum(['px', 'ratio']) })])
+    .optional().describe('A multiplier (default 1.2), or {value:28,unit:"px"}. Returns base lineHeightPx.'),
+  maxWidth: z.number().positive().optional(), runs: z.array(run).max(4096).optional(),
+}).refine((item) => item.layerId !== undefined || (item.text !== undefined && item.fontSize !== undefined), 'Supply layerId or both text and fontSize.');
 export const maxDesignMeasurementBytes = 256 * 1024;
 const measurementBudget = 'The items array allows 256 KiB of UTF-8 JSON per call. Split larger batches.';
 export const measureDesignInput = { ...snapshot,

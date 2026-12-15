@@ -1,5 +1,22 @@
 import type { DesignDocument, DesignFrame, DesignNode } from './document.js';
 
+// Index, layer and diff replies expose metadata only. The XML has its own paged read.
+export function designSvgSummary(node: DesignNode | undefined) {
+  const source = node && 'svgSource' in node && node.svgSource;
+  if (!source) return;
+  return { length: source.markup.length, modified: !!source.modified, bounds: source.viewport ? 'content' : 'viewport' };
+}
+
+export function isDesignSvgGroup(nodes: DesignDocument['nodes'], frame: DesignFrame) {
+  if (!frame.group) return false;
+  if (frame.svgSource) return true;
+  // Older imports only retained a flat group of SVG paths, with no source metadata.
+  return frame.childIds.length > 0 && frame.childIds.every((id) => {
+    const child = nodes[id];
+    return child?.kind === 'vector' && child.geometry.kind === 'svg' && !child.geometry.icon && !child.svgSource;
+  });
+}
+
 export function designMaskLayer(document: DesignDocument, id: string | undefined) {
   const node = id && Object.hasOwn(document.nodes, id) ? document.nodes[id] : undefined;
   return node?.kind === 'rectangle' || node?.kind === 'ellipse' || node?.kind === 'vector' ? node : undefined;

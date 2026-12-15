@@ -38,6 +38,8 @@ export type ToolExecutionContext = {
   toolCallId?: string;
   /** Runtime-owned identity shared by all tools generated in one model sampling step. */
   samplingStepId?: string;
+  /** Only the originating nested call can read its PNG. Never serialize bytes into events or approval inputs. */
+  programImage?: () => Uint8Array;
   modelCapabilities?: {
     supportsImages: boolean;
   };

@@ -11,6 +11,40 @@ export function createPlainDesignText(node: DesignText, width?: number) {
   return new Konva.Text({ ...designCanvasTextStyle(designTextStyle(node)), text: node.text, width });
 }
 
+export type DesignTextPiece = {
+  text: string; x: number; y: number; width: number; style: ReturnType<typeof designTextStyle>;
+  color?: string; wordSpacing?: number;
+};
+
+// Keep inspection and SVG export on the same line breaks and alignment as the canvas.
+export function layoutDesignText(node: DesignText, width: number): { pieces: DesignTextPiece[]; height: number } {
+  if (node.runs?.length) return layoutRichDesignText(node, width);
+  const shape = createPlainDesignText(node, width);
+  const style = designTextStyle(node);
+  try {
+    const pieces = shape.textArr.map((line, index) => {
+      const spare = width - line.width;
+      const spaces = style.textAlign === 'justify' && !line.lastInParagraph ? line.text.split(' ').length - 1 : 0;
+      const x = style.textAlign === 'right' ? spare : style.textAlign === 'center' ? spare / 2 : 0;
+      return { text: line.text, style, x, y: index * style.fontSize * style.lineHeight,
+        width: spaces ? width : line.width, wordSpacing: spaces ? spare / spaces : undefined };
+    });
+    return { pieces, height: shape.height() };
+  } finally { shape.destroy(); }
+}
+
+export function designTextLineCounts(node: DesignText, width: number) {
+  const paragraphs = node.text.split(/\r\n|[\n\r]/u).length;
+  let lines: number;
+  if (node.runs?.length) lines = layoutRichDesignText(node, width).lineCount;
+  else {
+    const text = createPlainDesignText(node, width);
+    lines = text.textArr.length;
+    text.destroy();
+  }
+  return { lines, wraps: Math.max(0, lines - paragraphs) };
+}
+
 export const measureDesignText: MeasureDesignText = (node, maxWidth) => {
   if (node.runs?.length) return layoutRichDesignText(node, maxWidth);
   const text = createPlainDesignText(node, maxWidth);

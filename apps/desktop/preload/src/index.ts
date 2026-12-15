@@ -92,6 +92,7 @@ const desktop: SetsunaDesktopBridge['desktop'] = {
   saveImageAs: (input) => ipcRenderer.invoke('desktop:save-image-as', input),
   saveDesignHtml: (input) => ipcRenderer.invoke('desktop:save-design-html', input),
   saveDesignSvg: (input) => ipcRenderer.invoke('desktop:save-design-svg', input),
+  copyDesignText: (content) => ipcRenderer.invoke('desktop:copy-design-text', content),
   copyDesignLayers: (content) => ipcRenderer.invoke('desktop:copy-design-layers', content),
   readDesignLayers: () => ipcRenderer.invoke('desktop:read-design-layers'),
   pasteDesign: (acceptSvg) => ipcRenderer.invoke('desktop:paste-design', acceptSvg),

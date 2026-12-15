@@ -126,7 +126,10 @@ function readCheckpointMessagePage(database: DatabaseSync, threadId: string, que
   const checkpoint = readCompleteCheckpointHeader(database, threadId);
   if (!checkpoint) return null;
   const total = checkpoint.messageCount;
-  const { before, start } = threadMessagePageBounds(total, query);
+  const anchor = query.beforeMessageId && database.prepare(
+    'SELECT message_index FROM thread_messages WHERE thread_id = ? AND message_id = ?',
+  ).get(threadId, query.beforeMessageId)?.message_index;
+  const { before, start } = threadMessagePageBounds(total, query, typeof anchor === 'number' ? anchor : undefined);
   const messages = database.prepare(`
     SELECT message_json FROM thread_messages
     WHERE thread_id = ? AND message_index >= ? AND message_index < ? ORDER BY message_index

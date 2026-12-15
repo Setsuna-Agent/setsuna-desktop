@@ -1,6 +1,5 @@
-import { workspaceProjectRoots, type WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { designDocumentFileName, designFontFamilies, type DesignDocumentRef } from '../../contracts/index.js';
+import { designFontFamilies, type DesignDocumentRef } from '../../contracts/index.js';
 import type { DesignClient } from '../client.js';
 import type { DesignCanvasSetting, DesignCanvasSettings } from '../context/design-canvas-settings.js';
 import { copyDesignBranches } from '../context/design-layer-clipboard.js';
@@ -14,18 +13,14 @@ import type { DesignExportRequest } from '../export/use-design-exports.js';
 import { mergeDesignFontCatalog } from '../text/design-bundled-fonts.js';
 import { loadDesignLucideCatalog } from '../vectors/design-lucide-catalog.js';
 import type { DesignCommandContext } from './design-command.js';
-import { designResourcePage } from '../../contracts/design-task.js';
-import type { DesignCommandKey } from '../../contracts/design-command-key.js';
+import { designResourcePage, designSourcePage, maxDesignTaskResultChars } from '../../contracts/design-task.js';
 
 export type DesignEditorTools = {
   client: DesignClient; ref: DesignDocumentRef; scripts: DesignScriptResults;
   translate: RendererTranslate;
   settings: DesignCanvasSettings; toggleSetting(key: DesignCanvasSetting): void;
-  projects?: readonly WorkspaceProject[];
   canvas(): DesignCanvasHandle | null; select(ids: readonly string[]): void;
-  completeFileAction?(destination?: DesignDocumentRef): void;
-  refreshFonts(): Promise<void>;
-  deliver(ids: readonly string[], request: DesignExportRequest, signal: AbortSignal, networkAccess: boolean): Promise<boolean>;
+  deliver(ids: readonly string[], request: DesignExportRequest, signal: AbortSignal, networkAccess: boolean): Promise<boolean | { html: string }>;
 };
 
 export function textArg(value: unknown, field: string): string {
@@ -66,15 +61,8 @@ export async function readDesignResources(view: DesignCommandContext, editor: De
   return designResourcePage(filtered, args);
 }
 
-export async function importDesignResource(editor: DesignEditorTools, args: Args, wholeDocument: boolean, signal: AbortSignal, command: DesignCommandKey) {
+export async function importDesignResource(editor: DesignEditorTools, args: Args, signal: AbortSignal) {
   const { client, ref } = editor;
-  if (args.action === 'importFont' || args.action === 'removeFont') {
-    if (!wholeDocument) throw new Error('Start a whole-document task to manage installed design fonts.');
-    const font = args.action === 'importFont' ? await client.fonts.import(textArg(args.base64, 'font bytes'), signal)
-      : await client.fonts.remove(textArg(args.id, 'font id'), signal, command);
-    await editor.refreshFonts();
-    return font;
-  }
   if (args.action === 'linkedImage') {
     const url = textArg(args.url, 'HTTPS image URL');
     if (!/^https:\/\//iu.test(url)) throw new Error('Expected an HTTPS image URL.');
@@ -91,49 +79,67 @@ export async function importDesignResource(editor: DesignEditorTools, args: Args
   throw new Error('Unknown design asset operation.');
 }
 
-export async function exportDesignTask(view: DesignCommandContext, editor: DesignEditorTools, ids: readonly string[], args: Args, signal: AbortSignal, networkAccess: boolean) {
+// Each participant can resume its latest large export. Rendering a second time can change embedded assets and nonces.
+export function createDesignTaskExporter() {
+  let snapshot: { id: string; scope: string; html: string } | undefined;
+  return async (view: DesignCommandContext, editor: DesignEditorTools, ids: readonly string[], args: Args,
+    signal: AbortSignal, networkAccess: boolean, revision: string) => {
+    const scope = JSON.stringify([revision, ids, args.format, networkAccess]);
+    const offset = args.offset ?? 0;
+    let warning: string | undefined;
+    if (args.exportId !== undefined || offset !== 0) {
+      if (args.action !== 'return' || !snapshot || snapshot.id !== args.exportId || snapshot.scope !== scope) {
+        throw new Error('HTML export expired or targets changed. Start a new return export without exportId or offset.');
+      }
+    } else {
+      const reply = await deliverDesignExport(view, editor, ids, args, signal, networkAccess);
+      if (reply.html === undefined) return reply;
+      snapshot = undefined;
+      if (reply.html.length <= maxDesignTaskResultChars && JSON.stringify(reply).length <= maxDesignTaskResultChars) return reply;
+      warning = reply.warning;
+      snapshot = { id: crypto.randomUUID(), scope, html: reply.html };
+    }
+    if (typeof offset !== 'number') throw new Error('Expected a numeric HTML export offset.');
+    const page = designSourcePage(snapshot.html, offset, 180_000, maxDesignTaskResultChars - 512);
+    return { exported: !warning, warning, exportId: snapshot.id, totalChars: snapshot.html.length, nextOffset: page.nextOffset, html: page.content };
+  };
+}
+
+async function deliverDesignExport(view: DesignCommandContext, editor: DesignEditorTools, ids: readonly string[], args: Args, signal: AbortSignal, networkAccess: boolean) {
   if (args.format === 'layers' && args.action === 'copy') {
     const bounds = unionBounds(ids.map((id) => view.scene[id].paintBounds));
     if (!bounds) throw new Error('Choose layers to copy.');
-    const content = copyDesignBranches(editor.ref, view.projected, view.scene, orderDesignBranches(view.projected, ids), bounds);
+    const content = copyDesignBranches(editor.ref, view.projected, view.scene, orderDesignBranches(view.projected, ids), bounds, view.document);
     signal.throwIfAborted();
     await editor.client.assets.output.copyDesignLayers(content);
-    return true;
+    return { exported: true };
   }
-  return editor.deliver(ids, exportRequest(args), signal, networkAccess);
+  const result = await editor.deliver(ids, exportRequest(args), signal, networkAccess);
+  if (typeof result === 'boolean') return { exported: result };
+  signal.throwIfAborted();
+  // Keep the generated HTML until delivery succeeds so a clipboard error never triggers a second render.
+  let warning: string | undefined;
+  if (args.action === 'copy') {
+    try {
+      await editor.client.assets.output.copyText(result.html);
+      return { exported: true };
+    } catch {
+      signal.throwIfAborted();
+      warning = 'Clipboard write failed. Returning the generated HTML instead.';
+    }
+  }
+  return { exported: !warning, html: result.html, warning };
 }
 
 function exportRequest(args: Args): DesignExportRequest {
   const { action, format } = args;
-  if (action !== 'copy' && action !== 'save') throw new Error('Expected copy or save.');
-  if (format === 'html' || format === 'html-tailwind') return { kind: 'code', format, action };
+  if (format === 'html' || format === 'html-tailwind') {
+    if (action === 'copy' || action === 'return') return { kind: 'code', format, action: 'return' };
+    if (action === 'save') return { kind: 'code', format, action };
+  }
+  if (action !== 'copy' && action !== 'save') throw new Error('Use copy or save. Only HTML supports return.');
   if (format === 'svg' && action === 'save') return { kind: 'svg', action };
   const scale = args.scale ?? 1;
   if (format === 'png' && (scale === 1 || scale === 2 || scale === 3)) return { kind: 'image', action, scale };
   throw new Error('Unsupported design export.');
-}
-
-export async function manageDesignFile(editor: DesignEditorTools, args: Args, revision: string, signal: AbortSignal, command: DesignCommandKey) {
-  const { client, ref, projects } = editor;
-  if (args.action === 'destinations') return (projects ?? []).filter((project) => project.id !== ref.projectId).map((project) => ({ id: project.id, name: project.name,
-    roots: workspaceProjectRoots(project).map(({ id, path }) => ({ id, path })) }));
-  if (args.action === 'create') return client.create({ ...ref, name: designDocumentFileName(textArg(args.name, 'file name')), parentPath: '.', command }, signal);
-  if (args.revision !== revision) throw new Error('Design revision changed. Inspect again.');
-  if (args.action === 'delete') {
-    await client.delete({ ...ref, expectedRevision: revision, command }, signal);
-    signal.throwIfAborted();
-    editor.completeFileAction?.();
-    return { deleted: ref.path };
-  }
-  if (args.action === 'move') {
-    const project = projects?.find((item) => item.id === args.projectId);
-    const root = project && workspaceProjectRoots(project).find((item) => item.id === args.rootId);
-    if (!project || !root || project.id === ref.projectId) throw new Error('Choose a bound destination from destinations.');
-    const source = await client.resolveResourceRoot(ref, signal);
-    const destination = await client.move({ ref: source, destination: { projectId: project.id, rootId: root.id }, expectedRevision: revision, command }, signal);
-    signal.throwIfAborted();
-    editor.completeFileAction?.(destination);
-    return destination;
-  }
-  throw new Error('Unknown design file operation.');
 }

@@ -1,3 +1,4 @@
+import { rejectDesignCommand } from './design-command-key.js';
 import {
   isValidWorkspaceEntryName,
   MAX_WORKSPACE_IMAGE_BYTES,
@@ -13,7 +14,6 @@ import { designLibraryPresets, findBundledDesignLibrary, type DesignLibraryPrese
 import { isDesignDocumentPath } from './design-resource-id.js';
 import { parseDesignScriptInputs, parseDesignScriptParameters, type DesignScriptInputs } from './design-script-parameters.js';
 import { parseDesignShaderName, parseDesignShaderPath, parseDesignShaderSource } from './design-shader.js';
-import { designCommandFromQuery, designCommandQuery, readDesignCommandKey, type DesignCommandKey } from './design-command-key.js';
 
 export type DesignWorkspace = Readonly<{ projectId: string; rootId?: string; storageId?: never }>
   | Readonly<{ storageId: string; projectId?: never; rootId?: never }>;
@@ -29,11 +29,11 @@ export type DesignDocumentRef = DesignWorkspace & Readonly<{ path: string }>;
 export type ListDesignDocumentEntriesInput = DesignWorkspace & Readonly<{ includePreviewMetadata?: true }>;
 export type DesignDocumentListEntry = Readonly<{ path: string; modifiedAt?: string; revision?: string; libraryPreset?: true }>;
 export type CreateDesignDocumentInput = DesignWorkspace & Readonly<{
-  parentPath: string; name: string; autoNumber?: boolean; linkedProjectId?: string; command?: DesignCommandKey;
+  parentPath: string; name: string; autoNumber?: boolean; linkedProjectId?: string;
   initialLayers?: Pick<DesignDocument, 'rootIds' | 'nodes'>;
 }>;
 export type PrepareDesignLibraryPresetInput = Readonly<{ ref: DesignDocumentRef; presetId: DesignLibraryPresetId }>;
-export type MoveDesignDocumentInput = Readonly<{ ref: DesignDocumentRef; destination: DesignWorkspace; command?: DesignCommandKey; expectedRevision?: string }>;
+export type MoveDesignDocumentInput = Readonly<{ ref: DesignDocumentRef; destination: DesignWorkspace; expectedRevision?: string }>;
 export type DesignSnapshot = Readonly<{ document: DesignDocument; revision: string; canUndo: boolean; canRedo: boolean; workspaceRoot?: string; linkedProjectId?: string | null }>;
 
 export const designImageExtensions = {
@@ -71,6 +71,7 @@ const imagePathCodec = defineRuntimeCodec(parseAssetPath);
 
 const createCodec = defineRuntimeCodec<CreateDesignDocumentInput>((input) => {
   const value = record(input);
+  rejectDesignCommand(value);
   const name = requiredString(value.name);
   if (!isValidWorkspaceEntryName(name) || !isDesignDocumentPath(name)) throw new Error('Invalid design file name.');
   if (typeof value.parentPath !== 'string') throw new Error('Design parent path is required.');
@@ -78,7 +79,7 @@ const createCodec = defineRuntimeCodec<CreateDesignDocumentInput>((input) => {
   const initialLayers = value.initialLayers === undefined ? undefined : record(value.initialLayers);
   const imported = initialLayers && designDocumentCodec.parse({ schemaVersion: designDocumentVersion, documentId: 'new-design',
     rootIds: initialLayers.rootIds, nodes: initialLayers.nodes });
-  return { ...workspace(value), parentPath: value.parentPath, name, command: readDesignCommandKey(value.command),
+  return { ...workspace(value), parentPath: value.parentPath, name,
     ...(value.autoNumber ? { autoNumber: true } : {}),
     ...(imported ? { initialLayers: { rootIds: imported.rootIds, nodes: imported.nodes } } : {}),
     ...(value.linkedProjectId === undefined ? {} : { linkedProjectId: requiredString(value.linkedProjectId) }) };
@@ -242,7 +243,8 @@ export const moveDesignDocument = defineFeatureOperation({
   id: 'design.document.move', path: `${documentsRoute}/move`, method: 'POST',
   input: defineRuntimeCodec<MoveDesignDocumentInput>((input) => {
     const value = record(input);
-    return { ref: refCodec.parse(value.ref), destination: workspace(record(value.destination)), command: readDesignCommandKey(value.command), ...optionalRevision(value) };
+    rejectDesignCommand(value);
+    return { ref: refCodec.parse(value.ref), destination: workspace(record(value.destination)), ...optionalRevision(value) };
   }),
   output: refCodec,
   errors: { ...documentErrors, ...resourceRootErrors, [WORKSPACE_ENTRY_EXISTS_ERROR_CODE]: { status: 409 },
@@ -254,7 +256,8 @@ export const deleteDesignDocument = defineFeatureOperation({
   id: 'design.document.delete', path: documentsRoute, method: 'DELETE',
   input: defineRuntimeCodec((input) => {
     const value = record(input);
-    return { ...refCodec.parse(value), ...optionalRevision(value), ...designCommandQuery(designCommandFromQuery(value)) };
+    rejectDesignCommand(value);
+    return { ...refCodec.parse(value), ...optionalRevision(value) };
   }),
   output: defineRuntimeCodec<null>((input) => {
     if (input !== null) throw new Error('Invalid design deletion result.');

@@ -13,8 +13,8 @@ export async function canAccessChatDesign(chat: ChatDesignScope, projectId: stri
 export type ChatDesignResult = DesignConversationOwner & { revision: string; canvasRequestId?: string; networkAccess?: boolean; action: 'create' | 'open' | 'edit' };
 
 export interface ChatDesignTools {
-  definition(writable: boolean, canvasOpen: boolean): RuntimeToolDefinition;
-  execute(input: unknown, scope: ChatDesignScope & { turnId: string }, policy: { writable: boolean; networkAccess: boolean }, signal: AbortSignal): Promise<{
+  definition(canvasOpen: boolean): RuntimeToolDefinition;
+  execute(input: unknown, scope: ChatDesignScope & { turnId: string }, policy: { networkAccess: boolean }, signal: AbortSignal): Promise<{
     content: string; data?: unknown; containsExternalContext: true;
   }>;
 }

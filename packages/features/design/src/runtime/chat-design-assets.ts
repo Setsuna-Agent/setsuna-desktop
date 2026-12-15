@@ -14,7 +14,7 @@ export class ChatDesignAssets {
   async check(document: DesignDocument, edits: readonly DesignEdit[], signal: AbortSignal) {
     const requested = new Set<string>();
     for (const edit of edits) {
-      if (edit.kind === 'insert' || edit.kind === 'update') {
+      if ('node' in edit) {
         for (const path of designNodeAssetPaths(edit.node)) requested.add(path);
       }
     }

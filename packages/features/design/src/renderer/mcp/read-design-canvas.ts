@@ -5,7 +5,7 @@ import type { DesignCommandContext } from '../agent/design-command.js';
 import { inspectDesignLayers } from '../agent/design-layer-inspection.js';
 import { hasDesignLayerFilter } from '../agent/design-layer-query.js';
 import type { PrepareDesignFonts } from '../agent/design-text-measurement.js';
-import { designPreviewRect } from '../export/design-export-scene.js';
+import { designPreviewRegion } from '../export/design-export-scene.js';
 import { designResumeContext } from '../agent/design-resume.js';
 import type { Bounds } from '../design-geometry.js';
 
@@ -14,7 +14,7 @@ export type DesignMcpCanvasView = DesignCommandContext & Readonly<{
   revision: string;
   selection: readonly string[];
   prepareFonts?: PrepareDesignFonts;
-  preview(ids: readonly string[], signal: AbortSignal, networkAccess: false, rect?: Bounds): Promise<{ image: string; bounds: Bounds }>;
+  preview(ids: readonly string[], signal: AbortSignal, networkAccess: false, rect?: Bounds, scale?: number, grid?: boolean): Promise<{ image: string; bounds: Bounds }>;
 }>;
 
 const maxPageChars = 35_000;
@@ -70,6 +70,7 @@ export async function readDesignMcpCanvas(
 ): Promise<DesignMcpReadResult> {
   const { document, scene, revision, selection } = view;
   const { documentId } = document;
+  const identity = { documentId, revision, canEditSharedResources: false };
   const visible = (id: string) => scene[id]?.visible && scene[id].visibleBounds;
   function suggestedTargets() {
     const selected = selection.filter(visible);
@@ -81,14 +82,14 @@ export async function readDesignMcpCanvas(
 
   if (read.kind === 'active') {
     focus(suggestedTargets());
-    return { content: JSON.stringify({ name: view.name, documentId, revision, ...designResumeContext(document, scene),
+    return { content: JSON.stringify({ name: view.name, ...identity, ...designResumeContext(document, scene),
       selection: selection.slice(0, 64), selectionCount: selection.length }) };
   }
   if (read.documentId !== undefined && read.documentId !== documentId) throw new Error('The active design changed. Call get_active_design again.');
   if (read.revision !== undefined && read.revision !== revision) throw new Error('The design revision changed. Call get_active_design again.');
   if (read.kind === 'measure') {
     const { measureDesignTextBatch } = await import('../agent/design-text-measurement.js');
-    const items = await measureDesignTextBatch(read.items, signal, view.prepareFonts);
+    const items = await measureDesignTextBatch(read.items, signal, view);
     return { content: JSON.stringify({ documentId, revision, items }) };
   }
   if (read.kind === 'diff') {
@@ -98,32 +99,34 @@ export async function readDesignMcpCanvas(
     signal.throwIfAborted();
     return { content: JSON.stringify({ documentId, ...designDocumentDiff(baseDocument, document, read.baseRevision, revision, read.offset) }) };
   }
-  const batch = read.kind === 'inspect' ? read.layerIds : undefined;
+  const batch = read.layerIds;
   if (read.layerId && batch) throw new Error('Choose layerId or layerIds.');
   const layerIds = batch ? [...new Set(batch)] : read.layerId ? [read.layerId] : undefined;
-  if (layerIds?.some((id) => !Object.hasOwn(scene, id))) throw new Error('A requested layer is missing from the active design.');
+  if ((read.kind !== 'inspect' || (read.mode !== 'references' && !read.changesOnly)) && layerIds?.some((id) => !Object.hasOwn(scene, id))) throw new Error('A requested layer is missing from the active design.');
 
   if (read.kind === 'preview') {
     if (read.rect && !layerIds) throw new Error('Pass the board layerId with the preview rectangle.');
     const target = layerIds ?? suggestedTargets();
-    const rect = designPreviewRect(view.projected, scene, target, read.rect);
+    const { rect, grid, coordinateSpace } = designPreviewRegion(view.projected, scene, target, read.rect, read.layout);
     if (!target.some(visible)) throw new Error('Choose a visible layer or artboard to preview.');
     focus(target);
-    const { image, bounds } = await view.preview(target, signal, false, rect);
-    return { image, content: JSON.stringify({ documentId, revision, layerIds: target, bounds, coordinateSpace: rect && 'board' }) };
+    const { image, ...preview } = await view.preview(target, signal, false, rect, read.scale, grid);
+    return { image, content: JSON.stringify({ documentId, revision, layerIds: target, ...preview, coordinateSpace }) };
   }
+  // Never infer a raw source request from the selection or a draft with a single root.
+  if (read.mode === 'svg' && !layerIds) throw new Error('Pass the imported SVG root layerId to read its saved source.');
   if (read.mode === 'annotations') {
-    if (hasDesignLayerFilter(read) || read.maxDepth !== undefined || read.checks || read.includeExpectedOverlaps !== undefined) {
+    if (hasDesignLayerFilter(read) || read.maxDepth !== undefined || read.checks || read.preset || read.includeExpectedOverlaps !== undefined) {
       throw new Error('Annotation inspection supports layer roots, offset and limit.');
     }
     const page = annotationPage(view, layerIds, read.offset, read.limit);
     focus(layerIds ?? suggestedTargets());
-    return { content: JSON.stringify({ documentId, revision, scope: layerIds ? 'layers' : 'document', layerIds, ...page }) };
+    return { content: JSON.stringify({ ...identity, scope: layerIds ? 'layers' : 'document', layerIds, ...page }) };
   }
   const { inspection, focusIds } = await inspectDesignLayers(
-    { ...view, signal, resolvedProperties: true }, layerIds ?? document.rootIds, revision, read, !layerIds, selection, maxPageChars,
+    { ...view, signal, resolvedProperties: true, baseline: baseDocument }, layerIds ?? document.rootIds, revision, { ...read, ids: layerIds, scope: layerIds ? undefined : 'document' }, !layerIds, selection, maxPageChars,
   );
   signal.throwIfAborted();
-  focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());
-  return { content: JSON.stringify({ documentId, ...inspection, ...(layerIds ? { scope: 'layers', layerIds } : {}) }) };
+  if (read.mode !== 'capabilities') focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());
+  return { content: JSON.stringify({ ...identity, ...inspection, ...(layerIds ? { scope: 'layers', layerIds } : {}) }) };
 }

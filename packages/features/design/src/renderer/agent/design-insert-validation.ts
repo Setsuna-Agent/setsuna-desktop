@@ -45,7 +45,10 @@ function paintIssues(key: 'fills' | 'strokes', value: unknown, path: string, val
       try {
         validate([{ ...scratch, [field]: fields[field] }]);
         scratch[field] = fields[field];
-      } catch (error) { issues.push({ path: entry + '.' + field, message: errorMessage(error) }); }
+      } catch (error) {
+        const suggestedValue = key === 'strokes' && field === 'width' && fields.width === undefined ? defaultDesignStroke.width : undefined;
+        issues.push({ path: entry + '.' + field, message: errorMessage(error), suggestedValue });
+      }
     }
   });
   return issues;

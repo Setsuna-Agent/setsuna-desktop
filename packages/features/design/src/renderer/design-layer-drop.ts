@@ -1,4 +1,5 @@
 import type { DesignDocument } from '../contracts/index.js';
+import { isDesignSvgGroup } from '../contracts/design-references.js';
 import { containsDesignLayer } from './components/design-components.js';
 import { canContainDesignLayers } from './context/design-layer-commands.js';
 import { toLocal, type Point } from './design-geometry.js';
@@ -39,7 +40,7 @@ export function findDesignFrameAtPoint(document: DesignDocument, scene: DesignSc
       const target = ids[index];
       const frame = document.nodes[target];
       const box = scene[target];
-      if (target === excludedId || frame.kind !== 'frame' || frame.instanceOf || !box.visible || box.locked) continue;
+      if (target === excludedId || frame.kind !== 'frame' || frame.instanceOf || !box.visible || box.locked || isDesignSvgGroup(document.nodes, frame)) continue;
       const { x, y } = toLocal(box, point);
       const inside = x >= 0 && y >= 0 && x <= box.width && y <= box.height;
       if (inside || frame.clip === false) {

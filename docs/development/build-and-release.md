@@ -15,7 +15,7 @@
 
 - Node.js `>=22.19.0`（满足 Pi runtime 与内置 `node:sqlite` 的共同要求）
 - pnpm `7.33.7`（本地与 CI 一致）
-- 原生依赖：`node-pty`、`sharp`
+- 原生依赖：`node-pty`、`@napi-rs/canvas`、`sharp`
 - Electron：`43.x`，最低 `43.8.3`；根包和 Feature 中的 Electron 依赖保持一致。
 
 内置浏览器依赖 Electron/Chromium 的证书校验与吊销数据。Electron 升级必须同步 lockfile 中各 workspace 的解析版本，并重新打包发布，系统或独立浏览器更新不能替代应用内核更新。当前版本下限包含 [eMudhra 中间 CA 私钥泄露事件](https://emudhra.we-have-a-problem.com/)的修复。
@@ -85,7 +85,7 @@ external：
   依赖，不能内联到 ESM main bundle，否则 Node 内置模块调用会被转换为不可用的动态
   `require`。
 - preload external `electron`。
-- runtime 从安装目录加载 `node-pty`、`sharp` 及其平台依赖。构建也将 Paper 的可选适配器 `jsdom` 标为 external，当前 Sketch 矢量转换不加载它。
+- runtime 从安装目录加载 `node-pty`、`@napi-rs/canvas`、`sharp` 及其平台依赖。构建也将 Paper 的可选适配器 `jsdom` 标为 external，当前 Sketch 矢量转换不加载它。
 - app compiler external `vite`；其 production 依赖和 esbuild/Rollup 平台二进制随应用发布，二进制放在 asarUnpack，worker 在加载 Vite 前将 ESBUILD_BINARY_PATH 指向实际解包路径。
 
 约束：
@@ -154,7 +154,7 @@ macOS 开发应用缓存在仓库 `.cache/electron-dev/`，系统标识为
 
 根 `package.json` 的 `build` 字段定义：
 
-根 `dependencies` 只保留打包后仍从磁盘加载的 `node-pty`、`sharp`、`proxy-chain`、`undici`、`electron-chrome-web-store`、`corepack` 和 `vite`。其余应用与 workspace 依赖在 esbuild/Vite 构建时已进入 bundle，放在根 `devDependencies`，避免 Electron Builder 再收集完整前端依赖树。新增动态 `require` 或 external 时需同步复核此边界。
+根 `dependencies` 只保留打包后仍从磁盘加载的 `node-pty`、`@napi-rs/canvas`、`sharp`、`proxy-chain`、`undici`、`electron-chrome-web-store`、`corepack` 和 `vite`。其余应用与 workspace 依赖在 esbuild/Vite 构建时已进入 bundle，放在根 `devDependencies`，避免 Electron Builder 再收集完整前端依赖树。新增动态 `require` 或 external 时需同步复核此边界。
 
 - `appId`: `dev.setsuna.desktop`
 - `productName`: `Setsuna Desktop`
@@ -173,6 +173,7 @@ macOS 开发应用缓存在仓库 `.cache/electron-dev/`，系统标识为
   - `**/node_modules/node-pty/prebuilds/**/*`
   - `**/node_modules/@esbuild/**/*`
   - `**/node_modules/@rollup/**/*`
+  - `**/node_modules/@napi-rs/canvas*/**/*`
   - `**/node_modules/sharp/**/*`
   - `**/node_modules/@img/**/*`
 - `extraResources`：

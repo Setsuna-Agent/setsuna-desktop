@@ -43,11 +43,14 @@ it('discovers linked drafts and isolates project and personal canvas requests wi
     const chat = await post('/v1/threads', { projectId: a.id, title: 'Canvas' });
     const run = await call(chat.id, 'create_idea', { action: 'create', name: '交互 (A)' }, 'Design a screen');
     expect(tools).toContain(chatDesignTool);
-    expect(run.status, run.resultPreview).toBe('success');
-    const created = chatDesignResult(run.data)!;
-    expect(created.ref).toEqual({ storageId: 'local', path: '交互 (A).design.json' });
+    expect(run.status).toBe('error');
+    expect(actions).toEqual(['list', 'open']);
     const list = (id: string) => harness.runtimeFetch('/v1/features/design/project-documents?projectId=' + id);
-    const owner = { documentId: created.documentId, ref: created.ref };
+    expect(await list(a.id)).toEqual([]);
+    const ref = { storageId: 'local', path: '交互 (A).design.json' };
+    await post('/v1/features/design/documents', { storageId: ref.storageId, parentPath: '.', name: ref.path, linkedProjectId: a.id });
+    const { document } = await harness.runtimeFetch('/v1/features/design/documents?' + new URLSearchParams(ref));
+    const owner = { documentId: document.documentId, ref };
     expect(await list(a.id)).toEqual([owner]);
     expect(await list(b.id)).toEqual([]);
     await harness.runtimeFetch('/v1/config', { method: 'PUT', body: JSON.stringify({ permissionProfile: 'danger-full-access' }) });
@@ -73,11 +76,8 @@ it('discovers linked drafts and isolates project and personal canvas requests wi
     expect((await call(chat.id, 'open_old', { action: 'open', reference }, 'Open the previous canvas')).status).toBe('error');
 
     const personal = await post('/v1/threads', { title: 'Personal' });
-    const other = await post('/v1/threads', { title: 'Other' });
-    const privateRun = await call(personal.id, 'create_private', { action: 'create', name: 'Private' }, 'Create a personal draft');
-    const personalRef = designMentionText(chatDesignResult(privateRun.data)!);
-    expect((await call(personal.id, 'open_mine', { action: 'open', reference: personalRef }, personalRef)).status).toBe('success');
-    expect((await call(other.id, 'open_other', { action: 'open', reference: personalRef }, personalRef)).status).toBe('error');
+    expect((await call(personal.id, 'create_private', { action: 'create', name: 'Private' }, 'Create a draft')).status).toBe('error');
+    expect((await call(personal.id, 'open_other', { action: 'open', reference }, reference)).status).toBe('error');
   } finally {
     await harness.close();
     if (provider.listening) await new Promise<void>((resolve, reject) => provider.close((error) => error ? reject(error) : resolve()));

@@ -2,6 +2,7 @@ import type { StoredThreadEvent } from './events.js';
 import { mailboxMessageId, threadMessageReceiptId, threadMessageTranscriptId } from './threads/mailbox.js';
 import { threadFileChangeKey } from './workspace.js';
 import { removeMessagesWithNativeCompaction } from './event-projections/native-compaction.js';
+import { projectCompactedMessages } from './event-projections/context-compaction.js';
 import { normalizeLegacyAssistantPhasesForTurn } from './event-projections/assistant-phase.js';
 import { isRuntimeThreadProjectionIgnoredEvent } from './event-projections/dispositions.js';
 import {
@@ -26,7 +27,6 @@ import {
   isPendingToolApproval,
   isTerminalTurnStatus,
   isTranscriptVisibleMessage,
-  mergeCompactedMessages,
   percentForNotice,
   pruneRemovedTurns,
   refreshThreadSummary,
@@ -179,7 +179,6 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
     delete next.contextUsageBaseline;
     // Older checkpoints may only have a model receipt. Record it before replacing the window.
     recordThreadMessageReceipts(next, next.messages);
-    const pendingHookRuns = next.pendingHookRuns;
     next.contextCompaction = {
       seq: event.seq,
       turnId: event.turnId,
@@ -193,13 +192,9 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
       tokensUntilCompaction: event.payload.notice.tokensUntilCompaction,
       usedTokens: event.payload.notice.compactedTokens,
     };
-    // 压缩事件带的是新的模型窗口，reducer 负责把旧可见历史降级为 transcript。
-    next.messages = mergeCompactedMessages(next.messages, event.payload.messages, event.payload.sourceMessageIds);
+    next.messages = projectCompactedMessages(next, event.payload);
     clearInterruptedUserInputFlagIfEmpty(next);
-    if (pendingHookRuns?.length) {
-      next.pendingHookRuns = pendingHookRuns;
-      attachPendingHookRunsToMessages(next, event.createdAt);
-    }
+    if (next.pendingHookRuns?.length) attachPendingHookRunsToMessages(next, event.createdAt);
     refreshThreadSummary(next);
     return next;
   }

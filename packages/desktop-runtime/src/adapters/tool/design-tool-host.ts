@@ -87,12 +87,11 @@ export class DesignToolHost implements ToolHost {
     if (context.unattended || !this.service) return [];
     const writable = canWriteDesign(context);
     const canvas = this.service.chatCanvasRole(context.threadId, context.turnId);
-    const launcher = this.chat && canLaunchCanvas(context) && canvas !== 'participant' ? [this.chat.definition(writable, canvas === 'owner')] : [];
+    const launcher = this.chat && canLaunchCanvas(context) && canvas !== 'participant' ? [this.chat.definition(canvas === 'owner')] : [];
     const scope = !canvas && context.featureId === 'design' ? this.service.scope(context.threadId, context.turnId, context.inputClientId) : undefined;
     if (!scope && !canvas) return launcher;
     const crop = context.modelCapabilities?.supportsImages === true ? [designCropImageDefinition(context.interfaceLanguage)] : [];
     return [...launcher, ...crop, ...this.service.definitions.filter(({ name }) => {
-      if (name === 'design_document') return writable && scope?.kind === 'document';
       if (name === 'design_preview') return context.modelCapabilities?.supportsImages === true;
       return writable || ['design_inspect', 'design_measure_text', 'design_diff', 'design_resources', 'design_prototype'].includes(name);
     })];
@@ -106,14 +105,14 @@ export class DesignToolHost implements ToolHost {
     const canvas = this.service?.chatCanvasRole(context.threadId, context.turnId);
     if (canvas === 'participant') return 'You share the parent’s live canvas and have your own selection and cursor. Inspect the draft, select your assigned boards or layers with design_view, and edit them with design_edit. After a revision conflict, inspect again before retrying.';
     if (this.chat && canLaunchCanvas(context)) {
-      if (canvas === 'owner') return 'Use design_inspect, design_view and design_edit on the live canvas. Use the available workspace tools for project code, builds and tests while the canvas is open. Edit .design.json through native canvas tools. '
-        + 'For parallel canvas work, assign each named design agent distinct board or layer IDs. Each uses this canvas with its own cursor and selection. Wait for the designers before finishing or switching canvases. '
+      if (canvas === 'owner') return 'Use design_inspect, design_view and design_edit on the live canvas. Use the available workspace tools for project code, builds and tests while the canvas is open. Only edit the bound draft with native canvas tools. Never create, move, delete or patch .design.json files with workspace tools. '
+        + 'For parallel canvas work, assign each named design agent distinct board or layer IDs. Each uses this canvas with its own cursor and selection. Wait for the designers before finishing. '
         + 'Use design_preview to check the rendered result when needed. If the user closes the editor, pause canvas work.';
-      return 'For an editable design request, open the draft with chat_design open (or create a new draft) in this turn before editing or calling spawn_agent, even when a previous turn left its tab open. Then use native canvas tools. Never author or patch .design.json with file or shell tools. Use chat_design list to find linked drafts and return their clickable design mentions.';
+      return 'For an editable design request, open the user-selected existing draft with chat_design open in this turn before editing or calling spawn_agent, even when a previous turn left its tab open. Then use native canvas tools. Never author or patch .design.json with file or shell tools. Use chat_design list to find linked drafts and return their clickable design mentions.';
     }
     const scope = this.service?.scope(context.threadId, context.turnId, context.inputClientId);
     if (context.featureId !== 'design' || !scope) return null;
-    return 'Use canvas commands in this draft. The current selection is your starting point. Find targets with design_inspect (scope:"document"). Edit explicit IDs directly within the task scope. For one update or delete outside the bound branches, pass explicit ids and retarget:true. To switch the selection for later edits, use design_view (action:"select", ids). '
+    return 'Work only inside this draft, even when empty or testing. Use design_edit insert for boards. Never create, switch, move, delete or patch design files through workspace tools. The current selection is your starting point. Find targets with design_inspect (scope:"document"). Edit explicit IDs directly within the task scope. For one update or delete outside the bound branches, pass explicit ids and retarget:true. To switch the selection for later edits, use design_view (action:"select", ids). '
       + 'When delegating independent canvas work, give each subagent a short name and separate target board or layer IDs. Each has its own selection. Read the latest revision again after a conflicting edit. '
       + 'For requested web implementations use workspace tools in the current conversation workspace. '
       + 'Design location: ' + JSON.stringify({ root: scope.root, path: scope.path }) + '. '
@@ -125,16 +124,22 @@ export class DesignToolHost implements ToolHost {
     if (name === chatDesignTool && this.chat && canLaunchCanvas(context) && context.signal && context.turnId
       && this.service?.chatCanvasRole(context.threadId, context.turnId) !== 'participant') {
       return this.chat.execute(args, { projectId: context.projectId, threadId: context.threadId, turnId: context.turnId },
-        { writable: canWriteDesign(context), networkAccess }, context.signal);
+        { networkAccess }, context.signal);
     }
     const tool = name === DESIGN_CROP_IMAGE_TOOL_NAME ? name : designToolNames.find((item) => item === name);
     if (!tool || !context.signal || !(await this.listTools(context)).some((item) => item.name === tool)) throw new Error('Design tool unavailable.');
     if (tool === DESIGN_CROP_IMAGE_TOOL_NAME) return cropDesignImage(this.referenceImages, args, context);
     const input = recordInput(args);
+    // Resolve worker-generated bytes only after the live design scope and write permission were checked.
+    if (context.programImage) {
+      if (tool !== 'design_asset' || input.action !== 'image' || input.base64 !== undefined) throw new Error('Invalid canvas image destination.');
+      const bytes = context.programImage();
+      args = { ...input, base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') };
+    }
     if (tool === 'design_asset' && input.action === 'linkedImage'
       && !networkAccess) {
       throw new Error('Network access is restricted for this task. Choose an image from the project.');
     }
-    return this.service!.execute(context.threadId, tool, args, context.signal, context.turnId, { networkAccess, inputClientId: context.inputClientId });
+    return this.service!.execute(context.threadId, tool, args, context.signal, context.turnId, { networkAccess, inputClientId: context.inputClientId, readOnly: !canWriteDesign(context) });
   }
 }

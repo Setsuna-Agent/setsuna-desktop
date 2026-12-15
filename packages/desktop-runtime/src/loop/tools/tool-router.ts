@@ -181,7 +181,7 @@ export class RuntimeToolRouter {
         .map(({ source: _source, ...definition }) => definition),
       ...this.deferredTools.definition(),
       readToolResultDefinition(this.options.context.interfaceLanguage),
-      ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage)] : []),
+      ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'))] : []),
     ];
   }
 
@@ -256,7 +256,7 @@ export class RuntimeToolRouter {
     toolCall: RuntimeToolCall,
     parsedArguments: unknown,
     options: ToolOrchestratorRunOptions = {},
-    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId'> = this.options.context,
+    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'programImage'> = this.options.context,
   ): Promise<ToolOrchestratorRunResult> {
     if (!this.catalogToolNames.has(toolCall.name)) {
       throw new Error(`Tool ${toolCall.name} is not registered in the allowed tool catalog.`);
@@ -266,7 +266,7 @@ export class RuntimeToolRouter {
     return this.options.orchestrator.runToolCall(
       toolCall,
       parsedArguments,
-      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId },
+      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId, programImage: invocation.programImage },
       this.options.approvalPolicy,
       {
         ...options,

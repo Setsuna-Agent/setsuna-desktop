@@ -27,8 +27,8 @@ export function DesignCanvasVector({ geometry, width, height, node, paint, outli
   const { viewBox, scaleX, scaleY } = shape;
   if (scaleX <= 0 || scaleY <= 0) return null;
   const scale = Math.max(scaleX, scaleY);
-  // SVG artwork can consist of disconnected outlines, so its layer bounds are selectable.
-  const hitBounds = interactive && (geometry.kind === 'svg' || geometry.kind === 'icon');
+  // Keep icons easy to pick, but let clicks between illustration paths reach the artwork below.
+  const hitBounds = interactive && (geometry.kind === 'icon' || (geometry.kind === 'svg' && !!geometry.icon));
   const hitInterior = interactive && (geometry.kind === 'polygon' || (geometry.kind === 'path' && geometry.closed));
   const layers = designCanvasPaintLayers(designCanvasFills(node, viewBox, images, shader), paint, outlines, viewBox, images, scale);
   const frontStroke = outlines.at(-1);

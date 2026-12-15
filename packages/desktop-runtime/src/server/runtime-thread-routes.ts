@@ -220,6 +220,7 @@ export async function handleRuntimeThreadRequest(
     const threadId = decodeRuntimeId(messagesMatch[1], 'Thread id');
     const thread = await runtime.threadStore.getThreadPage(threadId, {
       before: optionalNumber(url.searchParams.get('before')),
+      beforeMessageId: url.searchParams.get('beforeMessageId') ?? undefined,
       limit: optionalNumber(url.searchParams.get('limit')),
     });
     if (!thread) {

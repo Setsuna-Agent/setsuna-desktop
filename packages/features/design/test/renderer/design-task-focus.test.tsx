@@ -37,7 +37,7 @@ it('tracks a cross-board preview, then retains the deleted target until the next
   act(() => result.current.setRunning(true));
   const ready = Promise.withResolvers<void>();
   const exchange = runDesignSelectionTask({ client, ref, selection: [], threadId: 'chat', signal,
-    onReady: ready.resolve, approve: async () => true,
+    onReady: ready.resolve,
     synchronize: async (signal) => snapshot = await documents.read(ref, signal),
     view() {
       const { document } = snapshot;

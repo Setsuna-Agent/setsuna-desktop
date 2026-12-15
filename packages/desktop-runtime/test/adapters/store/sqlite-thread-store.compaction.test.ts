@@ -52,8 +52,17 @@ describe('conditional context checkpoint installation', () => {
 
   it('preserves appended corrections and tool transactions through commit, event replay and restart', async () => {
     const { store, directory, thread, append, windows, published } = await fixture();
-    const expected = await windows.capture(thread.id, thread.messages);
-    const event = compaction(thread.id, thread.messages);
+    const work = { ...message('work', 'assistant', 'Checking the result'), phase: 'commentary' as const,
+      toolCalls: [{ id: 'program', name: 'run_code', arguments: '{}' }] };
+    const runs = [{ id: 'nested', name: 'read_file', status: 'success' as const, resultPreview: 'Found' }];
+    await append({ ...work, toolRuns: runs });
+    await append({ ...message('nested-result', 'tool', 'Found'), visibility: 'transcript', toolCallId: 'nested' });
+    const result = { ...message('program-result', 'tool', 'Checked'), toolCallId: 'program' };
+    await append(result);
+    // The runner carries tool calls and their model results. Nested executions live only in the store.
+    const sampling = [...thread.messages, work, result];
+    const expected = await windows.capture(thread.id, sampling);
+    const event = compaction(thread.id, sampling);
     await append(message('correction', 'user', 'Keep the Windows implementation too.'));
     await append({ ...message('call', 'assistant', ''), phase: 'commentary', toolCalls: [{ id: 'call_new', name: 'read_file', arguments: '{}' }] });
     await append({ ...message('result', 'tool', 'Windows evidence'), toolCallId: 'call_new', toolName: 'read_file' });
@@ -61,6 +70,13 @@ describe('conditional context checkpoint installation', () => {
       payload: { sourceMessageIds: expected.messageIds },
     });
     const installed = await store.getThread(thread.id);
+    expect(installed!.messages.map((entry) => entry.id)).toEqual([
+      'task', 'evidence', 'latest', 'handoff', 'work', 'nested-result', 'program-result', 'correction', 'call', 'result',
+    ]);
+    expect(installed!.messages.find((entry) => entry.id === 'work')?.toolRuns).toEqual(runs);
+    // The summary shifted the old cursor. Both the live and restored pages must reach the nested result.
+    const older = { before: 5, beforeMessageId: result.id };
+    expect((await store.getThreadPage(thread.id, older))?.messages.at(-1)?.id).toBe('nested-result');
     expect(installed!.messages.filter((entry) => entry.visibility !== 'transcript').map((entry) => entry.id))
       .toEqual([...event.payload.messages.filter((entry) => entry.visibility !== 'transcript').map((entry) => entry.id), 'correction', 'call', 'result']);
     expect(published.filter((entry) => entry.type === 'thread.context_compacted')).toHaveLength(1);
@@ -71,6 +87,7 @@ describe('conditional context checkpoint installation', () => {
     stores.push(reopened);
     await reopened.recover();
     expect((await reopened.getThread(thread.id))!.messages).toEqual(installed!.messages);
+    expect((await reopened.listMessages(thread.id, older)).messages.at(-1)?.id).toBe('nested-result');
   });
 
   it.each(['edit', 'delete', 'rollback', 'replace', 'cancel', 'overflow'] as const)('rejects a candidate after %s without poisoning later event writes', async (change) => {

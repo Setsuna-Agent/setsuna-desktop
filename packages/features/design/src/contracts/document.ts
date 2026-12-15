@@ -19,7 +19,7 @@ import {
 } from './design-variables.js';
 import {
   designFreehandPresets, designIconNames, maxDesignPathAnchors, maxDesignPolygonSides, maxDesignSvgPaths, minDesignPolygonSides,
-  isStraightDesignPath, parseDesignSvgNumber, parseDesignSvgPathData,
+  isStraightDesignPath, parseDesignSvgMarkup, parseDesignSvgNumber, parseDesignSvgPathData,
   type DesignPathAnchor, type DesignPathGeometry, type DesignSvgGeometry, type DesignSvgMatrix, type DesignSvgPath, type DesignVectorGeometry,
 } from './vector-geometry.js';
 
@@ -121,6 +121,14 @@ type Layer = Position & DesignVariableTarget & Readonly<{
   componentSlot?: string;
 }>;
 
+export type DesignSvgOrigin = Readonly<{
+  markup: string;
+  /** Original viewport in fractions of the tightly bounded layer, when cropped to content. */
+  viewport?: Position & { width: number; height: number };
+  strokes?: readonly DesignStroke[];
+  modified?: boolean;
+}>;
+
 type Box = Layer & Readonly<{
   height: number;
   heightMode?: DesignSizeMode;
@@ -128,6 +136,7 @@ type Box = Layer & Readonly<{
 
 export type DesignFrame = Box & Fill & Readonly<{
   kind: 'frame';
+  svgSource?: DesignSvgOrigin;
   cornerRadius?: number;
   cornerRadii?: DesignQuad;
   clip?: boolean;
@@ -160,7 +169,7 @@ export type DesignEllipse = Box & Fill & Readonly<{ kind: 'ellipse' }>;
 export type DesignImage = Box & Readonly<{
   kind: 'image'; assetPath: string; fit?: (typeof designImageFits)[number]; crop?: Position;
 }>;
-export type DesignVector = Box & Fill & Readonly<{ kind: 'vector'; geometry: DesignVectorGeometry }>;
+export type DesignVector = Box & Fill & Readonly<{ kind: 'vector'; geometry: DesignVectorGeometry; svgSource?: DesignSvgOrigin }>;
 export type DesignWeb = Box & Fill & Readonly<{
   kind: 'web';
   url?: string;
@@ -174,7 +183,7 @@ export type DesignNode = DesignFrame | DesignText | DesignRectangle | DesignElli
 export type DesignLibraryLinks = Readonly<Record<string, string>>;
 export const maxDesignTreeDepth = 48;
 export const maxExpandedDesignLayers = 20_000;
-export const designDocumentVersion = 14;
+export const designDocumentVersion = 15;
 
 export type DesignDocument = Readonly<{
   schemaVersion: typeof designDocumentVersion;
@@ -195,6 +204,7 @@ export type DesignEdit =
   | (Position & Readonly<{ kind: 'move'; nodeId: string }>)
   | Readonly<{ kind: 'updateText'; nodeId: string; text: string }>
   | Readonly<{ kind: 'update'; nodeId: string; node: DesignNode }>
+  | Readonly<{ kind: 'replaceSvg'; nodeId: string; node: DesignVector | DesignFrame; allowModified?: boolean }>
   | Readonly<{ kind: 'reorder'; nodeId: string; beforeId: string | null }>
   | Readonly<{ kind: 'reparent'; nodeId: string; parentId: string | null; beforeId: string | null }>
   | Readonly<{ kind: 'remove'; nodeId: string }>
@@ -235,6 +245,11 @@ export const designDocumentCodec = defineRuntimeCodec<DesignDocument>((input) =>
 
 export function isDesignPrototypeBoard(node: DesignNode | undefined) {
   return node?.kind === 'frame' && !node.group && !node.component;
+}
+
+export function isDesignSvgRoot(node: DesignNode): node is DesignFrame | DesignVector {
+  if (node.kind === 'vector') return node.geometry.kind === 'svg';
+  return node.kind === 'frame' && !!node.group && !node.component && !node.instanceOf && !node.layout && !node.maskId;
 }
 
 export function indexDesignParents({ nodes, rootIds }: DesignDocument): ReadonlyMap<string, string | null> {
@@ -311,6 +326,11 @@ export function parseDesignEdit(input: unknown): DesignEdit {
       return { kind: 'updateText', nodeId: id, text: text(value.text) };
     case 'update':
       return { kind: 'update', nodeId: id, node: parseDesignNode(value.node) };
+    case 'replaceSvg': {
+      const node = parseDesignNode(value.node);
+      if (!isDesignSvgRoot(node) || !node.svgSource || (node.kind === 'frame' && node.childIds.length)) throw new Error('Expected an SVG vector or empty SVG group with source.');
+      return { kind: 'replaceSvg', nodeId: id, node, allowModified: optional(value.allowModified, flag) };
+    }
     case 'reorder':
       return { kind: 'reorder', nodeId: id, beforeId: nullableId(value.beforeId) };
     case 'reparent':
@@ -355,7 +375,7 @@ export function parseDesignNode(input: unknown, legacyPaint = false, legacyArrow
     case 'frame': {
       const instanceOf = optional(value.instanceOf, parseDesignResourceId);
       if (!instanceOf && value.contentOverrides !== undefined) throw new Error('Content overrides require a component instance.');
-      return { ...box, ...paint, kind: 'frame', childIds: idList(value.childIds),
+      return { ...box, ...paint, kind: 'frame', childIds: idList(value.childIds), svgSource: optional(value.svgSource, parseSvgOrigin),
         component: optional(value.component, flag),
         componentSet: optional(value.componentSet, nodeId), variantName: optional(value.variantName, shortName), maskId: optional(value.maskId, nodeId),
         instanceOf, contentOverrides: optional(value.contentOverrides, parseContentOverrides),
@@ -382,7 +402,7 @@ export function parseDesignNode(input: unknown, legacyPaint = false, legacyArrow
       return { ...box, ...paint, kind: 'script', scriptPath: optional(value.scriptPath, parseDesignScriptPath),
         scriptInputs: optional(value.scriptInputs, parseDesignScriptInputs) };
     case 'vector':
-      return { ...box, ...paint, kind: 'vector', geometry: parseVectorGeometry(value.geometry, legacyArrows) };
+      return { ...box, ...paint, kind: 'vector', geometry: parseVectorGeometry(value.geometry, legacyArrows), svgSource: optional(value.svgSource, parseSvgOrigin) };
     default:
       throw new Error('Unsupported design layer type.');
   }
@@ -415,6 +435,15 @@ function parseVectorGeometry(input: unknown, legacyArrows: boolean): DesignVecto
     }
   }
   throw new Error('Invalid design vector geometry.');
+}
+
+function parseSvgOrigin(input: unknown): DesignSvgOrigin {
+  const value = record(input);
+  return { markup: parseDesignSvgMarkup(value.markup), modified: optional(value.modified, flag),
+    strokes: optional(value.strokes, parseDesignStrokeStack), viewport: optional(value.viewport, (input) => {
+      const box = record(input);
+      return { ...position(box), width: dimension(box.width), height: dimension(box.height) };
+    }) };
 }
 
 function parseSvgGeometry(value: Record<string, unknown>): DesignSvgGeometry {
@@ -503,7 +532,8 @@ export function parseDesignStrokeStack(strokes: unknown): readonly DesignStroke[
 function parseStroke(input: unknown): DesignStroke {
   const value = record(input);
   const { width, alignment, join } = value;
-  return { ...parsePaint(value, 'stroke'), width: dimension(width), alignment: option(alignment, ['inside', 'center', 'outside'], 'stroke.alignment'),
+  if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) throw new Error('Stroke width is required and must be a finite number > 0.');
+  return { ...parsePaint(value, 'stroke'), width, alignment: option(alignment, ['inside', 'center', 'outside'], 'stroke.alignment'),
     join: option(join, ['miter', 'round', 'bevel'], 'stroke.join') };
 }
 
@@ -571,10 +601,20 @@ function parseGradient(input: unknown): DesignGradient {
   }).sort((a, b) => a.offset - b.offset) };
 }
 
+// Numeric values and stored documents use a multiplier. Normalize explicit units once on input.
+function parseLineHeight(input: unknown, fontSize: number) {
+  if (typeof input === 'number') return dimension(input);
+  const { unit, value } = record(input);
+  if (unit === 'px') return dimension(dimension(value) / fontSize);
+  if (unit === 'ratio') return dimension(value);
+  throw new Error('lineHeight requires a positive multiplier or {value:28,unit:"px"}.');
+}
+
 function parseTypography(value: Record<string, unknown>): DesignTypography {
-  return { fontSize: dimension(value.fontSize), fontFamily: optional(value.fontFamily, shortName),
+  const fontSize = dimension(value.fontSize);
+  return { fontSize, fontFamily: optional(value.fontFamily, shortName),
     fontWeight: option(value.fontWeight, designFontWeights, 'fontWeight'), fontStyle: option(value.fontStyle, designFontStyles, 'fontStyle'),
-    lineHeight: optional(value.lineHeight, dimension),
+    lineHeight: optional(value.lineHeight, (height) => parseLineHeight(height, fontSize)),
     letterSpacing: optional(value.letterSpacing, coordinate), textAlign: option(value.textAlign, designTextAlignments, 'textAlign') };
 }
 
@@ -610,11 +650,16 @@ function shortName(value: unknown): string {
   return value.trim();
 }
 
+export const designInteractionHint = 'Use interaction:{kind:"navigate"|"overlay",targetId:"boardId"} or interaction:{kind:"back"|"close"}.';
+
 function parseInteraction(input: unknown): DesignInteraction {
   const { kind, targetId } = record(input);
-  if (kind === 'navigate' || kind === 'overlay') return { kind, targetId: nodeId(targetId) };
+  if (kind === 'navigate' || kind === 'overlay') {
+    if (typeof targetId !== 'string' || !targetId) throw new Error(designInteractionHint);
+    return { kind, targetId: nodeId(targetId) };
+  }
   if (kind === 'back' || kind === 'close') return { kind };
-  throw new Error('Invalid prototype interaction.');
+  throw new Error(designInteractionHint);
 }
 
 function flag(value: unknown): boolean {
@@ -644,14 +689,13 @@ function position(value: Record<string, unknown>): Position {
 }
 
 function coordinate(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Invalid design coordinate.');
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Invalid design coordinate. Expected a finite number.');
   return value;
 }
 
 function dimension(value: unknown): number {
-  const size = coordinate(value);
-  if (size <= 0) throw new Error('Design dimensions must be positive.');
-  return size;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new Error('Design dimensions must be positive finite numbers (> 0).');
+  return value;
 }
 
 function spacing(value: unknown): number {

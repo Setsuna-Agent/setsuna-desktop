@@ -14,7 +14,7 @@ const maxExportBytes = 32 * 1024 * 1024;
 const svgClipboardFormats = ['image/svg+xml', 'public.svg-image'];
 
 export function registerDesignOutputIpc(runtimeRoot: string): void {
-  for (const channel of ['desktop:choose-design-directory', 'desktop:copy-design-layers', 'desktop:read-design-layers', 'desktop:paste-design']) {
+  for (const channel of ['desktop:choose-design-directory', 'desktop:copy-design-text', 'desktop:copy-design-layers', 'desktop:read-design-layers', 'desktop:paste-design']) {
     ipcMain.removeHandler(channel);
   }
   ipcMain.handle('desktop:choose-design-directory', async (event) => {
@@ -25,6 +25,13 @@ export function registerDesignOutputIpc(runtimeRoot: string): void {
     const directory = await designDirectoryGrant(await realpath(choice.filePaths[0]));
     await writeJsonAtomically(path.join(runtimeRoot, designDirectoryGrants, directory.id + '.json'), directory.path);
     return directory;
+  });
+  // A design export can finish while the user is focused on a different window.
+  ipcMain.handle('desktop:copy-design-text', (event, content: unknown) => {
+    if (!designOwner(event) || typeof content !== 'string' || !content || Buffer.byteLength(content) > maxExportBytes) {
+      throw new Error('Design text is unavailable or too large.');
+    }
+    clipboard.writeText(content);
   });
   ipcMain.handle('desktop:copy-design-layers', (event, content: unknown) => {
     if (!designOwner(event) || typeof content !== 'string' || Buffer.byteLength(content) > WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES) {

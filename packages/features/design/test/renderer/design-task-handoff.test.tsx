@@ -1,99 +1,22 @@
 // @vitest-environment happy-dom
 
-import { ToastProvider, UiProvider } from '@setsuna-desktop/renderer-ui';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Util } from 'konva/lib/Util.js';
-import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { chatDesignResult, designDocumentVersion, type DesignDocument } from '../../src/contracts/index.js';
 import { designSelectionMentionText, type DesignSelectionReference } from '../../src/contracts/design-selection-mention.js';
 import { createChatDesignTools } from '../../src/runtime/chat-design-tools.js';
-import DesignWorkspace, { type DesignWorkspaceLocation } from '../../src/renderer/DesignWorkspace.js';
 import type { DesignChatBinding } from '../../src/renderer/agent/DesignChatBridge.js';
 import { projectDesignComponents } from '../../src/renderer/components/design-components.js';
 import type { DesignTaskStart } from '../../src/contracts/design-task.js';
 import { DesignTasks } from '../../src/runtime/design-tasks.js';
-import { createEditorFixture, drawing, mountEditor } from './support/mount-design-editor.js';
+import { drawing, mountEditor } from './support/mount-design-editor.js';
 
 function mockTextMetrics() {
   const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(metrics as unknown as CanvasRenderingContext2D);
   vi.spyOn(Util, 'isCanvasFarblingActive').mockReturnValue(false);
 }
-
-it('keeps each draft bound to its own running task when opening another draft', async () => {
-  const board = { kind: 'frame', x: 0, y: 0, width: 200, height: 100, childIds: [] } as const;
-  const original = createEditorFixture({ schemaVersion: designDocumentVersion, documentId: 'overview', rootIds: ['board'],
-    nodes: { board: { ...board, name: 'Overview' } } }, undefined, { documentPath: 'overview.design.json' });
-  const other = createEditorFixture({ schemaVersion: designDocumentVersion, documentId: 'details', rootIds: ['board'],
-    nodes: { board: { ...board, name: 'Details' } } }, undefined, { documentPath: 'details.design.json' });
-  const drafts = new Map([original, other].map((draft) => [draft.documentRef.path, draft]));
-  const read: typeof original.client.read = (ref, signal) => drafts.get(ref.path)!.client.read(ref, signal);
-  const cancel = vi.fn(async () => undefined);
-  const tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel }, {
-    read,
-    diff: (ref, ...args) => drafts.get(ref.path)!.service.diff(ref, ...args),
-    commit: (input, ...args) => drafts.get(input.ref.path)!.service.commit(input, ...args),
-  });
-  const client = { ...original.client, read, tasks, listEntries: async () => [...drafts.keys()].map((path) => ({ path })) };
-  const projects = [{ id: 'project', name: 'Project', roots: [{ id: 'root', path: '/project' }], createdAt: '', updatedAt: '' }];
-  const bindings = new Map<string, DesignChatBinding>();
-  const onBusyChange = vi.fn();
-  const translate = (key: string) => key;
-  const watchDirectories = () => () => undefined;
-  function Workspace() {
-    const [location, setLocation] = useState<DesignWorkspaceLocation | null>(original.documentRef);
-    return <DesignWorkspace client={client} projects={projects} location={location} onLocationChange={setLocation}
-      onBusyChange={onBusyChange} watchDirectories={watchDirectories} translate={translate} renderChat={(binding) => {
-        bindings.set(binding.documentId, binding);
-        return <textarea aria-label={`Chat ${binding.documentId}`} />;
-      }} />;
-  }
-  const view = render(<UiProvider locale="en-US"><ToastProvider><Workspace /></ToastProvider></UiProvider>);
-  async function openDraft(path: string) {
-    fireEvent.click(screen.getByRole('button', { name: 'feature.design.backToDocuments' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Project / ${path}` }));
-  }
-  async function startChat(documentId: string, threadId: string) {
-    const binding = bindings.get(documentId)!;
-    await act(async () => { binding.onBusyChange!(true); await binding.bind(threadId); });
-    return binding;
-  }
-
-  try {
-    const overviewChat = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Chat overview' });
-    fireEvent.change(overviewChat, { target: { value: 'Outline the next step' } });
-    const overviewTask = await startChat('overview', 'overview-thread');
-    await openDraft(other.documentRef.path);
-    await screen.findByRole('textbox', { name: 'Chat details' });
-    const detailsTask = await startChat('details', 'details-thread');
-    const signal = new AbortController().signal;
-    await act(async () => {
-      const edit = await tasks.execute('overview-thread', 'design_edit', { action: 'update', revision: (await original.read()).revision,
-        fields: { name: 'Updated overview' } }, signal);
-      expect(JSON.parse(edit.content)).toMatchObject({ applied: true, refreshed: true });
-    });
-    expect((await original.read()).document.nodes.board.name).toBe('Updated overview');
-    expect((await other.read()).document.nodes.board.name).toBe('Details');
-
-    await openDraft(original.documentRef.path);
-    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Chat overview' })).value).toBe('Outline the next step');
-    expect(cancel).not.toHaveBeenCalled();
-    await act(async () => { await overviewTask.release(); overviewTask.onBusyChange!(false); });
-    expect(onBusyChange.mock.calls).toEqual([[true]]);
-    await act(async () => {
-      const edit = await tasks.execute('details-thread', 'design_edit', { action: 'update', revision: (await other.read()).revision,
-        fields: { name: 'Updated details' } }, signal);
-      expect(JSON.parse(edit.content)).toMatchObject({ applied: true });
-    });
-    expect((await other.read()).document.nodes.board.name).toBe('Updated details');
-    await act(async () => { await detailsTask.release(); detailsTask.onBusyChange!(false); });
-    expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
-  } finally {
-    view.unmount();
-    await tasks.dispose();
-  }
-});
 
 it('keeps the selected-layer task and its draft through fullscreen and sidebar navigation, then hands the saved edit back for undo', async () => {
   let chat!: DesignChatBinding;
@@ -193,7 +116,7 @@ it('edits only the board picked in main chat and hands the saved edit back for m
     fireEvent.pointerDown(surface, click);
     fireEvent.pointerUp(surface, click);
     const opened = await launcher.execute({ action: 'open', reference }, { threadId, turnId, projectId: editor.documentRef.projectId },
-      { writable: true, networkAccess: false }, signal);
+      { networkAccess: false }, signal);
     const id = chatDesignResult(opened.data)!.canvasRequestId!;
     editor.showChatCanvas({ request: { threadId, id }, networkAccess: false });
     const undo = await screen.findByRole<HTMLButtonElement>('button', { name: 'feature.design.undo' });
@@ -272,17 +195,19 @@ it('binds a canvas reference after the user selects a different board with a sim
   } finally { await act(() => chat.release()); }
 });
 
-it('keeps the design chat live when inspecting a component instance child and then overriding its text', async () => {
+it('diagnoses mixed instance matches without writing and lets the caller update the master or override a single instance', async () => {
   mockTextMetrics();
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
   let chat!: DesignChatBinding;
   let tasks!: DesignTasks;
   const frame = { kind: 'frame', x: 0, y: 0, width: 120, height: 80 } as const;
-  const { read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'cards', rootIds: ['card', 'copy'], nodes: {
+  const { read, replace } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'cards', rootIds: ['card', 'copy', 'second', 'third'], nodes: {
     card: { ...frame, component: true, childIds: ['label'] },
-    label: { kind: 'text', x: 8, y: 8, width: 80, fontSize: 16, text: 'Original' },
+    label: { kind: 'text', name: 'kpi.label', x: 8, y: 8, width: 80, fontSize: 16, text: 'Original' },
     copy: { ...frame, x: 140, instanceOf: 'card', childIds: [] },
+    second: { ...frame, x: 280, instanceOf: 'card', childIds: [] },
+    third: { ...frame, x: 420, instanceOf: 'card', childIds: [] },
   } }, undefined, {
     renderChat: (bridge) => { chat = bridge; return null; },
     tasks(service) { return tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service); },
@@ -294,11 +219,38 @@ it('keeps the design chat live when inspecting a component instance child and th
     const inspection = await act(async () => JSON.parse((await tasks.execute('design-chat', 'design_inspect',
       { ids: ['label', 'copy/label'] }, signal)).content));
     expect(inspection.layers).toMatchObject([{ id: 'label', projected: false }, { id: 'copy/label', projected: true }]);
-    await act(() => tasks.execute('design-chat', 'design_edit', { action: 'override', ids: ['copy'], revision: inspection.revision,
+    const edit = async (args: Record<string, unknown>) => JSON.parse((await tasks.execute('design-chat', 'design_edit', args, signal)).content);
+    const update = { action: 'update', where: { name: 'kpi.label' }, fields: { fontSize: 18 }, revision: inspection.revision };
+    const projectedIds = ['copy/label', 'second/label', 'third/label'];
+    const blocked = await act(() => edit({ ...update, dryRun: true }));
+    expect(blocked).toMatchObject({ applied: false, validated: false, code: 'NON_EDITABLE_TARGETS', matchedCount: 4,
+      matchedIds: ['label', ...projectedIds], projectedCount: 3, projectedIds, editableCount: 1, editableIds: ['label'] });
+    await act(async () => { await expect(edit(update)).rejects.toThrow('NON_EDITABLE_TARGETS'); });
+    expect(replace).not.toHaveBeenCalled();
+    const trial = { ...update, where: { ...update.where, projected: false }, fields: { text: 'Longer than the card label' }, dryRun: true };
+    const local = await act(() => edit(trial));
+    expect(local.layout).toMatchObject({ scope: 'branch', checked: 2, layerCount: 1, layers: [{ id: 'label' }],
+      impact: { changedCount: 1, instanceCount: 3, wrapChanged: true, wrapChangedCount: 4 } });
+    const complete = await act(() => edit({ action: 'update', revision: inspection.revision, ids: ['label', 'label'],
+      fields: trial.fields, dryRun: true, layoutScope: 'document' }));
+    expect(complete).toMatchObject({ applied: false, matchedCount: 1, matchedIds: ['label'], changes: 1 });
+    expect(complete.layout).toMatchObject({ scope: 'document', checked: 8, layerCount: 4, impact: local.layout.impact });
+    expect(complete.layout.layers.map(({ id }: { id: string }) => id)).toEqual(['label', ...projectedIds]);
+    const saved = await act(() => edit({ ...update, where: { ...update.where, projected: false } }));
+    expect(saved).toMatchObject({ applied: true, matchedCount: 1, matchedIds: ['label'] });
+    await act(() => tasks.execute('design-chat', 'design_edit', { action: 'override', ids: ['copy'], revision: saved.revision,
       fields: { path: 'label', text: 'Revised' } }, signal));
+    const index = await act(async () => JSON.parse((await tasks.execute('design-chat', 'design_inspect',
+      { mode: 'index', ids: ['copy/label', 'second/label'] }, signal)).content));
+    expect(index.layers).toMatchObject([{ text: 'Revised' }, { text: 'Original' }]);
+    const measured = await act(async () => JSON.parse((await tasks.execute('design-chat', 'design_measure_text',
+      { items: [{ layerId: 'copy/label' }, { text: 'Revised', fontSize: 18, maxWidth: 80 }] }, signal)).content));
+    expect(measured.items[0]).toEqual(measured.items[1]);
     const { document } = await read();
-    expect(document.nodes.label).toMatchObject({ text: 'Original' });
-    expect(projectDesignComponents(document).nodes['copy/label']).toMatchObject({ text: 'Revised' });
+    expect(document.nodes.label).toMatchObject({ text: 'Original', fontSize: 18 });
+    const projected = projectDesignComponents(document);
+    expect(projected.nodes['copy/label']).toMatchObject({ text: 'Revised', fontSize: 18 });
+    expect(projected.nodes['second/label']).toMatchObject({ text: 'Original', fontSize: 18 });
   } finally { await act(() => chat.release()); }
 });
 
@@ -328,6 +280,8 @@ it('finds and selects sidebar indicators from a chart selection, then deletes ju
       const index = await call('design_inspect', { mode: 'index', scope: 'document', maxDepth: 0 });
       expect(index).toMatchObject({ selection: ['chart'], boardCount: 2 });
       expect(index.layers.map((layer: { id: string }) => layer.id)).toEqual(['chart', 'nav']);
+      const branches = await call('design_inspect', { mode: 'index', scope: 'document', ids: [], maxDepth: 1 });
+      expect(branches.layers.map((layer: { id: string }) => layer.id)).toEqual(['chart', 'nav', 'rail1', 'rail2', 'later', 'submenu', 'icon']);
       const found = await call('design_inspect', { mode: 'index', namePrefix: 'nav.indicator', parentId: 'nav',
         rect: { x: 242, y: 16, width: 10, height: 40 } });
       const ids = found.layers.map((layer: { id: string }) => layer.id);
@@ -380,7 +334,7 @@ it('atomically inserts board trees, chains a hotspot and styled icon, and hands 
       { kind: 'frame', name: 'Orders', layout: { direction: 'vertical', gap: -4 }, children: [
         { kind: 'text', name: 'Badge', text: 'Paid', fontWeight: 650, textAlign: 'middle' },
       ] }, { kind: 'rectangle', name: 'Backdrop', width: -1, strokes: [
-        { width: -1, color: 'blue' }, { width: 1, color: '#ffffff', alignment: 'outer' },
+        { color: 'blue' }, { width: 1, color: '#ffffff', alignment: 'outer' },
       ] },
     ] };
     for (const dryRun of [true, false]) {
@@ -393,7 +347,7 @@ it('atomically inserts board trees, chains a hotspot and styled icon, and hands 
         expect.objectContaining({ path: 'fields.layers[0].children[0].fontWeight', layer: 'Badge', message: expect.stringMatching(/650.*600/u) }),
         expect.objectContaining({ path: 'fields.layers[0].children[0].textAlign', message: expect.stringContaining('center') }),
         expect.objectContaining({ path: 'fields.layers[1].width', layer: 'Backdrop' }),
-        expect.objectContaining({ path: 'fields.layers[1].strokes[0].width' }),
+        expect.objectContaining({ path: 'fields.layers[1].strokes[0].width', suggestedValue: 1, message: expect.stringContaining('> 0') }),
         expect.objectContaining({ path: 'fields.layers[1].strokes[0].color' }),
         expect.objectContaining({ path: 'fields.layers[1].strokes[1].alignment', message: expect.stringContaining('outside') }),
       ]) });
@@ -584,7 +538,11 @@ it('updates nested targets, diagnoses the selected board and atomically binds it
     const bind = (bindings: unknown[]) => call('design_edit', { action: 'bindTokens', revision: updated.revision, fields: { bindings } });
     const fill = { field: 'fills.0.color', tokenId: 'ink', ids: ['group', 'swatch', 'caption'] };
     await expect(bind([fill, { field: 'fontSize', tokenId: 'ink', ids: ['caption'] }])).rejects.toThrow();
-    await expect(bind([fill, { field: 'width', tokenId: 'space', ids: ['outside'] }])).rejects.toThrow();
+    await expect(bind([fill, { field: 'width', tokenId: 'space', ids: ['outside'] }])).rejects.toThrow('OUTSIDE_TASK_SCOPE');
+    const partial = { action: 'bindTokens', ids: ['group'], fields: { bindings: [fill] } };
+    await expect(call('design_edit', { action: 'batch', revision: updated.revision, fields: { operations: [
+      { action: 'update', ids: ['group'], fields: { hidden: true } }, partial,
+    ] } })).rejects.toThrow(/MISSING_OPERATION_IDS.*fields\.operations\[1\]\.fields\.bindings\[0\]\.ids.*"ids":\["swatch","caption"\]/u);
     expect((await read()).revision).toBe(updated.revision);
     const saved = await bind([fill, { field: 'layout.gap', tokenId: 'space', ids: ['strip'] }]);
     expect(await call('design_edit', { revision: saved.revision, action: 'bindTokens', fields: { bindings: [

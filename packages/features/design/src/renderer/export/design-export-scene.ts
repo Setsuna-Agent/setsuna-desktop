@@ -15,7 +15,20 @@ export type DesignExportSelection = Readonly<{
   networkAccess?: boolean; webImages?: DesignWebImages;
 }>;
 
-export function designPreviewRect(document: DesignDocument, scene: DesignScene, ids: readonly string[], value: unknown) {
+export function designPreviewRegion(document: DesignDocument, scene: DesignScene, ids: readonly string[], value: unknown, layout: unknown) {
+  if (layout === 'grid') {
+    if (value !== undefined || ids.length < 2 || ids.length > 32 ||
+      ids.some((id) => !scene[id]?.visible || scene[id].parentId !== null || document.nodes[id].kind !== 'frame')) {
+      throw new Error('Grid preview requires 2 to 32 distinct visible top-level frames and no rect.');
+    }
+    return { grid: true, coordinateSpace: 'grid' };
+  }
+  if (layout !== undefined && layout !== 'canvas') throw new Error('Choose canvas or grid preview layout.');
+  const rect = designPreviewRect(document, scene, ids, value);
+  return { rect, coordinateSpace: rect && 'board' };
+}
+
+function designPreviewRect(document: DesignDocument, scene: DesignScene, ids: readonly string[], value: unknown) {
   if (value === undefined) return;
   const board = scene[ids[0]];
   if (ids.length !== 1 || !board?.visible || board.parentId !== null || document.nodes[ids[0]].kind !== 'frame') {
@@ -141,6 +154,27 @@ export function designExportBounds(selection: DesignExportSelection): Bounds | u
     if (visible) bounds.push(visible);
   });
   return unionBounds(bounds);
+}
+
+// The bitmap renderer positions children relative to the root. Move only the rendered roots,
+// retaining each board's painted extent (including strokes and shadows) at a common scale.
+export function designPreviewGrid(selection: DesignExportSelection) {
+  const columns = Math.ceil(Math.sqrt(selection.ids.length));
+  const scene = { ...selection.scene };
+  let x = 0, y = 0, width = 0, height = 0;
+  const tiles = selection.ids.map((id, index) => {
+    const ink = designExportBounds({ ...selection, ids: [id] });
+    if (!ink) throw new Error('A board is not ready to render.');
+    if (index % columns === 0) { x = 0; y = height; }
+    const box = scene[id];
+    scene[id] = { ...box, absoluteX: box.absoluteX + x - ink.x, absoluteY: box.absoluteY + y - ink.y };
+    const bounds = { x, y, width: ink.width, height: ink.height };
+    x += ink.width;
+    width = Math.max(width, x);
+    height = Math.max(height, y + ink.height);
+    return { id, bounds };
+  });
+  return { scene, tiles, bounds: { x: 0, y: 0, width, height } };
 }
 
 export function paintedBounds(node: DesignNode, box: DesignLayerBox): Bounds {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { RuntimeFileChangeGroups, RuntimeMessage, RuntimeThread } from '@setsuna-desktop/contracts';
-import { applyRuntimeEventToThread } from '@setsuna-desktop/contracts';
+import { applyRuntimeEventToThread, messagesInTranscriptOrder } from '@setsuna-desktop/contracts';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -82,6 +82,72 @@ describe('thread message history', () => {
     expect(reconciled.windowRevision).toBe(0);
   });
 
+  it('keeps loaded exchanges together when a background compaction spans earlier pages', () => {
+    const prompt = { ...message('msg_3', 'Previous question'), role: 'user' as const };
+    const answer = message('msg_4', 'Previous answer');
+    const task = { ...message('msg_5', 'Current question'), role: 'user' as const };
+    const work = { ...message('msg_6', 'Inspecting the draft'), toolCalls: [{ id: 'check', name: 'run_code', arguments: '{}' }] };
+    const nested = { ...message('msg_7', 'Inspection result'), role: 'tool' as const, visibility: 'transcript' as const };
+    const result = { ...message('msg_8', 'Checked'), role: 'tool' as const, toolCallId: 'check' };
+    const latest = message('msg_9', 'Exporting the draft');
+    const page = thread([answer, task, work, nested, result, latest], { nextBefore: 3, total: 9 });
+    const cached = {
+      threadId: page.id, messages: [prompt, ...page.messages], nextBefore: 2, total: 9,
+      error: null, loading: false, windowRevision: 0,
+    };
+    const notice = {
+      compactedMessageCount: 2, compactedTokens: 20, keptRecentMessageCount: 2,
+      maxContextTokensK: 16, originalMessageCount: 7, originalTokens: 100, transcriptAfterMessageId: result.id,
+    };
+    // The model saw earlier pages but never received the nested tool's transcript-only result.
+    const compacted = applyRuntimeEventToThread(page, {
+      id: 'compact', threadId: page.id, seq: 6, createdAt: latest.createdAt, type: 'thread.context_compacted',
+      payload: {
+        sourceMessageIds: ['msg_1', 'msg_2', prompt.id, answer.id, task.id, work.id, result.id], notice,
+        messages: [
+          { ...message('msg_1', 'Earlier question'), role: 'user' }, { ...message('msg_2', 'Earlier answer'), visibility: 'transcript' },
+          prompt, { ...answer, visibility: 'transcript' }, task,
+          { id: 'summary', createdAt: latest.createdAt, role: 'user', content: 'Summary', contextCompaction: notice }, work, result,
+        ],
+      },
+    });
+    const history = reconcileThreadSnapshot(cached, compacted);
+    expect(messagesInTranscriptOrder(history.messages).map((item) => item.id)).toEqual([
+      prompt.id, answer.id, task.id, work.id, nested.id, result.id, 'summary', latest.id,
+    ]);
+    expect(history.nextBefore).toBe(2);
+  });
+
+  it('loads the last reply of the previous page when compaction moves the page boundary', async () => {
+    const rows = ['question', 'answer', 'last reply', 'latest question', 'latest reply'].map((text, index) =>
+      message('msg_' + index, text));
+    const tail = thread(rows.slice(3), { nextBefore: 3, total: 5 });
+    const notice = {
+      compactedMessageCount: 1, compactedTokens: 20, keptRecentMessageCount: 4,
+      maxContextTokensK: 16, originalMessageCount: 5, originalTokens: 100, transcriptAfterMessageId: rows[4].id,
+    };
+    const summary = { ...message('summary', 'Summary'), contextCompaction: notice, role: 'user' as const };
+    const persisted = [{ ...rows[0], visibility: 'transcript' as const }, summary, ...rows.slice(1)];
+    const client = { listThreadMessages: vi.fn(async (_id, { before, beforeMessageId }) => {
+      const index = persisted.findIndex((row) => row.id === beforeMessageId);
+      return { messages: persisted.slice(0, index < 0 ? before : index), nextBefore: null, total: persisted.length };
+    }) };
+    const view = renderHook(({ snapshot }) => useThreadMessageHistory(client, snapshot), { initialProps: { snapshot: tail } });
+    const compacted = applyRuntimeEventToThread(tail, {
+      id: 'compact', threadId: tail.id, seq: 6, createdAt: summary.createdAt, type: 'thread.context_compacted',
+      payload: { sourceMessageIds: rows.map((row) => row.id), notice, messages: persisted },
+    });
+    view.rerender({ snapshot: applyRuntimeEventToThread(compacted, {
+      id: 'next', threadId: tail.id, seq: 7, createdAt: summary.createdAt, type: 'thread.context_compacting',
+      payload: { maxContextTokensK: 16 },
+    }) });
+    await act(async () => { await view.result.current.loadOlder(); });
+    expect(messagesInTranscriptOrder(view.result.current.messages).map((row) => row.id)).toEqual([
+      ...rows.map((row) => row.id), summary.id,
+    ]);
+    expect(view.result.current.hasMore).toBe(false);
+  });
+
   it('keeps loaded history exhausted when SSE carries the cached prefix with an older page cursor', () => {
     const messages = [message('msg_1', 'prompt'), message('msg_2', 'work')];
     const client = { listThreadMessages: vi.fn() };
@@ -124,7 +190,7 @@ describe('thread message history', () => {
     expect(view.result.current.messages.map((row) => row.id)).toEqual(['msg_1', 'msg_2', 'msg_3', 'msg_4', 'msg_5']);
     expect(view.result.current.hasMore).toBe(false);
     expect(view.result.current.total).toBe(5);
-    expect(client.listThreadMessages).toHaveBeenCalledExactlyOnceWith('thread_1', { before: 2, limit: 160 });
+    expect(client.listThreadMessages).toHaveBeenCalledExactlyOnceWith('thread_1', { before: 2, beforeMessageId: 'msg_3', limit: 160 });
   });
 
   it('drops the cached suffix replaced by an edited-message regeneration', () => {

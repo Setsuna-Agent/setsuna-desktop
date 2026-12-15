@@ -1,4 +1,3 @@
-import { designCommandQuery, type DesignCommandKey } from '../contracts/design-command-key.js';
 import { listLocalDesignFiles, removeUnusedDesignAssets, type LocalDesignInventory, type DesignCleanupSelection } from '../contracts/design-cleanup.js';
 import { createDesignConversation, listDesignConversations, type DesignConversationOwner, type DesignConversation } from '../contracts/design-conversations.js';
 import { startDesignTask, replyDesignTask, bindDesignInput, watchDesignCommand, stopDesignTask, type DesignTaskClient } from '../contracts/design-task.js';
@@ -60,7 +59,7 @@ export type DesignClient = Readonly<{
   create(input: CreateDesignDocumentInput, signal?: AbortSignal): Promise<WorkspaceEntry>;
   prepareLibraryPreset(input: PrepareDesignLibraryPresetInput, signal?: AbortSignal): Promise<Extract<DesignEdit, { kind: 'linkLibrary' }>>;
   move(input: MoveDesignDocumentInput, signal?: AbortSignal): Promise<DesignDocumentRef>;
-  delete(ref: DesignDocumentRef & { expectedRevision?: string; command?: DesignCommandKey }, signal?: AbortSignal): Promise<null>;
+  delete(ref: DesignDocumentRef & { expectedRevision?: string }, signal?: AbortSignal): Promise<null>;
   resolveResourceRoot(ref: DesignDocumentRef, signal?: AbortSignal): Promise<DesignDocumentRef>;
   importImage(input: ImportDesignImageInput, signal?: AbortSignal): Promise<string>;
   importScript(input: ImportDesignScriptInput, signal?: AbortSignal): Promise<string>;
@@ -78,7 +77,7 @@ export type DesignFontClient = Readonly<{
   list(signal?: AbortSignal): Promise<readonly DesignCustomFont[]>;
   import(base64: string, signal?: AbortSignal): Promise<DesignCustomFont>;
   read(id: string, signal?: AbortSignal): Promise<{ base64: string }>;
-  remove(id: string, signal?: AbortSignal, command?: DesignCommandKey): Promise<null>;
+  remove(id: string, signal?: AbortSignal): Promise<null>;
 }>;
 
 export const designClientCapability = defineCapability<DesignClient>({
@@ -117,14 +116,14 @@ export function createDesignClient(transport: FeatureOperationTransport, assets:
       list: (signal) => transport.call(listDesignFonts, undefined, { signal }),
       import: (base64, signal) => transport.call(importDesignFont, { base64 }, { signal }),
       read: (id, signal) => transport.call(readDesignFont, { id }, { signal }),
-      remove: (id, signal, command) => transport.call(removeDesignFont, { id, ...designCommandQuery(command) }, { signal }),
+      remove: (id, signal) => transport.call(removeDesignFont, { id }, { signal }),
     },
     list: (workspace, signal) => transport.call(listDesignDocuments, workspace, { signal }),
     listEntries: (workspace, signal) => transport.call(listDesignDocumentEntries, { ...workspace, includePreviewMetadata: true }, { signal }),
     create: (input, signal) => transport.call(createDesignDocument, input, { signal }),
     prepareLibraryPreset: (input, signal) => transport.call(prepareDesignLibraryPreset, input, { signal }),
     move: (input, signal) => transport.call(moveDesignDocument, input, { signal }),
-    delete: ({ command, ...ref }, signal) => transport.call(deleteDesignDocument, { ...ref, ...designCommandQuery(command) }, { signal }),
+    delete: (ref, signal) => transport.call(deleteDesignDocument, ref, { signal }),
     resolveResourceRoot: (ref, signal) => transport.call(resolveDesignDocumentRoot, ref, { signal }),
     importImage: (input, signal) => transport.call(importDesignImage, input, { signal }),
     importScript: (input, signal) => transport.call(importDesignScript, input, { signal }),

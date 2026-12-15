@@ -1,5 +1,6 @@
 import type { Yoga } from 'yoga-layout/load';
 import type { DesignDocument, DesignEdit, DesignFrame } from '../../contracts/index.js';
+import { bindDesignVariable } from '../../contracts/design-variables.js';
 import { remapDesignLayerReferences } from '../../contracts/design-references.js';
 import { designFlowBeforeId } from '../design-canvas-edits.js';
 import { roundDesignValue, toLocal, type Bounds, type Point } from '../design-geometry.js';
@@ -68,7 +69,7 @@ export function designComponentVariants(document: DesignDocument, sourceId: stri
     .sort((a, b) => Number(b.id === set) - Number(a.id === set));
 }
 
-export function createDesignVariant(document: DesignDocument, sourceId: string, name: string, position: Point) {
+export function createDesignVariant(document: DesignDocument, sourceId: string, name: string, position: Point, layerName = name) {
   const source = document.nodes[sourceId];
   if (source?.kind !== 'frame' || !source.component) return;
   const componentSet = source.componentSet ?? sourceId;
@@ -86,7 +87,8 @@ export function createDesignVariant(document: DesignDocument, sourceId: string, 
     const nodeId = ids.get(id)!;
     const mapped = remapDesignLayerReferences(original, ids);
     const node = id === sourceId && mapped.kind === 'frame'
-      ? { ...mapped, ...position, absolute: undefined, componentSet, variantName: name }
+      ? { ...bindDesignVariable(bindDesignVariable(mapped, 'x', undefined, position.x), 'y', undefined, position.y),
+        absolute: undefined, componentSet, name: layerName, variantName: name }
       : { ...mapped, componentSlot: original.componentSlot ?? id };
     edits.push({ kind: 'insert', nodeId, parentId, node: node.kind === 'frame' ? { ...node, childIds: [] } : node });
     if (original.kind === 'frame') original.childIds.forEach((childId) => append(childId, nodeId));

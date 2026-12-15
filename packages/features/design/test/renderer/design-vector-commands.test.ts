@@ -6,7 +6,8 @@ import { applyDesignEdits } from '../../src/contracts/apply-design-edits.js';
 import { designDocumentCodec } from '../../src/contracts/index.js';
 import { designFrameMask } from '../../src/contracts/design-references.js';
 import { copyDesignBranches, parseDesignClipboard, pasteDesignBranches } from '../../src/renderer/context/design-layer-clipboard.js';
-import { groupDesignLayers } from '../../src/renderer/design-canvas-edits.js';
+import { planDesignCommand } from '../../src/renderer/agent/design-command.js';
+import { emptyDesignLibraryResources } from '../../src/renderer/components/design-library-resources.js';
 import { resolveDesignScene } from '../../src/renderer/design-layout.js';
 import { designExportBounds } from '../../src/renderer/export/design-export-scene.js';
 import { renderDesignSvg } from '../../src/renderer/export/export-design-svg.js';
@@ -42,7 +43,7 @@ it('unites overlapping paths and keeps holes created by subtraction in standalon
 });
 
 it('keeps a shape mask and its gradient content linked after paste and SVG export', async () => {
-  const document = designDocumentCodec.parse({ schemaVersion: 4, documentId: 'mask', rootIds: ['art', 'outline'], nodes: {
+  const document = designDocumentCodec.parse({ schemaVersion: 4, documentId: 'mask', rootIds: ['outline', 'art'], nodes: {
     art: { kind: 'rectangle', name: 'Artwork', x: 0, y: 0, width: 70, height: 50, cornerRadius: 0, fills: [
       { color: '#363749' },
       { color: '#ff0000', opacity: 0.5, gradient: { kind: 'linear', angle: 90, stops: [
@@ -53,10 +54,13 @@ it('keeps a shape mask and its gradient content linked after paste and SVG expor
   } });
   const yoga = await loadYoga();
   const sceneFor = (doc: typeof document) => resolveDesignScene(yoga, doc, () => ({ width: 1, height: 1 }));
-  const { id, edits } = groupDesignLayers(document, sceneFor(document), document.rootIds, 'Masked art', { group: true, maskId: 'outline' });
-  const masked = applyDesignEdits(document, edits);
+  const command = await planDesignCommand({ document, projected: document, scene: sceneFor(document), layoutEngine: yoga,
+    resources: emptyDesignLibraryResources }, document.rootIds, { action: 'mask', fields: { name: 'Masked art', maskId: 'outline' } });
+  if ('blocked' in command) throw new Error('Expected editable siblings.');
+  const [id] = command.ids;
+  const masked = applyDesignEdits(document, command.edits);
   const ref = { projectId: 'project', path: 'one.design.json' };
-  const copied = parseDesignClipboard(copyDesignBranches(ref, masked, sceneFor(masked), [id], { x: 0, y: 0 }));
+  const copied = parseDesignClipboard(copyDesignBranches(ref, masked, sceneFor(masked), [id], { x: 0, y: 0 }, masked));
   const paste = pasteDesignBranches(copied, document, ref, { parentId: null, beforeId: null, origin: { x: 100, y: 60 } });
   const reopened = designDocumentCodec.parse(JSON.parse(JSON.stringify(applyDesignEdits(document, paste.edits))));
   const frame = reopened.nodes[paste.ids[0]];

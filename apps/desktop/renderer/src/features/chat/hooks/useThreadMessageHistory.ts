@@ -56,6 +56,8 @@ export function useThreadMessageHistory(
     try {
       const page = await client.listThreadMessages(requestedThreadId, {
         before,
+        // Summaries can be projected onto this page but stored in an older one.
+        beforeMessageId: current.messages.find((row) => !row.contextCompaction)?.id,
         limit,
       });
       setState((value) => {
@@ -154,6 +156,8 @@ function reconcilePagedMessageWindow(
   }
   const cachedIndexById = new Map(cached.map((message, index) => [message.id, index]));
   for (const message of authoritativeTail) {
+    // A leading summary can precede the actual overlap by an entire history page.
+    if (message.contextCompaction) continue;
     const overlapIndex = cachedIndexById.get(message.id);
     if (overlapIndex === undefined) continue;
     return {

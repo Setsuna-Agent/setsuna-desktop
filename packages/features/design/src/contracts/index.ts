@@ -81,7 +81,7 @@ export interface DesignWorkspaceFiles extends DesignStorage {
   projectDesigns(projectId: string, signal: AbortSignal): Promise<ProjectDesignEntry[]>;
   list(workspace: DesignWorkspace, signal: AbortSignal, chat?: ChatDesignScope): Promise<readonly string[]>;
   listEntries(workspace: ListDesignDocumentEntriesInput, signal: AbortSignal): Promise<readonly DesignDocumentListEntry[]>;
-  create(input: CreateDesignDocumentInput, content: string, signal: AbortSignal, chat?: ChatDesignScope): Promise<WorkspaceEntry>;
+  create(input: CreateDesignDocumentInput, content: string, signal: AbortSignal): Promise<WorkspaceEntry>;
   move(input: MoveDesignDocumentInput, signal: AbortSignal): Promise<DesignDocumentRef>;
   delete(ref: DesignDocumentRef & { expectedRevision?: string }, signal: AbortSignal): Promise<void>;
   resolveResourceRoot(ref: DesignDocumentRef, signal: AbortSignal): Promise<DesignDocumentRef>;

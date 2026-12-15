@@ -8,7 +8,7 @@ import { designStyleChoices } from '../components/design-library-resources.js';
 import { designPadding } from '../design-layout.js';
 import { designFills, hasDesignCorners } from '../design-paint.js';
 import { designPrototypeBoardFor } from '../prototype/design-prototype.js';
-import type { DesignCommandContext } from './design-command.js';
+import { DesignCommandFailure, type DesignCommandContext } from './design-command.js';
 import { planDesignLayerUpdates } from './design-layer-updates.js';
 
 type Binding = { field: string; tokenId: string };
@@ -86,18 +86,27 @@ function bindField(node: DesignNode, { field, tokenId }: Binding, style: DesignS
 }
 
 export function planDesignTokenBindings(view: DesignCommandContext, fields: Record<string, unknown>, defaults: readonly string[],
-  permits: (id: string) => boolean) {
+  permits: (id: string) => boolean, explicit?: ReadonlySet<string>) {
   if (!Array.isArray(fields.bindings) || !fields.bindings.length) throw new Error('Expected a non-empty bindings array.');
   const byLayer = new Map<string, Map<string, string>>();
   let count = 0;
-  for (const item of fields.bindings) {
+  for (const [index, item] of fields.bindings.entries()) {
     const { ids = defaults, field, tokenId } = designTaskRecord(item);
     if (!Array.isArray(ids) || !ids.length || typeof field !== 'string' || typeof tokenId !== 'string') throw new Error('Expected ids, field and tokenId.');
+    count += ids.length;
+    if (count > maxDesignTaskEdits) throw new Error('Too many token bindings.');
+    const path = 'fields.bindings[' + index + '].ids';
+    if (!ids.every((id): id is string => typeof id === 'string' && !!id)) throw new Error(path + ' requires layer IDs.');
+    const reject = (code: string, error: string, invalid: (id: string) => boolean) => {
+      const targets = ids.filter(invalid);
+      if (targets.length) throw new DesignCommandFailure({ code, path, error, ids: targets.slice(0, 64), count: targets.length });
+    };
+    reject('UNKNOWN_LAYER', 'Inspect the current draft for valid layer IDs.', (id) => !Object.hasOwn(view.scene, id));
+    reject('OUTSIDE_TASK_SCOPE', 'Choose targets inside the bound selection.', (id) => !permits(id));
+    reject('PROJECTED_LAYER', 'Bind the authored component layer instead of its read-only projection.', (id) => !Object.hasOwn(view.document.nodes, id));
+    reject('LOCKED_LAYER', 'Unlock the target or its locked ancestor first.', (id) => view.scene[id].locked);
+    if (explicit) reject('MISSING_OPERATION_IDS', 'Include these binding targets in the operation ids.', (id) => !explicit.has(id));
     for (const id of ids) {
-      if (++count > maxDesignTaskEdits) throw new Error('Too many token bindings.');
-      if (typeof id !== 'string' || !permits(id) || !Object.hasOwn(view.document.nodes, id) || view.scene[id].locked) {
-        throw new Error('Token target is locked, projected or outside the bound selection.');
-      }
       const entries = byLayer.get(id) ?? new Map<string, string>();
       if (entries.has(field) && entries.get(field) !== tokenId) throw new Error('Conflicting token bindings for ' + id + '.' + field);
       entries.set(field, tokenId);

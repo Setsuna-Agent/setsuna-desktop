@@ -4,7 +4,7 @@ import { DesignDocumentSurface, type DesignDocumentSurfaceProps } from '../Desig
 import type { WatchDesignRootDirectories } from '../catalog/use-design-document-lists.js';
 import type { WatchDesignDirectories } from '../design-images.js';
 
-type Props = Pick<DesignDocumentSurfaceProps, 'client' | 'colorScheme' | 'documentRef' | 'onOpenLibrary' | 'onOpenPresetLibrary' | 'projects' | 'renderChat' | 'translate' | 'visible'> & Readonly<{
+type Props = Pick<DesignDocumentSurfaceProps, 'client' | 'colorScheme' | 'documentRef' | 'onOpenLibrary' | 'onOpenPresetLibrary' | 'renderChat' | 'translate' | 'visible'> & Readonly<{
   selected: boolean;
   toolbar?: ReactNode;
   linkedProject: string | null;
@@ -27,7 +27,7 @@ export function DesignWorkspaceEditor({ documentRef, selected, toolbar, linkedPr
   return <div className="design-workspace__editing" aria-hidden={!selected || undefined} {...{ inert: selected ? undefined : '' }}>
     {toolbar}
     <div className="design-workspace__editor">
-      <DesignDocumentSurface {...surface} documentRef={documentRef} onFileAction={onFileAction} onDocumentMissing={onFileAction}
+      <DesignDocumentSurface {...surface} documentRef={documentRef} onDocumentMissing={onFileAction}
         readOnly={!shouldRefresh()} shouldRefresh={shouldRefresh} watchAssetDirectories={watchAssetDirectories}
         renderChat={renderChat && ((binding) => renderChat({ ...binding, onBusyChange }, linkedProject))} />
     </div>

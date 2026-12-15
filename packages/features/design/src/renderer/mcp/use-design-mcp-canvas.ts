@@ -59,7 +59,7 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
           if (targets) highlights.set(agent.id, { requestId, focus: targets.map((target) => ({ ...target, agent: label })) });
           else highlights.delete(agent.id);
           publish();
-        }, signal, read.kind === 'diff' ? baselines.get(agent.id + ':' + read.baseRevision) : undefined);
+        }, signal, 'baseRevision' in read && read.baseRevision ? baselines.get(agent.id + ':' + read.baseRevision) : undefined);
         if (signal.aborted) return;
         if (read.kind === 'active') {
           const key = agent.id + ':' + view.revision;

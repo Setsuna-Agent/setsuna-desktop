@@ -1,6 +1,6 @@
-import { designBrushPresets, designPencilPresets, type DesignEdit } from '../../contracts/index.js';
+import { designBrushPresets, designPencilPresets } from '../../contracts/index.js';
 import { designTaskRecord, requestedDesignRootEdit } from '../../contracts/design-task.js';
-import { parseDesignEdit, parseDesignStrokeStack } from '../../contracts/document.js';
+import { parseDesignEdit } from '../../contracts/document.js';
 import { parseDesignLibraryPath } from '../../contracts/design-resource-id.js';
 import { defaultVariableCollectionId, designVariableCollections, planDesignVariableMove } from '../../contracts/design-variable-collections.js';
 import { freehandDesignNode, clampDrawingWidth, type DrawingSample } from '../canvas/design-drawing.js';
@@ -12,12 +12,9 @@ import { planDesignTokenBindings } from './design-token-bindings.js';
 import { planDesignLayerInsertion } from './design-insert-layers.js';
 import { planDesignNote } from './design-note-command.js';
 import { parseDesignClipboard, planClipboardPaste } from '../context/design-layer-clipboard.js';
-import { toWorld } from '../design-geometry.js';
 import { canDropDesignLayer, designLayerOrder } from '../design-layer-drop.js';
-import { readDesignLucideSource } from '../vectors/design-lucide-catalog.js';
-import { readDesignSvg, insertDesignSvg } from '../vectors/design-svg-import.js';
-import type { DesignSvgSource } from '../vectors/design-svg-source.js';
-import { planDesignCommand, type DesignCommandContext } from './design-command.js';
+import { planDesignSvgInsertion, planDesignSvgReplacement } from './design-svg-command.js';
+import { planDesignCommand, type DesignCommandContext, type DesignCommandPlan } from './design-command.js';
 import { textArg, type DesignEditorTools } from './design-editor-tools.js';
 
 type Args = Record<string, unknown>;
@@ -38,28 +35,8 @@ function drawing(fields: Args) {
   return freehandDesignNode([samples[0], ...samples.slice(1)], { preset, paint: { color }, width: clampDrawingWidth(finite(ink.width)) });
 }
 
-async function svgSource(fields: Args): Promise<DesignSvgSource> {
-  if (fields.icon === undefined) return { markup: textArg(fields.markup, 'SVG markup') };
-  const source = await readDesignLucideSource(textArg(fields.icon, 'icon'));
-  if (!source) throw new Error('Unknown Lucide icon.');
-  return source;
-}
-
-async function planSvg(fields: Args, parent: string | null, center: { x: number; y: number }, box: DesignCommandContext['scene'][string] | undefined, inLayout: boolean) {
-  if (Object.keys(fields).some((key) => !['icon', 'markup', 'name', 'x', 'y', 'width', 'height', 'strokes'].includes(key))
-    || (fields.icon !== undefined && fields.markup !== undefined)) throw new Error('Supply markup or icon and optional SVG placement fields.');
-  const asset = await readDesignSvg(await svgSource(fields));
-  return insertDesignSvg(asset, parent, center, box, 'SVG', {
-    name: fields.name === undefined ? undefined : textArg(fields.name, 'SVG name'),
-    x: fields.x === undefined ? undefined : finite(fields.x), y: fields.y === undefined ? undefined : finite(fields.y),
-    width: fields.width === undefined ? undefined : finite(fields.width), height: fields.height === undefined ? undefined : finite(fields.height),
-    strokes: fields.strokes === undefined ? undefined : parseDesignStrokeStack(fields.strokes),
-    absolute: inLayout && (fields.x !== undefined || fields.y !== undefined) ? true : undefined,
-  });
-}
-
 export async function planEditorCommand(view: DesignCommandContext, editor: DesignEditorTools | undefined, ids: readonly string[], args: Args,
-  wholeDocument: boolean, permits: (id: string) => boolean, signal: AbortSignal, libraryId?: string): Promise<{ ids: readonly string[]; edits: readonly DesignEdit[] }> {
+  wholeDocument: boolean, permits: (id: string) => boolean, signal: AbortSignal, libraryId?: string): Promise<DesignCommandPlan> {
   const { document, projected, resources, scene } = view;
   const fields = args.fields === undefined ? {} : designTaskRecord(args.fields);
   const id = ids[0];
@@ -74,29 +51,50 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
     case 'addNote': return planDesignNote(view, ids, fields);
     case 'bindTokens': {
       const explicit = args.ids === undefined ? undefined : new Set(ids);
-      return planDesignTokenBindings(view, fields, ids, (target) => permits(target) && (!explicit || explicit.has(target)));
+      return planDesignTokenBindings(view, fields, ids, permits, explicit);
     }
     case 'paste':
     case 'replace': {
       if (args.action === 'replace') requireLayer(); else requireContainer();
+      if (fields.detached !== undefined && typeof fields.detached !== 'boolean') throw new Error('fields.detached must be a boolean.');
       if (!editor) throw new Error('Clipboard unavailable.');
       const content = await editor.client.assets.output.readDesignLayers();
       signal.throwIfAborted();
       if (!content) throw new Error(editor.translate('feature.design.emptyClipboard'));
       const plan = planClipboardPaste({ copied: parseDesignClipboard(content), ...view, documentRef: editor.ref, selectedId: id ?? null,
-        target: { id: id ?? null }, replace: args.action === 'replace', translate: editor.translate });
+        target: { id: id ?? null }, detached: fields.detached === true, replace: args.action === 'replace', translate: editor.translate });
       if (!plan) throw new Error('Cannot paste into a locked frame.');
       return plan;
     }
-    case 'insert': {
+    case 'insert':
+    case 'insertSvg': {
       requireContainer();
-      if (!editor) throw new Error('Editor unavailable.');
-      return planDesignLayerInsertion(fields, parent, editor.translate);
+      const { beforeId, ...content } = fields;
+      if (beforeId != null && (typeof beforeId !== 'string' || !designLayerOrder(document, parent).ids.includes(beforeId))) {
+        throw new Error('beforeId must identify a sibling in the destination frame.');
+      }
+      let plan;
+      if (args.action === 'insert') {
+        if (!editor) throw new Error('Editor unavailable.');
+        plan = planDesignLayerInsertion(content, parent, editor.translate);
+      } else plan = await planDesignSvgInsertion(view, parent, content, signal);
+      // Each root moves to the same anchor in input order. Children keep their own order.
+      if (beforeId != null) for (const nodeId of plan.ids) plan.edits.push({ kind: 'reorder', nodeId, beforeId });
+      return plan;
     }
+    case 'replaceSvg':
+      requireLayer();
+      return planDesignSvgReplacement(view, id, fields);
     case 'createVariant': {
       requireLayer();
       const box = scene[id].paintBounds;
-      const plan = createDesignVariant(document, id, textArg(fields.name, 'variant name'), { x: box.x + box.width + 24, y: box.y });
+      const right = document.rootIds.reduce((edge, rootId) => {
+        const bounds = scene[rootId].paintBounds;
+        return Math.max(edge, bounds.x + bounds.width);
+      }, box.x + box.width);
+      const plan = createDesignVariant(document, id, textArg(fields.name, 'variant name'), {
+        x: fields.x === undefined ? right + 24 : finite(fields.x), y: fields.y === undefined ? box.y : finite(fields.y),
+      }, fields.layerName === undefined ? undefined : textArg(fields.layerName, 'layer name'));
       if (!plan) throw new Error('Choose a component definition.');
       return { ids: [plan.id], edits: plan.edits };
     }
@@ -109,45 +107,20 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
       }
       return { ids: [plan.id], edits: plan.edits };
     }
-    case 'insertSvg': {
-      requireContainer();
-      const box = parent ? scene[parent] : undefined;
-      const center = box ? toWorld(box, { x: box.width / 2, y: box.height / 2 }) : { x: 0, y: 0 };
-      const inLayout = node?.kind === 'frame' && Boolean(node.layout);
-      if (fields.icons === undefined) {
-        const plan = await planSvg(fields, parent, center, box, inLayout);
-        return { ids: [plan.id], edits: plan.edits };
-      }
-      if (Object.keys(fields).length !== 1 || !Array.isArray(fields.icons) || !fields.icons.length || fields.icons.length > 64) {
-        throw new Error('Supply {icons:[{icon,x,y,...}, ...]} with 1 to 64 icons.');
-      }
-      const edits: DesignEdit[] = [];
-      const ids: string[] = [];
-      for (const [index, item] of fields.icons.entries()) {
-        signal.throwIfAborted();
-        try {
-          const options = designTaskRecord(item);
-          textArg(options.icon, 'icon name');
-          const plan = await planSvg(options, parent, center, box, inLayout);
-          ids.push(plan.id);
-          edits.push(...plan.edits);
-        } catch (error) {
-          throw new Error('fields.icons[' + index + ']: ' + (error instanceof Error ? error.message : String(error)));
-        }
-      }
-      return { ids, edits };
-    }
     case 'freehand': {
       requireContainer();
       const nodeId = crypto.randomUUID();
       return { ids: [nodeId], edits: [parseDesignEdit({ kind: 'insert', nodeId, parentId: parent, node: drawing(fields) })] };
     }
     case 'convertScript': {
-      requireLayer();
-      const result = editor?.scripts.get(id);
-      if (node.kind !== 'script' || !result) throw new Error('Script output is unavailable.');
-      const plan = convertDesignScript(id, node, scene[id].parentId, result);
-      return { ids: [plan.frameId], edits: plan.edits };
+      if (!ids.length) throw new Error('Choose editable script layers.');
+      const plans = ids.map((scriptId) => {
+        const script = document.nodes[scriptId];
+        const result = editor?.scripts.get(scriptId);
+        if (script?.kind !== 'script' || scene[scriptId].locked || !result) throw new Error('Expected editable script output for ' + scriptId);
+        return convertDesignScript(scriptId, script, scene[scriptId].parentId, result);
+      });
+      return { ids: plans.map((plan) => plan.frameId), edits: plans.flatMap((plan) => plan.edits) };
     }
     case 'reorder':
     case 'reparent': {

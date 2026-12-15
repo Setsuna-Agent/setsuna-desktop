@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { fork } = require('node:child_process');
+const { once } = require('node:events');
+const { Worker } = require('node:worker_threads');
 const { access, mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
@@ -19,6 +21,7 @@ async function verify() {
   await access(path.join(corepack, 'dist/pnpm.js'));
   const png = await requireFromApp('sharp')({ create: { width: 1, height: 1, channels: 4, background: '#000' } }).png().toBuffer();
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  await verifyCanvas(path.join(archive, 'dist/runtime/tool-program-worker.cjs'));
 
   const sdk = path.dirname(requireFromApp.resolve('@setsuna/app/package.json'));
   const sdkManifest = JSON.parse(await readFile(path.join(sdk, 'dist/package.json'), 'utf8'));
@@ -42,6 +45,20 @@ async function verify() {
     await rm(project, { recursive: true, force: true });
   }
   console.log('Packaged runtime passed: native modules, network dependencies, Corepack, app SDK and Vite compiler.');
+}
+
+// Exercise the shipped QuickJS bridge. Resolving the addon in the main process can hide a broken worker bundle.
+async function verifyCanvas(entry) {
+  const worker = new Worker(entry);
+  try {
+    const first = once(worker, 'message', { signal: globalThis.AbortSignal.timeout(20_000) });
+    worker.postMessage({ type: 'start', toolNames: ['design_asset'], maxImageBytes: 1024 * 1024,
+      code: 'const c=createCanvas(32,32); c.getContext("2d").fillRect(0,0,16,16); await c.toImageAsset("probe.png");' });
+    const [request] = await first;
+    assert.equal(request.type, 'call', request.error);
+    assert.equal(request.name, 'design_asset');
+    assert.equal(Buffer.from(request.png).subarray(1, 4).toString(), 'PNG');
+  } finally { await worker.terminate(); }
 }
 
 function compile(worker, project) {

@@ -22,7 +22,7 @@ it('keeps one usable copy of a font after concurrent imports and restart, and re
     await expect(harness.runtimeFetch(route)).resolves.toEqual([first]);
     const query = new URLSearchParams({ id: first.id });
     await expect(harness.runtimeFetch(`${route}?${query}&sessionId=expired&commandId=old`, { method: 'DELETE' }))
-      .rejects.toThrow('OPERATION_CANCELLED');
+      .rejects.toThrow('INVALID_INPUT');
     await expect(harness.runtimeFetch(`${route}/data?${query}`)).resolves.toEqual({ base64 });
     const directory = path.join(harness.runtimeDataDir, 'runtime', 'features', 'design', 'fonts');
     const outside = path.join(harness.runtimeDataDir, 'external-fonts');

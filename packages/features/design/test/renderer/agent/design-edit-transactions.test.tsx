@@ -1,0 +1,432 @@
+// @vitest-environment happy-dom
+
+import { act, waitFor } from '@testing-library/react';
+import { Util } from 'konva/lib/Util.js';
+import { expect, it, vi } from 'vitest';
+import { designDocumentVersion, type DesignDocument } from '../../../src/contracts/document.js';
+import type { DesignAssets } from '../../../src/renderer/client.js';
+import type { DesignChatBinding } from '../../../src/renderer/agent/DesignChatBridge.js';
+import type { DesignDocumentService } from '../../../src/runtime/design-document-service.js';
+import { DesignTasks } from '../../../src/runtime/design-tasks.js';
+import { mountEditor } from '../support/mount-design-editor.js';
+
+async function openTask(document: DesignDocument, output?: Partial<DesignAssets['output']>, selection: string[] = []) {
+  const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(metrics as unknown as CanvasRenderingContext2D);
+  vi.spyOn(Util, 'isCanvasFarblingActive').mockReturnValue(false);
+  let chat!: DesignChatBinding;
+  let tasks!: DesignTasks;
+  let documents!: DesignDocumentService;
+  const editor = await mountEditor(document, undefined, {
+    output,
+    renderChat(binding) { chat = binding; return null; },
+    tasks(service) {
+      documents = service;
+      return tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: vi.fn() }, service);
+    },
+  });
+  const signal = new AbortController().signal;
+  const call = async (name: Parameters<typeof tasks.execute>[1], args: Record<string, unknown>) =>
+    JSON.parse((await tasks.execute(document.documentId, name, args, signal)).content);
+  await waitFor(() => expect(chat).toBeDefined());
+  await act(() => chat.bind(document.documentId, selection));
+  return { ...editor, call, documents, signal, chat };
+}
+
+const frame = { kind: 'frame', x: 0, y: 0, width: 320, height: 200, childIds: [] } as const;
+
+it('returns the generated HTML when clipboard delivery fails and supports export without clipboard access', async () => {
+  const copyText = vi.fn(async (_content: string) => { throw new Error('Clipboard unavailable'); });
+  const { call, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'receipt',
+    rootIds: ['board'], nodes: { board: { ...frame, childIds: ['label'] },
+      label: { kind: 'text', x: 0, y: 0, width: 160, fontSize: 14, text: 'Ticket number' } } }, { copyText });
+  try {
+    await act(async () => {
+      const fallback = await call('design_export', { action: 'copy', format: 'html-tailwind', ids: ['board'] });
+      expect(fallback).toMatchObject({ exported: false, html: expect.stringContaining('Ticket number') });
+      expect(copyText).toHaveBeenCalledWith(fallback.html);
+      const direct = await call('design_export', { action: 'return', format: 'html', ids: ['board'] });
+      expect(direct).toMatchObject({ exported: true, html: expect.stringContaining('Ticket number') });
+      expect(copyText).toHaveBeenCalledTimes(1);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('resumes one large HTML snapshot without recopying or mixing targets and revisions', async () => {
+  const copyText = vi.fn(async (_content: string) => { throw new Error('Clipboard unavailable'); });
+  const { call, read, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'pages',
+    rootIds: ['board'], nodes: { board: { ...frame, childIds: ['label'] },
+      label: { kind: 'text', x: 0, y: 0, width: 800, fontSize: 14, text: '🎬&<>"'.repeat(12000) } } }, { copyText });
+  try {
+    await act(async () => {
+      const request = { action: 'return', format: 'html-tailwind', ids: ['board'] };
+      const first = await call('design_export', { ...request, action: 'copy' });
+      const original = copyText.mock.calls[0][0];
+      expect(first).toMatchObject({ exported: false, totalChars: original.length, nextOffset: first.html.length });
+      const next = { ...request, exportId: first.exportId, offset: first.nextOffset };
+      await expect(call('design_export', { ...next, ids: ['label'] })).rejects.toThrow('targets changed');
+      let restored = first.html;
+      while (restored.length < original.length) {
+        const page = await call('design_export', { ...next, offset: restored.length });
+        expect(page.html.length).toBeGreaterThan(0);
+        restored += page.html;
+        expect(page.nextOffset).toBe(restored.length < original.length ? restored.length : undefined);
+      }
+      expect(restored).toBe(original);
+      expect(copyText).toHaveBeenCalledTimes(1);
+      const direct = await call('design_export', { ...request, format: 'html' });
+      expect(direct).toMatchObject({ exported: true, nextOffset: direct.html.length });
+      await call('design_edit', { revision: (await read()).revision, action: 'update', ids: ['label'], fields: { text: 'New' } });
+      await expect(call('design_export', { ...request, format: 'html', exportId: direct.exportId, offset: direct.nextOffset }))
+        .rejects.toThrow('expired');
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('restarts a prototype at its own origin after opening an overlay and changing the editor selection', async () => {
+  const { call, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'tickets',
+    rootIds: ['home', 'seat', 'order'], nodes: {
+      home: frame, seat: { ...frame, childIds: ['buy'] }, order: frame,
+      buy: { ...frame, interaction: { kind: 'overlay', targetId: 'order' } },
+    } });
+  try {
+    await act(async () => {
+      await call('design_prototype', { action: 'start', ids: ['seat'] });
+      expect(await call('design_prototype', { action: 'click', id: 'buy' })).toMatchObject({ overlays: ['order'] });
+      await call('design_view', { action: 'select', ids: ['home'] });
+      expect(await call('design_prototype', { action: 'restart' })).toMatchObject({ board: 'seat', startBoard: 'seat', overlays: [], history: [] });
+      await call('design_prototype', { action: 'restart', ids: ['order'] });
+      expect((await call('design_prototype', { action: 'restart' })).board).toBe('order');
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('checks sibling collisions from replacement copy on affected boards without saving the trial', async () => {
+  // The frames overlap even before editing. Only the replacement reaches the distance.
+  const text = { kind: 'text', x: 0, y: 0, width: 220, fontSize: 14, text: 'Store' } as const;
+  const { call, read, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'cinema',
+    rootIds: ['board', 'other'], nodes: {
+      board: { ...frame, childIds: ['name', 'distance'] }, name: text,
+      distance: { ...text, x: 120, width: 64, textAlign: 'right', text: '12.8 km' }, other: { ...frame, x: 400 },
+    } });
+  try {
+    await act(async () => {
+      const before = await read();
+      const trial = { revision: before.revision, action: 'update', ids: ['name'], dryRun: true,
+        fields: { text: 'Riverside Centre Cinema', lineHeight: { value: 21, unit: 'px' } } };
+      const audit = await call('design_inspect', { mode: 'audit', preset: 'full', ids: ['board'] });
+      expect(audit.skippedRules).toEqual([]);
+      expect(audit.summary.possibleOverlap).toBeUndefined();
+      await call('design_view', { action: 'select', ids: ['name'] });
+      const separateLines = await call('design_edit', { ...trial, validation: 'stress',
+        fields: { ...trial.fields, text: 'Store\n' + trial.fields.text } });
+      expect(separateLines.layout.summary.possibleOverlap).toBeUndefined();
+      const stress = await call('design_edit', { ...trial, validation: 'stress' });
+      expect(stress.layout).toMatchObject({ checked: 3, skippedRules: [], summary: { possibleOverlap: 1 } });
+      expect(stress.layout.issues).toContainEqual(expect.objectContaining({ kind: 'possibleOverlap', id: 'distance', priority: 'high', peers: ['name'] }));
+      expect((await read()).revision).toBe(before.revision);
+      const saved = await call('design_edit', { ...trial, dryRun: false });
+      expect((await read()).document.nodes.name).toMatchObject({ text: trial.fields.text, lineHeight: 1.5 });
+      expect((await call('design_inspect', { mode: 'audit', preset: 'full', revision: saved.revision, ids: ['board'] })).summary)
+        .toEqual(stress.layout.summary);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('distinguishes a nested label hitting the title from padding or a clipped label', async () => {
+  const text = { kind: 'text', x: 0, y: 4, width: 300, fontSize: 16, text: 'Ticket', textAlign: 'center' } as const;
+  const { call, read, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'nav',
+    rootIds: ['board'], nodes: {
+      board: { ...frame, childIds: ['title', 'button'] }, title: text,
+      button: { ...frame, x: 220, width: 64, height: 32, interaction: { kind: 'back' }, childIds: ['done'] },
+      done: { ...text, text: 'Done', textAlign: 'right', width: 64, runs: [{ start: 0, end: 4, fontWeight: 600 }] },
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const initial = await call('design_inspect', { mode: 'audit', checks: ['possibleOverlap'], includeExpectedOverlaps: true });
+      expect(initial.issues).toMatchObject([{ kind: 'expectedOverlap', id: 'button', peers: ['title'], relations: ['spacing'] }]);
+      const trial = { revision, action: 'update', ids: ['button'], dryRun: true, validation: 'full' };
+      const collision = { kind: 'possibleOverlap', id: 'button', priority: 'high', peers: ['title'] };
+      const moved = await call('design_edit', { ...trial, fields: { x: 104 } });
+      expect(moved.layout.issues).toContainEqual(expect.objectContaining(collision));
+      const clipped = await call('design_edit', { ...trial, fields: { x: 104, width: 28, clip: true } });
+      expect(clipped.layout.issues).not.toContainEqual(expect.objectContaining(collision));
+      expect(clipped.layout.summary.clipped).toBe(1);
+      // Keep the text in place while moving its unclipped frame entirely outside the title.
+      const overflow = await call('design_edit', { revision, action: 'batch', dryRun: true, validation: 'stress',
+        fields: { operations: [
+          { action: 'update', ids: ['button'], fields: { x: 302, clip: false } },
+          { action: 'update', ids: ['done'], fields: { x: -198 } },
+        ] } });
+      expect(overflow.layout.issues).toContainEqual(expect.objectContaining(collision));
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('keeps board diagnostics stable under a second board and preserves both sides of a local occlusion in filtered reads', async () => {
+  const green = [{ color: '#006C58' }];
+  const label = { kind: 'text', x: 28, y: 28, width: 64, widthMode: 'fixed', fontSize: 14, text: 'Buy', fills: green } as const;
+  const { call, read, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'diagnostics',
+    rootIds: ['board', 'other'], nodes: {
+      board: { ...frame, name: 'Shop', fills: green, childIds: ['caption', 'hidden', 'cover'] },
+      caption: label,
+      hidden: { ...label, name: 'Obscured', y: 106 },
+      cover: { kind: 'rectangle', name: 'Overlay', x: 24, y: 100, width: 96, height: 40, cornerRadius: 0, fills: green },
+      other: { ...frame, x: 400, fills: [{ color: '#ffffff' }] },
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const move = { revision, action: 'update', ids: ['other'], fields: { x: 16, y: 16 } };
+      const trial = await call('design_edit', { ...move, dryRun: true, validation: 'audit' });
+      expect(trial.layout.summary).toEqual({ lowContrast: 1, occludedText: 1 });
+      await call('design_edit', move);
+      const audit = (args: Record<string, unknown>) => call('design_inspect', { mode: 'audit', ...args });
+      const board = { ids: ['board'] };
+      expect((await audit(board)).summary).toEqual(trial.layout.summary);
+      const region = { ...board, rect: { x: 30, y: 30, width: 4, height: 4 } };
+      expect(await audit(region)).toMatchObject({ checked: 2, issues: [{ id: 'caption', kind: 'lowContrast', ratio: 1 }] });
+      expect(await audit({ ...region, mode: 'layout' })).toMatchObject({ total: 2, findings: [{ id: 'caption', ratio: 1 }] });
+      expect(await audit({ ...region, changesOnly: true, baseRevision: revision })).toMatchObject({
+        introduced: [], resolved: [], unchangedCount: 1, geometryChanges: [],
+      });
+      for (const name of ['Obscured', 'Overlay']) {
+        expect(await audit({ name })).toMatchObject({ checked: 1, issues: [
+          { kind: 'occludedText', id: 'cover', hiddenTextIds: ['hidden'], path: ['Shop', 'Overlay'] },
+        ] });
+      }
+      const overlay = (x: number) => audit({ name: 'Overlay', rect: { x, y: 110, width: 4, height: 4 } });
+      expect(await overlay(30)).toMatchObject({ checked: 1, issues: [{ hiddenTextIds: ['hidden'] }] });
+      expect(await overlay(108)).toMatchObject({ checked: 1, issues: [] });
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('attributes the same clip across a frame edge and explicit sibling targets without adding off-region rows', async () => {
+  const line = { kind: 'text', widthMode: 'fixed', width: 230, x: 16, fontSize: 14, text: 'Row' } as const;
+  const { call, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'clipping',
+    rootIds: ['board'], nodes: {
+      board: { ...frame, x: 1000, y: 400, name: 'Board', childIds: ['panel'] },
+      panel: { ...frame, x: 15, y: 20, width: 200, height: 120, name: 'Panel', childIds: ['a', 'b', 'c'] },
+      a: { ...line, y: 4 }, b: { ...line, y: 28 }, c: { ...line, y: 64 },
+    } });
+  try {
+    await act(async () => {
+      const audit = (args: Record<string, unknown>) => call('design_inspect', { mode: 'audit', checks: ['outOfBounds'], ...args });
+      const area = (x: number) => audit({ rect: { x, y: 425, width: 4, height: 42 } });
+      const shared = { id: 'panel', clipperId: 'panel', path: ['Board', 'Panel'], affectedCount: 2,
+        examples: ['a', 'b'], overflow: [{ edge: 'right', distance: 46 }] };
+      expect(await area(1214)).toMatchObject({ checked: 4, issues: [shared] });
+      expect(await area(1215)).toMatchObject({ checked: 3, issues: [shared] });
+      expect(await audit({ ids: ['a', 'b'] })).toMatchObject({ checked: 2, issues: [shared] });
+      expect(await audit({ ids: ['b'] })).toMatchObject({ checked: 1, issues: [{ id: 'b', clipperId: 'panel', affectedCount: 1 }] });
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('compares all clipped siblings even when the first four examples and count stay the same', async () => {
+  const childIds = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const { call, read, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'overflow',
+    rootIds: ['board'], nodes: {
+      board: { ...frame, childIds },
+      ...Object.fromEntries(childIds.map((id, i) => [id, { kind: 'rectangle', x: i === 5 ? 0 : 300, y: 30 * i,
+        width: 50, height: 20, cornerRadius: 0 }])),
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      await call('design_edit', { revision, action: 'batch', fields: { operations: [
+        { action: 'update', ids: ['e'], fields: { x: 0 } },
+        { action: 'update', ids: ['f'], fields: { x: 300 } },
+      ] } });
+      const diff = await call('design_inspect', { mode: 'audit', changesOnly: true, checks: ['outOfBounds'], baseRevision: revision });
+      const group = { kind: 'clipped', clipperId: 'board', affectedCount: 5, examples: childIds.slice(0, 4) };
+      expect(diff).toMatchObject({ introduced: [group], resolved: [group], unchangedCount: 0 });
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('authorizes a root insertion within a batch without granting access to unrelated siblings', async () => {
+  const { call, read, chat, replace } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'nested',
+    rootIds: ['board'], nodes: {
+      board: { ...frame, childIds: ['selected', 'other'] }, selected: frame, other: frame,
+    } }, undefined, ['selected']);
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const insert = { action: 'insert', ids: [], fields: { kind: 'frame', name: 'New board', width: 360, height: 240 } };
+      const batch = (id: string) => call('design_edit', { revision, action: 'batch', fields: { operations: [
+        insert, { action: 'update', ids: [id], fields: { name: 'Changed' } },
+      ] } });
+      await expect(batch('other')).rejects.toThrow('fields.operations[1]: Select the target layers');
+      expect(replace).not.toHaveBeenCalled();
+      expect(await batch('selected')).toMatchObject({ applied: true });
+      const { document } = await read();
+      expect(document.rootIds).toHaveLength(2);
+      expect(document.nodes.selected.name).toBe('Changed');
+      expect(replace).toHaveBeenCalledTimes(1);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('predicts only net layer changes across boards and agrees with the saved diff and a repeated batch', async () => {
+  const title = { kind: 'text', x: 0, y: 0, widthMode: 'fixed', fontSize: 25, text: 'New delivery window' } as const;
+  const { call, chat, read, replace } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'impact',
+    rootIds: ['left', 'right'], nodes: {
+      left: { ...frame, childIds: ['a'] }, a: { ...title, width: 105 },
+      right: { ...frame, x: 400, childIds: ['b'], layout: { direction: 'vertical', align: 'start', padding: 0, gap: 12 } },
+      b: { ...title, width: 260 },
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const command = { revision, action: 'batch', fields: { operations: [
+        { action: 'update', ids: ['a', 'b'], fields: { width: 260 } },
+        { action: 'update', ids: ['b'], fields: { fontSize: 30 } },
+        { action: 'update', ids: ['b'], fields: { fontSize: 25 } },
+      ] } };
+      expect(await call('design_edit', { ...command, dryRun: true })).toMatchObject({
+        matchedCount: 2, changes: 4, layout: { layerCount: 1, layers: [{ id: 'a' }],
+          impact: { changedCount: 1, boardCount: 1, wrapChangedCount: 1 } },
+      });
+      const saved = await call('design_edit', { ...command, includeDiff: true });
+      expect(saved.diff.entries).toMatchObject([{ id: 'a', field: 'width', before: 105, after: 260 }]);
+      const repeated = { ...command, revision: saved.revision };
+      const unchanged = { layerCount: 0, layers: [], impact: { changedCount: 0, boardCount: 0, wrapChangedCount: 0 } };
+      expect(await call('design_edit', { ...repeated, dryRun: true, validation: 'audit' })).toMatchObject({ matchedCount: 2, layout: unchanged });
+      expect(await call('design_edit', { revision: saved.revision, dryRun: true, action: 'layout', ids: ['right'], fields: { gap: 12 } }))
+        .toMatchObject({ matchedCount: 1, layout: unchanged });
+      expect(await call('design_edit', repeated)).toMatchObject({ applied: false, revision: saved.revision });
+      // Reordering peers changes their stacking even when their solved bounds stay identical.
+      const reorder = { action: 'reorder', ids: ['right'], fields: { beforeId: 'left' } };
+      expect(await call('design_edit', { revision: saved.revision, dryRun: true, ...reorder }))
+        .toMatchObject({ layout: { layers: [{ id: 'right' }], impact: { changedCount: 1, boardCount: 1 } } });
+      const restoreOrder = { operations: [reorder, { action: 'reorder', ids: ['right'] }] };
+      expect(await call('design_edit', { revision: saved.revision, action: 'batch', dryRun: true, fields: restoreOrder }))
+        .toMatchObject({ changes: 2, layout: unchanged });
+      expect(replace).toHaveBeenCalledTimes(1);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('preflights the combined result, commits one revision and compares the solved draft to its undo baseline', async () => {
+  const { call, chat, documents, documentRef, signal, replace, read } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'batch', rootIds: ['board'], nodes: {
+      board: { ...frame, childIds: ['title', 'card'], fills: [{ color: '#ffffff' }],
+        layout: { direction: 'vertical', gap: 4, padding: 0, align: 'start' } },
+      title: { kind: 'text', name: 'Title', text: 'A B C D E F', width: 140, widthMode: 'fixed', x: 0, y: 0, fontSize: 14, fills: [{ color: '#000000' }] },
+      card: { ...frame, width: 32, height: 24 },
+    },
+  });
+  try {
+    await act(async () => {
+      const original = await read();
+      const revision = original.revision;
+      const operations = [
+        { action: 'update', ids: ['title'], fields: { name: 'Headline', width: 48 } },
+        { action: 'layout', ids: ['board'], fields: { gap: 20 } },
+        { action: 'update', where: { name: 'Headline' }, fields: { fills: [{ color: '#ffffff' }] } },
+      ];
+      const batch = { action: 'batch', revision, fields: { operations } };
+      await expect(call('design_edit', { ...batch, fields: { operations: [...operations, { action: 'delete', ids: ['missing'] }] } }))
+        .rejects.toThrow('operations[3]');
+      const fast = await call('design_edit', { ...batch, dryRun: true });
+      expect(fast.layout.skippedRules).toContain('lowContrast');
+      const full = await call('design_edit', { ...batch, dryRun: true, validation: 'audit' });
+      expect(full.layout.summary).toMatchObject({ lowContrast: 1 });
+      expect(full.layout.issues).toContainEqual(expect.objectContaining({ id: 'title', ratio: 1 }));
+      expect(replace).not.toHaveBeenCalled();
+      const saved = await call('design_edit', batch);
+      expect(saved.applied).toBe(true);
+      expect(replace).toHaveBeenCalledTimes(1);
+      const delta = await call('design_inspect', { mode: 'audit', changesOnly: true, baseRevision: revision });
+      expect(delta).toMatchObject({ introduced: [{ kind: 'lowContrast', id: 'title' }], resolved: [], affectedBoards: ['board'],
+        wrapChanges: [{ id: 'title', before: 0, beforeLines: 1, afterLines: 2 }] });
+      expect(delta.geometryChanges).toContainEqual(expect.objectContaining({ id: 'card' }));
+      const filtered = await call('design_inspect', { mode: 'layout', name: ['Headline'], parentId: 'board' });
+      expect(filtered.checked).toBe(1);
+      const undo = await documents.navigate({ ref: documentRef, expectedRevision: saved.revision, direction: 'undo' }, signal);
+      expect(undo.document).toEqual(original.document);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('reports incoming links and subtree size, blocks orphaned links and aliases, then allows a coordinated deletion', async () => {
+  const { call, chat, read, replace } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'links',
+    rootIds: ['home', 'detail', 'master'], nodes: {
+      home: { ...frame, childIds: ['button'] },
+      button: { ...frame, interaction: { kind: 'navigate', targetId: 'detail' } },
+      detail: { ...frame, x: 380, childIds: ['copy'] },
+      copy: { ...frame, instanceOf: 'master' },
+      master: { ...frame, x: 780, component: true },
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const deletion = { action: 'delete', ids: ['detail'] };
+      const refs = await call('design_inspect', { mode: 'references', ids: ['detail', 'master'] });
+      expect(refs).toMatchObject({ taskScope: 'document', canEditSharedResources: true });
+      expect(refs.references).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 'button', targetId: 'detail', kind: 'prototype' }),
+        expect.objectContaining({ id: 'copy', targetId: 'master', kind: 'instance' }),
+      ]));
+      expect(await call('design_edit', { ...deletion, revision, dryRun: true })).toMatchObject({
+        validated: false, code: 'REFERENCED_LAYERS', estimatedRemovedCount: 2, descendantCount: 1,
+        affectedInstanceCount: 1, externalReferenceCount: 1, externalReferences: [{ id: 'button' }],
+      });
+      await expect(call('design_edit', { ...deletion, revision })).rejects.toThrow('REFERENCED_LAYERS');
+      const protectedBatch = { action: 'batch', revision, fields: { operations: [
+        { action: 'update', ids: ['button'], fields: { name: 'Pending' } }, { action: 'delete', ids: ['master'] },
+      ] } };
+      expect(await call('design_edit', { ...protectedBatch, dryRun: true })).toMatchObject({
+        code: 'REFERENCED_LAYERS', applied: false, validated: false, operationIndex: 1, path: 'fields.operations[1]',
+        externalReferences: [{ id: 'copy', kind: 'instance' }],
+      });
+      await expect(call('design_edit', protectedBatch)).rejects.toThrow('REFERENCED_LAYERS');
+      for (const targetId of ['copy', 'missing', 'master']) {
+        await expect(call('design_edit', { revision, action: 'update', ids: ['button'], fields: { interaction: { kind: 'overlay', targetId } } }))
+          .rejects.toThrow('top-level prototype board');
+      }
+      const color = { name: 'Accent', kind: 'color', color: '#abcdef' };
+      for (const aliasId of ['missing', 'accent', 'secondary']) {
+        await expect(call('design_edit', { revision, dryRun: true, action: 'setStyle',
+          fields: { styles: { accent: { ...color, aliasId }, secondary: { ...color, aliasId: 'accent' } } } })).rejects.toThrow(/alias/i);
+      }
+      expect(replace).not.toHaveBeenCalled();
+      const batch = { revision, action: 'batch', fields: { operations: [
+        { action: 'update', ids: ['button'], fields: { interaction: null } }, deletion,
+      ] } };
+      const trial = await call('design_edit', { ...batch, dryRun: true });
+      expect(trial.operations[1]).toMatchObject({ matchedCount: 1, estimatedRemovedCount: 2, descendantCount: 1,
+        affectedInstanceCount: 1, externalReferenceCount: 0 });
+      const result = await call('design_edit', batch);
+      expect(result.operations[1].removedCount).toBe(2);
+      expect(result.applied).toBe(true);
+      const { document } = await read();
+      expect(document.nodes.detail).toBeUndefined();
+      expect(document.nodes.button.interaction).toBeUndefined();
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it.each(['horizontal', 'vertical'] as const)('keeps equal sibling sizes when duplicating a %s board with a nested master', async (direction) => {
+  const card = { ...frame, width: 280, height: 280, minWidth: 110, maxWidth: 305, widthMode: 'fill', heightMode: 'fill' } as const;
+  const { call, chat, read } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'duplicate',
+    rootIds: ['row'], nodes: {
+      row: { ...frame, width: 640, height: 640, layout: { direction, gap: 16, padding: 0, align: 'start' }, childIds: ['source', 'b', 'c'] },
+      source: { ...card, component: true }, b: { ...card, instanceOf: 'source' }, c: { ...card, instanceOf: 'source' },
+    } });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const copied = await call('design_edit', { action: 'duplicate', ids: ['row'], revision });
+      const cards = async (parentId: string) => (await call('design_inspect', { mode: 'index', parentId })).layers
+        .map(({ bounds }: { bounds: { width: number; height: number } }) => [bounds.width, bounds.height]);
+      const sizes = await cards('row');
+      expect(sizes).toHaveLength(3);
+      expect(sizes[0][direction === 'horizontal' ? 0 : 1]).toBe(202.7);
+      expect(await cards(copied.ids[0])).toEqual(sizes);
+    });
+  } finally { await act(() => chat.release()); }
+});

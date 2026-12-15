@@ -138,6 +138,7 @@ export function createDesktopRuntimeClient(): DesktopRuntimeClient {
     listThreadMessages(threadId: string, query: RuntimeMessagePageQuery = {}) {
       const params = new URLSearchParams();
       if (query.before !== undefined) params.set('before', String(query.before));
+      if (query.beforeMessageId) params.set('beforeMessageId', query.beforeMessageId);
       if (query.limit !== undefined) params.set('limit', String(query.limit));
       const suffix = params.size ? `?${params}` : '';
       return request<RuntimeMessagePage>({

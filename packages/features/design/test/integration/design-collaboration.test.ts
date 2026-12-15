@@ -105,7 +105,7 @@ it.each(['design', 'main'] as const)('dispatches named designers in %s chat and 
     const layoutEngine = await loadYoga();
     const ready = Promise.withResolvers<void>();
     exchange = runDesignSelectionTask({ client, ref: editorRef, canvasRequestId, selection: mainTurn ? [] : ['nav'], threadId, signal: live.signal, onReady: ready.resolve,
-      approve: async () => true, synchronize: async () => snapshot = await read(), view(): DesignTaskView {
+      synchronize: async () => snapshot = await read(), view(): DesignTaskView {
         const { document } = snapshot;
         return { document, projected: document, layoutEngine, resources: emptyDesignLibraryResources,
           scene: resolveDesignScene(layoutEngine, document, () => ({ width: 0, height: 0 })),

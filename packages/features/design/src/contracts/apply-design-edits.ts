@@ -1,7 +1,10 @@
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { applyDesignAnnotationEdit, removeOrphanedDesignAnnotations } from './design-annotations.js';
-import { indexDesignParents, isDesignPrototypeBoard, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
+import { isDesignSvgGroup } from './design-references.js';
+import { indexDesignParents, isDesignPrototypeBoard, isDesignSvgRoot, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
 import { designStylesForModes, resolveDesignNodeStyles } from './design-styles.js';
+import { validateNewDesignReferences } from './inspection/design-dependencies.js';
+import { sameDesignValue } from './inspection/document-diff.js';
 import { rebaseDesignTextRuns } from './design-text-runs.js';
 import { defaultVariableCollectionId, designVariableCollectionKey, validateDesignVariableCollections, withoutDesignModes } from './design-variable-collections.js';
 import { bindDesignVariable, clearChanged, clearDesignChangedBindings, resolveDesignVariableTarget, withDesignVariableValue } from './design-variables.js';
@@ -9,6 +12,7 @@ import { bindDesignVariable, clearChanged, clearDesignChangedBindings, resolveDe
 export function applyDesignEdits(document: DesignDocument, edits: readonly DesignEdit[]): DesignDocument {
   const nodes: Record<string, DesignNode> = Object.assign(Object.create(null), document.nodes);
   const parents = new Map(indexDesignParents(document));
+  const replaced = new Set<string>();
   let rootIds = document.rootIds;
   let styles = document.styles;
   let variableCollections = document.variableCollections;
@@ -157,6 +161,26 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
         nodes[nodeId] = clearDesignChangedBindings(node, next);
         break;
       }
+      case 'replaceSvg': {
+        // Only an SVG import may switch between one vector and a group. Never remove
+        // arbitrary frame contents, instance children or locked paths as a side effect.
+        if (node.locked || !isDesignSvgRoot(node) || (node.kind === 'frame' && !isDesignSvgGroup(nodes, node))) {
+          throw invalidEdit('Choose an editable SVG vector or SVG group.');
+        }
+        if (node.svgSource?.modified && !edit.allowModified) {
+          throw invalidEdit('SVG_MODIFIED: The editable artwork changed since import. Inspect the current layers before replacing with allowModified:true.');
+        }
+        if (node.kind === 'frame') {
+          for (const childId of node.childIds) {
+            const child = nodes[childId];
+            if (child.kind !== 'vector' || child.geometry.kind !== 'svg' || child.locked) throw invalidEdit('An SVG group can only replace unlocked SVG paths.');
+            removeSubtree(childId);
+          }
+        }
+        nodes[nodeId] = edit.node;
+        replaced.add(nodeId);
+        break;
+      }
       case 'reorder':
       case 'reparent': {
         const destination = edit.kind === 'reparent' ? edit.parentId : parentId;
@@ -179,7 +203,9 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
         break;
     }
   }
-  for (const [id, node] of Object.entries(nodes)) {
+  for (const [id, current] of Object.entries(nodes)) {
+    const node = replaced.has(id) ? current : trackSvgEdits(document.nodes, nodes, id);
+    if (node !== current) nodes[id] = node;
     if (node.kind !== 'frame') continue;
     const maskId = node.maskId && node.childIds.includes(node.maskId) ? node.maskId : undefined;
     const base = node.componentSet ? nodes[node.componentSet] : undefined;
@@ -192,11 +218,29 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
   try {
     indexDesignParents(next);
     validateDesignComponents(next);
+    validateNewDesignReferences(document, next);
     if (styles !== document.styles || variableCollections !== document.variableCollections) validateDesignVariableCollections(styles, variableCollections);
   } catch (error) {
     throw invalidEdit(error instanceof Error ? error.message : 'Invalid design layer hierarchy.');
   }
   return next;
+}
+
+// The source describes the imported paths, independent of root placement and naming.
+// Imported groups own a flat list of paths. Unchanged children share their original object.
+function trackSvgEdits(before: DesignDocument['nodes'], after: DesignDocument['nodes'], id: string): DesignNode {
+  const previous = before[id];
+  const node = after[id];
+  if (!previous || !('svgSource' in previous) || !previous.svgSource || (node.kind !== 'frame' && node.kind !== 'vector')) return node;
+  const source = previous.svgSource;
+  if (!source.modified) {
+    const changed = node.kind === 'frame' && previous.kind === 'frame'
+      ? !sameDesignValue(previous.childIds, node.childIds) || node.childIds.some((child) => !sameDesignValue(after[child], before[child]))
+      : node.kind === 'vector' && previous.kind === 'vector' && node !== previous && (node.opacity !== previous.opacity ||
+        !sameDesignValue(node.geometry, previous.geometry) || !sameDesignValue(node.fills, previous.fills) || !sameDesignValue(node.strokes, previous.strokes));
+    if (changed) return { ...node, svgSource: { ...source, modified: true } };
+  }
+  return node.svgSource === source ? node : { ...node, svgSource: source };
 }
 
 function invalidEdit(message: string): FeatureOperationFailure {
