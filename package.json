@@ -206,6 +206,7 @@
       "electron-chrome-web-store@0.13.0": "patches/electron-chrome-web-store@0.13.0.patch",
       "@silurus/ooxml@0.88.0": "patches/@silurus__ooxml@0.88.0.patch",
       "node-gyp@12.4.0": "patches/node-gyp@12.4.0.patch",
+      "quickjs-emscripten-core@0.32.0": "patches/quickjs-emscripten-core@0.32.0.patch",
       "temp@0.9.4": "patches/temp@0.9.4.patch"
     }
   },

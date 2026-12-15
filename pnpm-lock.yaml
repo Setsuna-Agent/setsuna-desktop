@@ -52,6 +52,9 @@ patchedDependencies:
   node-pty@1.1.0:
     hash: ehtrmlw75n3v2ehcvwsdrctske
     path: patches/node-pty@1.1.0.patch
+  quickjs-emscripten-core@0.32.0:
+    hash: f2vlxqlrinffkof7xg5i7f5fmq
+    path: patches/quickjs-emscripten-core@0.32.0.patch
   temp@0.9.4:
     hash: nxsbngmao42nh43ja3wonkct6m
     path: patches/temp@0.9.4.patch
@@ -353,7 +356,7 @@ importers:
     devDependencies:
       '@jitl/quickjs-singlefile-cjs-release-sync': 0.32.0
       '@types/yauzl': 3.4.0
-      quickjs-emscripten-core: 0.32.0
+      quickjs-emscripten-core: 0.32.0_f2vlxqlrinffkof7xg5i7f5fmq
 
   packages/feature-core:
     specifiers:
@@ -10062,11 +10065,12 @@ packages:
     engines: {node: '>=10'}
     dev: true
 
-  /quickjs-emscripten-core/0.32.0:
+  /quickjs-emscripten-core/0.32.0_f2vlxqlrinffkof7xg5i7f5fmq:
     resolution: {integrity: sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg==}
     dependencies:
       '@jitl/quickjs-ffi-types': 0.32.0
     dev: true
+    patched: true
 
   /radix-ui/1.6.7_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-QBdhh1arIEUvPC0dQ5+nwWAxt7+N+oP/9jPwjJkGFoSk/sqxg32gJtSXGtFh8frAIcS6oC9cx2Q+7KYCQLOAeA==}

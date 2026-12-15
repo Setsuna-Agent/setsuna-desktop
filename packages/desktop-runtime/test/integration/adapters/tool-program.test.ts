@@ -25,6 +25,28 @@ describe('isolated tool programs', () => {
     expect(calls).toEqual(['list', 'read', 'read', 'read']);
   });
 
+  it('reports a completed write once when an asynchronous HTML scan grows the WASM heap', async () => {
+    const size = 1_398_452;
+    const writes: unknown[] = [];
+    const output = await runToolProgram({
+      runtime: new QuickJsToolProgramRuntime(), toolNames: ['read_page', 'save_result'],
+      signal: new AbortController().signal, canRunInParallel: async () => false,
+      arguments: { code: `
+        const { content } = await tools.read_page();
+        const sizes = Array.from(content.matchAll(/base64,(A+)/g), match => match[1].length);
+        const receipt = await tools.save_result({ sizes });
+        print(receipt.content);
+      ` },
+      callTool: async (name, input) => {
+        if (name === 'read_page') return { tool_call_id: name, content: '<img src="data:image/png;base64,' + 'A'.repeat(size) + '">' };
+        writes.push(input);
+        return { tool_call_id: name, content: 'saved' };
+      },
+    });
+    expect(writes).toEqual([{ sizes: [size] }]);
+    expect(output).toBe('saved');
+  });
+
   it('interrupts non-yielding code and cancels/settles started host work', async () => {
     const controller = new AbortController();
     let started!: () => void;
