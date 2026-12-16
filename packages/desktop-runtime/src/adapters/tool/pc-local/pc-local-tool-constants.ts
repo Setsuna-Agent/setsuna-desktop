@@ -16,7 +16,6 @@ export const MAX_SEARCH_RESULTS = 200;
 
 export const MAX_SEARCH_CONTEXT_LINES = 5;
 
-export const MAX_DIFF_CELLS = 500000;
 
 export const DIFF_CONTEXT_LINES = 2;
 

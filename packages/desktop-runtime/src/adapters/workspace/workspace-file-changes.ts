@@ -2,8 +2,9 @@ import { WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES, type WorkspaceFileChange, type Work
 import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RuntimeUseCaseError } from '../../runtime/use-cases/errors.js';
-import { applyFileChangePatch } from '../../utils/file-change-patch.js';
-import { withFileStateUpdate } from '../store/file-state-coordinator.js';
+import { applyFileChangePatch, fileContentHash } from '../../utils/file-change-patch.js';
+import { withFileStateUpdates } from '../store/file-state-coordinator.js';
+import { workspaceFileQueueKey } from './workspace-file-coordinator.js';
 import { invalidateFileMentionIndex } from '../tool/file-mentions.js';
 import { commitFileChanges, type LocalFileChange } from '../tool/pc-local/pc-local-tool-file-transaction.js';
 import { realWorkspaceRoot, resolveWorkspaceDeletionPath } from '../tool/pc-local/pc-local-tool-paths.js';
@@ -11,6 +12,24 @@ import { groupFileChangePaths } from './workspace-file-change-paths.js';
 import { canonicalFilesystemPath } from '../../security/workspace-path-policy.js';
 
 type ChangeSource = { content: string; mode?: number } | null;
+
+/** Recheck the displayed revision after acquiring the target, before staging the save. */
+export async function saveEditedWorkspaceFile(
+  root: string, target: string, content: string, expectedRevision: string,
+): Promise<void> {
+  const source = await readChangeSource(target);
+  const revision = source && fileContentHash(source.content);
+  if (!source || revision !== expectedRevision) {
+    throw new RuntimeUseCaseError('conflict', 'The file changed on disk. Reload it before saving your edits.', {
+      reason: 'workspace_file_changed', revision,
+    });
+  }
+  await commitFileChanges([{
+    action: 'write', filePath: target, existed: true, previousContent: source.content,
+    previousMode: source.mode, nextContent: content,
+  }], { root, permissionProfile: 'danger-full-access' });
+  invalidateFileMentionIndex(target);
+}
 
 /** Validate the whole card before committing once, including repeated edits to the same file. */
 export async function applyWorkspaceFileChanges(
@@ -20,13 +39,18 @@ export async function applyWorkspaceFileChanges(
   persist?: () => Promise<void>,
 ): Promise<void> {
   const root = realWorkspaceRoot(workspaceRoot);
-  await withFileStateUpdate(root, async () => {
-    const paths = changes.map((change) => resolveRecordedChangePath(root, change));
+  const paths = changes.map((change) => resolveRecordedChangePath(root, change));
+  // The workspace tree also takes the root lock. Keep parents from moving
+  // while undo retains backups for its pending event-store write.
+  await withFileStateUpdates([root, ...paths.map(workspaceFileQueueKey)], async () => {
+    if (changes.some((change, index) => resolveRecordedChangePath(root, change) !== paths[index])) {
+      throw new RuntimeUseCaseError('conflict', 'A file location changed. No files were changed.');
+    }
     const groupedPaths = await groupFileChangePaths(paths);
     const files = new Map<string, { original: ChangeSource; restored: ChangeSource }>();
     // Undo walks back through the operations; reapply restores their original order.
-    for (const change of action === 'undo' ? [...changes].reverse() : changes) {
-      const filePath = groupedPaths.get(resolveRecordedChangePath(root, change))!;
+    const entries = changes.map((change, index) => ({ change, filePath: groupedPaths.get(paths[index])! }));
+    for (const { change, filePath } of action === 'undo' ? entries.reverse() : entries) {
       let file = files.get(filePath);
       if (!file) {
         const original = await readChangeSource(filePath);

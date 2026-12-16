@@ -23,29 +23,15 @@ import { MCP_CONFIG_PATH, SHELL_GRACEFUL_KILL_MS } from './pc-local-tool-constan
 import {
   LOCAL_TOOL_DEFINITIONS,
 } from './pc-local-tool-definitions.js';
+import { shellFileChangeHint } from './pc-local-tool-file-observation.js';
+import { executeFileMutation } from './pc-local-tool-file-mutations.js';
+export { previewFileMutation } from './pc-local-tool-file-mutations.js';
 import {
-  buildFileDiff,
-  previewComparablePreviousContent,
-} from './pc-local-tool-diff.js';
-import { createFileMutationCoordinator } from './pc-local-tool-file-transaction.js';
-import {
-  appendLocalFile,
-  applyLocalPatch,
-  calculateAppendFile,
-  calculateApplyPatch,
-  calculateDeleteFile,
-  calculateEditFile,
-  calculateWriteFile,
-  deleteLocalFile,
-  editLocalFile,
   findFiles,
-  integrityTokenForCalculatedMutation,
-  isEditToolName,
   listDirectory,
   readLocalFile,
   searchText,
   type PcLocalFileState,
-  writeLocalFile,
 } from './pc-local-tool-files.js';
 import {
   configureMcpServer,
@@ -191,7 +177,6 @@ export function createLocalToolState(
     ),
     networkPolicyAmendments: [],
     reads: new Map(),
-    fileMutationCoordinator: createFileMutationCoordinator(),
     shellProcessStore,
     shellProcesses: shellProcessStore.sessions,
     ownedShellProcessIds: new Set(),
@@ -239,109 +224,6 @@ export function shellCommandRisk(
   return { needsConfirmation: true, reason: '命令未声明风险等级。', rejectWhenApprovalDisabled };
 }
 
-export async function previewWriteFileDiff(
-  args: ToolArguments,
-  state: PcLocalToolState = createLocalToolState(),
-) {
-  const result = await calculateWriteFile(args, state);
-  if (!result.ok) return null;
-  const isPartial = args?.complete === false;
-  const diff = buildFileDiff({
-    filePath: result.filePath,
-    root: state.root,
-    existed: result.existed,
-    previousContent: isPartial && result.existed
-      ? previewComparablePreviousContent(result.previousContent, result.nextContent)
-      : result.previousContent,
-    nextContent: result.nextContent,
-  });
-  const integrityToken = await integrityTokenForCalculatedMutation(result, state);
-
-  return {
-    path: diff.path,
-    action: diff.action,
-    additions: diff.additions,
-    deletions: diff.deletions,
-    partial: isPartial,
-    diff,
-    integrityToken,
-  };
-}
-
-export async function previewEditFileDiff(
-  args: ToolArguments,
-  state: PcLocalToolState = createLocalToolState(),
-) {
-  // An unfinished new_string must never preview as a deletion, and later batch
-  // entries can still invalidate the entire edit through overlap or ambiguity.
-  if (args.complete === false) return null;
-  const result = await calculateEditFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return null;
-  return {
-    path: result.diff.path,
-    action: result.diff.action,
-    additions: result.diff.additions,
-    deletions: result.diff.deletions,
-    partial: false,
-    diff: result.diff,
-    integrityToken: await integrityTokenForCalculatedMutation(result, state),
-  };
-}
-
-export async function previewAppendFileDiff(
-  args: ToolArguments,
-  state: PcLocalToolState = createLocalToolState(),
-) {
-  const result = await calculateAppendFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return null;
-  return {
-    path: result.diff.path,
-    action: result.diff.action,
-    additions: result.diff.additions,
-    deletions: result.diff.deletions,
-    partial: args?.complete === false,
-    diff: result.diff,
-    integrityToken: await integrityTokenForCalculatedMutation(result, state),
-  };
-}
-
-export async function previewDeleteFileDiff(
-  args: ToolArguments,
-  state: PcLocalToolState = createLocalToolState(),
-) {
-  const result = await calculateDeleteFile(args, state, { enforcePriorRead: false });
-  if (!result.ok) return null;
-  return {
-    path: result.diff.path,
-    action: result.diff.action,
-    additions: result.diff.additions,
-    deletions: result.diff.deletions,
-    partial: false,
-    diff: result.diff,
-    integrityToken: await integrityTokenForCalculatedMutation(result, state),
-  };
-}
-
-export async function previewApplyPatchDiff(
-  args: ToolArguments,
-  state: PcLocalToolState = createLocalToolState(),
-) {
-  const result = await calculateApplyPatch(args, state);
-  if (!result.ok) return null;
-  const diff = result.diff;
-  return diff
-    ? {
-        path: diff.path,
-        action: diff.action,
-        additions: diff.additions,
-        deletions: diff.deletions,
-        partial: false,
-        diff,
-        integrityToken: await integrityTokenForCalculatedMutation(result, state),
-      }
-    : null;
-}
-
 export async function executeLocalTool(
   name: string,
   args: ToolArguments,
@@ -357,21 +239,22 @@ export async function executeLocalTool(
     if (name === 'read_file') return await readLocalFile(args, state);
     if (name === 'update_plan') return updatePlan(args);
     if (name === 'configure_mcp_server') return await configureMcpServer(args, state);
-    if (name === 'apply_patch') return await applyLocalPatch(args, state);
-    if (name === 'write_file') return await writeLocalFile(args, state);
-    if (name === 'append_file') return await appendLocalFile(args, state);
-    if (name === 'delete_file') return await deleteLocalFile(args, state);
-    if (isEditToolName(name)) return await editLocalFile(args, state);
-    if (name === 'run_shell_command') return await runShellCommand(args, state, options);
-    if (name === 'read_shell_process') return await readShellProcess(args, state, options);
+    if (isFileMutationToolName(name)) return await executeFileMutation(name, args, state);
+    if (name === 'run_shell_command' || name === 'read_shell_process' || name === 'write_shell_process') {
+      const result = name === 'run_shell_command' ? await runShellCommand(args, state, options)
+        : name === 'read_shell_process' ? await readShellProcess(args, state, options)
+          : await writeShellProcess(args, state);
+      const hint = await shellFileChangeHint(state);
+      return hint ? { ...result, content: result.content + hint } : result;
+    }
     if (name === 'list_shell_processes') return listShellProcesses(args, state);
-    if (name === 'write_shell_process') return await writeShellProcess(args, state);
     if (name === 'terminate_shell_process') return await terminateShellProcess(args, state);
     return errorResult('未知的本地操作。', {
       failure_kind: 'unknown_tool',
       failure_stage: 'validation',
     });
   } catch (error) {
+    if (options.signal?.aborted) return errorResult('Cancelled', { failure_kind: 'cancelled' });
     return errorResult(errorMessage(error));
   }
 }

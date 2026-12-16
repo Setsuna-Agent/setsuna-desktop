@@ -116,8 +116,11 @@ export async function saveRuntimeWorkspaceFile(
     );
   }
 
-  await workspaceProjects.writeFile(projectId, current.path, input.content);
-  return workspaceProjects.readFile(projectId, current.path, {
-    maxTextBytes: WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES,
-  });
+  // The store rechecks inside the same queue as agent edits and undo.
+  const saved = await workspaceProjects.writeFile(projectId, current.path, input.content, input.expectedRevision);
+  // A later read could pair this draft with another writer's revision.
+  return {
+    ...current, content: input.content, truncated: false,
+    modifiedAt: saved.modifiedAt, size: saved.size, revision: saved.revision,
+  };
 }

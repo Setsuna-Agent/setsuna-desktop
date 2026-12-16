@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   chmod,
   lstat,
@@ -10,6 +10,8 @@ import {
   rm,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { fileContentHash } from '../../../utils/file-change-patch.js';
+import { recordFileWriter } from '../../workspace/workspace-file-coordinator.js';
 import {
   realWorkspaceRoot,
   resolveWritablePath,
@@ -27,15 +29,18 @@ export type LocalFileChange = {
   nextMode?: number;
 };
 
-export type FileMutationCoordinator = {
-  tail: Promise<void>;
-};
-
 export type FileMutationState = PcLocalPathState & {
   root?: string;
-  expectedMutationIntegrityToken?: unknown;
-  fileMutationCoordinator?: FileMutationCoordinator;
+  expectedMutationIntegrityToken?: string | null;
+  signal?: AbortSignal;
+  threadId?: string;
 };
+
+export class FileMutationConflict extends Error {
+  constructor(readonly filePath: string, message: string) {
+    super(message);
+  }
+}
 
 type FileIdentity = {
   device: string;
@@ -47,6 +52,7 @@ type FileSnapshot = {
   filePath: string;
   existed: boolean;
   previousHash: string;
+  nextHash: string;
   actualContentHash: string | null;
   identity: FileIdentity | null;
   parentIdentity: FileIdentity | null;
@@ -66,10 +72,6 @@ type TransactionEntry = {
   installed: boolean;
 };
 
-export function createFileMutationCoordinator(): FileMutationCoordinator {
-  return { tail: Promise.resolve() };
-}
-
 export async function mutationIntegrityToken(
   changes: LocalFileChange[],
   workspaceRoot = '',
@@ -77,11 +79,11 @@ export async function mutationIntegrityToken(
   const rootIdentity = workspaceRoot
     ? identityFromStat(await bigintFileStat(realWorkspaceRoot(workspaceRoot)))
     : null;
-  return contentHash(JSON.stringify({ rootIdentity, snapshots: await mutationSnapshots(changes) }));
+  return fileContentHash(JSON.stringify({ rootIdentity, snapshots: await mutationSnapshots(changes) }));
 }
 
 /**
- * Best-effort local transaction for a trusted-user desktop application.
+ * Call under withWorkspaceFiles, including the reads used to build changes.
  *
  * Paths and contents are revalidated, writes are staged beside their targets,
  * and rename-based backups are restored on failure. This protects against
@@ -93,86 +95,81 @@ export async function commitFileChanges(
   state: FileMutationState,
   persist?: () => Promise<void>,
 ): Promise<void> {
-  await withMutationLock(state, async () => {
-    const root = realWorkspaceRoot(state.root);
-    for (const change of changes) assertMutationPath(change, state);
-
-    const rootIdentity = identityFromStat(await bigintFileStat(root));
-    if (!rootIdentity) throw new Error('Workspace root disappeared before file mutation.');
-    const snapshots = await mutationSnapshots(changes);
-    assertChangesMatchSnapshots(changes, snapshots);
-
-    const expectedToken = String(state.expectedMutationIntegrityToken || '');
-    if (expectedToken && contentHash(JSON.stringify({ rootIdentity, snapshots })) !== expectedToken) {
-      throw new Error('Files changed after the approved preview. Review the updated diff and approve again.');
+  state.signal?.throwIfAborted();
+  const root = realWorkspaceRoot(state.root);
+  for (const change of changes) assertMutationPath(change, state);
+  const rootIdentity = identityFromStat(await bigintFileStat(root));
+  if (!rootIdentity) throw new Error('Workspace root disappeared before file mutation.');
+  const snapshots = await mutationSnapshots(changes);
+  assertChangesMatchSnapshots(changes, snapshots);
+  const expectedToken = String(state.expectedMutationIntegrityToken || '');
+  if (expectedToken && fileContentHash(JSON.stringify({ rootIdentity, snapshots })) !== expectedToken) {
+    throw new FileMutationConflict(changes[0].filePath, 'Files changed after the approved preview. Review the updated diff and approve again.');
+  }
+  const entries: TransactionEntry[] = changes.map((change, index) => ({
+    change,
+    snapshot: snapshots[index]!,
+    stagePath: '',
+    stageIdentity: null,
+    backupPath: '',
+    backedUp: false,
+    installed: false,
+  }));
+  let committed = false;
+  try {
+    for (const entry of entries) {
+      if (entry.change.action === 'write') await stageWrite(entry, state);
     }
-
-    const entries: TransactionEntry[] = changes.map((change, index) => ({
-      change,
-      snapshot: snapshots[index]!,
-      stagePath: '',
-      stageIdentity: null,
-      backupPath: '',
-      backedUp: false,
-      installed: false,
-    }));
-
-    let committed = false;
-    try {
-      for (const entry of entries) {
-        if (entry.change.action === 'write') await stageWrite(entry, state);
-      }
-
-      // Staging may take time for large patches, so check approved sources once
-      // more immediately before the first visible rename.
-      const beforeCommit = await mutationSnapshots(changes);
-      assertSnapshotsUnchanged(snapshots, beforeCommit);
-
-      for (const entry of entries) {
-        if (!entry.change.existed) {
-          if (await bigintFileStat(entry.change.filePath)) {
-            throw new Error(`File appeared after preview: ${entry.change.filePath}`);
-          }
-          continue;
-        }
-        entry.backupPath = transactionSiblingPath(entry.change.filePath, 'backup');
-        await rename(entry.change.filePath, entry.backupPath);
-        entry.backedUp = true;
-
-        const moved = await mutationSnapshot({
-          ...entry.change,
-          filePath: entry.backupPath,
-        });
-        if (!sameApprovedSource(entry.snapshot, moved)) {
-          throw new Error(`File changed while it was being backed up: ${entry.change.filePath}`);
-        }
-      }
-
-      for (const entry of entries) {
-        if (entry.change.action !== 'write') continue;
+    // Staging may take time for large patches, so check approved sources once
+    // more immediately before the first visible rename.
+    const beforeCommit = await mutationSnapshots(changes);
+    assertSnapshotsUnchanged(snapshots, beforeCommit);
+    state.signal?.throwIfAborted();
+    for (const entry of entries) {
+      if (!entry.change.existed) {
         if (await bigintFileStat(entry.change.filePath)) {
-          throw new Error(`Mutation target appeared before install: ${entry.change.filePath}`);
+          throw new FileMutationConflict(entry.change.filePath, `File appeared after preview: ${entry.change.filePath}`);
         }
-        await rename(entry.stagePath, entry.change.filePath);
-        entry.installed = true;
+        continue;
       }
-      // Retain rollback copies until the caller's durable operation record succeeds.
-      await persist?.();
-      committed = true;
-    } catch (error) {
-      const rollbackErrors = await rollbackEntries(entries);
-      if (rollbackErrors.length) {
-        throw new AggregateError(
-          [error, ...rollbackErrors],
-          `${error instanceof Error ? error.message : String(error)} Rollback was incomplete; recovery copies were retained beside their targets.`,
-        );
+      entry.backupPath = transactionSiblingPath(entry.change.filePath, 'backup');
+      await rename(entry.change.filePath, entry.backupPath);
+      entry.backedUp = true;
+      const moved = await mutationSnapshot({
+        ...entry.change,
+        filePath: entry.backupPath,
+      });
+      if (!sameApprovedSource(entry.snapshot, moved)) {
+        throw new FileMutationConflict(entry.change.filePath, `File changed while it was being backed up: ${entry.change.filePath}`);
       }
-      throw error;
-    } finally {
-      if (committed) await cleanupCommittedBackups(entries);
-      await cleanupUnusedStages(entries);
     }
-  });
+    for (const entry of entries) {
+      if (entry.change.action !== 'write') continue;
+      if (await bigintFileStat(entry.change.filePath)) {
+        throw new FileMutationConflict(entry.change.filePath, `Mutation target appeared before install: ${entry.change.filePath}`);
+      }
+      await rename(entry.stagePath, entry.change.filePath);
+      entry.installed = true;
+    }
+    // Retain rollback copies until the caller's durable operation record succeeds.
+    await persist?.();
+    committed = true;
+    for (const { change, snapshot } of entries) {
+      recordFileWriter(change.filePath, change.action === 'delete' ? null : snapshot.nextHash, state.threadId);
+    }
+  } catch (error) {
+    const rollbackErrors = await rollbackEntries(entries);
+    if (rollbackErrors.length) {
+      throw new AggregateError(
+        [error, ...rollbackErrors],
+        `${error instanceof Error ? error.message : String(error)} Rollback was incomplete; recovery copies were retained beside their targets.`,
+      );
+    }
+    throw error;
+  } finally {
+    if (committed) await cleanupCommittedBackups(entries);
+    await cleanupUnusedStages(entries);
+  }
 }
 
 async function stageWrite(entry: TransactionEntry, state: FileMutationState): Promise<void> {
@@ -247,7 +244,7 @@ function assertMutationPath(change: LocalFileChange, state: FileMutationState): 
   if (path.resolve(change.filePath) === realWorkspaceRoot(state.root)) throw new Error('Cannot mutate the workspace root.');
   const validated = resolveWritablePath(change.filePath, state, state.root, change.action === 'delete' && change.symbolicLink);
   if (path.resolve(validated) !== path.resolve(change.filePath)) {
-    throw new Error(`Mutation path changed after validation: ${change.filePath}`);
+    throw new FileMutationConflict(change.filePath, `Mutation path changed after validation: ${change.filePath}`);
   }
 }
 
@@ -255,17 +252,17 @@ function assertChangesMatchSnapshots(changes: LocalFileChange[], snapshots: File
   changes.forEach((change, index) => {
     const snapshot = snapshots[index]!;
     if (change.existed !== snapshot.existed) {
-      throw new Error(`File existence changed after preview: ${change.filePath}`);
+      throw new FileMutationConflict(change.filePath, `File existence changed after preview: ${change.filePath}`);
     }
     if (snapshot.existed && snapshot.actualContentHash !== snapshot.previousHash) {
-      throw new Error(`File content changed after preview: ${change.filePath}`);
+      throw new FileMutationConflict(change.filePath, `File content changed after preview: ${change.filePath}`);
     }
     if (Boolean(change.symbolicLink) !== snapshot.symbolicLink) {
-      throw new Error(`File type changed after preview: ${change.filePath}`);
+      throw new FileMutationConflict(change.filePath, `File type changed after preview: ${change.filePath}`);
     }
     if (change.previousMode !== undefined && snapshot.mode !== null
       && change.previousMode !== Number(BigInt(snapshot.mode) & 0o777n)) {
-      throw new Error(`File permissions changed after preview: ${change.filePath}`);
+      throw new FileMutationConflict(change.filePath, `File permissions changed after preview: ${change.filePath}`);
     }
   });
 }
@@ -273,7 +270,7 @@ function assertChangesMatchSnapshots(changes: LocalFileChange[], snapshots: File
 function assertSnapshotsUnchanged(before: FileSnapshot[], after: FileSnapshot[]): void {
   before.forEach((snapshot, index) => {
     if (!sameApprovedSource(snapshot, after[index]!)) {
-      throw new Error(`File changed while the transaction was being staged: ${snapshot.filePath}`);
+      throw new FileMutationConflict(snapshot.filePath, `File changed while the transaction was being staged: ${snapshot.filePath}`);
     }
   });
 }
@@ -305,8 +302,9 @@ async function mutationSnapshot(change: LocalFileChange): Promise<FileSnapshot> 
     action: change.action,
     filePath: path.resolve(change.filePath),
     existed: Boolean(info),
-    previousHash: contentHash(change.previousContent),
-    actualContentHash: actualContent === null ? null : contentHash(actualContent),
+    previousHash: fileContentHash(change.previousContent),
+    nextHash: fileContentHash(change.nextContent),
+    actualContentHash: actualContent === null ? null : fileContentHash(actualContent),
     identity: identityFromStat(info),
     parentIdentity: identityFromStat(await bigintFileStat(path.dirname(change.filePath))),
     symbolicLink: Boolean(info?.isSymbolicLink()),
@@ -314,22 +312,6 @@ async function mutationSnapshot(change: LocalFileChange): Promise<FileSnapshot> 
     size: info ? String(info.size) : null,
     modifiedAtNs: info ? String(info.mtimeNs) : null,
   };
-}
-
-async function withMutationLock<T>(
-  state: FileMutationState,
-  task: () => Promise<T>,
-): Promise<T> {
-  const coordinator: FileMutationCoordinator = state.fileMutationCoordinator ??= createFileMutationCoordinator();
-  const previous = coordinator.tail;
-  let release!: () => void;
-  coordinator.tail = new Promise<void>((resolve) => { release = resolve; });
-  await previous;
-  try {
-    return await task();
-  } finally {
-    release();
-  }
 }
 
 async function bigintFileStat(filePath: string) {
@@ -359,10 +341,6 @@ function transactionSiblingPath(filePath: string, kind: 'stage' | 'backup'): str
     path.dirname(filePath),
     `.setsuna-${kind}-${process.pid}-${randomUUID()}`,
   );
-}
-
-function contentHash(value: string | Buffer): string {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 function asError(error: unknown): Error {

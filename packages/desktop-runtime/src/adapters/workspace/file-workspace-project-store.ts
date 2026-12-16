@@ -66,7 +66,9 @@ import { readJsonFile, writeJsonFile } from '../store/json-file.js';
 import { createDesignWorkspaceEntryRelocation } from './design-workspace-resource-root.js';
 import type { DesignConversationRelocation } from './design-conversation-relocation.js';
 import { createWorkspaceEntry, deleteWorkspaceEntry, moveWorkspaceEntry, renameWorkspaceEntry } from './workspace-entry-mutations.js';
-import { applyWorkspaceFileChanges } from './workspace-file-changes.js';
+import { applyWorkspaceFileChanges, saveEditedWorkspaceFile } from './workspace-file-changes.js';
+import { recordFileWriter, withWorkspaceFiles } from './workspace-file-coordinator.js';
+import { canonicalFilesystemPath } from '../../security/workspace-path-policy.js';
 import { readWorkspaceFilePreview } from './workspace-file-preview-reader.js';
 import { walkWorkspaceFiles } from './workspace-file-walk.js';
 
@@ -516,14 +518,13 @@ export class FileWorkspaceProjectStore implements WorkspaceProjectStore {
     options: WorkspaceFileReadOptions = {},
   ): Promise<WorkspaceFileRead> {
     const project = await this.requireProject(projectId);
-    const target = await safeResolve(project.path, relativePath);
-    const filePath = toProjectRelative(project.path, target);
-    const preview = await readWorkspaceFilePreview(target, filePath, options.maxTextBytes);
-    return {
-      ...workspaceFileIdentity(projectId),
-      path: filePath,
-      ...preview,
-    };
+    const target = workspaceFileTarget(project.path, relativePath);
+    return withWorkspaceFiles([target], async () => {
+      if (workspaceFileTarget(project.path, relativePath) !== target) throw new Error('File location changed.');
+      const filePath = toProjectRelative(project.path, target);
+      const preview = await readWorkspaceFilePreview(target, filePath, options.maxTextBytes);
+      return { ...workspaceFileIdentity(projectId), path: filePath, ...preview };
+    });
   }
 
   async readImage(projectId: WorkspaceProjectTarget, relativePath: string): Promise<WorkspaceImageRead> {
@@ -548,8 +549,8 @@ export class FileWorkspaceProjectStore implements WorkspaceProjectStore {
     };
   }
 
-  async writeFile(projectId: WorkspaceProjectTarget, relativePath: string, content: string): Promise<WorkspaceFileWrite> {
-    return this.writeWorkspaceFile(projectId, relativePath, content);
+  async writeFile(projectId: WorkspaceProjectTarget, relativePath: string, content: string, expectedRevision?: string): Promise<WorkspaceFileWrite> {
+    return this.writeWorkspaceFile(projectId, relativePath, content, expectedRevision);
   }
 
   async createEntry(projectId: WorkspaceProjectTarget, input: WorkspaceEntryCreateInput): Promise<WorkspaceEntry> {
@@ -618,31 +619,45 @@ export class FileWorkspaceProjectStore implements WorkspaceProjectStore {
   async deleteFile(projectId: WorkspaceProjectTarget, relativePath: string): Promise<void> {
     const project = await this.requireProject(projectId);
     const target = await safeResolve(project.path, relativePath);
-    const targetStat = await stat(target);
-    if (!targetStat.isFile()) throw new Error('Path is not a file.');
-    await rm(target, { force: true });
+    await withWorkspaceFiles([target], async () => {
+      if (await safeResolve(project.path, relativePath) !== target) throw new Error('File location changed.');
+      const targetStat = await stat(target);
+      if (!targetStat.isFile()) throw new Error('Path is not a file.');
+      await rm(target, { force: true });
+      recordFileWriter(target, null);
+    });
   }
 
   private async writeWorkspaceFile(
     projectId: WorkspaceProjectTarget,
     relativePath: string,
     content: string | Uint8Array,
+    expectedRevision?: string,
   ): Promise<WorkspaceFileWrite> {
     const project = await this.requireProject(projectId);
-    const target = await safeResolveForWrite(project.path, relativePath);
-    const existed = await stat(target).then((value) => value.isFile()).catch(() => false);
-    await mkdir(path.dirname(target), { recursive: true });
-    if (typeof content === 'string') await writeFileFs(target, content, 'utf8');
-    else await writeFileFs(target, content);
-    const targetStat = await stat(target);
-    return {
-      ...workspaceFileIdentity(projectId),
-      path: toProjectRelative(project.path, target),
-      size: targetStat.size,
-      modifiedAt: targetStat.mtime.toISOString(),
-      revision: workspaceFileRevision(content),
-      created: !existed,
-    };
+    const target = workspaceFileTarget(project.path, relativePath);
+    return withWorkspaceFiles([target], async () => {
+      if (workspaceFileTarget(project.path, relativePath) !== target) throw new Error('File location changed.');
+      const revision = workspaceFileRevision(content);
+      let created = false;
+      if (typeof content === 'string' && expectedRevision !== undefined) {
+        await saveEditedWorkspaceFile(project.path, target, content, expectedRevision);
+      } else {
+        created = !(await stat(target).then((value) => value.isFile()).catch(() => false));
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFileFs(target, content);
+        recordFileWriter(target, revision);
+      }
+      const targetStat = await stat(target);
+      return {
+        ...workspaceFileIdentity(projectId),
+        path: toProjectRelative(project.path, target),
+        size: targetStat.size,
+        modifiedAt: targetStat.mtime.toISOString(),
+        revision,
+        created,
+      };
+    });
   }
 
   async search(
@@ -814,32 +829,12 @@ async function safeResolve(projectRoot: string, relativePath: string): Promise<s
   return target;
 }
 
-async function safeResolveForWrite(projectRoot: string, relativePath: string): Promise<string> {
-  const normalized = normalizeRelativePath(relativePath);
-  const target = path.resolve(projectRoot, normalized);
-  const parent = await realExistingParent(path.dirname(target));
-  const relativeParent = path.relative(projectRoot, parent);
-  if (relativeParent.startsWith('..') || path.isAbsolute(relativeParent)) {
-    throw new Error('Path escapes the project workspace.');
-  }
-  const relativeTarget = path.relative(projectRoot, target);
-  if (relativeTarget.startsWith('..') || path.isAbsolute(relativeTarget)) {
-    throw new Error('Path escapes the project workspace.');
-  }
+function workspaceFileTarget(projectRoot: string, relativePath: string): string {
+  const candidate = path.resolve(projectRoot, normalizeRelativePath(relativePath));
+  if (!isPathWithin(projectRoot, candidate)) throw new Error('Path escapes the project workspace.');
+  const target = canonicalFilesystemPath(candidate);
+  if (!isPathWithin(projectRoot, target)) throw new Error('Path escapes the project workspace.');
   return target;
-}
-
-async function realExistingParent(startPath: string): Promise<string> {
-  let current = startPath;
-  for (;;) {
-    try {
-      return await realpath(current);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) throw new Error('No writable parent directory exists.');
-      current = parent;
-    }
-  }
 }
 
 function normalizeRelativePath(relativePath: string): string {

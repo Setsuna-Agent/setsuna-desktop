@@ -73,6 +73,8 @@ function canonicalParentTargetPath(lexicalPath: string, workspaceRoot: string): 
   return path.join(parent, path.basename(lexicalPath));
 }
 
+export class UnapprovedWritePathError extends Error {}
+
 /** Writes use the union of workspace and approved roots; full access still canonicalizes paths. */
 export function resolveWritablePath(value: unknown, state: PcLocalPathState, base = state.root, preserveLeaf = false): string {
   const raw = String(value ?? '').trim();
@@ -87,7 +89,7 @@ export function resolveWritablePath(value: unknown, state: PcLocalPathState, bas
     [state.root || process.cwd(), ...(state.sandboxWorkspaceWrite?.writableRoots ?? [])], state.root || process.cwd(),
   );
   if (!unrestricted && !roots.some((root) => pathWithinRoot(target, root))) {
-    throw new Error('路径不在当前工作区内或已批准 writable_roots 内。');
+    throw new UnapprovedWritePathError('路径不在当前工作区内或已批准 writable_roots 内。');
   }
   const denied = deniedSandboxRuleForPath(target, state);
   if (denied) throw new Error(`路径被 sandbox filesystem deny 规则拒绝：${target} (${denied})`);
