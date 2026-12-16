@@ -2,10 +2,6 @@
   --chat-message-bottom-gap: 12px;
 }
 
-.desktop-chat-panel--messenger .chat-bubble-list {
-  gap: 12px;
-}
-
 .chat-message-timestamp {
   align-self: center;
   margin-block: 8px 0;

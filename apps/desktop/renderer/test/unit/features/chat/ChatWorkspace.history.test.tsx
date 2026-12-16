@@ -81,18 +81,8 @@ it.each(['message', 'standalone review'] as const)('restores a paged %s independ
     .mockResolvedValueOnce(older);
   const first = { ...snapshot, messagePage: { nextBefore: 2, total: 4 } };
   const second = { ...snapshot, id: 'thread-2', messages: [...snapshot.messages, message('third', 'third question')], messagePage: undefined };
-  let rowHeight = 500;
-  const rows = '[data-message-id], .chat-review-summary-card';
-  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.querySelectorAll(rows).length * rowHeight;
-  });
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    if (this.classList.contains('chat-messages')) return new DOMRect(0, 0, 600, 400);
-    const viewport = this.closest('.chat-messages');
-    if (!viewport || !this.matches(rows)) return new DOMRect();
-    const index = Array.from(viewport.querySelectorAll(rows)).indexOf(this);
-    return new DOMRect(0, index * rowHeight - viewport.scrollTop, 600, rowHeight);
-  });
+  const layout = mockReadingLayout(500);
+  const rows = '[data-message-id]';
   const chat = (thread: RuntimeThread) => <StrictMode><Harness loadOlder={loadOlder} thread={thread} /></StrictMode>;
   const view = render(chat(first));
   const viewport = () => screen.getByLabelText('对话消息');
@@ -114,11 +104,31 @@ it.each(['message', 'standalone review'] as const)('restores a paged %s independ
   expect(viewport().scrollTop).toBe(350);
   expect(screen.queryByText('reading here')).toBeNull();
 
-  rowHeight = 550;
+  layout.height = 550;
   view.rerender(chat(first));
   const restored = await screen.findByText('reading here');
   expect(restored.closest(rows)!.getBoundingClientRect().top).toBe(readingOffset);
   expect(viewport().scrollTop).toBe(600);
+});
+
+it('returns to the bookmarked message inside a reloaded page after the text reflows', async () => {
+  const messages = Array.from({ length: 60 }, (_, index) => message(String(index), `prompt ${index}`));
+  const thread = { ...snapshot, messages, messagePage: { nextBefore: null, total: 60 }, messageCount: 60 };
+  const page = deferredPage();
+  const chat = (thread: RuntimeThread) => <Harness loadOlder={page.load} thread={thread} />;
+  const layout = mockReadingLayout(100);
+  const view = render(chat(thread));
+  const viewport = () => screen.getByLabelText('对话消息');
+  await waitFor(() => expect(viewport().scrollTop).toBe(5600));
+  scrollUpTo(viewport(), 2020);
+  expect(screen.getByText('prompt 20')).toBeTruthy();
+  view.rerender(chat({ ...snapshot, id: 'other' }));
+
+  layout.height = 110;
+  view.rerender(chat({ ...thread, messages: messages.slice(40), messagePage: { nextBefore: 40, total: 60 } }));
+  await waitFor(() => expect(page.load).toHaveBeenCalledOnce());
+  await act(async () => { page.resolve({ messages: messages.slice(0, 40), nextBefore: null, total: 60 }); });
+  expect(viewport().scrollTop).toBe(2220);
 });
 
 it('keeps a cached message in place when the loading row disappears below it', async () => {
@@ -171,6 +181,32 @@ it('waits for the selected global hit, then resumes full history search on manua
   await waitFor(() => expect(oldest.load).toHaveBeenCalledOnce());
   await act(async () => { oldest.resolve({ messages: [message('first', 'first needle')], nextBefore: null, total: 5 }); });
   expect(activeRange().startContainer.textContent).toContain('one needle');
+});
+
+it('navigates duplicate results through unmounted messages without losing the selected occurrence', async () => {
+  const messages = Array.from({ length: 56 }, (_, i) => message(String(i), 'unrelated'));
+  messages[19] = message('first', 'first needle');
+  messages[23] = message('middle', 'middle needle / second needle');
+  messages[55] = message('last', 'last needle');
+  const thread = { ...snapshot, messages, messagePage: { nextBefore: null, total: messages.length } };
+  render(<Harness loadOlder={vi.fn()} thread={thread} find />);
+  const input = screen.getByRole('textbox', { name: '搜索对话内容' });
+  fireEvent.change(input, { target: { value: 'needle' } });
+  const status = screen.getByRole('status');
+  // The last hit is mounted first. Search must still start at the earliest occurrence.
+  await waitFor(() => {
+    expect(status.textContent).toBe('第 1 项，共 4 项');
+    expect(status.getAttribute('aria-busy')).toBe('false');
+  }, { container: status, timeout: 3000 });
+  expect(activeRange()?.startContainer.textContent).toContain('first needle');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(activeRange()?.startContainer.textContent).toContain('middle'));
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(activeRange()?.startOffset).toBe('middle needle / second '.length));
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(activeRange()?.startContainer.textContent).toContain('last'));
+  fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+  await waitFor(() => expect(activeRange()?.startOffset).toBe('middle needle / second '.length));
 });
 
 it('reveals the selected reply even when Markdown hides the searched syntax and another message contains it literally', async () => {
@@ -278,6 +314,23 @@ it.each(['before close', 'after close'] as const)('restores the message window w
   expect(screen.getByText('old needle')).toBeTruthy();
   expect(page.load).toHaveBeenCalledOnce();
 });
+
+function mockReadingLayout(height: number) {
+  // Model document coordinates, including rows currently outside the virtual window.
+  const layout = { height };
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    const rows = this.querySelectorAll<HTMLElement>('[data-index]');
+    return rows.length ? (Number(rows[rows.length - 1].dataset.index) + 1) * layout.height : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains('chat-messages')) return new DOMRect(0, 0, 600, 400);
+    const viewport = this.closest('.chat-messages');
+    if (!viewport || !this.dataset.messageId) return new DOMRect();
+    const index = Number(this.closest<HTMLElement>('[data-index]')?.dataset.index);
+    return new DOMRect(0, index * layout.height - viewport.scrollTop, 600, layout.height);
+  });
+  return layout;
+}
 
 function scrollUpTo(viewport: HTMLElement, top = 0) {
   const previousTop = viewport.scrollTop;

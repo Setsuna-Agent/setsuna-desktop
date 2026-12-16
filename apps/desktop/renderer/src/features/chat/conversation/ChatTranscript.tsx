@@ -12,7 +12,6 @@ import type {
 } from '@setsuna-desktop/contracts';
 import { ArrowDown } from 'lucide-react';
 import {
-  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -45,9 +44,11 @@ import { ChatTurnStartWork } from './activity/ChatTurnStartWork.js';
 import { runtimeHookUsesByTurn, type RuntimeHookUse } from './activity/runtimeHookUsage.js';
 import { usePinnedChatScroll } from './ChatWorkspaceScroll.js';
 import { chatMessageAnchorTop, chatViewportTopInset, readHistoryScrollAnchor, restoredHistoryScrollTop, type HistoryScrollAnchor } from './chatHistoryScrollAnchor.js';
-import { hasChatReadingPosition, useChatReadingPosition, type ChatReadingPosition, type ChatReadingPositionScope } from './useChatReadingPosition.js';
+import { chatReadingPosition, useChatReadingPosition, type ChatReadingPosition, type ChatReadingPositionScope } from './useChatReadingPosition.js';
 import { ChatMessageRail } from './navigation/ChatMessageRail.js';
-import { useChatTurnNavigation } from './navigation/useChatTurnNavigation.js';
+import { useVirtualChatRows } from './navigation/useVirtualChatRows.js';
+import { chatTurnNavigationTarget, useChatTurnNavigation } from './navigation/useChatTurnNavigation.js';
+import { useChatFindRows } from './search/useChatFindRows.js';
 import { ChatFindBar } from './search/ChatFindBar.js';
 import { createChatMessageNavigation } from './navigation/chatMessageNavigation.js';
 import { ContextCompactionStatus } from './ContextCompactionStatus.js';
@@ -59,7 +60,6 @@ import { messengerDisplayItems, messengerItemTimestamp } from './messenger/chatM
 import {
   activeAssistantRunItemId,
   chatDisplayItemRenderKey,
-  chatTailItemLimit,
   createChatDisplayItems,
   createChatRenderWindow,
   createChatScrollSignal,
@@ -74,7 +74,6 @@ const emptyRuntimePluginUses: RuntimePluginUse[] = [];
 const emptyRuntimeHookUses: RuntimeHookUse[] = [];
 const emptyPendingMessages: RuntimeMessage[] = [];
 const earlierHistoryThresholdPx = 120;
-const initialTranscriptBatchSize = 12;
 
 // A new delta changes the selection groups and workspace callbacks. Keep memoized
 // rows subscribed to the latest committed actions without re-rendering the history.
@@ -196,7 +195,10 @@ export function ChatTranscript({
   const historyScrollAnchorRef = useRef<HistoryScrollAnchor | null>(null);
   const historyLoadingRowRef = useRef<HTMLDivElement | null>(null);
   const pendingReadingPositionRef = useRef<ChatReadingPosition>();
-  const cancelReadingPositionRestore = useCallback(() => { pendingReadingPositionRef.current = undefined; }, []);
+  const cancelPendingNavigation = useMessageAction(() => {
+    pendingReadingPositionRef.current = undefined;
+    virtual.cancelScroll();
+  });
   useLayoutEffect(() => { historyScrollAnchorRef.current = null; }, [currentThread?.id]);
   const pluginUsesByTurnIdRef = useRef<ReturnType<typeof runtimePluginUsesByTurn>>(new Map());
   const pluginUsesByTurnId = useMemo(
@@ -305,15 +307,9 @@ export function ChatTranscript({
       };
   const navigatingToTurn = Boolean(turnNavigationRequest && turnNavigationRequest.threadId === currentThread?.id);
   const windowingEnabled = !selectingMessages && !showFullHistory && !findOpen && !navigatingToTurn;
-  // Main transcripts are keyed by thread. A saved reading position needs the
-  // normal window immediately, otherwise mount only the latest replies first.
-  const [tailItemLimit, setTailItemLimit] = useState(() => (
-    readingPositionScope && !hasChatReadingPosition(readingPositionScope) && displayItems.length > initialTranscriptBatchSize
-      ? initialTranscriptBatchSize : chatTailItemLimit
-  ));
   const renderWindow = useMemo(() => createChatRenderWindow(displayItems, {
-    activeTurnId, enabled: windowingEnabled, tailItemLimit,
-  }), [activeTurnId, displayItems, tailItemLimit, windowingEnabled]);
+    activeTurnId, enabled: windowingEnabled,
+  }), [activeTurnId, displayItems, windowingEnabled]);
   const renderedDisplayItems = renderWindow.items;
   const firstRenderedItem = renderedDisplayItems[0];
   const firstRenderedMessageId = firstRenderedItem && ('messageIds' in firstRenderedItem
@@ -357,22 +353,44 @@ export function ChatTranscript({
     if (hasEarlierMessages) void loadOlder(stopBefore);
   }, [captureHistoryScrollAnchor, hasEarlierMessages, loadOlder]);
   const loadHistoryOnScrollUp = useCallback((node: HTMLDivElement) => {
-    if (!threadId || showEmptyStarter || historyLoading || node.scrollTop > earlierHistoryThresholdPx
+    // At the top a wheel gesture may not produce a native scroll event. Refresh
+    // the anchor even if a previous request still owns the history cursor.
+    if (historyLoading) {
+      if (historyScrollAnchorRef.current) captureHistoryScrollAnchor(node);
+      return;
+    }
+    if (!threadId || showEmptyStarter || node.scrollTop > earlierHistoryThresholdPx
       || (!hasHiddenHistory && !hasEarlierMessages)) return;
     if (hasEarlierMessages) setScrollLoadBoundary({ threadId, beforeMessageId: firstRenderedMessageId });
     revealFullHistory();
-    requestEarlierMessages(node, hasHiddenHistory);
-  }, [firstRenderedMessageId, hasEarlierMessages, hasHiddenHistory, historyLoading, requestEarlierMessages, revealFullHistory, showEmptyStarter, threadId]);
+    // Prepending whole rows keeps the current message as an anchor. Only
+    // revealing hidden segments inside a reply needs a height-based fallback.
+    const revealingSegments = hasHiddenHistory && renderedDisplayItems.some((item) => item.type === 'assistant' && item.displaySegments);
+    requestEarlierMessages(node, revealingSegments);
+  }, [captureHistoryScrollAnchor, firstRenderedMessageId, hasEarlierMessages, hasHiddenHistory, historyLoading, renderedDisplayItems, requestEarlierMessages, revealFullHistory, showEmptyStarter, threadId]);
   const {
     handleScroll, handleScrollPointerDown, handleScrollKeyDown, handleScrollTouchStart, handleScrollTouchMove,
     handleScrollWheel, isFollowingBottom, listRef, restoreHistoryOffset, scrollRef: scrollRefInternal, scrollToBottom, scrollToOffset, showScrollBottom,
   } = usePinnedChatScroll({
     contentRef,
-    onScrollIntent: cancelReadingPositionRestore,
+    onScrollIntent: cancelPendingNavigation,
     onScrollUp: loadHistoryOnScrollUp,
     scrollSignal,
     showEmptyStarter,
     threadId,
+  });
+  const findRows = useChatFindRows(displayItems, contentRef, findOpen, findSession?.match?.messageId);
+  const targetId = useMemo(() => navigatingToTurn && turnNavigationRequest
+    ? chatTurnNavigationTarget(renderedDisplayItems, turnNavigationRequest.turnId, hasEarlierMessages) : null,
+  [hasEarlierMessages, navigatingToTurn, renderedDisplayItems, turnNavigationRequest]);
+  const virtual = useVirtualChatRows({
+    items: renderedDisplayItems, scrollRef: scrollRefInternal, threadId, messenger, activeAssistantItemId, editingMessageId,
+    // The current page anchor and the bookmark we are paging towards can be far apart.
+    historyId: historyScrollAnchorRef.current?.message?.id,
+    readingId: readingPositionScope && chatReadingPosition(readingPositionScope)?.message?.id,
+    targetId,
+    searchRows: findRows.pins,
+    showEmptyStarter,
   });
   useLayoutEffect(() => {
     if (scrollToBottomRef) scrollToBottomRef.current = scrollToBottom;
@@ -381,12 +399,12 @@ export function ChatTranscript({
     };
   }, [scrollToBottom, scrollToBottomRef]);
   const scrollToReadingOffset = useCallback((top: number, behavior: ScrollBehavior = 'smooth') => {
-    cancelReadingPositionRestore();
+    cancelPendingNavigation();
     scrollToOffset(top, behavior);
     // A search/rail jump during pagination supersedes the position at request start.
     const node = scrollRefInternal.current;
     if (historyScrollAnchorRef.current && node) captureHistoryScrollAnchor(node);
-  }, [cancelReadingPositionRestore, captureHistoryScrollAnchor, scrollRefInternal, scrollToOffset]);
+  }, [cancelPendingNavigation, captureHistoryScrollAnchor, scrollRefInternal, scrollToOffset]);
   const handleTranscriptScroll = useCallback(() => {
     const node = scrollRefInternal.current;
     if (historyScrollAnchorRef.current && node) captureHistoryScrollAnchor(node);
@@ -405,28 +423,12 @@ export function ChatTranscript({
     },
   }), [findOpen, scrollRefInternal, scrollToReadingOffset]);
   const loadEarlierMessages = useCallback(() => {
-    cancelReadingPositionRestore();
+    cancelPendingNavigation();
     setScrollLoadBoundary(null);
     const scrollNode = scrollRefInternal.current;
     if (scrollNode) scrollToOffset(scrollNode.scrollTop, 'auto');
     requestEarlierMessages(scrollNode);
-  }, [cancelReadingPositionRestore, requestEarlierMessages, scrollRefInternal, scrollToOffset]);
-
-  useEffect(() => {
-    if (tailItemLimit >= chatTailItemLimit) return;
-    if (!windowingEnabled || renderedDisplayItems.length >= displayItems.length) {
-      setTailItemLimit(chatTailItemLimit);
-      return;
-    }
-    // Let clicks and typing interrupt older rows. A new chat cancels the next batch.
-    const frame = window.requestAnimationFrame(() => {
-      const node = scrollRefInternal.current;
-      if (node) captureHistoryScrollAnchor(node, isFollowingBottom());
-      const nextLimit = tailItemLimit + initialTranscriptBatchSize;
-      startTransition(() => setTailItemLimit(nextLimit >= displayItems.length ? chatTailItemLimit : Math.min(chatTailItemLimit, nextLimit)));
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [captureHistoryScrollAnchor, displayItems.length, isFollowingBottom, renderedDisplayItems.length, scrollRefInternal, tailItemLimit, windowingEnabled]);
+  }, [cancelPendingNavigation, requestEarlierMessages, scrollRefInternal, scrollToOffset]);
 
   useLayoutEffect(() => {
     const anchor = historyScrollAnchorRef.current;
@@ -442,7 +444,7 @@ export function ChatTranscript({
     if (top !== scrollNode.scrollTop) restoreHistoryOffset(top);
     if (historyLoading) captureHistoryScrollAnchor(scrollNode);
     else historyScrollAnchorRef.current = null;
-  }, [activeScrollLoadBoundary, captureHistoryScrollAnchor, historyLoading, isFollowingBottom, messageHistory.nextBefore, messages.length, restoreHistoryOffset, scrollRefInternal, showFullHistory, tailItemLimit]);
+  }, [activeScrollLoadBoundary, captureHistoryScrollAnchor, historyLoading, isFollowingBottom, messageHistory.nextBefore, messages.length, restoreHistoryOffset, scrollRefInternal, showFullHistory]);
 
   useChatReadingPosition({
     scope: readingPositionScope,
@@ -461,7 +463,7 @@ export function ChatTranscript({
   useChatTurnNavigation({
     request: turnNavigationRequest,
     threadId: currentThread?.id,
-    items: renderedDisplayItems,
+    targetId,
     history: messageHistory,
     contentRef,
     scrollRef: scrollRefInternal,
@@ -490,60 +492,68 @@ export function ChatTranscript({
             ) : (
               <StreamingScrollPinProvider key={currentThread?.id ?? 'no-thread'}>
                 <PluginReferenceCatalogProvider plugins={plugins}><SkillReferenceCatalogProvider skills={skills}>
-                  <div className="chat-bubble-list" ref={listRef}>
-                    {renderedDisplayItems.length === 0 ? historyLoadingRow : null}
-                    {renderedDisplayItems.map((item, index) => (
-                      <ChatThreadProvider key={chatDisplayItemRenderKey(item)} threadId={currentThread?.id ?? null} fileChangeStates={currentThread?.fileChangeStates} fileChangeGroups={messageHistory.fileChangeGroups}>
-                        {index === historyLoadingIndex ? historyLoadingRow : null}
-                        {messenger ? <ChatMessageTimestamp value={messengerItemTimestamp(item)} previous={messengerItemTimestamp(renderedDisplayItems[index - 1])} /> : null}
-                        <MessageItem
-                          presentation={presentation}
-                          {...messageMutationHandlers}
-                          activeAssistantItemId={activeAssistantItemId}
-                          activeTurnId={activeTurnId}
-                          contextCompactionRunning={contextCompactionRunning}
-                          selectionMode={!readOnly && selectingMessages && !pendingMessageIds.has(item.id)}
-                          selectionDisabled={selection.loading}
-                          editor={!readOnly && item.type === 'user' && editingMessageId === item.message.id ? renderMessageEditor?.({
-                            message: item.message, disabled: Boolean(activeTurnId), submitting: editingSubmitting,
-                            onCancel: cancelEditingMessage, onSubmit: (input) => submitEditingMessage(item.message.id, input),
-                          }) : undefined}
-                          item={item}
-                          pending={pendingMessageIds.has(item.id)}
-                          onAnswerApproval={answerApproval}
-                          onFileChangesAction={!readOnly && onFileChangesAction ? applyFileChanges : undefined}
-                          onOpenFileReview={onOpenFileReview ? openFileReview : undefined}
-                          onWorkHistoryExpandedChange={handleWorkHistoryExpandedChange}
-                          pluginUses={item.type === 'assistant' && item.turnId ? (pluginUsesByTurnId.get(item.turnId) ?? emptyRuntimePluginUses) : emptyRuntimePluginUses}
-                          hookUses={item.type === 'assistant' && item.turnId ? (hookUsesByTurnId.get(item.turnId) ?? emptyRuntimeHookUses) : emptyRuntimeHookUses}
-                          selected={!readOnly && selection.selectedItemIds.has(item.id)}
-                          showThinkingInTranscript={showThinkingInTranscript}
-                          workHistoryExpanded={userTurnWorkHistoryExpanded(item, assistantItemIdByTurnId, expandedWorkHistoryItemIds)}
-                        />
-                        {!messenger && item.type === 'user' && (item.id === activePlaceholderUserItemId || (
-                          item.message.turnId && !assistantItemIdByTurnId.has(item.message.turnId)
-                          && hookUsesByTurnId.has(item.message.turnId)
-                        )) ? (
-                          <ChatTurnStartWork
-                            active={item.id === activePlaceholderUserItemId}
-                            hookUses={hookUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimeHookUses}
-                            pluginUses={pluginUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimePluginUses}
-                            segments={[item.message]}
+                  <ChatThreadProvider threadId={threadId} fileChangeStates={currentThread?.fileChangeStates} fileChangeGroups={messageHistory.fileChangeGroups}>
+                    <div
+                      className="chat-bubble-list"
+                      ref={listRef}
+                      style={{ rowGap: virtual.gap }}
+                      onFocusCapture={virtual.retainOpenUi}
+                      onClickCapture={virtual.retainOpenUi}
+                    >
+                      {renderedDisplayItems.length === 0 ? historyLoadingRow : null}
+                      {virtual.rows.map(({ item, index, style }) => (
+                        <div key={chatDisplayItemRenderKey(item)} className="chat-transcript-row" data-index={index} ref={virtual.measure} style={style}>
+                          {index === historyLoadingIndex ? historyLoadingRow : null}
+                          {messenger ? <ChatMessageTimestamp value={messengerItemTimestamp(item)} previous={messengerItemTimestamp(renderedDisplayItems[index - 1])} /> : null}
+                          <MessageItem
+                            presentation={presentation}
+                            {...messageMutationHandlers}
+                            activeAssistantItemId={activeAssistantItemId}
+                            activeTurnId={activeTurnId}
+                            contextCompactionRunning={contextCompactionRunning}
+                            selectionMode={!readOnly && selectingMessages && !pendingMessageIds.has(item.id)}
+                            selectionDisabled={selection.loading}
+                            editor={!readOnly && item.type === 'user' && editingMessageId === item.message.id ? renderMessageEditor?.({
+                              message: item.message, disabled: Boolean(activeTurnId), submitting: editingSubmitting,
+                              onCancel: cancelEditingMessage, onSubmit: (input) => submitEditingMessage(item.message.id, input),
+                            }) : undefined}
+                            item={item}
+                            pending={pendingMessageIds.has(item.id)}
+                            onAnswerApproval={answerApproval}
+                            onFileChangesAction={!readOnly && onFileChangesAction ? applyFileChanges : undefined}
+                            onOpenFileReview={onOpenFileReview ? openFileReview : undefined}
+                            onWorkHistoryExpandedChange={handleWorkHistoryExpandedChange}
+                            pluginUses={item.type === 'assistant' && item.turnId ? (pluginUsesByTurnId.get(item.turnId) ?? emptyRuntimePluginUses) : emptyRuntimePluginUses}
+                            hookUses={item.type === 'assistant' && item.turnId ? (hookUsesByTurnId.get(item.turnId) ?? emptyRuntimeHookUses) : emptyRuntimeHookUses}
+                            selected={!readOnly && selection.selectedItemIds.has(item.id)}
+                            showThinkingInTranscript={showThinkingInTranscript}
+                            workHistoryExpanded={userTurnWorkHistoryExpanded(item, assistantItemIdByTurnId, expandedWorkHistoryItemIds)}
                           />
-                        ) : null}
-                      </ChatThreadProvider>
-                    ))}
-                    {showActiveTurnPlaceholder && !activeUserVisible ? (
-                      <ChatTurnStartWork
-                        active
-                        hookUses={hookUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimeHookUses}
-                        pluginUses={pluginUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimePluginUses}
-                        segments={[]}
-                      />
-                    ) : null}
-                    {contextCompactionRunning && !activeAssistantVisible ? <ContextCompactionStatus active /> : null}
-                    <div className="chat-bubble-list__bottom-spacer" aria-hidden="true" />
-                  </div>
+                          {!messenger && item.type === 'user' && (item.id === activePlaceholderUserItemId || (
+                            item.message.turnId && !assistantItemIdByTurnId.has(item.message.turnId)
+                            && hookUsesByTurnId.has(item.message.turnId)
+                          )) ? (
+                            <ChatTurnStartWork
+                              active={item.id === activePlaceholderUserItemId}
+                              hookUses={hookUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimeHookUses}
+                              pluginUses={pluginUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimePluginUses}
+                              segments={[item.message]}
+                            />
+                          ) : null}
+                        </div>
+                      ))}
+                      {showActiveTurnPlaceholder && !activeUserVisible ? (
+                        <ChatTurnStartWork
+                          active
+                          hookUses={hookUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimeHookUses}
+                          pluginUses={pluginUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimePluginUses}
+                          segments={[]}
+                        />
+                      ) : null}
+                      {contextCompactionRunning && !activeAssistantVisible ? <ContextCompactionStatus active /> : null}
+                      <div className="chat-bubble-list__bottom-spacer" aria-hidden="true" />
+                    </div>
+                  </ChatThreadProvider>
                 </SkillReferenceCatalogProvider></PluginReferenceCatalogProvider>
               </StreamingScrollPinProvider>
             )}
@@ -554,7 +564,9 @@ export function ChatTranscript({
         <ChatFindBar
           key={findSession.requestId}
           initialMatch={findSession.match}
-          items={displayItems}
+          projectMatches={findRows.projectMatches}
+          scanning={findRows.scanning}
+          initialTargetKey={findRows.targetKey}
           contentRef={contentRef}
           scrollRef={scrollRefInternal}
           focusRequest={focusRequest}
@@ -569,6 +581,7 @@ export function ChatTranscript({
         <ChatMessageRail
           key={currentThread?.id ?? 'no-thread'}
           items={navigationItems}
+          navigation={virtual.navigation}
           scrollRef={scrollRefInternal}
           contentRef={contentRef}
           onScrollToOffset={scrollToReadingOffset}

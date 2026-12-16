@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
 import type { WorkHistoryExpandedChangeHandler } from './chat-workspace-types.js';
+import { useChatDisclosureState } from './ChatThreadProvider.js';
 import { hasThinkingSegments } from './chatThinkingContent.js';
 import { shouldCollapseCompletedWorkHistory } from './chatWorkHistoryState.js';
 
@@ -137,7 +138,7 @@ export function WorkHistoryPanel({
   const [capturedCompletedAtMs, setCapturedCompletedAtMs] = useState<number | null>(() => completedAtMs ?? null);
   // 流式更新只允许“后续正文首次出现”和“整个 turn 完成”各触发一次自动收起，
   // 其余时间由用户手动控制展开状态。
-  const [manualExpanded, setManualExpanded] = useState(() => hasDetails && defaultExpanded);
+  const [manualExpanded, setManualExpanded] = useChatDisclosureState(panelId, hasDetails && defaultExpanded);
   const expanded = hasDetails && manualExpanded;
 
   useEffect(() => {
@@ -211,7 +212,7 @@ export function WorkHistoryPanel({
   return (
     <div className={`chat-work-history ${expanded ? 'is-expanded' : ''} ${hasDetails ? 'is-toggleable' : ''}`}>
       {hasDetails ? (
-        <Button variant="ghost" className="chat-work-history__summary" type="button" aria-expanded={expanded} title={expanded ? t('chat.work.collapse') : t('chat.work.expand')} onClick={() => setManualExpanded((value) => !value)}>
+        <Button variant="ghost" className="chat-work-history__summary" type="button" aria-expanded={expanded} title={expanded ? t('chat.work.collapse') : t('chat.work.expand')} onClick={() => setManualExpanded(!manualExpanded)}>
           {summaryContent}
         </Button>
       ) : (

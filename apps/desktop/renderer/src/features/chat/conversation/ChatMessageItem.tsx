@@ -15,7 +15,7 @@ import type { RuntimePluginUse } from '../plugin-usage/runtimePluginUsage.js';
 import { RuntimePluginUses } from '../plugin-usage/RuntimePluginUses.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { fileChangeRunsForMessages, fileChangeSummaryFromRuns, fileChangeToolCallIds } from '../tool-runs/runtimeFileChanges.js';
-import { useChatThreadFileChangeGroups } from './ChatThreadProvider.js';
+import { useChatDetails, useChatThreadFileChangeGroups } from './ChatThreadProvider.js';
 import {
   resolveRuntimeFeatureToolResult,
   useRuntimeFeatureToolResultResolver,
@@ -447,7 +447,7 @@ function AssistantRunContent({
           />
         </div>
       ) : null}
-      {!active && memoryCitations.length ? <MemoryCitationCard entries={memoryCitations} /> : null}
+      {!active && memoryCitations.length ? <MemoryCitationCard itemId={item.id} entries={memoryCitations} /> : null}
       {!active && reviewExit ? (
         <div className="chat-assistant-run__segment">
           <ChatReviewSummaryCard notice={reviewExit} onOpenFile={onOpenFileReview} />
@@ -459,11 +459,12 @@ function AssistantRunContent({
   );
 }
 
-function MemoryCitationCard({ entries }: { entries: NonNullable<RuntimeMessage['memoryCitation']>['entries'] }) {
+function MemoryCitationCard({ itemId, entries }: { itemId: string; entries: NonNullable<RuntimeMessage['memoryCitation']>['entries'] }) {
   const { t } = useI18n();
 
+  const details = useChatDetails(`citations:${itemId}`);
   return (
-    <details className="chat-memory-citations">
+    <details className="chat-memory-citations" {...details}>
       <summary>
         <BookOpen size={13} />
         <span>{t('chat.memory.used', { count: entries.length })}</span>

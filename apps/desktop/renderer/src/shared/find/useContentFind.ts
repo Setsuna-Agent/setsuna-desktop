@@ -9,7 +9,10 @@ const observerOptions: MutationObserverInit = {
   attributeFilter: ['hidden', 'aria-hidden', 'open', 'class', 'style'],
 };
 
-export function useContentFind({ contentRef, onRevealRange, sources = noSources, initialQuery = '', initialMatch }: {
+export type ContentFindProjection = (matches: ContentFindMatch[], query: string, selectFirst: boolean) => ContentFindMatch[];
+
+export function useContentFind({ contentRef, onRevealRange, sources = noSources, initialQuery = '', initialMatch, projectMatches }: {
+  projectMatches?: ContentFindProjection;
   initialQuery?: string;
   initialMatch?(element: HTMLElement): boolean;
   contentRef: RefObject<HTMLDivElement | null>;
@@ -60,17 +63,20 @@ export function useContentFind({ contentRef, onRevealRange, sources = noSources,
         onShadowRoot: (root) => observer.observe(root, observerOptions),
         skipShadowRoot: (host) => visibleSources.some((source) => source.element === host || source.element.contains(host)),
       });
-      const matches: ContentFindMatch[] = ranges.map((range) => ({
+      const rendered: ContentFindMatch[] = ranges.map((range) => ({
         key: `${contentFindNodeKey(range.startContainer)}:${range.startOffset}`,
         element: range.startContainer.parentElement!,
         getRanges: () => [range],
       }));
       for (const source of visibleSources) {
-        for (const match of source.find(query)) matches.push(match);
+        for (const match of source.find(query)) rendered.push(match);
       }
-      matches.sort((a, b) => compareContentFindElements(a.element, b.element));
+      rendered.sort((a, b) => compareContentFindElements(a.element, b.element));
+      const selectingTarget = initialMatch && activeKeyRef.current === null && query === initialQuery;
+      const selectFirst = !selectingTarget && (reset || activeKeyRef.current === null);
+      const matches = projectMatches ? projectMatches(rendered, query, selectFirst) : rendered;
       // Wait for the requested location before selecting a duplicate in a different part of the document.
-      if (initialMatch && activeKeyRef.current === null && query === initialQuery) {
+      if (selectingTarget) {
         const target = matches.findIndex((match) => initialMatch(match.element));
         matchesRef.current = target < 0 ? [] : matches;
         select(target, true);
@@ -90,7 +96,7 @@ export function useContentFind({ contentRef, onRevealRange, sources = noSources,
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [contentRef, initialMatch, initialQuery, query, select, sources]);
+  }, [contentRef, initialMatch, initialQuery, projectMatches, query, select, sources]);
 
   const move = useCallback((direction: -1 | 1) => {
     const count = matchesRef.current.length;

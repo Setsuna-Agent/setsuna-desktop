@@ -195,7 +195,7 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 
 删除、复制、regenerate 必须回到持久化 message ID，不能把临时 display item ID 传给 runtime。
 
-长用户消息由 `conversation/messages/ChatUserMessageContent` 与 `useUserMessageDisclosure` 按实际正文高度折叠，默认预览 192px（约八行），提供“展开更多 / 收起”。附件和消息类型标记保留在正文折叠区域之外；复制、编辑和重发仍使用完整原文。尺寸监听跟随窗口宽度与字体变化，展开选择由消息本地持有。查找期间临时显示完整正文，关闭后恢复原选择；手动展开先解除底部跟随，收起时将已离开视口的消息起点带回阅读区。
+长用户消息由 `conversation/messages/ChatUserMessageContent` 与 `useUserMessageDisclosure` 按实际正文高度折叠，默认预览 192px（约八行），提供“展开更多 / 收起”。附件和消息类型标记保留在正文折叠区域之外；复制、编辑和重发仍使用完整原文。尺寸监听跟随窗口宽度与字体变化，展开选择在当前对话中按消息记录。查找期间临时显示完整正文，关闭后恢复原选择；手动展开先解除底部跟随，收起时将已离开视口的消息起点带回阅读区。
 
 ## Streaming 与滚动
 
@@ -224,7 +224,11 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 
 ### 消息导航
 
-消息导航参考 [beUI Message Scroller](https://beui.dev/components/agents/message-scroller)，放在聊天区左侧，避开右侧环境信息面板。`ChatMessageRail` 展示当前已渲染消息的刻度和向右展开的悬停/键盘焦点预览；阅读位置显示为一段连续的主题色刻度，按视口边界在消息间插值，边缘深浅随滚动平滑变化，长回复也保留至少三个刻度宽的标记（消息不足三条时覆盖现有刻度）。默认刻度等长，仅 hover 时展开长度层次；点击历史刻度定位消息，点击最后一条回到底部并恢复跟随。`chatMessageNavigation` 从 transcript 数据生成摘要，`useChatMessageRail` 按稳定的 `data-message-id` 测量位置并换算页面缩放，不随每个文本 delta 重建观察器。
+消息导航参考 [beUI Message Scroller](https://beui.dev/components/agents/message-scroller) 和 [DeepSeek Harness 的长会话导航设计](https://github.com/deepseek-ai/deepseek-harness/blob/master/.agents/notes/archived/feature/2026-08-30-web-turn-rail-outline-jump.zh.md)。`ChatMessageRail` 位于聊天区左侧，当前消息窗口内的每条提问和回复各占一个刻度。当前消息用加长的主题色刻度标出，邻近刻度按阅读范围渐变。悬停或键盘聚焦时向右预览，点击历史消息跳转，点击最后一条恢复底部跟随。
+
+刻度间距固定为 12px，导航区垂直居中，最多显示 32 条。过长时可独立滚动，能继续滚动的端点逐渐淡出。`useChatRailWindow` 只挂载可见范围、少量相邻刻度和键盘焦点。浏览刻度时暂停自动跟随，离开后按需将当前消息移回可见范围。方向键逐条移动，Home 和 End 定位首尾。
+
+`chatMessageNavigation` 从 transcript 数据生成摘要。`useChatMessageRail` 在长对话中按虚拟列表的位置二分查找视口附近的消息，短对话直接测量消息节点。跳转到屏幕外时按消息键获取索引并滚动，途中补入历史页会重新定位索引，最后根据已挂载消息的 `data-message-id` 和页面缩放对齐。
 
 指示器按正文实际左边界与页面缩放检查可用留白；空间不足时整组隐藏，正文位移动画期间暂隐，位置稳定后重新判断。概览切换、面板调宽和缩放都会更新判断；显隐不改变正文内边距，避免测量与布局互相触发，隐藏时清除悬停与焦点预览。
 
@@ -238,9 +242,9 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 
 聊天页保留各轮的请求次数、上下文预算、模型和 Skill 信息。分页快照与之后的 `turn.step_snapshot` 更新都会省去每次请求携带的完整消息 ID 列表。带 Skill 的步骤只保留在对话中能定位到的最后一条输入，供时间线定位。完整输入列表可从原始事件和未分页的线程快照读取。
 
-主对话定位到最新消息时，[ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 先挂载末尾 12 个显示项，再以可中断的低优先级分批补到通常的 80 项。活跃轮次始终保留。补入时保持底部跟随或当前阅读位置，切走后停止后续批次。恢复书签、查找和跳转直接使用各自需要的消息范围。
+[ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 默认使用尾部 80 个显示项和活跃轮次。向上翻页、选择、查找或定位历史时可使用完整的已加载记录。超过 12 个显示项时，[useVirtualChatRows](../../../apps/desktop/renderer/src/features/chat/conversation/navigation/useVirtualChatRows.ts) 通过 TanStack Virtual 按稳定的消息键测量动态高度，挂载视口附近的消息，并保留首尾项、编辑器、活动回复、待处理工具、交互过的 OpenUI 消息和定位目标。分页锚点和待恢复的阅读书签分别保留。`usePinnedChatScroll` 负责底部跟随与用户手势。长消息、工作记录和工具详情的展开选择保存在当前对话中，行离开视口再回来时恢复。
 
-已加载 transcript 使用尾部 display-item window，并限制单个助手组默认展示最后 160 个片段；
+单个助手组默认展示最后 160 个片段，
 仍在运行或等待审批的工具片段继续保留，展开历史后恢复完整展示，窗口滑动不改变组的渲染身份。
 窗口只设置 `displaySegments`；`segments` 保留完整回合，文件汇总、撤销/重新应用的操作集合和复制不受折叠影响。上下文压缩不删除用户可查看的历史。
 分页快照与历史页同时提供 `fileChangeGroups`，包含页面所涉及回合的完整文件操作元数据。
@@ -257,7 +261,7 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 ### 在对话中查找
 
 `conversation/search/` 提供当前主对话的 Ctrl+F（macOS 为 ⌘F）搜索，搜索栏、文本匹配与高亮由 `shared/find/` 复用。快捷键由宿主统一注册并按最近点击或聚焦的内容分发；操作工作区时搜索文件、变更或审查，操作对话时搜索消息。
-搜索打开时展示已加载的完整消息窗口及屏幕外 Markdown 块。全局搜索的标题结果直接打开对话，正文结果传递查询词和命中消息 ID，按需翻页到对应消息并高亮。缺少 ID 时保留查询词。手动输入或切换匹配项后，继续沿用历史分页接口查找更早消息。
+搜索覆盖已加载的完整消息窗口。[useChatFindRows](../../../apps/desktop/renderer/src/features/chat/conversation/search/useChatFindRows.ts) 分批挂载屏幕外的消息，搜索每条消息的完整 Markdown，卸载后仅保留命中数量。手动查找按消息顺序选中首项，继续扫描或加载旧页时保留已选命中。切换命中项时按消息键和消息内序号重新定位高亮。全局搜索的标题结果直接打开对话，正文结果传递查询词和命中消息 ID，按需翻页到对应消息并高亮。缺少 ID 时保留查询词。手动输入或切换匹配项后，继续沿用历史分页接口查找更早消息。
 分页请求期间，搜索结果跳转、查询变更引起的定位和手动滚动会更新当前阅读锚点；补入旧消息时按最新位置恢复，避免覆盖新的搜索定位。
 匹配按正文 DOM 的文字范围计算，支持跨行内格式和代码块 Shadow DOM，不包含侧栏、输入框和未展开的工具详情。
 CSS Highlight 不改写 React 管理的消息节点；结果定位通过 `scrollToOffset` 退出流式跟随，流式更新只刷新匹配和计数。

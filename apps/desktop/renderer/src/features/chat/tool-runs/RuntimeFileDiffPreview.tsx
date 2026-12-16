@@ -1,37 +1,32 @@
 import { ChevronDown } from 'lucide-react';
-import {
-  useMemo,
-  useState,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { CodePatchView } from '../../../shared/code/PierreCode.js';
 import { codeDiffLinesToPatch } from '../../../shared/code/diffPatch.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
+import { useChatDetails } from '../conversation/ChatThreadProvider.js';
 import {
   limitRuntimeFileChangePreview,
   type RuntimeFileChange,
 } from './runtimeFileChanges.js';
 
 export function RuntimeFileDiffDisclosure({
+  disclosureId,
   change,
   summary,
 }: {
+  disclosureId: string;
   change: RuntimeFileChange;
   summary: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    setExpanded(event.currentTarget.open);
-  };
+  const details = useChatDetails(disclosureId);
 
   return (
-    <details className="chat-file-diff__disclosure" onToggle={handleToggle}>
+    <details className="chat-file-diff__disclosure" {...details}>
       <summary className="chat-tool-run__inspection-item chat-file-diff__summary">
         {summary}
         <ChevronDown aria-hidden="true" className="chat-file-diff__chevron" size={12} />
       </summary>
-      {expanded ? <RuntimeFileDiffPreview change={change} /> : null}
+      {details.open ? <RuntimeFileDiffPreview change={change} /> : null}
     </details>
   );
 }

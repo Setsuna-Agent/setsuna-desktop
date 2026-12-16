@@ -18,8 +18,8 @@ export type ChatReadingPosition = {
 // A runtime client lives above the conversation routes in this window.
 const positionsByClient = new WeakMap<object, Map<string, ChatReadingPosition>>();
 
-export function hasChatReadingPosition({ client, threadId }: ChatReadingPositionScope): boolean {
-  return positionsByClient.get(client)?.has(threadId) ?? false;
+export function chatReadingPosition({ client, threadId }: ChatReadingPositionScope) {
+  return positionsByClient.get(client)?.get(threadId);
 }
 
 export function useChatReadingPosition({
