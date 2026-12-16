@@ -8,10 +8,20 @@ export type ChatMessageNavigationItem = {
   description: string;
 };
 
+// Reconciliation preserves unchanged display items. Reuse their Markdown excerpts
+// across streamed updates and history prepends without keeping retired rows alive.
+const previews = new WeakMap<ChatDisplayItem, ChatMessageNavigationItem>();
+
 /** Use transcript identities, not streamed text or segment counts, to anchor navigation. */
 export function createChatMessageNavigation(items: ChatDisplayItem[]): ChatMessageNavigationItem[] {
-  const messages = items.flatMap((item): ChatMessageNavigationItem[] => {
-    if (item.type !== 'user' && item.type !== 'assistant') return [];
+  const messages: ChatMessageNavigationItem[] = [];
+  for (const item of items) {
+    if (item.type !== 'user' && item.type !== 'assistant') continue;
+    const cached = previews.get(item);
+    if (cached) {
+      messages.push(cached);
+      continue;
+    }
     let content: string;
     if (item.type === 'user') {
       content = item.message.content || item.message.attachments?.map((attachment) => attachment.name).join(', ') || '';
@@ -29,19 +39,18 @@ export function createChatMessageNavigation(items: ChatDisplayItem[]): ChatMessa
       .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
       .replace(/\s+/g, ' ')
       .trim();
-    return [{
+    const preview = {
       id: chatDisplayItemRenderKey(item),
       role: item.type,
       label: excerpt(text, 56),
       description: excerpt(text, 144),
-    }];
-  });
-  return messages.map((item, index) => ({
-    ...item,
-    description: item.role === 'user' && messages[index + 1]?.role === 'assistant'
-      ? messages[index + 1].description
-      : item.description,
-  }));
+    };
+    previews.set(item, preview);
+    messages.push(preview);
+  }
+  return messages.map((item, index) => item.role === 'user' && messages[index + 1]?.role === 'assistant'
+    ? { ...item, description: messages[index + 1].description }
+    : item);
 }
 
 function excerpt(text: string, length: number): string {

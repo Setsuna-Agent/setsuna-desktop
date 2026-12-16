@@ -1,3 +1,4 @@
+import { useChatDetails } from '../conversation/ChatThreadProvider.js';
 import type { RuntimeHookRun } from '@setsuna-desktop/contracts';
 import { ChevronDown, Webhook } from 'lucide-react';
 import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
@@ -15,6 +16,7 @@ export function RuntimeHookRuns({ runs }: { runs?: RuntimeHookRun[] }) {
 
 function HookRunRecord({ run }: { run: RuntimeHookRun }) {
   const { t } = useI18n();
+  const details = useChatDetails(`hook:${run.id}`);
   const status = run.status === 'completed' ? 'success'
     : run.status === 'failed' || run.status === 'blocked' ? 'error'
       : run.status === 'stopped' ? 'cancelled' : 'running';
@@ -22,7 +24,7 @@ function HookRunRecord({ run }: { run: RuntimeHookRun }) {
   const name = run.statusMessage?.trim() || [run.pluginId, run.eventName, run.matcher].filter(Boolean).join(' · ');
   const statusText = hookRunStatusText(run.status, t);
   return (
-    <details className={`chat-tool-run chat-tool-run--${status}`}>
+    <details {...details} className={`chat-tool-run chat-tool-run--${status}`}>
       <summary className="chat-tool-run__summary" title={statusText || undefined}>
         <span className="chat-tool-run__icon"><Webhook aria-hidden="true" size={14} /></span>
         <span className="chat-tool-run__summary-text">

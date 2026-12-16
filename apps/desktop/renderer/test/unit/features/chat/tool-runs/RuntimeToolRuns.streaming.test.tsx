@@ -3,6 +3,8 @@
 import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatThreadProvider } from '../../../../../src/features/chat/conversation/ChatThreadProvider.js';
+import { findContentTextRanges } from '../../../../../src/shared/find/contentFindRanges.js';
 import { RuntimeToolRuns } from '../../../../../src/features/chat/tool-runs/RuntimeToolRuns.js';
 import { withRendererPluginTestHost } from '../../../support/RendererPluginTestHost.js';
 import { fileRunWithDiff, toolRun } from './RuntimeToolRuns.support.js';
@@ -54,6 +56,25 @@ describe('RuntimeToolRuns streaming history', () => {
     expect(outerDetails(view.container)).toBe(root);
     expect(root.open).toBe(true);
     expect(view.getByText('README.md')).toBe(file);
+  });
+
+  it('keeps a shell output searchable when its row leaves the viewport during the native toggle', () => {
+    const run = { ...toolRun('shell', 'exec_command', { cmd: 'git status' }), resultPreview: 'Stdout:\nworking tree clean' };
+    const transcript = (visible: boolean, threadId = 'first') => (
+      <ChatThreadProvider threadId={threadId}>{visible && panel([run])}</ChatThreadProvider>
+    );
+    const view = render(transcript(true));
+    const hits = () => findContentTextRanges(view.container, 'working tree clean');
+    expect(hits()).toHaveLength(0);
+    act(() => {
+      setOpen(outerDetails(view.container), true);
+      view.rerender(transcript(false));
+    });
+    view.rerender(transcript(true));
+    expect(hits()).toHaveLength(1);
+    view.rerender(transcript(false));
+    view.rerender(transcript(true, 'other'));
+    expect(hits()).toHaveLength(0);
   });
 
   it('keeps expanded history and command details mounted between successive tool runs', () => {

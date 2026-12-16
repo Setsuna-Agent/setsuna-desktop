@@ -1,3 +1,4 @@
+import { useChatDetails } from '../conversation/ChatThreadProvider.js';
 import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
 import { Info } from 'lucide-react';
 import {
@@ -15,6 +16,7 @@ const defaultTranslate: Translate = (key, params) => translate('zh-CN', key, par
 
 export function ShellTerminalResult({ run }: { run: RuntimeToolRun }) {
   const { t } = useI18n();
+  const details = useChatDetails(`shell:${run.id}`);
   const command = shellCommand(run);
   const resultPreview = shellResultPreviewForDisplay(run);
   const segments = shellOutputSegments(resultPreview, t);
@@ -25,7 +27,7 @@ export function ShellTerminalResult({ run }: { run: RuntimeToolRun }) {
     <div className="chat-mcp-terminal">
       <div className="chat-mcp-terminal__header">{t('toolRun.shell.title')}</div>
       {runtimeDetails.length ? (
-        <details className="chat-mcp-terminal__metadata">
+        <details {...details} className="chat-mcp-terminal__metadata">
           <summary
             aria-label={runtimeDetailsLabel}
             className="chat-mcp-terminal__metadata-trigger"

@@ -112,6 +112,7 @@ importers:
       '@setsuna/app': workspace:*
       '@silurus/ooxml': 0.88.0
       '@tailwindcss/vite': ^4.1.8
+      '@tanstack/react-virtual': 3.15.0
       '@testing-library/react': ^16.3.2
       '@testing-library/user-event': ^14.6.3
       '@types/node': ^22.10.2
@@ -216,6 +217,7 @@ importers:
       '@setsuna/app': link:packages/app-sdk
       '@silurus/ooxml': 0.88.0_f5fn2wpfe2uiya5zr6vazx7hv4
       '@tailwindcss/vite': 4.3.3_vite@6.4.5
+      '@tanstack/react-virtual': 3.15.0_nnrd3gsncyragczmpvfhocinkq
       '@testing-library/react': 16.3.2_wuxnryed3ng67fh7ruor3ngfre
       '@testing-library/user-event': 14.6.3_rwcxf7kajngkz26znmtz643644
       '@types/node': 22.20.1
@@ -5552,9 +5554,24 @@ packages:
       react-dom: 18.3.1_react@18.3.1
     dev: true
 
+  /@tanstack/react-virtual/3.15.0_nnrd3gsncyragczmpvfhocinkq:
+    resolution: {integrity: sha512-qGApCW2pcrz50lU5V4UR8PdtS6mNCH9vZq0POW64WFRn2SL/3YmqQEWuuHs1ejSUmuppi45oksqnuoygekHf6w==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    dependencies:
+      '@tanstack/virtual-core': 3.21.0
+      react: 18.3.1
+      react-dom: 18.3.1_react@18.3.1
+    dev: true
+
   /@tanstack/table-core/8.21.3:
     resolution: {integrity: sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg==}
     engines: {node: '>=12'}
+    dev: true
+
+  /@tanstack/virtual-core/3.21.0:
+    resolution: {integrity: sha512-O0MrvjOIoDo3tyRhYiMlIb0h1eOlHvpf6olbS61ZsXUOJXNrujJ+1/1psQa53nDPubfohlpvZ3disn4KyR7Wjg==}
     dev: true
 
   /@testing-library/dom/10.4.1:

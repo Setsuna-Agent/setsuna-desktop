@@ -26,18 +26,26 @@
 
 .chat-message-rail__ticks {
   position: relative;
-  display: grid;
   width: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
   pointer-events: auto;
+  mask-image: linear-gradient(to bottom,
+    transparent, #000 var(--chat-rail-fade-top),
+    #000 calc(100% - var(--chat-rail-fade-bottom)), transparent);
+}
+
+.chat-message-rail__track {
+  position: relative;
 }
 
 .chat-message-rail__tick {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  min-height: 0;
+  position: absolute;
+  left: 0;
   width: 100%;
-  padding: 0 6px;
+  padding: 0;
   border: 0;
   border-radius: 2px;
   background: transparent;
@@ -45,18 +53,17 @@
   cursor: pointer;
 }
 
-/* 1px keeps the focus mark inside the rail's 2px-tall ticks without covering neighbours. */
 .chat-message-rail__tick:focus-visible {
   outline: 1px solid var(--app-primary);
-  outline-offset: 1px;
+  outline-offset: -1px;
 }
 
 .chat-message-rail__tick > span {
   position: absolute;
-  display: block;
-  width: 28px;
-  height: 2px;
-  flex: 0 0 auto;
+  left: 6px;
+  width: 24px;
+  border-radius: 2px;
+  pointer-events: none;
   color: color-mix(in srgb, var(--app-primary) var(--chat-rail-highlight, 0%), var(--app-text));
   background: currentColor;
   transform-origin: left center;
@@ -66,6 +73,7 @@
 .chat-message-rail__preview {
   position: absolute;
   left: 42px;
+  pointer-events: none;
   box-sizing: border-box;
   height: 80px;
   padding: 11px 12px;

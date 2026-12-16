@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useChatDisclosureState } from '../ChatThreadProvider.js';
 
 // Roughly eight lines at the conversation's normal text size.
 export const userMessagePreviewHeight = 192;
@@ -8,11 +9,11 @@ export const UserMessageDisclosureContext = createContext<{
   onToggle?(element: HTMLElement, expanded: boolean): void;
 }>({ forceExpanded: false });
 
-export function useUserMessageDisclosure() {
+export function useUserMessageDisclosure(messageId: string) {
   const { forceExpanded, onToggle } = useContext(UserMessageDisclosureContext);
   const contentRef = useRef<HTMLSpanElement>(null);
   const viewportRef = useRef<HTMLSpanElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useChatDisclosureState(`user:${messageId}`, false);
   const [overflows, setOverflows] = useState(false);
   const supported = typeof ResizeObserver !== 'undefined';
   const collapsed = supported && !forceExpanded && !expanded;

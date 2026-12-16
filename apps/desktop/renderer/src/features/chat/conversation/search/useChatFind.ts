@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { useContentFind } from '../../../../shared/find/useContentFind.js';
+import { useContentFind, type ContentFindProjection } from '../../../../shared/find/useContentFind.js';
 import { composedParent } from '../../../../shared/find/revealContentFindRange.js';
 import { pageScaleInverse } from '../../../../shared/lib/zoomedPortalPosition.js';
 import { chatMessageAnchorTop, chatViewportTopInset, findChatMessageAnchorTarget } from '../chatHistoryScrollAnchor.js';
 
-export function useChatFind({ contentRef, scrollRef, onScrollToOffset, initialQuery, targetKey, messageId }: {
+export function useChatFind({ contentRef, scrollRef, onScrollToOffset, initialQuery, targetKey, messageId, projectMatches }: {
+  projectMatches?: ContentFindProjection;
   initialQuery?: string;
   targetKey?: string;
   messageId?: string;
@@ -39,7 +40,7 @@ export function useChatFind({ contentRef, scrollRef, onScrollToOffset, initialQu
     }
     return false;
   }, [contentRef, messageId, targetKey]);
-  const find = useContentFind({ contentRef, onRevealRange, initialQuery, initialMatch: messageId ? initialMatch : undefined });
+  const find = useContentFind({ contentRef, onRevealRange, initialQuery, projectMatches, initialMatch: messageId ? initialMatch : undefined });
 
   // Markdown syntax can match the stored message without appearing in rendered text.
   // In that case reveal the message itself, without selecting a duplicate elsewhere.

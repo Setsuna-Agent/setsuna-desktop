@@ -89,6 +89,45 @@ describe('chat message navigation', () => {
     expect(onScrollToBottom).toHaveBeenCalledOnce();
   });
 
+  it('browses the rail independently and jumps to the previewed message even when the transcript scrolls', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 1_000 }, (_, index) => ({ ...items[0], id: String(index), label: `Question ${index}` }));
+    const jump = vi.fn();
+    render(<Harness navigationItems={many} jump={jump} />);
+    const { viewport } = mockGeometry();
+    const rail = screen.getByRole('navigation');
+    await user.hover(within(rail).getByRole('button', { name: /Question 0$/ }));
+    // Simulate a native scroll to the end of the independent rail.
+    fireEvent.scroll(rail, { target: { scrollTop: Number.MAX_SAFE_INTEGER } });
+    const target = within(rail).getByRole('button', { name: /Question 998$/ });
+    await user.hover(target);
+    viewport.scrollTop = 650;
+    fireEvent.scroll(viewport);
+    flushFrames();
+    expect(screen.getByRole('tooltip').textContent).toContain('Question 998');
+    expect(onScrollToOffset).not.toHaveBeenCalled();
+    expect(jump).not.toHaveBeenCalled();
+    await user.click(target);
+    expect(jump).toHaveBeenCalledExactlyOnceWith('998', expect.any(Function));
+    expect(onScrollToBottom).not.toHaveBeenCalled();
+  });
+
+  it('reaches individual offscreen messages with the keyboard across rail windows', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 1_000 }, (_, index) => ({ ...items[0], id: String(index), label: `Question ${index}` }));
+    const jump = vi.fn();
+    render(<Harness navigationItems={many} jump={jump} />);
+    mockGeometry();
+    await user.tab();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(jump).toHaveBeenLastCalledWith('1', expect.any(Function));
+    await user.keyboard('{End}{ArrowUp}{Enter}');
+    expect(jump).toHaveBeenLastCalledWith('998', expect.any(Function));
+    expect(onScrollToBottom).not.toHaveBeenCalled();
+    await user.keyboard('{End}{Enter}');
+    expect(onScrollToBottom).toHaveBeenCalledOnce();
+  });
+
   it('updates the current message on scroll and hides navigation when the viewport no longer overflows', () => {
     render(<Harness />);
     const { viewport, metrics } = mockGeometry(1.25);
@@ -117,14 +156,16 @@ describe('chat message navigation', () => {
   });
 });
 
-function Harness({ navigationItems = items }: { navigationItems?: ChatMessageNavigationItem[] }) {
+function Harness({ navigationItems = items, jump }: { navigationItems?: ChatMessageNavigationItem[]; jump?: (id: string, onReached: () => void) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   return <>
     <div ref={scrollRef} data-testid="viewport"><div ref={contentRef}>
-      {navigationItems.map((item) => <article key={item.id} data-message-id={item.id}>{item.label}</article>)}
+      {(jump ? navigationItems.slice(0, 1) : navigationItems).map((item) => <article key={item.id} data-message-id={item.id}>{item.label}</article>)}
     </div></div>
-    <ChatMessageRail items={navigationItems} scrollRef={scrollRef} contentRef={contentRef} onScrollToOffset={onScrollToOffset} onScrollToBottom={onScrollToBottom} />
+    <ChatMessageRail items={navigationItems}
+      navigation={jump && { position: (id) => ({ start: Number(id) * 400, size: 200 }), scrollTo: jump }}
+      scrollRef={scrollRef} contentRef={contentRef} onScrollToOffset={onScrollToOffset} onScrollToBottom={onScrollToBottom} />
   </>;
 }
 

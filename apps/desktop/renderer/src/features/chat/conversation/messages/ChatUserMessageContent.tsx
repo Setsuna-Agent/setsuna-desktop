@@ -29,17 +29,17 @@ export function UserMessageContent({ message, streaming }: {
       ) : null}
       {showText ? (
         <div className="chat-user-message-content__text">
-          <UserMessageBody key={message.id}>{content}</UserMessageBody>
+          <UserMessageBody key={message.id} messageId={message.id}>{content}</UserMessageBody>
         </div>
       ) : null}
     </div>
   );
 }
 
-function UserMessageBody({ children }: { children: ReactNode }) {
+function UserMessageBody({ children, messageId }: { children: ReactNode; messageId: string }) {
   const { t } = useI18n();
   const id = useId();
-  const { collapsed, contentRef, handleFocus, showToggle, toggle, viewportRef } = useUserMessageDisclosure();
+  const { collapsed, contentRef, handleFocus, showToggle, toggle, viewportRef } = useUserMessageDisclosure(messageId);
   const Icon = collapsed ? ChevronDown : ChevronUp;
 
   return (

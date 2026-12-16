@@ -175,8 +175,15 @@
 .chat-bubble-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   width: 100%;
+  min-width: 0;
+}
+
+.chat-transcript-row {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  row-gap: inherit;
   min-width: 0;
 }
 

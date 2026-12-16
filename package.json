@@ -120,6 +120,7 @@
     "@setsuna/app": "workspace:*",
     "@silurus/ooxml": "0.88.0",
     "@tailwindcss/vite": "^4.1.8",
+    "@tanstack/react-virtual": "3.15.0",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.3",
     "@types/node": "^22.10.2",

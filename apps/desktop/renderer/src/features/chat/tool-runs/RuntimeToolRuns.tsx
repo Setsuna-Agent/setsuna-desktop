@@ -16,7 +16,7 @@ import {
 import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
 import { FeatureContributionBoundary } from '../../../composition/FeatureContributionBoundary.js';
 import { isCollaborationDispatchApproval, type CollaborationDispatchApprovalRun } from '../../../composition/CollaborationFeatureBoundary.js';
-import { useChatThreadId } from '../conversation/ChatThreadProvider.js';
+import { useChatDisclosureState, useChatThreadId } from '../conversation/ChatThreadProvider.js';
 import { WorkspaceFileLink } from '../markdown/WorkspaceFileLink.js';
 import type {
   AnswerApprovalHandler,
@@ -211,6 +211,7 @@ export function RuntimeAssistantTailToolResults({ runs }: Readonly<{ runs: Runti
 }
 
 function ToolRunDisclosure({
+  disclosureId,
   autoOpenKey,
   children,
   className,
@@ -218,6 +219,7 @@ function ToolRunDisclosure({
   lazy = false,
   summary,
 }: {
+  disclosureId: string;
   autoOpenKey?: string;
   children: ReactNode;
   className: string;
@@ -226,9 +228,9 @@ function ToolRunDisclosure({
   summary: ReactNode | ((expanded: boolean) => ReactNode);
 }) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  const initiallyOpen = useRef(Boolean(autoOpenKey)).current;
+  const [expanded, setExpanded] = useChatDisclosureState(autoOpenKey ? undefined : disclosureId, Boolean(autoOpenKey));
+  const initiallyOpen = useRef(expanded).current;
   const previousAutoOpenKeyRef = useRef(autoOpenKey);
-  const [expanded, setExpanded] = useState(initiallyOpen);
   // lazy 内容首次展开后保持挂载，收起时才有内容可供高度动画过渡。
   const [contentMounted, setContentMounted] = useState(initiallyOpen);
 
@@ -275,7 +277,7 @@ function ToolRunDisplayPanel({
   const { t } = useI18n();
   const resolveFeatureToolResult = useRuntimeFeatureToolResultResolver();
   // 当流式运行项从单项变为分组或混合分组时，保持此组件及其根 DOM 节点稳定。
-  // 展开状态只在本地保存；新的待授权请求会自动展开，普通流式更新不会覆盖用户选择。
+  // 同一对话内保留展开选择，新的待授权请求仍会自动展开。
   if (group.type === 'mixed') {
     return toolRunBatchPanelNode(group, <>
       {group.groups.map((childGroup) => renderMixedToolRunChildGroup(childGroup, onAnswerApproval))}
@@ -361,6 +363,7 @@ function toolRunPanelNode(
   if (!toolRunHasDetails(run, pendingApprovalId, t)) return <FlatToolRunRow run={run} nestedDetails={nestedDetails} />;
   return (
     <ToolRunDisclosure
+      disclosureId={`run:${run.id}`}
       autoOpenKey={autoOpenKey}
       className={`chat-tool-run chat-tool-run--panel ${toolRunGroupKindClassName(kind)} chat-tool-run--${run.status}`}
       lazy={fileChanges.some((change) => change.lines.length > 0)}
@@ -421,6 +424,7 @@ function toolRunGroupPanelNode(
   }
   return (
     <ToolRunDisclosure
+      disclosureId={`group:${toolRunDisplayStableKey(group)}`}
       autoOpenKey={autoOpenKey}
       className={`chat-tool-run chat-tool-run--group ${toolRunGroupKindClassName(group.kind)} chat-tool-run--${status}`}
       summary={heading}
@@ -491,6 +495,7 @@ function toolRunBatchPanelNode(
   const status = toolRunGroupStatus(runs);
   return (
     <ToolRunDisclosure
+      disclosureId={`batch:${firstRun?.id ?? id}`}
       autoOpenKey={pendingApprovalDisclosureKey(runs)}
       closeAfterApproval={closeAfterApproval}
       lazy={closeAfterApproval}
@@ -615,6 +620,7 @@ function FlatToolRunRow({
   if (nestedDetails) {
     return (
       <ToolRunDisclosure
+        disclosureId={`run:${run.id}`}
         className={`chat-tool-run chat-tool-run--panel ${toolRunGroupKindClassName(kind)} chat-tool-run--${run.status}`}
         summary={summaryNode}
       >
@@ -666,6 +672,7 @@ function FileMutationRunRow({
   if (change?.lines.length) {
     return (
       <ToolRunDisclosure
+        disclosureId={`run:${run.id}`}
         autoOpenKey={pendingApprovalDisclosureKey([run])}
         className={`chat-tool-run chat-tool-run--panel ${toolRunGroupKindClassName('fileMutation')} chat-tool-run--${run.status}`}
         lazy
@@ -688,6 +695,7 @@ function FileMutationRunRow({
   if (nestedDetails) {
     return (
       <ToolRunDisclosure
+        disclosureId={`run:${run.id}`}
         autoOpenKey={pendingApprovalDisclosureKey([run])}
         className={`chat-tool-run chat-tool-run--panel ${toolRunGroupKindClassName('fileMutation')} chat-tool-run--${run.status}`}
         summary={summary}
@@ -778,7 +786,7 @@ function FileOperationTargetList({ runs }: { runs: RuntimeToolRun[] }) {
         );
         return change?.lines.length ? (
           <li className="chat-file-diff__item" key={`${entry.action}:${entry.path}`}>
-            <RuntimeFileDiffDisclosure change={change} summary={summary} />
+            <RuntimeFileDiffDisclosure disclosureId={`diff:${runs[0].id}:${entry.action}:${entry.path}`} change={change} summary={summary} />
           </li>
         ) : (
           <li className="chat-tool-run__inspection-item" key={`${entry.action}:${entry.path}`}>

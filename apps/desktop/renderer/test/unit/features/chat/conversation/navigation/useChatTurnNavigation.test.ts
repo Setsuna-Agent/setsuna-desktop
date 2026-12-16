@@ -42,7 +42,10 @@ it('loads missing history, navigates once per click, and ignores snapshots for a
     request, threadId: 'setup', items: createChatDisplayItems([]), history,
     contentRef: { current: content }, scrollRef: { current: viewport }, onLoadOlder, onScrollToOffset,
   };
-  const view = renderHook(useChatTurnNavigation, { initialProps });
+  const view = renderHook(({ items, ...props }: typeof initialProps) => useChatTurnNavigation({
+    ...props,
+    targetId: chatTurnNavigationTarget(items, props.request.turnId, props.history.hasMore),
+  }), { initialProps });
   expect(onLoadOlder).not.toHaveBeenCalled();
 
   view.rerender({ ...initialProps, threadId: 'execution' });

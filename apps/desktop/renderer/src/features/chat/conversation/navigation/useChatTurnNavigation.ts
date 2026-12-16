@@ -11,10 +11,10 @@ export function chatTurnNavigationTarget(items: ChatDisplayItem[], turnId: strin
   return target ? chatDisplayItemRenderKey(target) : null;
 }
 
-export function useChatTurnNavigation({ request, threadId, items, history, contentRef, scrollRef, onLoadOlder, onScrollToOffset }: {
+export function useChatTurnNavigation({ request, threadId, targetId, history, contentRef, scrollRef, onLoadOlder, onScrollToOffset }: {
   request?: ChatTurnNavigationRequest;
   threadId?: string;
-  items: ChatDisplayItem[];
+  targetId: string | null;
   history: { hasMore: boolean; loading: boolean; error: string | null };
   contentRef: RefObject<HTMLDivElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -23,7 +23,6 @@ export function useChatTurnNavigation({ request, threadId, items, history, conte
 }) {
   const completedRef = useRef<string | null>(null);
   const requestKey = request ? JSON.stringify([request.threadId, request.turnId, request.requestId]) : null;
-  const targetId = request ? chatTurnNavigationTarget(items, request.turnId, history.hasMore) : null;
 
   useLayoutEffect(() => {
     if (!requestKey) { completedRef.current = null; return; }
