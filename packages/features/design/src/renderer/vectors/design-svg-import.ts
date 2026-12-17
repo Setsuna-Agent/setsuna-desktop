@@ -9,7 +9,7 @@ import { parseDesignSvgMarkup } from '../../contracts/vector-geometry.js';
 import { layerTransform, toWorld, unionBounds, type Bounds, type Point } from '../design-geometry.js';
 import { centerDesignLayer } from '../design-insertion.js';
 import type { DesignLayerBox } from '../design-layout.js';
-import { svgLength, svgMatrix, svgNumbers, svgShapePath, svgSize, svgTransform, svgViewBox, svgViewport, type SvgAttribute } from './design-svg-shapes.js';
+import { svgLength, svgMatrix, svgNumbers, svgPathBounds, svgShapePath, svgSize, svgTransform, svgViewBox, svgViewport, type SvgAttribute } from '../../contracts/geometry/design-svg-shapes.js';
 import { readSvgPaint, svgAttributes } from './design-svg-paint.js';
 import { designGradientWithAxis } from '../styles/design-gradient-geometry.js';
 import { designStrokeBounds } from '../design-paint.js';
@@ -192,16 +192,6 @@ export function insertDesignSvg(asset: SvgAsset, parentId: string | null, center
     }
   }
   return { id, edits };
-}
-
-export function svgPathBounds(path: DesignSvgPath): Bounds {
-  const shape = new Path({ data: path.data });
-  try {
-    const bounds = shape.getSelfRect();
-    return path.transform ? new Transform([...path.transform])._getTransformedRect(bounds) : bounds;
-  } finally {
-    shape.destroy();
-  }
 }
 
 function svgPartBox(bounds: Bounds): DesignSvgViewBox {

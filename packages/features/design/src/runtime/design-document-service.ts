@@ -8,6 +8,7 @@ import {
   type NavigateDesignHistoryInput,
 } from '../contracts/index.js';
 import { applyDesignEdits } from '../contracts/apply-design-edits.js';
+import { designPageDocument } from '../contracts/document/pages.js';
 import { designLibraryPresetIdPrefix, designLibraryPresets, findBundledDesignLibrary,
   isDesignLibraryPresetDocumentId, type DesignLibraryPresetId } from '../contracts/design-library-presets.js';
 
@@ -31,12 +32,22 @@ type DesignHistory = {
 
 export class DesignDocumentService {
   private readonly histories = new Map<string, DesignHistory>();
+  private readonly pendingPencilLayouts = new Set<string>();
 
   constructor(private readonly files: Pick<DesignWorkspaceFiles, 'create' | 'withDocument'>) {}
 
+  expectPencilLayout(revision: string) {
+    // Measurement may yield no changes, or the importing renderer may close.
+    this.pendingPencilLayouts.add(revision);
+    if (this.pendingPencilLayouts.size > historyDocuments) {
+      const oldest = this.pendingPencilLayouts.values().next().value;
+      if (oldest) this.pendingPencilLayouts.delete(oldest);
+    }
+  }
+
   create({ initialLayers, ...input }: CreateDesignDocumentInput, signal: AbortSignal) {
-    const { rootIds = [], nodes = {} } = initialLayers ?? {};
-    const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: randomUUID(), rootIds, nodes };
+    const { rootIds = [], nodes = {}, pages } = initialLayers ?? {};
+    const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: randomUUID(), rootIds, nodes, pages };
     return this.files.create(input, serializeDocument(document), signal);
   }
 
@@ -114,7 +125,7 @@ export class DesignDocumentService {
   }
 
   revisionPair(ref: DesignDocumentRef, documentId: string, args: Record<string, unknown>, signal: AbortSignal,
-    authorize?: (documentId: string, file: DesignWorkspaceDocument) => Promise<void>) {
+    authorize?: (documentId: string, file: DesignWorkspaceDocument) => Promise<void>, pageId?: string) {
     const { baseRevision, revision, offset = 0 } = args;
     if ((baseRevision !== undefined && typeof baseRevision !== 'string') || (revision !== undefined && typeof revision !== 'string')
       || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || (offset > 0 && (!revision || !baseRevision))) throw new Error('Invalid revision range or diff offset.');
@@ -126,8 +137,15 @@ export class DesignDocumentService {
       if (revision !== undefined) assertRevision(current, revision);
       const base = baseRevision === current.revision ? current : baseRevision === undefined ? current.recent.at(-1)
         : current.recent.find((snapshot) => snapshot.revision === baseRevision);
-      if (!base) throw new Error(JSON.stringify({ code: 'BASE_REVISION_UNAVAILABLE', revision: current.revision }));
-      return { base, current, offset };
+      const unavailable = () => new Error(JSON.stringify({ code: 'BASE_REVISION_UNAVAILABLE', revision: current.revision }));
+      if (!base) throw unavailable();
+      if (!pageId) return { base, current, offset };
+      // Compare the same page on both sides, including when the current revision is the baseline.
+      const before = base.document.pages?.find(({ id }) => id === pageId);
+      const after = current.document.pages?.find(({ id }) => id === pageId);
+      if (!before || !after) throw unavailable();
+      return { base: { revision: base.revision, document: designPageDocument(base.document, before) },
+        current: { revision: current.revision, document: designPageDocument(current.document, after) }, offset };
     });
   }
 
@@ -152,12 +170,18 @@ export class DesignDocumentService {
         signal.throwIfAborted();
         const edits = input.edits.slice(start, start + size);
         options.checkOperation?.(edited, edits, index);
-        if (edits.length) edited = applyDesignEdits(edited, edits);
+        if (edits.length) edited = applyDesignEdits(edited, edits, input.pageId);
         start += size;
       }
       if (start !== input.edits.length) throw new Error('Invalid design operation sizes.');
       const content = serializeDocument(edited);
       if (content === serializeDocument(state.document)) return toSnapshot(state);
+      // Only a freshly installed ZIP revision can become the initial layout without an undo entry.
+      if (!options.dryRun && input.initializePencilLayout && !state.recent.length && this.pendingPencilLayouts.has(state.revision)) {
+        const revision = await file.replace(content, state.revision, state.document, edited);
+        this.pendingPencilLayouts.delete(state.revision);
+        return { document: edited, revision, canUndo: false, canRedo: false };
+      }
       const lastEditedLayerId = lastSavedLayer(state.document, edited, input.edits);
       const document = lastEditedLayerId === edited.lastEditedLayerId ? edited : { ...edited, lastEditedLayerId };
       const savedContent = document === edited ? content : serializeDocument(document);

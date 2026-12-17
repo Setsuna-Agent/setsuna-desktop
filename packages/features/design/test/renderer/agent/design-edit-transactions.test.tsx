@@ -35,6 +35,24 @@ async function openTask(document: DesignDocument, output?: Partial<DesignAssets[
 
 const frame = { kind: 'frame', x: 0, y: 0, width: 320, height: 200, childIds: [] } as const;
 
+it('limits audit baselines and saved diffs to the page bound to the task', async () => {
+  const { call, chat, read, documents, documentRef, signal } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'paged', rootIds: ['home', 'old'],
+    pages: [{ id: 'live', name: 'Live', rootIds: ['home'] }, { id: 'archive', name: 'Archive', rootIds: ['old'] }],
+    nodes: { home: frame, old: { ...frame, x: 480 } },
+  });
+  try {
+    const { revision } = await read();
+    await act(async () => {
+      const audit = await call('design_inspect', { mode: 'audit', scope: 'document', changesOnly: true, baseRevision: revision });
+      expect(audit.geometryChanges).toEqual([]);
+      await documents.commit({ ref: documentRef, expectedRevision: revision, pageId: 'archive',
+        edits: [{ kind: 'remove', nodeId: 'old' }] }, signal);
+      expect(await call('design_diff', { baseRevision: revision })).toMatchObject({ count: 0 });
+    });
+  } finally { await act(() => chat.release()); }
+});
+
 it('returns the generated HTML when clipboard delivery fails and supports export without clipboard access', async () => {
   const copyText = vi.fn(async (_content: string) => { throw new Error('Clipboard unavailable'); });
   const { call, chat } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'receipt',

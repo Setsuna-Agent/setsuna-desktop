@@ -11,7 +11,7 @@ import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation'
 import { parseDesignScriptName, parseDesignScriptPath, parseDesignScriptSource } from './design-content-source.js';
 import { designDocumentCodec, designDocumentVersion, parseAssetPath, parseDesignEdit, type DesignDocument, type DesignEdit } from './document.js';
 import { designLibraryPresets, findBundledDesignLibrary, type DesignLibraryPresetId } from './design-library-presets.js';
-import { isDesignDocumentPath } from './design-resource-id.js';
+import { isDesignDocumentPath, parseDesignId } from './design-resource-id.js';
 import { parseDesignScriptInputs, parseDesignScriptParameters, type DesignScriptInputs } from './design-script-parameters.js';
 import { parseDesignShaderName, parseDesignShaderPath, parseDesignShaderSource } from './design-shader.js';
 
@@ -30,7 +30,7 @@ export type ListDesignDocumentEntriesInput = DesignWorkspace & Readonly<{ includ
 export type DesignDocumentListEntry = Readonly<{ path: string; modifiedAt?: string; revision?: string; libraryPreset?: true }>;
 export type CreateDesignDocumentInput = DesignWorkspace & Readonly<{
   parentPath: string; name: string; autoNumber?: boolean; linkedProjectId?: string;
-  initialLayers?: Pick<DesignDocument, 'rootIds' | 'nodes'>;
+  initialLayers?: Pick<DesignDocument, 'rootIds' | 'nodes' | 'pages'>;
 }>;
 export type PrepareDesignLibraryPresetInput = Readonly<{ ref: DesignDocumentRef; presetId: DesignLibraryPresetId }>;
 export type MoveDesignDocumentInput = Readonly<{ ref: DesignDocumentRef; destination: DesignWorkspace; expectedRevision?: string }>;
@@ -78,10 +78,10 @@ const createCodec = defineRuntimeCodec<CreateDesignDocumentInput>((input) => {
   if (value.autoNumber !== undefined && typeof value.autoNumber !== 'boolean') throw new Error('Invalid design numbering option.');
   const initialLayers = value.initialLayers === undefined ? undefined : record(value.initialLayers);
   const imported = initialLayers && designDocumentCodec.parse({ schemaVersion: designDocumentVersion, documentId: 'new-design',
-    rootIds: initialLayers.rootIds, nodes: initialLayers.nodes });
+    rootIds: initialLayers.rootIds, nodes: initialLayers.nodes, pages: initialLayers.pages });
   return { ...workspace(value), parentPath: value.parentPath, name,
     ...(value.autoNumber ? { autoNumber: true } : {}),
-    ...(imported ? { initialLayers: { rootIds: imported.rootIds, nodes: imported.nodes } } : {}),
+    ...(imported ? { initialLayers: { rootIds: imported.rootIds, nodes: imported.nodes, pages: imported.pages } } : {}),
     ...(value.linkedProjectId === undefined ? {} : { linkedProjectId: requiredString(value.linkedProjectId) }) };
 });
 
@@ -105,13 +105,18 @@ const snapshotCodec = defineRuntimeCodec<DesignSnapshot>((input) => {
 });
 
 type DesignMutation = Readonly<{ ref: DesignDocumentRef; expectedRevision: string }>;
-export type CommitDesignEditsInput = DesignMutation & Readonly<{ edits: readonly DesignEdit[] }>;
+export type CommitDesignEditsInput = DesignMutation & Readonly<{
+  edits: readonly DesignEdit[];
+  pageId?: string;
+  initializePencilLayout?: true;
+}>;
 export type NavigateDesignHistoryInput = DesignMutation & Readonly<{ direction: 'undo' | 'redo' }>;
 
 const editCodec = defineRuntimeCodec<CommitDesignEditsInput>((input) => {
   const value = record(input);
   if (!Array.isArray(value.edits) || !value.edits.length) throw new Error('Design edits are required.');
-  return { ...mutation(value), edits: value.edits.map(parseDesignEdit) };
+  return { ...mutation(value), edits: value.edits.map(parseDesignEdit), pageId: value.pageId === undefined ? undefined : parseDesignId(value.pageId),
+    initializePencilLayout: value.initializePencilLayout === true ? true : undefined };
 });
 
 const historyCodec = defineRuntimeCodec<NavigateDesignHistoryInput>((input) => {

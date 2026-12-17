@@ -7,6 +7,8 @@ import { designFontStyles, designFontWeights, type DesignFontStyle, type DesignF
 import { designResourceParts, parseDesignId as nodeId, parseDesignLibraryLink, parseDesignResourceId } from './design-resource-id.js';
 import { parseDesignScriptInputs, type DesignScriptInputs } from './design-script-parameters.js';
 import { parseDesignShaderPaint, type DesignShaderPaint } from './design-shader.js';
+import { parseDesignPages, type DesignPage } from './document/pages.js';
+export type { DesignPage } from './document/pages.js';
 import { restoreLegacyDesignArrow } from './legacy-design-arrow.js';
 import {
   parseDesignModeSelection, parseDesignVariableCollection, parseDesignVariableCollections, validateDesignVariableCollections,
@@ -183,7 +185,7 @@ export type DesignNode = DesignFrame | DesignText | DesignRectangle | DesignElli
 export type DesignLibraryLinks = Readonly<Record<string, string>>;
 export const maxDesignTreeDepth = 48;
 export const maxExpandedDesignLayers = 20_000;
-export const designDocumentVersion = 16;
+export const designDocumentVersion = 17;
 
 export type DesignAlternatives = Readonly<{ boardIds: readonly string[]; adoptedId?: string }>;
 
@@ -234,6 +236,7 @@ export type DesignDocument = Readonly<{
   lastEditedLayerId?: string;
   prototypeStartId?: string;
   alternatives?: readonly DesignAlternatives[];
+  pages?: readonly DesignPage[];
   annotations?: readonly DesignAnnotation[];
   rootIds: readonly string[];
   nodes: Readonly<Record<string, DesignNode>>;
@@ -271,12 +274,13 @@ export const designDocumentCodec = defineRuntimeCodec<DesignDocument>((input) =>
   const legacyArrows = version === 10;
   const nodes = Object.fromEntries(Object.entries(record(value.nodes)).map(([id, node]) => [nodeId(id), parseDesignNode(node, legacyPaint, legacyArrows)]));
   const rootIds = idList(value.rootIds);
+  const annotations = parseDesignAnnotations(value.annotations, (id) => nodes[id]?.kind === 'frame');
   const startId = typeof value.prototypeStartId === 'string' ? value.prototypeStartId : undefined;
   const document = { schemaVersion: designDocumentVersion, documentId: nodeId(value.documentId), rootIds, nodes,
     lastEditedLayerId: typeof value.lastEditedLayerId === 'string' && Object.hasOwn(nodes, value.lastEditedLayerId) ? value.lastEditedLayerId : undefined,
     prototypeStartId: startId && rootIds.includes(startId) && isDesignPrototypeBoard(nodes[startId]) ? startId : undefined,
     alternatives: parseAlternatives(value.alternatives, rootIds, nodes),
-    annotations: parseDesignAnnotations(value.annotations, (id) => nodes[id]?.kind === 'frame'),
+    annotations, pages: parseDesignPages(value.pages, rootIds, annotations),
     styles: optional(value.styles, (value) => Object.fromEntries(Object.entries(record(value)).map(([id, style]) => [nodeId(id), parseDesignStyle(style)]))),
     variableCollections: parseDesignVariableCollections(value.variableCollections, value.variableModes, shortName),
     libraries: optional(value.libraries, (value) => Object.fromEntries(Object.entries(record(value)).map(([id, source]) => {

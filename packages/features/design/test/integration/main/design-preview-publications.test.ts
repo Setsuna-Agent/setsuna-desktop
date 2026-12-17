@@ -125,11 +125,11 @@ it('keeps the previous release available until replacement succeeds and revokes 
   } finally { await service.dispose(); }
 });
 
-it('preserves a public link on an identical refresh and replaces it when only an external image changes', async () => {
+it('reuses a public link only for the same page and unchanged external images', async () => {
   const service = new DesignPreviewPublications(() => [binding]);
   const changed = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');
-  async function publish(image: Buffer) {
-    const ticket = service.begin(owner, input, signal);
+  async function publish(image: Buffer, pageId = 'first') {
+    const ticket = service.begin(owner, parseBeginDesignPreview({ ...input, pageId }), signal);
     service.append(owner, ticket, 0, Uint8Array.from(image).buffer);
     append(service, ticket, 1);
     return service.publish(owner, ticket, signal);
@@ -140,6 +140,10 @@ it('preserves a public link on an identical refresh and replaces it when only an
     const updated = await publish(changed);
     expect(updated.urls).not.toEqual(original.urls);
     await expect(readPreview(updated.urls[0], '/api/boards/0.png')).resolves.toMatchObject({ status: 200, body: changed });
+    const other = await publish(changed, 'second');
+    expect(other.designKey).not.toBe(updated.designKey);
+    expect(other.urls).not.toEqual(updated.urls);
+    await expect(readPreview(updated.urls[0], '/api/boards')).rejects.toMatchObject({ code: 'ECONNREFUSED' });
   } finally { await service.dispose(); }
 });
 

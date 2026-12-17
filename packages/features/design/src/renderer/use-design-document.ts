@@ -6,13 +6,19 @@ import { FeatureOperationFailure, isFeatureOperationCancelled } from '@setsuna-d
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import { commitDesignEdits, type DesignEdit, type DesignSnapshot, type NavigateDesignHistoryInput } from '../contracts/index.js';
 import { applyDesignEdits } from '../contracts/apply-design-edits.js';
+import { designPageDocument, type DesignPage } from '../contracts/document/pages.js';
 import type { DesignDocumentSurfaceProps } from './DesignDocumentSurface.js';
 import { planDesignLayerUpdate, type DesignEditGeometry } from './design-canvas-edits.js';
 import type { DesignFieldUpdates } from './inspector/design-inspector-edit.js';
 import { pendingEditsFor } from './document/pending-design-edits.js';
 
 type LayerInsertion = Extract<DesignEdit, { kind: 'insert' }>;
-export type DesignEditorSnapshot = DesignSnapshot & Readonly<{ drawingRevision: string; savedRevision: string | undefined }>;
+export type DesignEditorSnapshot = DesignSnapshot & Readonly<{
+  drawingRevision: string;
+  savedRevision: string | undefined;
+  page?: DesignPage;
+  pages?: readonly DesignPage[];
+}>;
 
 export function useDesignDocument({ client, documentRef, fileRevision, expectedDocumentId, readOnly = false, libraryPreview, watchAssetDirectories: boundWatch, watchDirectories, shouldRefresh, onDocumentMissing, translate }: DesignDocumentSurfaceProps) {
   const [snapshot, setSnapshot] = useState<DesignEditorSnapshot>();
@@ -51,9 +57,20 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
     if (mounted.current) setSnapshot(next);
   }
 
-  function publishSaved(next: DesignSnapshot, revision = next.revision, drawingRevision = revision) {
+  function publishSaved(next: DesignSnapshot, revision = next.revision, drawingRevision = revision, pageId = shown.current?.page?.id) {
+    const pages = next.document.pages;
+    const page = pages?.find(({ id }) => id === pageId) ?? pages?.[0];
+    const document = page ? designPageDocument(next.document, page) : next.document;
     // The editor can retain an edit token after saving to keep active canvas interactions valid.
-    publish({ ...next, revision, drawingRevision, savedRevision: next.revision });
+    publish({ ...next, document, page, pages, revision, drawingRevision, savedRevision: next.revision });
+  }
+
+  function selectPage(pageId: string) {
+    const current = saved.current;
+    if (!current || tail.current || pageId === shown.current?.page?.id || !current.document.pages?.some(({ id }) => id === pageId)) return;
+    // Invalidate gestures from the previous page without creating a disk revision or undo step.
+    const revision = `page:${++editSequence.current}`;
+    publishSaved(current, revision, revision, pageId);
   }
 
   useEffect(() => {
@@ -172,7 +189,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
         return Promise.resolve(false);
       }
     }
-    return enqueue((base) => client.commit({ ref: documentRef, expectedRevision: base.revision, edits: submitted }), exclusive);
+    return enqueue((base) => client.commit({ ref: documentRef, expectedRevision: base.revision, edits: submitted, pageId: current.page?.id }), exclusive);
   }
 
   function editFields(updates: DesignFieldUpdates, expectedRevision: string, geometry?: DesignEditGeometry): Promise<boolean> {
@@ -209,7 +226,8 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
       // A watcher may have advanced the refs before React paints that revision.
       flushSync(() => setSnapshot(current));
     }
-    return saved.current!;
+    // Agent operations and previews must see the same page object as the scene rendered above.
+    return { ...saved.current!, document: shown.current!.document };
   }
 
   function appendStroke(edit: LayerInsertion, drawingRevision: string): Promise<boolean> {
@@ -219,6 +237,9 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
 
   return {
     snapshot,
+    pageNavigation: snapshot?.page && snapshot.pages ? {
+      current: snapshot.page, pages: snapshot.pages, select: selectPage, disabled: !snapshot.savedRevision,
+    } : undefined,
     loading: !snapshot && loading,
     watchAssetDirectories,
     linkedProjectId,

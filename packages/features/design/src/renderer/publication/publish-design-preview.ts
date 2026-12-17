@@ -30,7 +30,7 @@ type PreviewBridge = Pick<DesignPublicationBridge, 'beginPreview' | 'appendPrevi
 type ScriptCache = { rendered: Map<string, DesignDocument>; revisions: Map<string, string> };
 
 export async function publishDesignPreview(client: PreviewClient, bridge: PreviewBridge, documentRef: DesignDocumentRef,
-  snapshot: DesignSnapshot, layout: Yoga, access: DesignPreviewAccess, signal: AbortSignal, t: RendererTranslate,
+  snapshot: DesignSnapshot & { pageId?: string }, layout: Yoga, access: DesignPreviewAccess, signal: AbortSignal, t: RendererTranslate,
   scheme: DesignAnnotationScheme = 'light') {
   const { document: authored, revision } = snapshot;
   const ref = await client.resolveResourceRoot(documentRef, signal);
@@ -82,7 +82,7 @@ export async function publishDesignPreview(client: PreviewClient, bridge: Previe
     const start = Math.max(0, ids.indexOf(authored.prototypeStartId ?? ''));
     const { renderDesignAnnotationPng, renderDesignPreviewPng } = await import('../export/export-design-png.js');
     signal.throwIfAborted();
-    const publication = await bridge.beginPreview({ ref: documentRef, documentId: authored.documentId, revision, access, boards, start,
+    const publication = await bridge.beginPreview({ ref: documentRef, documentId: authored.documentId, pageId: snapshot.pageId, revision, access, boards, start,
       variables: catalog?.data, annotations: annotations.length ? annotations.map(({ descriptor }) => descriptor) : undefined });
     ticket = publication;
     const loadAssets = previewAssetLoader(client, ref, signal, t);

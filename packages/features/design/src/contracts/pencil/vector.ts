@@ -1,6 +1,5 @@
-import { parseDesignSvgNumber, parseDesignSvgPathData, type DesignSvgGeometry, type DesignSvgPath } from '../../../contracts/vector-geometry.js';
-import { readDesignLucideSource } from '../../vectors/design-lucide-catalog.js';
-import { designSvgGeometry, readDesignSvg, svgPathBounds } from '../../vectors/design-svg-import.js';
+import { parseDesignSvgNumber, parseDesignSvgPathData, type DesignSvgGeometry, type DesignSvgPath } from '../vector-geometry.js';
+import { svgPathBounds, svgShapePath } from '../geometry/design-svg-shapes.js';
 import { penSpacing, type PenObject, type ReadPenValue } from './values.js';
 
 export function penPath(node: PenObject): DesignSvgGeometry | undefined {
@@ -27,8 +26,21 @@ export async function penIcon(node: PenObject, read: ReadPenValue, cache: Map<st
   const name = read(node.icon ?? node.iconFontName);
   if (library !== 'lucide' || typeof name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)) return;
   if (!cache.has(name)) {
-    const source = await readDesignLucideSource(name);
-    cache.set(name, source && designSvgGeometry(await readDesignSvg(source)));
+    cache.set(name, await lucideGeometry(name));
   }
   return cache.get(name);
+}
+
+// Decode Lucide's static shapes without mounting SVG or requiring a DOM in the runtime.
+async function lucideGeometry(name: string): Promise<DesignSvgGeometry | undefined> {
+  const { icons } = await import('lucide');
+  const key = name.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join('');
+  if (!Object.hasOwn(icons, key)) return;
+  const shapes = icons[key as keyof typeof icons];
+  const viewBox = { x: 0, y: 0, width: 24, height: 24 };
+  const paths = shapes.map(([tag, props]): DesignSvgPath => ({
+    data: svgShapePath(tag, (attr) => props[attr] === undefined ? undefined : String(props[attr]), viewBox),
+    lineCap: 'round', fillFromStroke: props.fill === 'currentColor' || undefined,
+  }));
+  return { kind: 'svg', icon: name, viewBox, paths };
 }

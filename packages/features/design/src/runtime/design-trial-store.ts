@@ -10,8 +10,10 @@ import type { DesignTrial } from './design-trial.js';
 const lifetime = 24 * 60 * 60 * 1000;
 type Scope = { selection: string[]; targets: string[] };
 
-function ownerKey({ threadId, documentId, ref }: DesignTaskStart) {
-  return createHash('sha256').update(JSON.stringify([threadId, documentId, designFileKey(ref)])).digest('hex');
+function ownerKey({ threadId, documentId, ref, pageId }: DesignTaskStart) {
+  const owner = [threadId, documentId, designFileKey(ref)];
+  if (pageId) owner.push(pageId);
+  return createHash('sha256').update(JSON.stringify(owner)).digest('hex');
 }
 
 function scopeKey({ selection, targets }: Scope) {

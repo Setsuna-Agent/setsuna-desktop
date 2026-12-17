@@ -1,14 +1,14 @@
 import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import { parseDesignId } from './design-resource-id.js';
-import { isDesignSavedRevision, type DesignPackageDestination } from './design-package.js';
+import { isDesignSavedRevision, type DesignPackageDestination, type DesignPackageImportResult } from './design-package.js';
 import type { DesignExportFileAction, DesignExportInput, DesignPreparedExport } from './design-export.js';
 import { createDesignPreviewLayerParser, type DesignPreviewLayer } from './design-preview-layers.js';
 import {
   designPreviewVariantCount, maxDesignPreviewFrames, parseDesignPreviewBoardModes, parseDesignPreviewVariables,
   type DesignPreviewBoardModes, type DesignPreviewVariables,
 } from './design-preview-variables.js';
-import { parseDesignDocumentRef, renderDesignScript, type DesignDocumentRef } from './operations.js';
+import { designFileKey, parseDesignDocumentRef, renderDesignScript, type DesignDocumentRef } from './operations.js';
 import type { DesignDocument } from './document.js';
 
 export type DesignPreviewScript = Readonly<{ document: DesignDocument; sourceRevision: string }>;
@@ -54,12 +54,12 @@ export type DesignPreviewBoard = DesignPreviewFrame & Readonly<{ name: string; m
 export type DesignPreviewAnnotation = Pick<DesignPreviewFrame, 'width' | 'height'> & Readonly<{ bounds: DesignPreviewLayer['bounds'] }>;
 export type DesignPreviewIndex = Readonly<{ boards: readonly DesignPreviewBoard[]; start: number; variables?: DesignPreviewVariables;
   annotations?: readonly DesignPreviewAnnotation[] }>;
-export type BeginDesignPreview = DesignPreviewIndex & Readonly<{ ref: DesignDocumentRef; documentId: string; revision: string; access: DesignPreviewAccess }>;
+export type BeginDesignPreview = DesignPreviewIndex & Readonly<{ ref: DesignDocumentRef; documentId: string; pageId?: string; revision: string; access: DesignPreviewAccess }>;
 export type DesignPublishedPreview = Readonly<{ id: string; designKey: string; documentId: string; revision: string;
   urls: readonly string[]; access: DesignPreviewAccess['kind'] }>;
 
 export type DesignPublicationBridge = Readonly<{
-  importPackage?(file: File, destination: DesignPackageDestination): Promise<DesignDocumentRef>;
+  importPackage?(file: File, destination: DesignPackageDestination): Promise<DesignPackageImportResult>;
   prepareExport(requestId: string, input: DesignExportInput): Promise<DesignPreparedExport | null>;
   useExportFile(requestId: string, action: DesignExportFileAction): Promise<string | null>;
   closeExport(requestId: string): Promise<void>;
@@ -74,6 +74,12 @@ export type DesignPublicationBridge = Readonly<{
 }>;
 
 export type DesignPublicationPreloadContribution = Readonly<{ designPublication?: DesignPublicationBridge }>;
+
+// Pages share the saved file revision but publish different sets of boards.
+export function designPreviewKey(ref: DesignDocumentRef, pageId?: string) {
+  const key = designFileKey(ref);
+  return pageId ? JSON.stringify([key, pageId]) : key;
+}
 
 export function validDesignPreviewSize(width: unknown, height: unknown): boolean {
   return typeof width === 'number' && typeof height === 'number' && Number.isSafeInteger(width) && Number.isSafeInteger(height)
@@ -106,6 +112,7 @@ export function parseBeginDesignPreview(value: unknown): BeginDesignPreview {
   }
   const access = parseDesignPreviewAccess(input.access);
   return { access, ref: parseDesignDocumentRef(input.ref), documentId: parseDesignId(input.documentId),
+    pageId: input.pageId === undefined ? undefined : parseDesignId(input.pageId),
     revision: input.revision, start: input.start, boards, variables, annotations };
 }
 

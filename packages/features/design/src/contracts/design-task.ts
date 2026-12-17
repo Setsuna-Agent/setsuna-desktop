@@ -6,6 +6,7 @@ import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import type { DesignConversationOwner, DesignConversation } from './design-conversations.js';
 import { designDocumentCodec, parseDesignEdit, type DesignEdit, type DesignDocument } from './document.js';
+import { parseDesignId } from './design-resource-id.js';
 import { readDesignDocument, type DesignDocumentRef } from './operations.js';
 
 export { designLayoutChecks } from './inspection/layout-checks.js';
@@ -26,7 +27,7 @@ export function stagesDesignTrial(args: Record<string, unknown>) {
   return args.dryRun === true && !args.retarget && (args.action === 'batch' || isBatchableDesignAction(args.action));
 }
 
-export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; selection: string[]; threadId: string };
+export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; pageId?: string; selection: string[]; threadId: string };
 export type DesignAgent = Readonly<{ threadId: string; turnId: string; name: string; colorIndex: number }>;
 type DesignTaskPlan = { revision: string; edits: DesignEdit[]; operationSizes?: number[]; ids?: string[] };
 export type DesignTrialReplay = Required<DesignTaskPlan> & { ids: string[] };
@@ -148,9 +149,9 @@ const route = '/v1/features/design/tasks';
 export const startDesignTask = defineFeatureOperation({
   id: 'design.task.start', method: 'POST', path: route, errors: {}, idempotency: 'non-idempotent',
   input: defineRuntimeCodec<DesignTaskStart>((input) => {
-    const { ref, threadId, sessionId, canvasRequestId, clientId, documentId, selection } = designTaskRecord(input);
+    const { ref, threadId, sessionId, canvasRequestId, clientId, documentId, pageId, selection } = designTaskRecord(input);
     return { sessionId: token(sessionId), canvasRequestId: canvasRequestId === undefined ? undefined : token(canvasRequestId), clientId: clientId === undefined ? undefined : string(clientId, 256), ref: readDesignDocument.input.parse(ref), documentId: string(documentId, 256),
-      selection: readDesignSelection(selection), threadId: string(threadId, 256) };
+      pageId: pageId === undefined ? undefined : parseDesignId(pageId), selection: readDesignSelection(selection), threadId: string(threadId, 256) };
   }), output: step,
 });
 export const replyDesignTask = defineFeatureOperation({

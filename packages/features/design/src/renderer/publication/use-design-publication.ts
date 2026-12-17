@@ -16,6 +16,7 @@ export type DesignPublicationSource = Readonly<{
   client: DesignClient;
   documentRef: DesignDocumentRef;
   document: DesignDocument;
+  pageId?: string;
   savedRevision: string | undefined;
   layout: Yoga;
   annotationScheme: DesignAnnotationScheme;
@@ -78,7 +79,8 @@ export function useDesignPublication(source: DesignPublicationSource, bridge: De
     if (snapshot.revision === publishedRevision && !hasIndependentPreviewInputs(snapshot.document)) return;
     const { publishDesignPreview } = await import('./publish-design-preview.js');
     signal.throwIfAborted();
-    return publishDesignPreview(source.client, bridge, source.documentRef, snapshot, source.layout, access, signal, t, source.annotationScheme);
+    return publishDesignPreview(source.client, bridge, source.documentRef, { ...snapshot, pageId: source.pageId },
+      source.layout, access, signal, t, source.annotationScheme);
   });
 
   return { job, exportPackage, publish, cancel(kind: JobKind) {

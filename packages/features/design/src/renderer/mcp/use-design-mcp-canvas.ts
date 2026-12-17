@@ -31,7 +31,7 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
   useLayoutEffect(() => {
     setFocus(undefined);
     if (!visible || !bridge) return;
-    // Retain only snapshots observed through this canvas. Unmounting or changing drafts drops its history.
+    // Baselines and in-flight reads belong to one visible page.
     const baselines = new Map<string, DesignDocument>();
     const reads = new Map<string, AbortController>();
     const highlights = new Map<string, Highlight>();
@@ -95,7 +95,7 @@ export function useDesignMcpCanvas(visible: boolean, view: Omit<DesignMcpCanvasV
       for (const entry of highlights.values()) window.clearTimeout(entry.timer);
       highlights.clear();
     };
-  }, [activate, bridge, canvasId, visible, view.document.documentId]);
+  }, [activate, bridge, canvasId, visible, view.document.documentId, view.pageId]);
 
   return { focus: visible ? focus : undefined, activate };
 }

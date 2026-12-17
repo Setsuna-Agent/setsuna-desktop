@@ -1,3 +1,6 @@
+import { rotatePoint } from '../contracts/vector-geometry.js';
+
+export { rotatePoint };
 export type Point = Readonly<{ x: number; y: number }>;
 export type Bounds = Point & Readonly<{ width: number; height: number }>;
 type DesignOrientation = Readonly<{ rotation?: number; flipX?: boolean; flipY?: boolean }>;
@@ -11,14 +14,6 @@ export function readDesignRect(value: unknown): Bounds {
     throw new Error('Expected finite rectangle coordinates and positive width and height.');
   }
   return { x, y, width, height };
-}
-
-export function rotatePoint(point: Point, degrees: number): Point {
-  if (!degrees) return point;
-  const radians = degrees * Math.PI / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return { x: point.x * cos - point.y * sin, y: point.x * sin + point.y * cos };
 }
 
 export function toWorld(transform: DesignTransform | undefined, point: Point): Point {

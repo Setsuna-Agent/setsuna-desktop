@@ -9,8 +9,14 @@ export type DesignSavedVersion = Readonly<{ ref: DesignDocumentRef; documentId: 
 export type PrepareDesignPackageInput = DesignSavedVersion & Readonly<{ ticket: string }>;
 export type DesignPackageDestination = Readonly<{ scope: DesignWorkspace; name: string; linkedProjectId?: string }>;
 export type ImportDesignPackageInput = Readonly<{ destination: DesignPackageDestination; ticket: string; format?: 'sketch' }>;
+export type DesignPackageImportResult = DesignDocumentRef & Readonly<{ pencilLayoutRevision?: string }>;
 export type DesignSketchImporter = (source: unknown, pages: readonly unknown[], documentId: string,
   readImage: (reference: unknown) => Promise<string | undefined>, signal: AbortSignal) => Promise<DesignDocument>;
+export type DesignPackageImporters = Readonly<{
+  sketch: DesignSketchImporter;
+  pencil(source: string, documentId: string, resolveAsset: (url: string, kind: 'image' | 'shader') => string | undefined,
+    signal: AbortSignal): Promise<{ document: DesignDocument; needsLayout: boolean }>;
+}>;
 
 export function isDesignSavedRevision(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
@@ -100,7 +106,13 @@ export const importDesignPackage = defineFeatureOperation({
     }
     return { destination: parseDesignPackageDestination(input.destination), ticket: input.ticket, format: input.format };
   }),
-  output: defineRuntimeCodec<DesignDocumentRef>(parseDesignDocumentRef),
+  output: defineRuntimeCodec<DesignPackageImportResult>((value) => {
+    const ref = parseDesignDocumentRef(value);
+    const { pencilLayoutRevision } = value as DesignPackageImportResult;
+    if (pencilLayoutRevision === undefined) return ref;
+    if (!isDesignSavedRevision(pencilLayoutRevision)) throw new Error('Invalid Pencil import revision.');
+    return { ...ref, pencilLayoutRevision };
+  }),
   errors: {
     DESIGN_PACKAGE_INVALID: { status: 422 },
     DESIGN_PACKAGE_INVALID_PATH: { status: 422 },

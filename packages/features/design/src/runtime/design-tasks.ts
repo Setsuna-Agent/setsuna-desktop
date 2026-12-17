@@ -368,7 +368,7 @@ export class DesignTasks implements DesignToolService {
     const restore = restoring ? await store?.read(session.start, bound, args.revision) : undefined;
     const prior = requestedTrial(restore ?? bound.trial, name, args);
     if (name === 'design_diff') {
-      const diff = await this.documents.diff(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize);
+      const diff = await this.documents.diff(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize, session.start.pageId);
       return { content: JSON.stringify(diff), containsExternalContext: true as const };
     }
     if (name === 'design_edit') validateEditArguments(args);
@@ -399,7 +399,7 @@ export class DesignTasks implements DesignToolService {
         throw new Error('To compare audits, supply mode:"audit", changesOnly:true and baseRevision.');
       }
       // The historical snapshot stays inside the editor bridge. Pin the current revision across the read and rendering.
-      const pair = await this.documents.revisionPair(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize);
+      const pair = await this.documents.revisionPair(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize, session.start.pageId);
       baseline = pair.base.document;
       requestArgs = { ...args, revision: pair.current.revision };
     }
@@ -462,7 +462,7 @@ export class DesignTasks implements DesignToolService {
       if (edits.length || dryRun || prior || args.where !== undefined || args.includeDiff === true) {
         let base: DesignSnapshot['document'] | undefined;
         const allowed = new Set(roots);
-        session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits }, signal, {
+        session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits, pageId: session.start.pageId }, signal, {
           dryRun, operationSizes,
           async authorize(document, file) {
             await session.canvas?.authorize(document.documentId, file);

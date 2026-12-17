@@ -1,20 +1,26 @@
-import { splitDesignColor } from '../../../contracts/design-color.js';
-import type { DesignDocument, DesignFrame, DesignNode, DesignRectangle } from '../../../contracts/document.js';
+import type { DesignDocument, DesignFrame, DesignNode } from '../../../contracts/document.js';
+import type { DesignDocumentRef } from '../../../contracts/operations.js';
+import { penOverlayFrames, type PenOverlay } from '../../../contracts/pencil/overlays.js';
 import { loadDesignLayoutEngine } from '../../canvas/design-layout-engine.js';
-import type { DesignFontClient } from '../../client.js';
+import type { DesignClient, DesignFontClient } from '../../client.js';
 import { participatesInDesignFlow, resolveDesignScene, type DesignScene } from '../../design-layout.js';
 import { measureDesignText } from '../../design-text.js';
 import { designExportFontRequests } from '../../export/design-export-scene.js';
 import { createDesignPreviewFontLoader } from '../../text/design-font-loader.js';
 
-type PenOverlay = Readonly<{ backdropId: string; backdrop: DesignRectangle; panelId: string; panel: DesignFrame }>;
+// ZIPs are installed by the runtime, but text measurement needs the renderer's fonts.
+// Only adjust the freshly installed revision, never a draft edited while the import was finishing.
+export async function fitImportedPenOverlays(client: Pick<DesignClient, 'read' | 'commit' | 'fonts'>, ref: DesignDocumentRef, expectedRevision: string) {
+  const { document, revision } = await client.read(ref);
+  if (revision !== expectedRevision) return;
+  const nodes = await fitPenOverlays(document, client.fonts);
+  const edits = Object.entries(nodes).flatMap(([nodeId, node]) =>
+    node === document.nodes[nodeId] ? [] : [{ kind: 'update' as const, nodeId, node }]);
+  if (edits.length) await client.commit({ ref, expectedRevision, edits, initializePencilLayout: true });
+}
 
 export async function fitPenOverlays(document: DesignDocument, fontClient?: Pick<DesignFontClient, 'list' | 'read'>): Promise<DesignDocument['nodes']> {
-  const frames = Object.entries(document.nodes).flatMap(([id, node]) => {
-    if (node.kind !== 'frame' || !node.clip || node.hidden || node.heightMode !== 'hug') return [];
-    const overlays = penOverlays(node, document.nodes);
-    return overlays.length ? [{ id, frame: node, overlays }] : [];
-  });
+  const frames = penOverlayFrames(document);
   if (!frames.length) return document.nodes;
 
   const fonts = fontClient && createDesignPreviewFontLoader(fontClient);
@@ -30,30 +36,6 @@ export async function fitPenOverlays(document: DesignDocument, fontClient?: Pick
     request.abort();
     fonts?.dispose();
   }
-}
-
-function penOverlays(frame: DesignFrame, nodes: DesignDocument['nodes']): PenOverlay[] {
-  return frame.childIds.flatMap((backdropId, index) => {
-    const backdrop = nodes[backdropId];
-    const panelId = frame.childIds[index + 1];
-    const panel = nodes[panelId];
-    if (!isPenBackdrop(backdrop) || panel?.kind !== 'frame' || !isUntransformedOverlay(panel)
-      || panel.y < 0 || panel.y >= backdrop.y + backdrop.height) return [];
-    return [{ backdropId, backdrop, panelId, panel }];
-  });
-}
-
-function isUntransformedOverlay(node: DesignNode): boolean {
-  return Boolean(node.absolute && !node.hidden && !node.rotation && !node.flipX && !node.flipY);
-}
-
-function isPenBackdrop(node: DesignNode): node is DesignRectangle {
-  if (node.kind !== 'rectangle' || !isUntransformedOverlay(node) || node.x !== 0 || node.y > 0
-    || node.cornerRadius || node.cornerRadii?.some(Boolean) || node.fills?.length !== 1) return false;
-  const [fill] = node.fills;
-  if (fill.hidden || fill.gradient || fill.image || fill.shader) return false;
-  const opacity = splitDesignColor(fill.color).opacity * (fill.opacity ?? 1) * (node.opacity ?? 1);
-  return opacity > 0 && opacity < 1;
 }
 
 function fitFrameOverlays(id: string, frame: DesignFrame, overlays: readonly PenOverlay[], scene: DesignScene, nodes: Record<string, DesignNode>) {
