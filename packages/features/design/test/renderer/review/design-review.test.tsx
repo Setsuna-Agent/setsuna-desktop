@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Util } from 'konva/lib/Util.js';
 import { expect, it, vi } from 'vitest';
 import { designDocumentVersion } from '../../../src/contracts/document.js';
 import { parseDesignSelectionMentions } from '../../../src/contracts/design-selection-mention.js';
@@ -12,6 +13,9 @@ import { drawing, mountEditor } from '../support/mount-design-editor.js';
 async function start(documentId: string, grouped = false) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
+  const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(metrics as unknown as CanvasRenderingContext2D);
+  vi.spyOn(Util, 'isCanvasFarblingActive').mockReturnValue(false);
   let chat!: DesignChatBinding;
   let tasks!: DesignTasks;
   const frame = { kind: 'frame', width: 320, height: 520, x: 0, y: 0, childIds: [] } as const;
@@ -20,7 +24,9 @@ async function start(documentId: string, grouped = false) {
     alternatives: grouped ? [{ boardIds: ['a', 'b', 'c'], adoptedId: 'a' }] : undefined,
     nodes: { a: { ...frame, name: 'First' }, b: { ...frame, name: 'Second', x: 420 },
       ...(grouped && { c: { ...frame, name: 'Third', x: 840, childIds: ['nav'] },
-        nav: { ...frame, name: 'Navigation', height: 60 } }) } }, undefined, {
+        nav: { ...frame, name: 'Navigation', height: 60, childIds: ['home', 'profile'] },
+        home: { kind: 'text', name: 'Link', text: 'Home', x: 0, y: 0, width: 90, fontSize: 14 },
+        profile: { kind: 'text', name: 'Link', text: 'My account', x: 100, y: 0, width: 90, fontSize: 14 } }) } }, undefined, {
     renderChat: (binding) => { chat = binding; return null; },
     tasks: (service) => (tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service)),
   });
@@ -226,14 +232,75 @@ it('retargets refinement and variations within the group, preserving the draft a
     pickNavigation();
     fireEvent.click(button('review.refine'));
     fireEvent.click(screen.getByRole('radio', { name: 'First' }));
+    // After stepping through options, Escape dismisses the draft and keeps the current board as the next target.
+    fireEvent.click(button('review.next'));
+    fireEvent.keyDown(button('review.next'), { key: 'Escape' });
+    fireEvent.click(button('review.refine'));
     await act(async () => { fireEvent.click(button('review.variants')); });
     const requests = send.mock.calls.map(([input]) => input);
     expect(requests.map((input) => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids)))
-      .toEqual([['b'], ['nav'], ['a']]);
+      .toEqual([['b'], ['nav'], ['b']]);
     expect(requests[0]).toContain('Make it quieter');
     expect(requests[1]).toContain('Make it quieter');
     expect(requests[2]).not.toContain('Make it quieter');
     expect(editor.commit).not.toHaveBeenCalled();
+  } finally { disconnect(); await editor.tasks.dispose(); }
+});
+
+it('keeps a refinement attached while panning but never applies it to a new canvas pick', async () => {
+  const editor = await start('refinement-pick', true);
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  const point = { pointerId: 1, pointerType: 'mouse', clientX: 720, clientY: 140 };
+  function pick(id: string, clientX: number) {
+    drawing.hit = id;
+    fireEvent.pointerDown(editor.surface, { ...point, clientX, button: 0, buttons: 1 });
+    fireEvent.pointerUp(editor.surface, { ...point, clientX, button: 0 });
+  }
+  try {
+    pick('nav', 780);
+    fireEvent.click(button('review.refine'));
+    fireEvent.keyDown(editor.surface, { key: 'Escape' });
+    fireEvent.click(button('review.refine'));
+    const field = screen.getByRole('textbox', { name: 'feature.design.review.instruction' });
+    fireEvent.change(field, { target: { value: 'Collapse the navigation' } });
+    fireEvent.pointerDown(editor.surface, { ...point, button: 1, buttons: 4 });
+    fireEvent.pointerMove(editor.surface, { ...point, clientX: 640, buttons: 4 });
+    fireEvent.pointerUp(editor.surface, { ...point, clientX: 640, button: 1 });
+    await act(async () => { fireEvent.click(button('review.apply')); });
+    // The failed request leaves an editable draft. A direct pick is distinct from browsing options.
+    pick('b', 400);
+    fireEvent.click(button('review.refine'));
+    await act(async () => { fireEvent.click(button('review.variants')); });
+    const requests = send.mock.calls.map(([input]) => input);
+    expect(requests.map(input => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids)))
+      .toEqual([['nav'], ['b']]);
+    expect(requests[0]).toContain('Collapse the navigation');
+    expect(requests[1]).not.toContain('Collapse the navigation');
+  } finally { disconnect(); await editor.tasks.dispose(); }
+});
+
+it('keeps the chosen layer among identically named links across mix filters and removes only the unchecked group', async () => {
+  const editor = await start('filtered-mix', true);
+  const send = vi.fn(async (_input: string) => true);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  try {
+    act(() => editor.binding().reveal!({ documentId: 'filtered-mix', boards: ['a'], ids: ['a'], label: 'First' }));
+    fireEvent.click(button('review.mix'));
+    fireEvent.click(button('review.pickPart'));
+    const source = within(screen.getByRole('group', { name: 'Third' }));
+    const search = source.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: '  ACCOUNT ' } });
+    fireEvent.click(source.getByRole('button', { name: 'Link' }));
+    fireEvent.change(search, { target: { value: 'nav' } });
+    fireEvent.click(source.getByRole('button', { name: 'Navigation' }));
+    fireEvent.click(button('review.clearSearch'));
+    fireEvent.click(button('review.selectedOnly'));
+    fireEvent.click(source.getByRole('button', { name: 'Navigation' }));
+    fireEvent.click(button('review.backToMix'));
+    await act(async () => { fireEvent.click(button('review.createMix')); });
+    const targets = parseDesignSelectionMentions(send.mock.calls[0][0]).map(({ reference }) => reference.ids);
+    expect(targets).toEqual([['a'], ['profile']]);
   } finally { disconnect(); await editor.tasks.dispose(); }
 });
 

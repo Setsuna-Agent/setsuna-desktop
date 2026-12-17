@@ -1,8 +1,9 @@
 import { Blend, Droplet, ImageIcon, ImagePlus, Square, Waves } from 'lucide-react';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { ColorPickerControls, ColorPickerSwatch, IconButton, Popover, SegmentedControl, SelectField, TextField, useToast, type PickerColor } from '@setsuna-desktop/renderer-ui';
 import { designBlendModes, designFillImageFits, parseAssetPath, type DesignBlendMode, type DesignFillImage, type DesignPaint } from '../../contracts/index.js';
+import type { DesignPopoverAnchor } from '../canvas/design-panel-position.js';
 import { splitDesignColor } from '../../contracts/design-color.js';
 import { useProjectImagePreview } from '../DesignImageGallery.js';
 import { DesignImagePicker, type DesignImageAssets } from '../DesignImagePicker.js';
@@ -26,10 +27,10 @@ const modes = [
 ] as const;
 
 export function DesignPaintPicker<T extends DesignPaint>({ paint, display, color, opacity, label, disabled, assets: imagePicker, allowShader,
-  placement, gradientControls, onColorPreview, onColorCommit, onPreview, onSave, translate: t }: Readonly<{
+  anchor = designInspectorPopoverPosition, gradientControls, onColorPreview, onColorCommit, onPreview, onSave, translate: t }: Readonly<{
   paint: T; display: T; color: string; opacity: number; label: string; disabled: boolean; assets?: DesignPaintAssets;
   allowShader?: boolean;
-  placement?: ComponentProps<typeof Popover>['placement'];
+  anchor?: DesignPopoverAnchor;
   gradientControls?: GradientControls;
   onColorPreview(paint: PickerColor | undefined): void;
   onColorCommit(paint: PickerColor): Promise<boolean>;
@@ -96,7 +97,7 @@ export function DesignPaintPicker<T extends DesignPaint>({ paint, display, color
   const swatch = display.gradient ? designCssFill({ ...display, opacity: 1 })
     : imageSrc ? `center / cover url(${JSON.stringify(imageSrc)})` : display.image ? 'transparent' : solid.color;
   const swatchOpacity = (display.opacity ?? 1) * (display.gradient || display.image ? 1 : solid.opacity);
-  return <Popover {...(placement ? { placement } : designInspectorPopoverPosition)} hideWhenDetached
+  return <Popover {...anchor} hideWhenDetached
       className={gallery ? 'design-tool-popover design-tool-popover--image' : 'sd-color-picker design-paint-picker'}
       contentLabel={gallery ? t(paint.image ? 'feature.design.replaceImage' : 'feature.design.choosePaintImage') : label}
       onInteractOutside={(event) => {

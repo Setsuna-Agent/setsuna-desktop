@@ -4,7 +4,7 @@ import { useRef, useState, type ReactElement, type ReactNode, type Ref, type Whe
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Dropdown, IconButton, type MenuItem } from '@setsuna-desktop/renderer-ui';
 import { DesignToolWindow } from './canvas/DesignToolWindow.js';
-import { designToolPopoverPosition } from './canvas/design-panel-position.js';
+import { designToolPlacements, useDesignToolbarMenu, type DesignToolPopoverPlacement } from './canvas/design-panel-position.js';
 import type { DesignToolbarPosition } from './context/design-canvas-settings.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
 import type { DesignTool } from './use-design-canvas-gestures.js';
@@ -82,12 +82,12 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
   position: DesignToolbarPosition;
 }>) {
   const controls = { tool, disabled, onChange, shortcuts, translate: t };
-  const anchor = designToolPopoverPosition(position);
+  const placement = designToolPlacements[position];
   const drawingLabel = t('feature.design.drawingMode');
-  return <div ref={toolbarRef} className="design-tools" role="toolbar" aria-orientation={position === 'side' ? 'vertical' : 'horizontal'} aria-label={t('feature.design.tools')}
+  return <div ref={toolbarRef} className="design-tools" data-design-toolbar role="toolbar" aria-orientation={position === 'side' ? 'vertical' : 'horizontal'} aria-label={t('feature.design.tools')}
     onWheel={position === 'side' ? undefined : scrollDesignToolbar}>
-    <ToolGroup {...controls} disabled={navigationDisabled} choices={navigationTools} anchor={anchor} label={t('feature.design.navigationTools')} />
-    <ToolGroup {...controls} choices={shapeTools} anchor={anchor} label={t('feature.design.shapeTools')}
+    <ToolGroup {...controls} disabled={navigationDisabled} choices={navigationTools} placement={placement} label={t('feature.design.navigationTools')} />
+    <ToolGroup {...controls} choices={shapeTools} placement={placement} label={t('feature.design.shapeTools')}
       panel={drawingMode ? undefined : { definition: imagePanel, state: toolPanels }} />
     <IconButton className="design-tools__drawing-toggle" size="small" label={drawingLabel} title={drawingLabel}
       aria-pressed={drawingMode} disabled={disabled} onClick={onToggleDrawing}>
@@ -98,28 +98,37 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
     {!drawingMode ? <ToolButton {...controls} item={pen} /> : null}
     <ToolButton {...controls} item={text} />
     {!drawingMode && <ToolButton {...controls} item={{ id: 'comment', icon: MessageCircle }} />}
-    {!drawingMode ? <ToolGroup {...controls} choices={annotationTools} anchor={anchor} label={t('feature.design.annotationTools')}
+    {!drawingMode ? <ToolGroup {...controls} choices={annotationTools} placement={placement} label={t('feature.design.annotationTools')}
       menuDisabled={navigationDisabled} action={{
         key: 'annotation-visibility', label: t('feature.design.annotation.show'), checked: annotations.visible,
         icon: <ToolMenuIcon icon={Eye} selected={annotations.visible} />,
         extra: false, onClick: annotations.toggle,
       }} /> : null}
-    {!drawingMode ? panels.map((panel) => <ToolPanelPopover key={panel.id} definition={panel} state={toolPanels} anchor={anchor} translate={t}>
+    {!drawingMode ? panels.map((panel) => <ToolPanelPopover key={panel.id} definition={panel} state={toolPanels} placement={placement} translate={t}>
       <IconButton size="small" label={t(panel.label)} disabled={panel.id === 'audit' ? navigationDisabled : disabled}><panel.icon size={17} strokeWidth={1.8} /></IconButton>
     </ToolPanelPopover>) : null}
-    {selectionActions ? <Dropdown placement={anchor.placement} disabled={disabled}
-      align={{ offset: [0, anchor.menuOffset] }} menu={{ items: [
-        selectionActions.ungroup || selectionActions.group ? {
-          key: 'group', label: t(selectionActions.ungroup ? 'feature.design.ungroup' : 'feature.design.groupSelection'),
-          icon: selectionActions.ungroup ? <Ungroup size={15} /> : <Group size={15} />,
-          onClick: selectionActions.ungroup ?? selectionActions.group, disabled,
-        } : null,
-        { key: 'duplicate', label: t('feature.design.duplicate'), icon: <Copy size={15} />, disabled, onClick: selectionActions.duplicate },
-        { key: 'delete', label: t('feature.design.delete'), icon: <Trash2 size={15} />, danger: true, disabled, onClick: selectionActions.delete },
-      ] }}>
-      <IconButton label={t('feature.design.layerActions')} size="small" disabled={disabled}><Ellipsis size={17} /></IconButton>
-    </Dropdown> : null}
+    {selectionActions && <SelectionMenu actions={selectionActions} placement={placement} disabled={disabled} translate={t} />}
   </div>;
+}
+
+function SelectionMenu({ actions, placement, disabled, translate: t }: Readonly<{
+  actions: DesignToolSelectionActions;
+  placement: DesignToolPopoverPlacement;
+  disabled: boolean;
+  translate: RendererTranslate;
+}>) {
+  const menu = useDesignToolbarMenu(placement);
+  return <Dropdown {...menu} disabled={disabled} menu={{ items: [
+    actions.ungroup || actions.group ? {
+      key: 'group', label: t(actions.ungroup ? 'feature.design.ungroup' : 'feature.design.groupSelection'),
+      icon: actions.ungroup ? <Ungroup size={15} /> : <Group size={15} />,
+      onClick: actions.ungroup ?? actions.group, disabled,
+    } : null,
+    { key: 'duplicate', label: t('feature.design.duplicate'), icon: <Copy size={15} />, disabled, onClick: actions.duplicate },
+    { key: 'delete', label: t('feature.design.delete'), icon: <Trash2 size={15} />, danger: true, disabled, onClick: actions.delete },
+  ] }}>
+    <IconButton label={t('feature.design.layerActions')} size="small" disabled={disabled}><Ellipsis size={17} /></IconButton>
+  </Dropdown>;
 }
 
 function ToolButton({ item: { id, icon: Icon }, tool, disabled, onChange, shortcuts, translate: t }: ToolControls & Readonly<{ item: ToolDefinition }>) {
@@ -130,17 +139,17 @@ function ToolButton({ item: { id, icon: Icon }, tool, disabled, onChange, shortc
   </IconButton>;
 }
 
-function ToolGroup({ choices, label, panel, action, menuDisabled, anchor, ...controls }: ToolControls & Readonly<{
+function ToolGroup({ choices, label, panel, action, menuDisabled, placement, ...controls }: ToolControls & Readonly<{
   choices: readonly [ToolDefinition, ...ToolDefinition[]];
   label: string;
   panel?: Readonly<{ definition: ToolPanelDefinition; state: DesignToolPanels }>;
   action?: MenuItem;
   menuDisabled?: boolean;
-  anchor: ReturnType<typeof designToolPopoverPosition>;
+  placement: DesignToolPopoverPlacement;
 }>) {
   const { tool, disabled, onChange, shortcuts, translate: t } = controls;
   const [last, setLast] = useState(choices[0]);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuPosition = useDesignToolbarMenu(placement);
   const picked = useRef(false);
   const active = choices.find(({ id }) => tool === id);
   if (active && active !== last) setLast(active);
@@ -148,10 +157,9 @@ function ToolGroup({ choices, label, panel, action, menuDisabled, anchor, ...con
   const panelOpen = Boolean(panel && panel.state.active === panel.definition.id);
   const menuUnavailable = menuDisabled ?? disabled;
 
-  const menu = <Dropdown open={menuOpen} disabled={menuUnavailable || panelOpen} placement={anchor.placement}
-    align={{ offset: [0, anchor.menuOffset] }} rootClassName="sd-menu-surface--neutral"
+  const menu = <Dropdown {...menuPosition} disabled={menuUnavailable || panelOpen} rootClassName="sd-menu-surface--neutral"
     onOpenChange={(open) => {
-      setMenuOpen(open);
+      menuPosition.onOpenChange(open);
       if (open) picked.current = false;
     }}
     onCloseAutoFocus={(event) => { if (picked.current) event.preventDefault(); }}
@@ -172,12 +180,12 @@ function ToolGroup({ choices, label, panel, action, menuDisabled, anchor, ...con
       action ?? null,
     ] }}>
     <IconButton className="design-tools__menu-trigger" size="small" label={label} disabled={menuUnavailable}
-      aria-expanded={menuOpen || panelOpen} aria-haspopup={panelOpen ? 'dialog' : 'menu'}><ChevronDown size={12} /></IconButton>
+      aria-expanded={menuPosition.open || panelOpen} aria-haspopup={panelOpen ? 'dialog' : 'menu'}><ChevronDown size={12} /></IconButton>
   </Dropdown>;
 
   return <div className="design-tools__split">
     <ToolButton {...controls} item={primary} />
-    {panel ? <ToolPanelPopover {...panel} fromMenu anchor={anchor} translate={t}>{menu}</ToolPanelPopover> : menu}
+    {panel ? <ToolPanelPopover {...panel} fromMenu placement={placement} translate={t}>{menu}</ToolPanelPopover> : menu}
   </div>;
 }
 
@@ -196,16 +204,16 @@ function ToolMenuShortcut({ shortcut }: Readonly<{ shortcut?: string }>) {
   return shortcut ? <span className="sd-menu__extra design-tools__menu-shortcut" aria-hidden="true">{shortcut}</span> : null;
 }
 
-function ToolPanelPopover({ definition: { id, label }, state, fromMenu, anchor, translate: t, children }: Readonly<{
+function ToolPanelPopover({ definition: { id, label }, state, fromMenu, placement, translate: t, children }: Readonly<{
   definition: ToolPanelDefinition;
   state: DesignToolPanels;
   fromMenu?: boolean;
-  anchor: ReturnType<typeof designToolPopoverPosition>;
+  placement: DesignToolPopoverPlacement;
   translate: RendererTranslate;
   children: ReactElement;
 }>) {
   const open = state.active === id;
-  return <DesignToolWindow placement={anchor.placement} kind={id} open={open} translate={t}
+  return <DesignToolWindow placement={placement} kind={id} open={open} translate={t}
     onOpenChange={(next) => {
       // The shared trigger opens the menu first. Only selecting its item opens the panel.
       if (!next || !fromMenu) state.onOpenChange(id, next);

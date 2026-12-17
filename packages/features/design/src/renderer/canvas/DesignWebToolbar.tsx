@@ -4,6 +4,7 @@ import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Dropdown, IconButton } from '@setsuna-desktop/renderer-ui';
 import type { Bounds } from '../design-geometry.js';
 import { DesignWebAddressField } from '../inspector/DesignContentSourceFields.js';
+import { useDesignToolbarMenu } from './design-panel-position.js';
 import type { DesignWebSession } from './use-design-web-previews.js';
 import './design-web-toolbar.css';
 
@@ -30,6 +31,7 @@ export function DesignWebToolbar({ actions, anchor, address, deviceId, raised, d
   onMove?(event: PointerEvent<HTMLButtonElement>): void;
   translate: RendererTranslate;
 }>) {
+  const deviceMenu = useDesignToolbarMenu('bottomRight');
   const expanded = actions.mode === 'expanded';
   const devices = actions.devices.map(({ id, label }) => ({ key: id, label }));
   const selected = devices.some(({ key }) => key === deviceId) ? deviceId : '';
@@ -39,7 +41,7 @@ export function DesignWebToolbar({ actions, anchor, address, deviceId, raised, d
     '--design-web-toolbar-width': `${anchor.width}px`,
   } as CSSProperties;
   return <div className="design-web-toolbar" data-expanded={expanded || undefined} data-raised={raised || undefined}
-    style={placement} role="toolbar" aria-label={t('feature.design.webToolbar')}>
+    style={placement} data-design-toolbar role="toolbar" aria-label={t('feature.design.webToolbar')}>
     {expanded ? <IconButton size="small" label={t('feature.design.collapseWebPreview')} disabled={disabled} onClick={actions.expand}>
       <Minimize2 size={14} />
     </IconButton> : <IconButton size="small" className="design-web-toolbar__grip" label={t('feature.design.moveWebLayer')}
@@ -48,7 +50,7 @@ export function DesignWebToolbar({ actions, anchor, address, deviceId, raised, d
       onClick={onRefresh}><RefreshCw size={13} /></IconButton>
     <DesignWebAddressField value={address} placeholder={t('feature.design.webAddress')}
       readOnly={disabled} onSave={(url) => actions.save({ url })} translate={t} />
-    <Dropdown placement="bottomRight" disabled={disabled} menu={{
+    <Dropdown {...deviceMenu} disabled={disabled} menu={{
       items: devices,
       selectedKeys: [selected ?? ''],
       onClick: ({ key }) => { void actions.save({ deviceId: key || undefined }); },

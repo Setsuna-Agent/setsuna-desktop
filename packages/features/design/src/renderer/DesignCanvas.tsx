@@ -155,6 +155,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
 }, ref) {
   const surface = useRef<HTMLDivElement>(null);
   const workArea = useRef<HTMLDivElement>(null);
+  const dismissRefinement = useRef<(() => void) | null>(null);
   const stage = useRef<Konva.Stage>(null);
   const { bind: bindLayer, hitTest } = useDesignCanvasHitTest(stage);
   const webGuest = useRef<DesignWebPreviewHandle>(null);
@@ -372,6 +373,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     allowSnapshot: !shaders && !editingId && !preview && !dropPreview && !paint && !drawingPreviews && !web.live });
   useDesignCanvasWheel(surface, (event, pointer) => {
     if (editingId || controls.isActive() || pen.isPlacingAnchor() || pathEdit.isDragging() || freehand.isDrawing()) return;
+    setHoveredLayerId(undefined);
     noteWheel();
     setViewport((current) => {
       if (event.ctrlKey || event.metaKey) return zoomViewport(current, pointer, current.scale * Math.exp(-event.deltaY * 0.006));
@@ -380,11 +382,11 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     });
   });
   const webLayer = web.live && displayedDocument.nodes[web.live.id];
-  function browserBox(id: string) {
-    return moveBrowserBox(displayedScene[id], displayedScene, placements?.[id], hoverDrop?.id === id ? hoverDrop.center : undefined);
+  function overlayBox(id: string) {
+    return moveOverlayBox(displayedScene[id], displayedScene, placements?.[id], hoverDrop?.id === id ? hoverDrop.center : undefined);
   }
   const webRequest = web.request && web.live && webLayer?.kind === 'web' && webLayer.url
-    ? { ...web.request, node: { ...webLayer, url: webLayer.url }, box: browserBox(web.live.id) } : web.request;
+    ? { ...web.request, node: { ...webLayer, url: webLayer.url }, box: overlayBox(web.live.id) } : web.request;
   const webLayerIds = useMemo(() => webHost ? Object.keys(document.nodes).filter((id) => document.nodes[id].kind === 'web') : [],
     [document.nodes, webHost]);
   const expandedWebId = web.live?.mode === 'expanded' ? web.live.id : undefined;
@@ -393,7 +395,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const webToolbars = webToolbarIds.map((id) => {
     const node = document.nodes[id];
     if (node?.kind !== 'web' || !displayedScene[id]?.visible) return null;
-    const box = browserBox(id);
+    const box = overlayBox(id);
     const bounds = box.visibleBounds;
     if (!bounds || (!expandedWebId && size.width && size.height && !intersectBounds(screenRange, bounds))) return null;
     const actions = webControlsFor(id);
@@ -518,7 +520,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
 
   const showBoardActions = !libraryPreview && !blocked && isNavigationTool && !editingId
     && !pathEditingId && !croppingId && !layoutAdjustmentId && !webSession && !annotationSelection.id;
-  const { board, overview } = review.selection;
+  const { board, overview, target } = review.selection;
+  const refineBounds = showBoardActions && review.canSend && target && !trial && !gradientEdit && showSelectionOverlays
+    && !resize && placement?.rotation === undefined && !pathEdit.isDragging() ? overlayBox(target)?.visibleBounds : undefined;
 
   function pickBoard(id: string) {
     onSelect([id]);
@@ -558,7 +562,14 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     surface.current?.focus({ preventScroll: true });
   }
 
-  return <div className="design-editor__canvas" style={{
+  return <div className="design-editor__canvas" onKeyDown={(event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !dismissRefinement.current) return;
+    // Panning or stepping through options moves focus out of the composer. Keep Escape local to this canvas.
+    if (event.target !== surface.current && !(event.target instanceof Node && workArea.current?.contains(event.target))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissRefinement.current();
+  }} style={{
     // Match the viewport gap of portalled panels inside the zoomed canvas.
     '--design-panel-gap': `calc(${designPanelGap}px * var(--app-page-scale-inverse, 1))`,
     '--design-web-toolbar-height': `${designWebToolbarHeight}px`,
@@ -586,9 +597,6 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           canFit={canFit} canFitSelection={canFitSelection} onZoom={zoom} onFit={fit}
           onZoomTo={(level) => zoomAtCenter(() => level)} translate={t} />
       </div>
-      {showBoardActions && <DesignBoardActions context={reviewContext} projected={projected} loadImage={loadImage} translate={t}
-        onBrowse={browseBoard} onAdopt={(adopted) => void adoptBoard(adopted)}
-        onPick={(id) => { pickBoard(id); fitLayers([id]); surface.current?.focus({ preventScroll: true }); }} onOverview={showAlternatives} />}
       {!libraryPreview && ink && isDrawingInkTool(tool) ? <DesignDrawingControls tool={tool} ink={ink} disabled={drawingBlocked} position={settings.toolbarPosition}
         onChange={drawingMode.onChangeInk} translate={t} /> : null}
     </div>
@@ -613,6 +621,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         onContextMenu({ point, world: toCanvasWorld(viewport, screen), id: id && Object.hasOwn(document.nodes, id) ? id : null });
       }}
       onPointerDown={(event) => {
+        setHoveredLayerId(undefined);
         if (pen.isPlacingAnchor() || pathEdit.isDragging() || freehand.isDrawing()) return;
         if (!controls.space && !controls.isActive()) {
           if (ink && !drawingBlocked && event.button === 0 && (event.metaKey || event.ctrlKey)) {
@@ -635,9 +644,10 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           pen.onPointerMove(event);
           if ((pathEditingId || showEndpoints) && pathEdit.onPointerMove(event)) return;
         }
-        controls.onPointerMove(event);
+        const hovered = controls.onPointerMove(event);
+        setHoveredLayerId(croppingId || layoutAdjustmentId || outlinedPathId || gradientEdit ? undefined : hovered);
       }}
-      onPointerLeave={(event) => { pen.onPointerLeave(); event.currentTarget.style.cursor = ''; }}
+      onPointerLeave={(event) => { setHoveredLayerId(undefined); pen.onPointerLeave(); event.currentTarget.style.cursor = ''; }}
       onDragOver={layerDragEvents.onDragOver} onDragLeave={layerDragEvents.onDragLeave} onDrop={layerDragEvents.onDrop}
       onPaste={(event) => { if (controls.isActive() || pen.preview || pathEdit.isDragging() || freehand.isDrawing()) event.stopPropagation(); }}
       onBlur={(event) => {
@@ -728,11 +738,11 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
               ids={[dropFrameId]} scale={scale} handles={false} /> : null}
             {showSelectionOverlays ? <>
               {hoverOutlineId ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene}
-                ids={[hoverOutlineId]} placements={placements} scale={scale} handles={false} outlineOpacity={0.55} /> : null}
+                ids={[hoverOutlineId]} placements={placements} scale={scale} handles={false} hover /> : null}
               {focusedBoards ? onscreenFocus?.map(({ boardId, ids, agent }) => <DesignCanvasSelection key={JSON.stringify([agent?.threadId, boardId])}
                 projected={artwork} scene={artworkScene} ids={ids} scale={scale} handles={false} />)
                 : !trial && showSelection ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene} ids={visibleIds}
-                placements={placements} scale={scale} handles={tool === 'select' && !web.live && !controls.space && !controls.panning
+                placements={placements} scale={scale} dimensions={!refineBounds} handles={tool === 'select' && !web.live && !controls.space && !controls.panning
                   && !straightPathId && !blocked && !croppingId && !layoutAdjustmentId && !gradientEdit} /> : null}
             </> : null}
             {!trial && auditFocus && showSelectionOverlays && !preview && <DesignAuditRulers rulers={auditFocus.rulers} scale={scale} />}
@@ -780,14 +790,20 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
       networkAccess={web.exportCapture.networkAccess} request={web.exportCapture.request} viewport={viewport} size={size} expandedSize={expandedSize} host={webHost}
       reportFailure={false} onSnapshot={web.exportCapture.onSnapshot} onNavigate={onWebNavigate} translate={t} /> : null}
     {webToolbars}
-    <div className="design-canvas__work-area" ref={workArea} aria-hidden="true" />
+    <div className="design-canvas__work-area" ref={workArea}>
+      {showBoardActions && <DesignBoardActions context={reviewContext} projected={projected} loadImage={loadImage} translate={t}
+        viewport={viewport} size={size} bounds={refineBounds} workArea={workArea} dismissRefinement={dismissRefinement}
+        focusCanvas={() => surface.current?.focus({ preventScroll: true })}
+        onBrowse={browseBoard} onAdopt={(adopted) => void adoptBoard(adopted)} onHoverLayer={setHoveredLayerId}
+        onPick={(id) => { pickBoard(id); fitLayers([id]); surface.current?.focus({ preventScroll: true }); }} onOverview={showAlternatives} />}
+    </div>
     {editingId ? renderTextInput(viewport) : null}
     {!libraryPreview && tool === 'comment' && <DesignComments ref={comments} context={reviewContext} viewport={viewport}
       disabled={blocked} translate={t} onClose={() => changeTool('select')} />}
   </div>;
 });
 
-function moveBrowserBox(box: DesignLayerBox, scene: DesignScene, placement: LayerPlacement | undefined, floating: Point | undefined) {
+function moveOverlayBox(box: DesignLayerBox, scene: DesignScene, placement: LayerPlacement | undefined, floating: Point | undefined) {
   if (!placement && !floating) return box;
   const parent = box.parentId ? scene[box.parentId] : undefined;
   const center = toWorld(box, { x: box.width / 2, y: box.height / 2 });

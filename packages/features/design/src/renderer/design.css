@@ -730,8 +730,13 @@
 
 .design-canvas__work-area {
   position: absolute;
+  z-index: 3;
   inset-block: var(--design-work-top) var(--design-work-bottom);
   inset-inline: var(--design-left-inset) var(--design-right-inset);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--design-panel-gap);
   pointer-events: none;
 }
 
