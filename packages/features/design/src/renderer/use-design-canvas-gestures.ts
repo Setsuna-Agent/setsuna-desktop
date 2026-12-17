@@ -123,6 +123,10 @@ export function useDesignCanvasGestures({
     return box?.visible && (inspecting ? box.parentId === null : !box.locked);
   }
 
+  function selectableLayer(id: string | undefined) {
+    return id && Object.hasOwn(document.nodes, id) && canSelectLayer(scene[id]) ? id : undefined;
+  }
+
   function onPointerDown(event: ReactPointerEvent<HTMLElement>, handle?: Readonly<{ id: string; surface: HTMLDivElement }>) {
     if (interaction === 'disabled' || finishing.current || gesture.current || (event.button !== 0 && event.button !== 1)) return;
     const surface = handle?.surface ?? event.currentTarget;
@@ -138,7 +142,7 @@ export function useDesignCanvasGestures({
     const start: Start = { surface, events: new AbortController(), revision, screen, world, viewport, pick };
     const hit = handle || wantsPan ? null : hitTest(screen);
     const hitId = handle?.id ?? hit?.id;
-    const layerId = hitId && Object.hasOwn(document.nodes, hitId) && canSelectLayer(scene[hitId]) ? hitId : null;
+    const layerId = selectableLayer(hitId) ?? null;
     if (handle && (!canEdit || wantsPan || tool !== 'select' || layerId === null)) return;
     const selected = selectedBranches(selectedIds, scene);
     const primary = selected.length === 1 ? selected[0] : null;
@@ -339,7 +343,7 @@ export function useDesignCanvasGestures({
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (gesture.current) return;
-    const hit = tool === 'select' && !space && canEdit && selectedIds.length ? hitTest(pointer(event.currentTarget, event)) : null;
+    const hit = tool === 'select' && !space && canEdit ? hitTest(pointer(event.currentTarget, event)) : null;
     const index = hit?.anchor ?? -1;
     const anchor = designAnchors[index];
     const pose = selectedIds.length === 1 ? scene[selectedIds[0]] : undefined;
@@ -352,6 +356,7 @@ export function useDesignCanvasGestures({
     if (croppingId && hit?.image && hit.id === croppingId) {
       event.currentTarget.style.cursor = 'grab';
     } else event.currentTarget.style.cursor = anchor ? resizeCursor(toWorldVector(pose, anchor)) : hit?.rotate ? 'crosshair' : '';
+    return selectableLayer(hit?.id);
   }
 
   function moveGesture(active: Gesture, event: PointerEvent) {

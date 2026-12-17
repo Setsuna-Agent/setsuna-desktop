@@ -1,0 +1,167 @@
+.design-refine-space {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  container: design-refine / size;
+}
+
+.design-refine-anchor {
+  position: absolute;
+  width: max-content;
+  pointer-events: auto;
+}
+
+.design-refine-trigger.sd-button,
+.design-option-refine {
+  box-sizing: border-box;
+  max-width: 100cqw;
+  border: 1px solid color-mix(in srgb, var(--design-accent) 22%, var(--design-panel-border));
+  background: var(--app-surface-overlay);
+  box-shadow: var(--design-panel-shadow);
+  color: var(--app-text);
+  transform-origin: inherit;
+}
+
+.design-refine-trigger.sd-button {
+  min-height: 34px;
+  padding: 6px 14px 6px 12px;
+  gap: 6px;
+  border-radius: var(--app-radius-full);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.design-refine-trigger.sd-button:hover:not(:disabled) {
+  background: var(--design-accent-soft);
+  border-color: var(--design-accent);
+}
+
+.design-refine-trigger svg,
+.design-refine-heading > svg {
+  flex: none;
+  color: var(--design-ink);
+  fill: color-mix(in srgb, var(--design-accent) 32%, transparent);
+}
+
+.design-option-refine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 332px;
+  max-height: 100cqh;
+  padding: 8px 10px 10px;
+  border-radius: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+}
+
+.design-refine-heading,
+.design-refine-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.design-refine-heading {
+  padding-left: 5px;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+}
+
+.design-refine-heading .sd-icon-button {
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 50%;
+}
+
+.design-option-refine textarea {
+  field-sizing: content;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 126px;
+  resize: none;
+  padding: 0 5px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--app-text);
+  caret-color: var(--design-accent);
+  font: inherit;
+  font-size: var(--app-ui-font-size);
+  line-height: 21px;
+}
+
+.design-option-refine textarea::placeholder {
+  color: var(--app-text-muted);
+}
+
+.design-refine-actions .sd-button {
+  gap: 5px;
+  border-radius: var(--app-radius-full);
+}
+
+.design-refine-actions .sd-button--primary {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-left: auto;
+}
+
+.design-refine-actions .sd-button--primary:disabled {
+  background: var(--design-control);
+  color: var(--app-text-muted);
+  opacity: 1;
+}
+
+.design-option-refine .design-board-picker {
+  padding: 0;
+  border: 0;
+}
+
+.design-option-refine .design-board-picker-list {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.design-option-refine .design-board-picker-option {
+  flex: 0 0 68px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.design-option-refine .design-board-picker-tick {
+  inset: 3px 3px auto auto;
+  width: 15px;
+  height: 15px;
+}
+
+@container design-refine (width < 210px) {
+  .design-refine-actions .sd-button--ghost > span:not(.sd-button__icon) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .design-refine-trigger,
+  .design-option-refine {
+    animation: design-refine-enter 170ms cubic-bezier(0.2, 0.85, 0.3, 1);
+  }
+
+  .design-refine-trigger svg {
+    transition: rotate 180ms ease;
+  }
+
+  .design-refine-trigger:hover svg {
+    rotate: -12deg;
+  }
+}
+
+@keyframes design-refine-enter {
+  from { opacity: 0; scale: 0.94; }
+}
