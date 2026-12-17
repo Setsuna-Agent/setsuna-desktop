@@ -120,6 +120,44 @@ it('imports an exported draft and its dependencies under a fresh resource root, 
   } finally { await harness.close(); }
 });
 
+it('imports the pages and referenced assets of a Pencil ZIP and preserves them when repackaged', async () => {
+  const harness = await createRuntimeServerTestHarness();
+  const post = (route: string, body: unknown) => harness.runtimeFetch(route, { method: 'POST', body: JSON.stringify(body) });
+  try {
+    const { ticket, archive } = await stage(harness, designPackageImportStagingPrefix);
+    const shader = Buffer.from('void main() {}');
+    const photo = 'images/头像.png';
+    const pages = [
+      { type: 'page', name: '首页', children: [{ type: 'frame', ...box, fill: { type: 'shader', url: './effect.glsl' } }] },
+      { type: 'page', name: '归档', children: [{ type: 'rectangle', ...box,
+        fill: { type: 'image', url: './' + encodeURI(photo), mode: 'fit' } }] },
+    ];
+    await writeFile(archive, zipSync({
+      '稿件/demo.PEN': Buffer.from(JSON.stringify({ version: '2.26', children: pages })),
+      ['稿件/' + photo]: pixel, '稿件/effect.glsl': shader,
+      '稿件/unused.png': pixel, '__MACOSX/稿件/._demo.PEN': Buffer.from('metadata'),
+    }));
+    const ref: DesignDocumentRef = await post(importDesignPackage.path, {
+      ticket, destination: { scope: { storageId: 'local' }, name: 'Demo' },
+    });
+    const saved: DesignSnapshot = await harness.runtimeFetch(documents + '?' + new URLSearchParams({ storageId: ref.storageId!, path: ref.path }));
+    const { document } = saved;
+    const [first, second] = document.rootIds;
+    expect(document.pages).toMatchObject([{ name: '首页', rootIds: [first] }, { name: '归档', rootIds: [second] }]);
+    expect(document.nodes[first]).toMatchObject({ ...box, kind: 'frame', fills: [{ shader: { assetPath: 'effect.glsl' } }] });
+    expect(document.nodes[second]).toMatchObject({ ...box, kind: 'rectangle', fills: [{ image: { assetPath: photo, fit: 'contain' } }] });
+    expect((await readdir(saved.workspaceRoot!)).sort()).toEqual([ref.path, 'images', 'effect.glsl'].sort());
+    await expect(post('/v1/features/design/storage/images/read', { ref, path: photo })).resolves.toMatchObject({ base64: ONE_PIXEL_PNG_BASE64 });
+
+    const output = await stage(harness);
+    await post(prepareDesignPackage.path, { ref, documentId: document.documentId, expectedRevision: saved.revision, ticket: output.ticket });
+    const files = unzipSync(await readFile(output.archive));
+    expect(Buffer.from(files['content/' + photo])).toEqual(pixel);
+    expect(Buffer.from(files['content/effect.glsl'])).toEqual(shader);
+    expect(JSON.parse(Buffer.from(files['content/' + ref.path]).toString()).pages).toEqual(document.pages);
+  } finally { await harness.close(); }
+});
+
 it('installs a Sketch document with its images, separates pages, and opens the editable copy', async () => {
   const harness = await createRuntimeServerTestHarness();
   const post = (route: string, body: unknown) => harness.runtimeFetch(route, { method: 'POST', body: JSON.stringify(body) });
@@ -178,7 +216,12 @@ it('rejects invalid archives without exposing a partially imported draft', async
     const entry = 'content/screen.design.json';
     const damaged = Buffer.from(zipSync(files(entry, draft), { level: 0 }));
     damaged[damaged.indexOf(Buffer.from('"screen"')) + 1] = 'd'.charCodeAt(0);
+    const pen = Buffer.from(JSON.stringify({ version: '2.26', children: [
+      { type: 'rectangle', ...box, fill: { type: 'image', url: 'image.png' } },
+    ] }));
     for (const [zip, code] of [
+      [zipSync({ 'a.pen': pen, 'b.pen': pen, 'image.png': pixel }), 'DESIGN_PACKAGE_INVALID'],
+      [zipSync({ 'demo.pen': pen, 'image.png': Buffer.from('not an image') }), 'DESIGN_PACKAGE_INVALID'],
       [zipSync(files('content/../../../untouched.design.json', draft)), 'DESIGN_PACKAGE_INVALID_PATH'],
       [zipSync(files(entry, { ...draft, libraries: { missing: 'library.design.json' } })), 'DESIGN_PACKAGE_INVALID'],
       [damaged, 'DESIGN_PACKAGE_INVALID'],

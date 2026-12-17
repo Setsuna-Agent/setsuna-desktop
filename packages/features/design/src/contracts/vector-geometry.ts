@@ -42,6 +42,14 @@ export type DesignVectorGeometry = DesignPathGeometry
   | Readonly<{ kind: 'icon'; icon: DesignIconName }>
   | DesignSvgGeometry;
 
+export function rotatePoint(point: DesignVectorPoint, degrees: number): DesignVectorPoint {
+  if (!degrees) return point;
+  const radians = degrees * Math.PI / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return { x: point.x * cos - point.y * sin, y: point.x * sin + point.y * cos };
+}
+
 export function isStraightDesignPath({ anchors, closed, freehand }: DesignPathGeometry): boolean {
   if (closed || freehand || anchors.length !== 2) return false;
   const [start, end] = anchors;

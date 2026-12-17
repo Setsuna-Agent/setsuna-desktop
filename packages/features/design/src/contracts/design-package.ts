@@ -11,6 +11,11 @@ export type DesignPackageDestination = Readonly<{ scope: DesignWorkspace; name: 
 export type ImportDesignPackageInput = Readonly<{ destination: DesignPackageDestination; ticket: string; format?: 'sketch' }>;
 export type DesignSketchImporter = (source: unknown, pages: readonly unknown[], documentId: string,
   readImage: (reference: unknown) => Promise<string | undefined>, signal: AbortSignal) => Promise<DesignDocument>;
+export type DesignPackageImporters = Readonly<{
+  sketch: DesignSketchImporter;
+  pencil(source: string, documentId: string, resolveAsset: (url: string, kind: 'image' | 'shader') => string | undefined,
+    signal: AbortSignal): Promise<DesignDocument>;
+}>;
 
 export function isDesignSavedRevision(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);

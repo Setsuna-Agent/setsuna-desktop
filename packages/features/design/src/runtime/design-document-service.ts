@@ -35,8 +35,8 @@ export class DesignDocumentService {
   constructor(private readonly files: Pick<DesignWorkspaceFiles, 'create' | 'withDocument'>) {}
 
   create({ initialLayers, ...input }: CreateDesignDocumentInput, signal: AbortSignal) {
-    const { rootIds = [], nodes = {} } = initialLayers ?? {};
-    const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: randomUUID(), rootIds, nodes };
+    const { rootIds = [], nodes = {}, pages } = initialLayers ?? {};
+    const document: DesignDocument = { schemaVersion: designDocumentVersion, documentId: randomUUID(), rootIds, nodes, pages };
     return this.files.create(input, serializeDocument(document), signal);
   }
 
@@ -152,7 +152,7 @@ export class DesignDocumentService {
         signal.throwIfAborted();
         const edits = input.edits.slice(start, start + size);
         options.checkOperation?.(edited, edits, index);
-        if (edits.length) edited = applyDesignEdits(edited, edits);
+        if (edits.length) edited = applyDesignEdits(edited, edits, input.pageId);
         start += size;
       }
       if (start !== input.edits.length) throw new Error('Invalid design operation sizes.');

@@ -26,6 +26,7 @@ import { useDesignCanvasShaders } from './shaders/use-design-canvas-shaders.js';
 import { DesignCanvasSelection, designSelectionColor, DimensionTag, drawingPreview } from './DesignCanvasSelection.js';
 import { DesignTools, type DesignToolPanels, type DesignToolSelectionActions } from './DesignTools.js';
 import { DesignZoomControls } from './DesignZoomControls.js';
+import { DesignPageMenu, type DesignPageNavigation } from './document/DesignPageMenu.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
 import { DesignAgentFocusOverlays } from './canvas/DesignAgentFocusOverlay.js';
 import { DesignDrawingControls } from './canvas/DesignDrawingControls.js';
@@ -136,6 +137,7 @@ type DesignCanvasProps = Readonly<{
   libraryPreview?: boolean;
   toolbarRef?: Ref<HTMLDivElement>;
   toolbarActions: ReactNode;
+  pageNavigation?: DesignPageNavigation;
   beginPick?: BeginCanvasPick;
   annotationSelection: Readonly<{ id?: string; preview?: DesignAnnotationUpdate; onSelect(id: string | undefined): void }>;
   onSelect(ids: readonly string[]): void;
@@ -149,7 +151,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   document, projected, resources, scene, layoutEngine, revision, layerDrag, componentDrag, onLayerDrop, onComponentDrop,
   selectedIds, agentFocus, trial, externalFocus, scriptResults, review, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
   onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, audit, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
-  settings, shortcuts, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
+  settings, shortcuts, pageNavigation, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
 }, ref) {
   const surface = useRef<HTMLDivElement>(null);
   const workArea = useRef<HTMLDivElement>(null);
@@ -563,6 +565,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   } as CSSProperties}>
     <div className="design-canvas__controls-area">
       <div className="design-canvas__toolbars">
+        {pageNavigation && <DesignPageMenu navigation={pageNavigation} disabled={blocked} />}
         {!libraryPreview && <DesignTools toolbarRef={toolbarRef} tool={tool} disabled={blocked} navigationDisabled={navigationBlocked} onChange={changeTool}
           toolPanels={canvasPanels}
           position={settings.toolbarPosition} shortcuts={shortcuts} selectionActions={selectionActions}

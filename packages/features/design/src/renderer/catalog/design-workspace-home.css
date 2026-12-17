@@ -12,6 +12,31 @@
   background: var(--app-design-catalog-bg);
 }
 
+/* Anchor to the workspace so the drop area stays in view as the catalog scrolls. */
+.design-workspace-home__drop {
+  position: absolute;
+  z-index: 3;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 2px dashed var(--app-primary);
+  border-radius: var(--app-radius-lg);
+  background: color-mix(in srgb, var(--app-accent-subtle) 76%, transparent);
+}
+
+.design-workspace-home__drop > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: var(--app-radius-full);
+  background: var(--app-primary-fill);
+  color: var(--app-primary-text);
+  font-size: 14px;
+  font-weight: var(--app-font-weight-semibold, 600);
+}
+
 .design-workspace-home__content {
   box-sizing: border-box;
   display: grid;

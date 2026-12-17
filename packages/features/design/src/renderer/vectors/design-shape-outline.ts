@@ -3,7 +3,7 @@ import { Transform } from 'konva/lib/Util.js';
 import type { DesignNode, DesignSvgMatrix, DesignSvgPath } from '../../contracts/index.js';
 import { layerTransform, type Bounds, type DesignTransform } from '../design-geometry.js';
 import { layerCornerRadius } from '../design-paint.js';
-import { svgShapePath } from './design-svg-shapes.js';
+import { svgShapePath } from '../../contracts/geometry/design-svg-shapes.js';
 import { designVectorShape } from './design-vector.js';
 
 export function designTransformMatrix(pose: DesignTransform): DesignSvgMatrix {

@@ -5,6 +5,7 @@ import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation
 import { defineRuntimeDependencies, defineRuntimeFeature, runtimeRouteRegistrarCapability } from '@setsuna-desktop/feature-core/runtime';
 import {
   listProjectDesigns, getDesignCatalog, readDesignImage, searchDesignImages, setDesignProject, commitDesignEdits, createDesignDocument, deleteDesignDocument, designFeature, designProfileStorageCapability, designImageExtensions,
+  designDocumentCodec, designDocumentVersion,
   designScriptSandboxCapability, designWorkspaceFilesCapability, importDesignImage, importDesignScript,
   importDesignShader, listDesignDocumentEntries, listDesignDocuments, maxDesignScriptBytes, maxDesignShaderBytes, moveDesignDocument, navigateDesignHistory,
   parseDesignShaderSource, readDesignDocument, readDesignScriptParameters, readDesignShader, renderDesignScript, resolveDesignDocumentRoot,
@@ -119,10 +120,14 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, moveDesignDocument, (input, { signal }) => files.move(input, signal));
     routes.register(scope, prepareDesignPackage, (input, { signal }) => files.preparePackage(input, async (path) =>
       (await documents.read({ ...input.ref, path }, signal)).revision, signal));
-    routes.register(scope, importDesignPackage, async (input, { signal }) => {
-      const convertSketch = input.format === 'sketch' ? (await import('./sketch/index.js')).importSketchDocument : undefined;
-      return files.importPackage(input, signal, convertSketch);
-    });
+    routes.register(scope, importDesignPackage, (input, { signal }) => files.importPackage(input, signal, {
+      sketch: async (...args) => (await import('./sketch/index.js')).importSketchDocument(...args),
+      async pencil(source, documentId, resolveAsset, signal) {
+        const { parsePencilLayers } = await import('../contracts/pencil/document.js');
+        const layers = await parsePencilLayers(source, resolveAsset, signal);
+        return designDocumentCodec.parse({ schemaVersion: designDocumentVersion, documentId, ...layers });
+      },
+    }));
     routes.register(scope, deleteDesignDocument, async (ref, { signal }) => {
       await files.delete(ref, signal);
       return null;

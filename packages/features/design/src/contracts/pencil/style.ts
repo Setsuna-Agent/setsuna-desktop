@@ -1,10 +1,10 @@
 import {
   designBlendModes, designTextAlignments, maxDesignFills, maxDesignGradientStops, maxDesignStrokes,
-  type DesignGradient, type DesignLayout, type DesignPaint, type DesignQuad, type DesignShadow, type DesignStroke, type DesignTypography,
-} from '../../../contracts/document.js';
-import { designDefaultColor } from '../../../contracts/design-color.js';
-import { isDesignFontName, isDesignFontWeight } from '../../../contracts/design-fonts.js';
-import { rotatePoint } from '../../design-geometry.js';
+  type DesignFillImage, type DesignGradient, type DesignLayout, type DesignPaint, type DesignQuad, type DesignShadow, type DesignStroke, type DesignTypography,
+} from '../document.js';
+import { designDefaultColor } from '../design-color.js';
+import { isDesignFontName, isDesignFontWeight } from '../design-fonts.js';
+import { rotatePoint } from '../vector-geometry.js';
 import { penNumber, penObject, penOpacity, penPositive, penSpacing, type PenObject, type ReadPenValue } from './values.js';
 
 export function penLayout(node: PenObject, read: ReadPenValue): DesignLayout | undefined {
@@ -75,7 +75,10 @@ function penGradient(paint: PenObject, read: ReadPenValue): DesignGradient | und
   return { kind, stops, axis: start.x === end.x && start.y === end.y ? undefined : { start, end } };
 }
 
-function penPaints(value: unknown, read: ReadPenValue, limit: number): DesignPaint[] {
+export type PenAssetResolver = (url: string, kind: 'image' | 'shader') => string | undefined;
+
+function penPaints(value: unknown, read: ReadPenValue, kind: 'fill' | 'stroke', resolveAsset?: PenAssetResolver): DesignPaint[] {
+  const limit = kind === 'fill' ? maxDesignFills : maxDesignStrokes;
   return toList(value).slice(0, limit).flatMap((item) => {
     const entry = penObject(item);
     if (!entry) {
@@ -83,22 +86,30 @@ function penPaints(value: unknown, read: ReadPenValue, limit: number): DesignPai
       return color ? [{ color }] : [];
     }
     const gradient = entry.type === 'gradient' ? penGradient(entry, read) : undefined;
-    const color = entry.type === 'color' ? penColor(read(entry.color)) : gradient && designDefaultColor;
+    const url = read(entry.url);
+    const asset = typeof url === 'string' && (entry.type === 'image' || (kind === 'fill' && entry.type === 'shader'))
+      ? resolveAsset?.(url, entry.type) : undefined;
+    const mode = read(entry.mode);
+    const image: DesignFillImage | undefined = asset && entry.type === 'image'
+      ? { assetPath: asset, fit: mode === 'stretch' ? 'stretch' : mode === 'contain' || mode === 'fit' ? 'contain' : 'cover' }
+      : undefined;
+    const shader = asset && entry.type === 'shader' ? { assetPath: asset } : undefined;
+    const color = entry.type === 'color' ? penColor(read(entry.color)) : (gradient || asset) && designDefaultColor;
     if (!color) return [];
     const blendMode = typeof entry.blendMode === 'string' ? entry.blendMode.replace(/[A-Z]/gu, (letter) => '-' + letter.toLowerCase()) : undefined;
-    return [{ color, gradient, blendMode: designBlendModes.find((mode) => mode === blendMode),
+    return [{ color, gradient, image, shader, blendMode: designBlendModes.find((mode) => mode === blendMode),
       hidden: read(entry.enabled) === false || undefined, opacity: penOpacity(read(entry.opacity)) }];
   });
 }
 
-export function penFills(value: unknown, read: ReadPenValue) {
-  return value === undefined ? undefined : penPaints(value, read, maxDesignFills);
+export function penFills(value: unknown, read: ReadPenValue, resolveAsset?: PenAssetResolver) {
+  return value === undefined ? undefined : penPaints(value, read, 'fill', resolveAsset);
 }
 
-export function penStrokes(node: PenObject, read: ReadPenValue): DesignStroke[] | undefined {
+export function penStrokes(node: PenObject, read: ReadPenValue, resolveAsset?: PenAssetResolver): DesignStroke[] | undefined {
   if (node.stroke === undefined) return;
   const legacy = penObject(node.stroke);
-  const paints = penPaints(legacy?.fill ?? node.stroke, read, maxDesignStrokes);
+  const paints = penPaints(legacy?.fill ?? node.stroke, read, 'stroke', resolveAsset);
   const thickness = read(node.strokeWidth ?? legacy?.thickness);
   const sides = penObject(thickness);
   const width = sides ? Math.max(...['top', 'right', 'bottom', 'left'].map((side) => penSpacing(read(sides[side])))) : penNumber(thickness) ?? 1;

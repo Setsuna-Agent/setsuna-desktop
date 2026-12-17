@@ -17,6 +17,7 @@ import { readDesignResources, createDesignTaskExporter, importDesignResource, ty
 import { advanceDesignPrototype, designPrototypeBoardFor, designPrototypeBoards, designPrototypeHotspots, type PrototypeState } from '../prototype/design-prototype.js';
 
 export type DesignTaskView = DesignCommandContext & {
+  pageId?: string;
   editor?: DesignEditorTools;
   prepareFonts?: PrepareDesignFonts;
   setNetworkAccess?(allowed: boolean): void;
@@ -324,7 +325,8 @@ export async function runDesignSelectionTask(input: DesignSelectionTask) {
     await input.synchronize(signal);
     signal.throwIfAborted();
     if (input.view().document.documentId !== sourceId) throw new Error('Design document changed.');
-    let step = await client.start({ sessionId, canvasRequestId: input.canvasRequestId, clientId: input.clientId, ref: input.ref, documentId: sourceId, selection: [...input.selection], threadId: input.threadId }, signal);
+    let step = await client.start({ sessionId, canvasRequestId: input.canvasRequestId, clientId: input.clientId, ref: input.ref,
+      documentId: sourceId, pageId: input.view().pageId, selection: [...input.selection], threadId: input.threadId }, signal);
     while (step.kind !== 'done') {
       signal.throwIfAborted();
       if (step.kind === 'heartbeat') {

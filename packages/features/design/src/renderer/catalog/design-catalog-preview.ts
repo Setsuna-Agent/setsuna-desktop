@@ -1,4 +1,5 @@
 import { designLibraryFileLinks, findBundledDesignLibrary, type DesignDocumentRef } from '../../contracts/index.js';
+import { designPageDocument } from '../../contracts/document/pages.js';
 import { renderDesignThumbnail } from '../canvas/DesignThumbnail.js';
 import { loadDesignLayoutEngine } from '../canvas/design-layout-engine.js';
 import type { DesignClient } from '../client.js';
@@ -14,7 +15,8 @@ import { createDesignPreviewFontLoader } from '../text/design-font-loader.js';
 export async function renderDesignCatalogPreview(client: DesignClient, ref: DesignDocumentRef, signal: AbortSignal,
   previewFonts?: ReturnType<typeof createDesignPreviewFontLoader>,
 ) {
-  const { document: authored } = await client.read(ref, signal);
+  const { document: draft } = await client.read(ref, signal);
+  const authored = draft.pages?.length ? designPageDocument(draft, draft.pages[0]) : draft;
   if (!authored.rootIds.length) return;
   signal.throwIfAborted();
   let resourceSource: Promise<DesignDocumentRef> | undefined;

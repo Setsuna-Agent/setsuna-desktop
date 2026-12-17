@@ -516,6 +516,7 @@ importers:
       fflate: ^0.8.3
       fontkit: 2.0.4
       konva: ^10.0.0
+      lucide: 0.575.0
       lucide-react: ^0.468.0
       paper: 0.17.0
       react: ^18.3.1
@@ -534,6 +535,7 @@ importers:
       fflate: 0.8.3
       fontkit: 2.0.4
       konva: 10.9.1
+      lucide: 0.575.0
       lucide-react: 0.468.0_react@18.3.1
       paper: 0.17.0
       react: 18.3.1
@@ -9081,6 +9083,10 @@ packages:
     dependencies:
       react: 18.3.1
     dev: true
+
+  /lucide/0.575.0:
+    resolution: {integrity: sha512-+xwqZpvrqPioU8bSH49zH2xARfnKyZgIjdnfbex0CrURB3q4wNFhinYN1Z9Q3lE16Q/6N9iEXnStvyS3c70RKw==}
+    dev: false
 
   /lz-string/1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}

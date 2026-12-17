@@ -1,7 +1,7 @@
 import { Transform, Util } from 'konva/lib/Util.js';
 import { maxDesignGradientStops, type DesignFill, type DesignGradientStop } from '../../contracts/document.js';
 import type { Bounds } from '../design-geometry.js';
-import { svgLength, svgTransform, type SvgAttribute } from './design-svg-shapes.js';
+import { svgLength, svgTransform, type SvgAttribute } from '../../contracts/geometry/design-svg-shapes.js';
 
 export function svgAttributes(element: Element): SvgAttribute {
   const inline = new Map<string, string>();

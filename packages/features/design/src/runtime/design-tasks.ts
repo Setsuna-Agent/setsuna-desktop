@@ -462,7 +462,7 @@ export class DesignTasks implements DesignToolService {
       if (edits.length || dryRun || prior || args.where !== undefined || args.includeDiff === true) {
         let base: DesignSnapshot['document'] | undefined;
         const allowed = new Set(roots);
-        session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits }, signal, {
+        session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits, pageId: session.start.pageId }, signal, {
           dryRun, operationSizes,
           async authorize(document, file) {
             await session.canvas?.authorize(document.documentId, file);

@@ -99,14 +99,10 @@ const initialDrawingInks: Readonly<Record<DrawingInkTool, DrawingInk>> = {
   brush: { paint: drawingPaint, width: defaultDrawingWidths.brush, preset: 'tapered' },
 };
 
-function isTextEntry(target: EventTarget) {
-  return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
-}
-
 function isEditorEvent({ target, currentTarget }: SyntheticEvent<HTMLElement>) {
   // Keep keyboard and clipboard commands in the active panel, including fullscreen chat controls.
   return target instanceof Element && currentTarget.contains(target)
-    && !target.closest('.design-layers-chat, .design-panel-navigation, .design-editor__layers[data-fullscreen]');
+    && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .design-layers-chat, .design-panel-navigation, .design-editor__layers[data-fullscreen]');
 }
 
 export default function DesignEditor({ layoutEngine, ...props }: DesignDocumentSurfaceProps & { layoutEngine: Yoga }) {
@@ -131,7 +127,7 @@ export default function DesignEditor({ layoutEngine, ...props }: DesignDocumentS
   </DesignFontsContext.Provider>;
 }
 
-function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: documentBusy, synchronize, editFields, appendStroke, commit, navigate,
+function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNavigation, busy: documentBusy, synchronize, editFields, appendStroke, commit, navigate,
   currentRevision, projected, resources, scene, layoutEngine, loadImage, linkedProjectId, chatActivity, renderChat, onOpenLibrary, onOpenPresetLibrary, watchAssetDirectories, libraryPreview, colorScheme, visible = true }:
   DesignDocumentSurfaceProps & ReturnType<typeof useDesignDocument> & { snapshot: DesignEditorSnapshot; projected: DesignDocument;
     resources: DesignLibraryResources; scene: DesignScene; layoutEngine: Yoga; loadImage: LoadDesignImage },
@@ -503,7 +499,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   }
 
   function handlePaste(event: ClipboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || controlsDisabled || activeLayerMenu || !isEditorEvent(event) || isTextEntry(event.target)) return;
+    if (event.defaultPrevented || controlsDisabled || activeLayerMenu || !isEditorEvent(event)) return;
     const svg = clipboardDesignSvg(event.clipboardData);
     const image = svg ? undefined : clipboardDesignImage(event.clipboardData);
     if (!svg && !image) {
@@ -604,7 +600,6 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (!visible || canvasInteraction === 'disabled' || activeLayerMenu
       || event.defaultPrevented || event.nativeEvent.isComposing || !isEditorEvent(event)) return;
-    if (isTextEntry(event.target)) return;
     const command = shortcuts.match(event.nativeEvent);
     const toolShortcut = command?.kind === 'tool' && (drawingMode || !isFreehandTool(command.tool)) ? command.tool : undefined;
     const layerCommand = designClipboardShortcut(event.nativeEvent) ?? (command?.kind === 'layer' ? command.layer : undefined);
@@ -773,7 +768,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
-    view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
+    view={{ ...designView, pageId: snapshot.page?.id, showFocus, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
         translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
         deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
@@ -814,7 +809,11 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
         }}
         onDrop={(id, destination, base) => finishLayerDrop(id, dropDesignLayer(document, scene, id, destination, projected), base)}
         translate={t} />
-      <DesignCanvas ref={canvas} toolbarRef={toolbarRef} document={canvasSource} projected={canvasDocument} resources={resources} scene={canvasScene} layoutEngine={layoutEngine}
+      <DesignCanvas key={snapshot.page?.id} ref={canvas} toolbarRef={toolbarRef} document={canvasSource} projected={canvasDocument} resources={resources} scene={canvasScene} layoutEngine={layoutEngine}
+        pageNavigation={pageNavigation && { ...pageNavigation, select(id) {
+          selectLayers([]); setToolPanel(undefined); setFitRequest(null);
+          pageNavigation.select(id);
+        } }}
         revision={revision} layerDrag={layerDrag} onLayerDrop={finishLayerDrop} componentDrag={componentDrag} onComponentDrop={finishComponentDrop}
         selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
         automaticWebAccess={!trial && !libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}

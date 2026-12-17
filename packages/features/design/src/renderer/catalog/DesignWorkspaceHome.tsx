@@ -1,4 +1,4 @@
-import { FolderOpen, Frame, LayoutGrid, List } from 'lucide-react';
+import { FolderOpen, Frame, LayoutGrid, List, Upload } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
 import { workspaceFilePathKey, workspaceRootName, type WorkspaceProjectRoot } from '@setsuna-desktop/contracts';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
@@ -7,7 +7,8 @@ import type { DesignDocumentRef } from '../../contracts/index.js';
 import { DesignThumbnail } from '../canvas/DesignThumbnail.js';
 import type { DesignClient } from '../client.js';
 import { useDesignViewPreference } from '../context/use-design-view-preference.js';
-import { designImportSource, type DesignImportSource } from '../import/design-import.js';
+import type { DesignImportSource } from '../import/design-import.js';
+import { useDesignImportDrop } from '../import/use-design-import-drop.js';
 import { DesignCatalogEmpty } from './DesignCatalogEmpty.js';
 import { DesignProjectIcon } from './DesignProjectIcon.js';
 import type { DesignProject } from './DesignScopeFields.js';
@@ -46,6 +47,7 @@ export function DesignWorkspaceHome({
   translate: RendererTranslate;
 }>) {
   const [view, setView] = useDesignViewPreference('catalog');
+  const drop = useDesignImportDrop(visible, onImportDrop, t);
   const scroll = useRef<HTMLElement>(null);
   const entries = useMemo(() => files.map((file) => ({ ...file, thumbnailId: JSON.stringify([file.pathKey, file.revision ?? file.modifiedAt]) }))
     .sort((left, right) => (right.modifiedAt ?? '').localeCompare(left.modifiedAt ?? '') || left.ref.path.localeCompare(right.ref.path)), [files]);
@@ -82,24 +84,10 @@ export function DesignWorkspaceHome({
     </div>
   </header>;
 
-  return <main ref={scroll} className="design-workspace-home" data-view={view}
-    onDragOver={(event) => {
-      // The file names in a native drag become readable only on drop.
-      if (!visible || !event.dataTransfer.types.includes('Files')) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
-    }}
-    onDrop={(event) => {
-      if (!visible || !event.dataTransfer.types.includes('Files')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      for (const file of event.dataTransfer.files) {
-        const source = designImportSource(file);
-        if (!source) continue;
-        onImportDrop(source);
-        break;
-      }
-    }}>
+  return <main ref={scroll} className="design-workspace-home" data-view={view} {...drop.handlers}>
+    {drop.active && <div className="design-workspace-home__drop" role="status">
+      <span><Upload size={18} aria-hidden="true" />{t('feature.design.catalog.importDocument')}</span>
+    </div>}
     {headerInTopbar ? renderHeader?.(header) : null}
     <div className="design-workspace-home__content" data-empty={showEmptyState ? '' : undefined} data-topbar-header={headerInTopbar || undefined}>
       {headerInTopbar ? null : header}

@@ -1,5 +1,6 @@
+import { Path } from 'konva/lib/shapes/Path.js';
 import { Transform } from 'konva/lib/Util.js';
-import { designSvgNumberPattern, parseDesignSvgNumber, type DesignSvgMatrix, type DesignSvgViewBox } from '../../contracts/index.js';
+import { designSvgNumberPattern, parseDesignSvgNumber, type DesignSvgMatrix, type DesignSvgPath, type DesignSvgViewBox } from '../vector-geometry.js';
 
 const numberWithUnit = new RegExp('^(' + designSvgNumberPattern + ')(px|%|in|cm|mm|q|pt|pc)?$', 'iu');
 const pixelsPerUnit: Record<string, number> = { px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6, pt: 96 / 72, pc: 16 };
@@ -126,4 +127,14 @@ function ellipsePath(x: number, y: number, rx: number, ry: number) {
   if (rx <= 0 || ry <= 0) return '';
   const arc = 'A' + rx + ' ' + ry + ' 0 1 0 ';
   return 'M' + (x - rx) + ' ' + y + arc + (x + rx) + ' ' + y + arc + (x - rx) + ' ' + y + 'Z';
+}
+
+export function svgPathBounds(path: DesignSvgPath): DesignSvgViewBox {
+  const shape = new Path({ data: path.data });
+  try {
+    const bounds = shape.getSelfRect();
+    return path.transform ? new Transform([...path.transform])._getTransformedRect(bounds) : bounds;
+  } finally {
+    shape.destroy();
+  }
 }

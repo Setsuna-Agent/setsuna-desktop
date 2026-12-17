@@ -1,15 +1,16 @@
-import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, rmdir, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { workspaceFilePathKey, workspaceTemporaryDirectoryPrefix } from '@setsuna-desktop/contracts';
-import { designPackageContentPrefix, designPackageImportStagingPrefix, designPackageManifestFile, designPackageResourceRoot,
+import { designDocumentFileName, designImageFileExtensions, designPackageContentPrefix, designPackageImportStagingPrefix, designPackageManifestFile, designPackageResourceRoot,
   designPackageStagingFile, isDesignDocumentPath, isDesignLibraryPresetDocumentId, maxDesignPackageArchiveBytes,
-  maxDesignPackageManifestBytes, type DesignDocumentRef, type DesignPackageManifest, type DesignSketchImporter, type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
+  maxDesignPackageManifestBytes, type DesignDocumentRef, type DesignPackageManifest, type DesignPackageImporters, type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
 import { isNodeError } from '../../shared/node-errors.js';
 import { withFileStateUpdate } from '../store/file-state-coordinator.js';
 import { renameWithRetry } from '../store/json-file.js';
-import { invalidDesignPackage, withDesignPackageArchive } from './design-package-archive.js';
+import { invalidDesignPackage, withDesignPackageArchive, type DesignPackageArchive } from './design-package-archive.js';
 import { designPackageDependencies, designPackageFileLimits, designPackageTooLarge,
-  parseDesignPackageText, readDesignPackageImageType } from './design-package-dependencies.js';
+  parseDesignPackageText, readDesignPackageImageType, type DesignPackageDependency } from './design-package-dependencies.js';
 import type { designStorageDirectories } from './design-storage-directories.js';
 import type { DesignResourceOwnership } from './design-workspace-resource-root.js';
 import { resolveExistingWorkspaceEntry } from './workspace-entry-mutations.js';
@@ -17,7 +18,7 @@ import { resolveExistingWorkspaceEntry } from './workspace-entry-mutations.js';
 type ImportHost = Readonly<{
   storage: ReturnType<typeof designStorageDirectories>;
   ownership: DesignResourceOwnership;
-  convertSketch?: DesignSketchImporter;
+  importers?: DesignPackageImporters;
 }>;
 
 export async function installDesignPackage(dataDirectory: string, root: string, input: ImportDesignPackageInput, host: ImportHost,
@@ -29,21 +30,22 @@ export async function installDesignPackage(dataDirectory: string, root: string, 
   const staging = await importDirectory(await mkdtemp(path.join(root, workspaceTemporaryDirectoryPrefix)));
   try {
     const restored = input.format === 'sketch'
-      ? await (await import('./design-sketch-import.js')).unpackSketch(source.target, staging.path, input.destination.name, signal, host.convertSketch)
-      : await unpackPackage(source.target, staging.path, signal);
+      ? await (await import('./design-sketch-import.js')).unpackSketch(source.target, staging.path, input.destination.name, signal, host.importers?.sketch)
+      : await unpackPackage(source.target, staging.path, input.destination.name, signal, host.importers);
     return await withFileStateUpdate(root, () => commitPackage(root, staging, input.destination, restored, host, signal));
   } finally {
     await assertImportDirectory(staging).then(() => rm(staging.path, { recursive: true, force: true, maxRetries: 5 })).catch(() => undefined);
   }
 }
 
-async function unpackPackage(source: string, staging: string, signal: AbortSignal) {
+async function unpackPackage(source: string, staging: string, name: string, signal: AbortSignal, importers?: DesignPackageImporters) {
   return withDesignPackageArchive(source, signal, async (archive) => {
-    const manifestPath = path.join(staging, designPackageManifestFile);
-    await archive.extract(designPackageManifestFile, manifestPath, maxDesignPackageManifestBytes);
-    const manifest = JSON.parse(await readFile(manifestPath, { encoding: 'utf8', signal })) as Partial<DesignPackageManifest> | null;
-    // Only the content tree is moved into the project.
-    await unlink(manifestPath);
+    // A native manifest always wins. A damaged native package must not be reinterpreted as Pencil.
+    if (!archive.paths.has(designPackageManifestFile)) {
+      if (!importers) throw invalidDesignPackage();
+      return unpackPencil(archive, staging, name, signal, importers.pencil);
+    }
+    const manifest = JSON.parse(await archive.readText(designPackageManifestFile, maxDesignPackageManifestBytes)) as Partial<DesignPackageManifest> | null;
     const archiveEntry = manifest?.entry;
     if (manifest?.formatVersion !== 1 || manifest.resourceRoot !== designPackageResourceRoot || typeof archiveEntry !== 'string'
       || !archiveEntry.startsWith(designPackageContentPrefix) || !isDesignDocumentPath(archiveEntry)) throw invalidDesignPackage();
@@ -52,25 +54,60 @@ async function unpackPackage(source: string, staging: string, signal: AbortSigna
     const documents = new Map<string, string>();
     // Extract only the dependency graph, keeping the original bytes and paths intact.
     for (const dependency of dependencies.files.values()) {
-      const archivePath = designPackageContentPrefix + dependency.path;
-      const target = path.join(staging, dependency.path);
-      await mkdir(path.dirname(target), { recursive: true });
-      const size = await archive.extract(archivePath, target, designPackageFileLimits[dependency.kind]);
-      if (dependency.kind === 'image') {
-        const file = await open(target, 'r');
-        try { await readDesignPackageImageType(file, size); } finally { await file.close(); }
-      } else {
-        const document = parseDesignPackageText(dependency, await readFile(target, { signal }));
-        if (document) {
-          if (dependency.path === entry && isDesignLibraryPresetDocumentId(document.documentId)) throw invalidDesignPackage();
-          documents.set(dependency.path, document.documentId);
-          dependencies.collect(document);
-        }
+      const document = await extractDependency(archive, designPackageContentPrefix, dependency, staging, signal);
+      if (document) {
+        if (dependency.path === entry && isDesignLibraryPresetDocumentId(document.documentId)) throw invalidDesignPackage();
+        documents.set(dependency.path, document.documentId);
+        dependencies.collect(document);
       }
     }
-    if (archive.entryCount !== dependencies.files.size + 1) throw invalidDesignPackage('The design package contains unrelated files.');
+    if (archive.paths.size !== dependencies.files.size + 1) throw invalidDesignPackage('The design package contains unrelated files.');
     return { entry, documents };
   });
+}
+
+async function unpackPencil(archive: DesignPackageArchive, staging: string, name: string, signal: AbortSignal,
+  convert: DesignPackageImporters['pencil']) {
+  const candidates = [...archive.paths].filter((file) => /\.pen$/iu.test(file) && !file.startsWith('__MACOSX/') && !path.posix.basename(file).startsWith('._'));
+  if (candidates.length !== 1) throw invalidDesignPackage('Expected a ZIP with one .pen document.');
+  const [source] = candidates;
+  const prefix = source.slice(0, source.lastIndexOf('/') + 1);
+  const text = await archive.readText(source, designPackageFileLimits.document);
+  const id = randomUUID();
+  const document = await convert(text, id, (url, kind) => {
+    // Resolve relative URLs only against the validated archive index, never the local filesystem.
+    let relative: string;
+    try { relative = decodeURIComponent(url).replace(/^(?:\.\/)+/u, ''); } catch { return; }
+    if (!archive.paths.has(prefix + relative)) return;
+    const extension = path.posix.extname(relative).slice(1).toLowerCase();
+    if (kind === 'shader' ? extension === 'glsl' : designImageFileExtensions.some((ext) => ext === extension)) return relative;
+  }, signal).catch((error: unknown) => {
+    signal.throwIfAborted();
+    throw invalidDesignPackage(error instanceof Error ? error.message : undefined);
+  });
+  const content = JSON.stringify(document, null, 2) + '\n';
+  if (Buffer.byteLength(content) > designPackageFileLimits.document) throw designPackageTooLarge();
+  const entry = designDocumentFileName(name);
+  const dependencies = designPackageDependencies(entry, id);
+  dependencies.collect(document);
+  for (const asset of dependencies.files.values()) {
+    if (asset.kind === 'image' || asset.kind === 'shader') await extractDependency(archive, prefix, asset, staging, signal);
+  }
+  await writeFile(path.join(staging, entry), content, { flag: 'wx', mode: 0o600, signal });
+  return { entry, documents: new Map([[entry, id]]) };
+}
+
+async function extractDependency(archive: DesignPackageArchive, prefix: string, dependency: DesignPackageDependency,
+  staging: string, signal: AbortSignal) {
+  const target = path.join(staging, dependency.path);
+  await mkdir(path.dirname(target), { recursive: true });
+  const size = await archive.extract(prefix + dependency.path, target, designPackageFileLimits[dependency.kind]);
+  if (dependency.kind === 'image') {
+    const file = await open(target, 'r');
+    try { await readDesignPackageImageType(file, size); } finally { await file.close(); }
+    return;
+  }
+  return parseDesignPackageText(dependency, await readFile(target, { signal }));
 }
 
 async function commitPackage(root: string, staging: ImportDirectory, { name, linkedProjectId }: ImportDesignPackageInput['destination'],

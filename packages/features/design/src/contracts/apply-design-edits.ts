@@ -1,5 +1,6 @@
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { applyDesignAnnotationEdit, removeOrphanedDesignAnnotations } from './design-annotations.js';
+import { updateDesignPages } from './document/pages.js';
 import { isDesignSvgGroup } from './design-references.js';
 import { indexDesignParents, isDesignPrototypeBoard, isDesignSvgRoot, retainDesignAlternatives, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
 import { designStylesForModes, resolveDesignNodeStyles } from './design-styles.js';
@@ -9,7 +10,7 @@ import { rebaseDesignTextRuns } from './design-text-runs.js';
 import { defaultVariableCollectionId, designVariableCollectionKey, validateDesignVariableCollections, withoutDesignModes } from './design-variable-collections.js';
 import { bindDesignVariable, clearChanged, clearDesignChangedBindings, resolveDesignVariableTarget, withDesignVariableValue } from './design-variables.js';
 
-export function applyDesignEdits(document: DesignDocument, edits: readonly DesignEdit[]): DesignDocument {
+export function applyDesignEdits(document: DesignDocument, edits: readonly DesignEdit[], pageId?: string): DesignDocument {
   const nodes: Record<string, DesignNode> = Object.assign(Object.create(null), document.nodes);
   const parents = new Map(indexDesignParents(document));
   const replaced = new Set<string>();
@@ -238,18 +239,18 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
     if (maskId !== node.maskId || componentSet !== node.componentSet) nodes[id] = { ...node, maskId, componentSet };
   }
   if (prototypeStartId && !isBoard(prototypeStartId)) prototypeStartId = undefined;
-  const next = { ...document, rootIds, nodes, styles, libraries, variableCollections, prototypeStartId,
-    alternatives: retainDesignAlternatives(alternatives, isBoard),
-    annotations: removeOrphanedDesignAnnotations(annotations, hasFrame) };
+  annotations = removeOrphanedDesignAnnotations(annotations, hasFrame);
   try {
+    const next = { ...document, rootIds, nodes, styles, libraries, variableCollections, prototypeStartId, annotations,
+      alternatives: retainDesignAlternatives(alternatives, isBoard), pages: updateDesignPages(document, pageId, rootIds, annotations) };
     indexDesignParents(next);
     validateDesignComponents(next);
     validateNewDesignReferences(document, next);
     if (styles !== document.styles || variableCollections !== document.variableCollections) validateDesignVariableCollections(styles, variableCollections);
+    return next;
   } catch (error) {
     throw invalidEdit(error instanceof Error ? error.message : 'Invalid design layer hierarchy.');
   }
-  return next;
 }
 
 // The source describes the imported paths, independent of root placement and naming.

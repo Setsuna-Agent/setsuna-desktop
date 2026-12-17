@@ -4,21 +4,42 @@ import { addAbortSignal } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crc32 } from 'node:zlib';
 import { openPromise, type Entry, type ZipFile } from 'yauzl';
-import { designPackageContentPrefix, designPackageManifestFile, maxDesignPackageContentBytes,
+import { designPackageContentPrefix, designPackageManifestFile, isPortableDesignPackagePathPart, maxDesignPackageContentBytes,
   maxDesignPackageFiles, maxDesignPackageManifestBytes } from '@setsuna-desktop/feature-design/contracts';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { isNodeError } from '../../shared/node-errors.js';
 import { designPackageTooLarge, reserveDesignPackagePath, type DesignPackagePaths } from './design-package-dependencies.js';
 
-type DesignPackageArchive = Readonly<{
-  entryCount: number;
+export type DesignPackageArchive = Readonly<{
+  paths: ReadonlySet<string>;
+  readText(name: string, limit: number): Promise<string>;
   extract(name: string, target: string, limit: number): Promise<number>;
 }>;
 
 export function withDesignPackageArchive<T>(source: string, signal: AbortSignal, use: (archive: DesignPackageArchive) => Promise<T>) {
   return withDesignZipReader(source, signal, invalidDesignPackage, async (zip) => {
     const entries = await indexArchive(zip, signal);
-    return use({ entryCount: entries.size, extract: (name, target, limit) => extract(zip, entries, name, target, limit, signal) });
+    function contents(name: string, limit: number) {
+      const entry = entries.get(name);
+      if (!entry) throw invalidDesignPackage(`The design package is missing "${name}".`);
+      if (entry.uncompressedSize > limit) throw designPackageTooLarge();
+      const chunks = readDesignZipEntry(zip, entry, signal, () => invalidDesignPackage(`The design package entry "${name}" is damaged.`));
+      return { chunks, size: entry.uncompressedSize };
+    }
+    return use({
+      paths: new Set(entries.keys()),
+      async readText(name, limit) {
+        const { chunks, size } = contents(name, limit);
+        const buffers: Buffer[] = [];
+        for await (const chunk of chunks) buffers.push(chunk);
+        return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(buffers, size));
+      },
+      async extract(name, target, limit) {
+        const { chunks, size } = contents(name, limit);
+        await pipeline(chunks, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal });
+        return size;
+      },
+    });
   });
 }
 
@@ -44,28 +65,41 @@ export async function withDesignZipReader<T>(source: string, signal: AbortSignal
 
 async function indexArchive(zip: ZipFile, signal: AbortSignal) {
   if (zip.entryCount > maxDesignPackageFiles + 1) throw designPackageTooLarge();
-  const names: DesignPackagePaths = new Map();
   const entries = new Map<string, Entry>();
+  let hasDirectories = false;
   const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   let contentBytes = 0;
   let compressedBytes = 0;
   for await (const entry of designZipEntries(zip, signal)) {
     const name = utf8.decode(entry.fileNameRaw);
     const unixType = (entry.externalFileAttributes >>> 16) & 0o170000;
-    const dosDirectoryOrReparsePoint = entry.externalFileAttributes & 0x410;
-    if (entries.has(name) || !entry.canDecodeFileData() || dosDirectoryOrReparsePoint
+    const directory = name.endsWith('/') && !entry.uncompressedSize && (unixType === 0 || unixType === 0o040000);
+    if (directory && !(entry.externalFileAttributes & 0x400)) {
+      // Pencil exports can include directory markers. Only file dependencies are extracted.
+      if (!name.slice(0, -1).split('/').every(isPortableDesignPackagePathPart)) throw invalidDesignPackage();
+      hasDirectories = true;
+      continue;
+    }
+    if (entries.has(name) || !entry.canDecodeFileData() || (entry.externalFileAttributes & 0x410)
       || (unixType !== 0 && unixType !== 0o100000)) throw invalidDesignPackage();
     compressedBytes += entry.compressedSize;
     if (compressedBytes > zip.fileSize) throw invalidDesignPackage();
     if (name === designPackageManifestFile) {
       if (entry.uncompressedSize > maxDesignPackageManifestBytes) throw designPackageTooLarge();
     } else {
-      if (!name.startsWith(designPackageContentPrefix)) throw invalidDesignPackage();
-      reserveDesignPackagePath(name.slice(designPackageContentPrefix.length), names);
       contentBytes += entry.uncompressedSize;
       if (contentBytes > maxDesignPackageContentBytes) throw designPackageTooLarge();
     }
     entries.set(name, entry);
+  }
+  // The manifest may be the last entry. Native packages have a strict content/ layout.
+  const native = entries.has(designPackageManifestFile);
+  if (native && hasDirectories) throw invalidDesignPackage();
+  const names: DesignPackagePaths = new Map();
+  for (const name of entries.keys()) {
+    if (name === designPackageManifestFile) continue;
+    if (native && !name.startsWith(designPackageContentPrefix)) throw invalidDesignPackage();
+    reserveDesignPackagePath(native ? name.slice(designPackageContentPrefix.length) : name, names);
   }
   return entries;
 }
@@ -81,15 +115,6 @@ export async function* designZipEntries(zip: ZipFile, signal: AbortSignal) {
   }
 }
 
-async function extract(zip: ZipFile, entries: ReadonlyMap<string, Entry>, name: string, target: string, limit: number, signal: AbortSignal) {
-  const entry = entries.get(name);
-  if (!entry) throw invalidDesignPackage(`The design package is missing "${name}".`);
-  if (entry.uncompressedSize > limit) throw designPackageTooLarge();
-  const chunks = readDesignZipEntry(zip, entry, signal, () => invalidDesignPackage(`The design package entry "${name}" is damaged.`));
-  await pipeline(chunks, createWriteStream(target, { flags: 'wx', mode: 0o600 }), { signal });
-  return entry.uncompressedSize;
-}
-
 export async function* readDesignZipEntry(zip: ZipFile, entry: Entry, signal: AbortSignal, invalid: () => FeatureOperationFailure) {
   signal.throwIfAborted();
   const stream = addAbortSignal(signal, await zip.openReadStreamPromise(entry));
@@ -102,6 +127,6 @@ export async function* readDesignZipEntry(zip: ZipFile, entry: Entry, signal: Ab
   if (checksum !== entry.crc32) throw invalid();
 }
 
-export function invalidDesignPackage(message = 'The ZIP is not a valid Setsuna design package.') {
+export function invalidDesignPackage(message = 'The ZIP is not a valid Setsuna or Pencil design package.') {
   return new FeatureOperationFailure({ code: 'DESIGN_PACKAGE_INVALID', message, retryable: false });
 }

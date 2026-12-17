@@ -12,16 +12,17 @@ export type DesignShaderUniform = Uniform & Readonly<
 >;
 
 const colorPattern = /^#[\da-f]{6}(?:[\da-f]{2})?$/iu;
-const uniformTokens = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(float|int|bool|vec[234]|sampler2D)\s+([a-z_]\w*)\s*;/giu;
+// Pencil puts directives after the declaration on the same line. Consume them with that uniform.
+const uniformTokens = /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(float|int|bool|vec[234]|sampler2D)\s+([a-z_]\w*)\s*;(?:[ \t]*\/\*(\*?[ \t]*@[^\r\n]*?)\*\/)?/giu;
 
 export function readDesignShaderUniforms(source: string): readonly DesignShaderUniform[] {
   const uniforms = new Map<string, DesignShaderUniform>();
   let comment: { text: string; end: number } | undefined;
   for (const match of source.matchAll(uniformTokens)) {
-    const [token, type, name] = match;
+    const [token, type, name, inline] = match;
     if (token.startsWith('/*')) comment = { text: token.slice(2, -2), end: match.index + token.length };
     if (!type || !isDesignShaderUniformName(name)) continue;
-    const directives = comment && !source.slice(comment.end, match.index).trim() ? shaderDirectives(comment.text) : new Map<string, string>();
+    const directives = shaderDirectives(inline ?? (comment && !source.slice(comment.end, match.index).trim() ? comment.text : ''));
     uniforms.set(name, shaderUniform(type, name, directives));
     if (uniforms.size === maxDesignShaderUniforms) break;
   }
