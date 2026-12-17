@@ -2,7 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Popover, Slider, type PickerColor } from '@setsuna-desktop/renderer-ui';
-import { designToolPopoverPosition, type DesignToolPopoverPlacement } from './design-panel-position.js';
+import { designPanelGap, designToolPlacements, type DesignPopoverAnchor } from './design-panel-position.js';
 import type { DesignToolbarPosition } from '../context/design-canvas-settings.js';
 import type { DesignFreehandStyle, DesignPaint } from '../../contracts/index.js';
 import { designDefaultColor, splitDesignColor } from '../../contracts/design-color.js';
@@ -28,14 +28,26 @@ export function DesignDrawingControls({ tool, ink, disabled, onChange, position,
   const { color, opacity } = splitDesignColor(paint.color);
   const display = preview?.source === paint ? preview.paint : paint;
   const widthLabel = t('feature.design.strokeWidth');
-  const { placement } = designToolPopoverPosition(position);
+  // The two triggers sit at opposite ends of the same row. Anchor to the whole bar on the opening
+  // axis so a collision flip clears the opposite edge, even when the controls wrap.
+  const anchor = useMemo(() => ({
+    placement: designToolPlacements[position],
+    sideOffset: designPanelGap,
+    getAnchorRect(trigger: HTMLElement) {
+      const button = trigger.getBoundingClientRect();
+      const bar = trigger.closest('[data-design-toolbar]')?.getBoundingClientRect();
+      if (!bar) return button;
+      return position === 'side' ? new DOMRect(bar.left, button.top, bar.width, button.height)
+        : new DOMRect(button.left, bar.top, button.width, bar.height);
+    },
+  }), [position]);
   const previewPaint = (next: DesignPaint | undefined) => setPreview(next ? { source: paint, paint: next } : undefined);
   const solidPaint = (next: PickerColor): DesignPaint => ({ ...paint, color: next.color, opacity: next.opacity });
   const savePaint = async (next: DesignPaint) => { setPreview(undefined); onChange({ ...ink, paint: next }); return true; };
-  return <div className="design-drawing-controls" role="toolbar" aria-label={t('feature.design.drawingControls')}
+  return <div className="design-drawing-controls" data-design-toolbar role="toolbar" aria-label={t('feature.design.drawingControls')}
     onKeyDown={(event) => event.stopPropagation()}>
     <DesignPaintPicker paint={paint} display={display} color={color} opacity={opacity * (paint.opacity ?? 1)}
-      label={t('feature.design.color')} disabled={disabled} placement={placement} translate={t}
+      label={t('feature.design.color')} disabled={disabled} anchor={anchor} translate={t}
       onColorPreview={(next) => previewPaint(next && solidPaint(next))}
       onColorCommit={(next) => savePaint(solidPaint(next))} onPreview={previewPaint} onSave={savePaint} />
     <div className="design-drawing-controls__width">
@@ -44,22 +56,22 @@ export function DesignDrawingControls({ tool, ink, disabled, onChange, position,
       <Slider aria-label={widthLabel} value={width} min={minDrawingWidth} max={maxDrawingWidth} step={0.5} disabled={disabled}
         onChange={(event) => onChange({ ...ink, width: event.currentTarget.valueAsNumber })} />
     </div>
-    {isFreehandTool(tool) && preset ? <DrawingPresetPicker key={tool} presets={drawingPresets[tool]} selected={preset} disabled={disabled} placement={placement}
+    {isFreehandTool(tool) && preset ? <DrawingPresetPicker key={tool} presets={drawingPresets[tool]} selected={preset} disabled={disabled} anchor={anchor}
       onChange={(preset) => onChange({ ...ink, preset })} translate={t} /> : null}
   </div>;
 }
 
-function DrawingPresetPicker({ presets, selected, disabled, placement, onChange, translate: t }: Readonly<{
+function DrawingPresetPicker({ presets, selected, disabled, anchor, onChange, translate: t }: Readonly<{
   presets: readonly DesignFreehandStyle['preset'][];
   selected: DesignFreehandStyle['preset'];
   disabled: boolean;
-  placement: DesignToolPopoverPlacement;
+  anchor: DesignPopoverAnchor;
   onChange(preset: DesignFreehandStyle['preset']): void;
   translate: RendererTranslate;
 }>) {
   const [open, setOpen] = useState(false);
   const label = t('feature.design.drawingPreset');
-  return <Popover className="design-drawing-presets" placement={placement} contentLabel={label} open={open} onOpenChange={setOpen}
+  return <Popover className="design-drawing-presets" {...anchor} contentLabel={label} open={open} onOpenChange={setOpen}
     content={<div className="design-drawing-presets__list" role="group" aria-label={label}>
       {presets.map((preset) => <Button key={preset} size="small" className="design-drawing-presets__option"
         aria-pressed={preset === selected} onClick={() => { onChange(preset); setOpen(false); }}>

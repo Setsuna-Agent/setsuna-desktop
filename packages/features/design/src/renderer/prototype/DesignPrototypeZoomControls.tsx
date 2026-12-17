@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, Dropdown, IconButton } from '@setsuna-desktop/renderer-ui';
+import { useDesignToolbarMenu } from '../canvas/design-panel-position.js';
 
 export type DesignPrototypeZoom = 'window' | 'width' | number;
 const presets = ['window', 'width', 1] as const;
@@ -14,6 +15,7 @@ export function DesignPrototypeZoomControls({ zoom, scale, onChange, translate: 
   onChange(zoom: DesignPrototypeZoom): void;
   translate: RendererTranslate;
 }>) {
+  const menu = useDesignToolbarMenu('topRight');
   const label = t('feature.design.prototype.scale');
   const inLabel = t('feature.design.zoomIn');
   const outLabel = t('feature.design.zoomOut');
@@ -23,9 +25,9 @@ export function DesignPrototypeZoomControls({ zoom, scale, onChange, translate: 
   const canZoomIn = scale < maxScale;
   const canZoomOut = scale > minScale;
 
-  return <div className="design-prototype-corner design-prototype-zoom" role="group" aria-label={label}>
+  return <div className="design-prototype-corner design-prototype-zoom" data-design-toolbar role="group" aria-label={label}>
     <IconButton size="small" label={outLabel} disabled={!canZoomOut} onClick={zoomOut}><Minus size={13} /></IconButton>
-    <Dropdown modal placement="topRight" menu={{
+    <Dropdown {...menu} modal menu={{
       selectedKeys: [String(zoom)],
       items: [
         { key: 'in', label: inLabel, disabled: !canZoomIn, onClick: zoomIn },

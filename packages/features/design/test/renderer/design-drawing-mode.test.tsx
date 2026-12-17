@@ -26,6 +26,7 @@ it('cancels a draft, saves brush and pencil paths inside a frame, and samples th
   const color = within(controls).getByRole('button', { name: 'feature.design.color' });
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024);
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768);
+  vi.spyOn(controls, 'getBoundingClientRect').mockReturnValue(new DOMRect(465, 55, 260, 38));
   vi.spyOn(color, 'getBoundingClientRect').mockReturnValue(new DOMRect(470, 60, 28, 28));
   await user.click(color);
   const hex = await screen.findByRole('textbox', { name: 'HEX' });
