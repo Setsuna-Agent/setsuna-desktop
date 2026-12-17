@@ -244,8 +244,8 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 
 [ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 默认使用尾部 80 个显示项和活跃轮次。向上翻页、选择、查找或定位历史时可使用完整的已加载记录。超过 12 个显示项时，[useVirtualChatRows](../../../apps/desktop/renderer/src/features/chat/conversation/navigation/useVirtualChatRows.ts) 通过 TanStack Virtual 按稳定的消息键测量动态高度，挂载视口附近的消息，并保留首尾项、编辑器、活动回复、待处理工具、交互过的 OpenUI 消息和定位目标。分页锚点和待恢复的阅读书签分别保留。`usePinnedChatScroll` 负责底部跟随与用户手势。长消息、工作记录和工具详情的展开选择保存在当前对话中，行离开视口再回来时恢复。
 
-单个助手组默认展示最后 160 个片段，
-仍在运行或等待审批的工具片段继续保留，展开历史后恢复完整展示，窗口滑动不改变组的渲染身份。
+活跃轮次保留所有已加载的助手片段，新增工具调用不会挤掉前面的正文或重置已展开的工具组。
+历史轮次的单个助手组默认展示最后 160 个片段，仍在运行或等待审批的工具片段继续保留，展开历史后恢复完整展示。
 窗口只设置 `displaySegments`；`segments` 保留完整回合，文件汇总、撤销/重新应用的操作集合和复制不受折叠影响。上下文压缩不删除用户可查看的历史。
 分页快照与历史页同时提供 `fileChangeGroups`，包含页面所涉及回合的完整文件操作元数据。
 没有 `turnId` 的旧记录在按需读取时按 transcript 边界推导稳定分组，分页消息携带仅用于展示投影的 `fileChangeGroupId`；renderer 直接使用该分组，不从当前页重新猜测回合，也不改写历史事件。
