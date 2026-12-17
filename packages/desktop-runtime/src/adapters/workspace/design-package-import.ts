@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { workspaceFilePathKey, workspaceTemporaryDirectoryPrefix } from '@setsuna-desktop/contracts';
 import { designDocumentFileName, designImageFileExtensions, designPackageContentPrefix, designPackageImportStagingPrefix, designPackageManifestFile, designPackageResourceRoot,
   designPackageStagingFile, isDesignDocumentPath, isDesignLibraryPresetDocumentId, maxDesignPackageArchiveBytes,
-  maxDesignPackageManifestBytes, type DesignDocumentRef, type DesignPackageManifest, type DesignPackageImporters, type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
+  maxDesignPackageManifestBytes, type DesignPackageManifest, type DesignPackageImporters, type DesignPackageImportResult,
+  type ImportDesignPackageInput } from '@setsuna-desktop/feature-design/contracts';
 import { isNodeError } from '../../shared/node-errors.js';
 import { withFileStateUpdate } from '../store/file-state-coordinator.js';
 import { renameWithRetry } from '../store/json-file.js';
@@ -21,8 +22,14 @@ type ImportHost = Readonly<{
   importers?: DesignPackageImporters;
 }>;
 
+type UnpackedDesignPackage = Readonly<{
+  entry: string;
+  documents: ReadonlyMap<string, string>;
+  pencilLayoutRevision?: string;
+}>;
+
 export async function installDesignPackage(dataDirectory: string, root: string, input: ImportDesignPackageInput, host: ImportHost,
-  signal: AbortSignal): Promise<DesignDocumentRef> {
+  signal: AbortSignal): Promise<DesignPackageImportResult> {
   const source = await resolveExistingWorkspaceEntry(dataDirectory, `${designPackageImportStagingPrefix}${input.ticket}/${designPackageStagingFile}`);
   if (!source.stats.isFile() || !source.stats.size) throw invalidDesignPackage();
   if (source.stats.size > maxDesignPackageArchiveBytes) throw designPackageTooLarge();
@@ -74,7 +81,7 @@ async function unpackPencil(archive: DesignPackageArchive, staging: string, name
   const prefix = source.slice(0, source.lastIndexOf('/') + 1);
   const text = await archive.readText(source, designPackageFileLimits.document);
   const id = randomUUID();
-  const document = await convert(text, id, (url, kind) => {
+  const { document, needsLayout } = await convert(text, id, (url, kind) => {
     // Resolve relative URLs only against the validated archive index, never the local filesystem.
     let relative: string;
     try { relative = decodeURIComponent(url).replace(/^(?:\.\/)+/u, ''); } catch { return; }
@@ -94,7 +101,8 @@ async function unpackPencil(archive: DesignPackageArchive, staging: string, name
     if (asset.kind === 'image' || asset.kind === 'shader') await extractDependency(archive, prefix, asset, staging, signal);
   }
   await writeFile(path.join(staging, entry), content, { flag: 'wx', mode: 0o600, signal });
-  return { entry, documents: new Map([[entry, id]]) };
+  const pencilLayoutRevision = needsLayout ? createHash('sha256').update(content).digest('hex') : undefined;
+  return { entry, documents: new Map([[entry, id]]), pencilLayoutRevision };
 }
 
 async function extractDependency(archive: DesignPackageArchive, prefix: string, dependency: DesignPackageDependency,
@@ -111,7 +119,7 @@ async function extractDependency(archive: DesignPackageArchive, prefix: string, 
 }
 
 async function commitPackage(root: string, staging: ImportDirectory, { name, linkedProjectId }: ImportDesignPackageInput['destination'],
-  { entry, documents }: Awaited<ReturnType<typeof unpackPackage>>, { storage, ownership }: ImportHost, signal: AbortSignal) {
+  { entry, documents, pencilLayoutRevision }: UnpackedDesignPackage, { storage, ownership }: ImportHost, signal: AbortSignal) {
   const knownRoots = new Set((await storage.list()).map(({ path }) => workspaceFilePathKey(path, '.')));
   await assertImportDirectory(staging);
   const container = await reserveImportDirectory(root, name, knownRoots, signal);
@@ -138,7 +146,7 @@ async function commitPackage(root: string, staging: ImportDirectory, { name, lin
     await checkDestination();
     const directory = await storage.withNewDirectoryGrant(resourceRoot,
       () => renameWithRetry(staging.path, resourceRoot, { beforeRename: checkDestination }));
-    return { storageId: directory.id, path: entry };
+    return { storageId: directory.id, path: entry, ...(pencilLayoutRevision && { pencilLayoutRevision }) };
   } catch (error) {
     for (const [target, id] of bindings) await ownership.forget(target, id).catch(() => undefined);
     await assertImportDirectory(container).then(() => rmdir(container.path)).catch(() => undefined);

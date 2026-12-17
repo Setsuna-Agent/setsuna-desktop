@@ -4,12 +4,11 @@ import { mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { designPackageImportStagingPrefix, designPackageStagingFile, maxDesignPackageArchiveBytes,
-  parseDesignPackageDestination, type ImportDesignPackageInput } from '../../contracts/design-package.js';
-import type { DesignDocumentRef } from '../../contracts/operations.js';
+  parseDesignPackageDestination, type DesignPackageImportResult, type ImportDesignPackageInput } from '../../contracts/design-package.js';
 
 export type DesignPackageImportHost = Readonly<{
   runtimeDirectory: string;
-  importDesignPackage(input: ImportDesignPackageInput, signal: AbortSignal): Promise<DesignDocumentRef>;
+  importDesignPackage(input: ImportDesignPackageInput, signal: AbortSignal): Promise<DesignPackageImportResult>;
 }>;
 
 export async function importDesignPackageFromDisk(source: unknown, input: unknown, host: DesignPackageImportHost, signal: AbortSignal) {

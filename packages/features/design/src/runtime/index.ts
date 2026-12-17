@@ -120,14 +120,20 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, moveDesignDocument, (input, { signal }) => files.move(input, signal));
     routes.register(scope, prepareDesignPackage, (input, { signal }) => files.preparePackage(input, async (path) =>
       (await documents.read({ ...input.ref, path }, signal)).revision, signal));
-    routes.register(scope, importDesignPackage, (input, { signal }) => files.importPackage(input, signal, {
-      sketch: async (...args) => (await import('./sketch/index.js')).importSketchDocument(...args),
-      async pencil(source, documentId, resolveAsset, signal) {
-        const { parsePencilLayers } = await import('../contracts/pencil/document.js');
-        const layers = await parsePencilLayers(source, resolveAsset, signal);
-        return designDocumentCodec.parse({ schemaVersion: designDocumentVersion, documentId, ...layers });
-      },
-    }));
+    routes.register(scope, importDesignPackage, async (input, { signal }) => {
+      const result = await files.importPackage(input, signal, {
+        sketch: async (...args) => (await import('./sketch/index.js')).importSketchDocument(...args),
+        async pencil(source, documentId, resolveAsset, signal) {
+          const { penOverlayFrames } = await import('../contracts/pencil/overlays.js');
+          const { parsePencilLayers } = await import('../contracts/pencil/document.js');
+          const layers = await parsePencilLayers(source, resolveAsset, signal);
+          const document = designDocumentCodec.parse({ schemaVersion: designDocumentVersion, documentId, ...layers });
+          return { document, needsLayout: penOverlayFrames(document).length > 0 };
+        },
+      });
+      if (result.pencilLayoutRevision) documents.expectPencilLayout(result.pencilLayoutRevision);
+      return result;
+    });
     routes.register(scope, deleteDesignDocument, async (ref, { signal }) => {
       await files.delete(ref, signal);
       return null;

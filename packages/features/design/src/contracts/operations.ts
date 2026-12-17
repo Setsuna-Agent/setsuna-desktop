@@ -105,13 +105,18 @@ const snapshotCodec = defineRuntimeCodec<DesignSnapshot>((input) => {
 });
 
 type DesignMutation = Readonly<{ ref: DesignDocumentRef; expectedRevision: string }>;
-export type CommitDesignEditsInput = DesignMutation & Readonly<{ edits: readonly DesignEdit[]; pageId?: string }>;
+export type CommitDesignEditsInput = DesignMutation & Readonly<{
+  edits: readonly DesignEdit[];
+  pageId?: string;
+  initializePencilLayout?: true;
+}>;
 export type NavigateDesignHistoryInput = DesignMutation & Readonly<{ direction: 'undo' | 'redo' }>;
 
 const editCodec = defineRuntimeCodec<CommitDesignEditsInput>((input) => {
   const value = record(input);
   if (!Array.isArray(value.edits) || !value.edits.length) throw new Error('Design edits are required.');
-  return { ...mutation(value), edits: value.edits.map(parseDesignEdit), pageId: value.pageId === undefined ? undefined : parseDesignId(value.pageId) };
+  return { ...mutation(value), edits: value.edits.map(parseDesignEdit), pageId: value.pageId === undefined ? undefined : parseDesignId(value.pageId),
+    initializePencilLayout: value.initializePencilLayout === true ? true : undefined };
 });
 
 const historyCodec = defineRuntimeCodec<NavigateDesignHistoryInput>((input) => {

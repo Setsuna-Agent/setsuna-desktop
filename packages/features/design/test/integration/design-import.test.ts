@@ -1,8 +1,60 @@
-import { expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { zipSync } from 'fflate';
+import { expect, it, vi } from 'vitest';
 import { WORKSPACE_ENTRY_EXISTS_ERROR_CODE } from '@setsuna-desktop/contracts';
 import { createRuntimeServerTestHarness } from '../../../../desktop-runtime/test/support/runtime-server/harness.js';
-import type { DesignSnapshot } from '../../src/contracts/index.js';
+import { designPackageImportStagingPrefix, designPackageStagingFile, importDesignPackage, type DesignSnapshot } from '../../src/contracts/index.js';
 import { designImportSource } from '../../src/renderer/import/design-import.js';
+import { fitImportedPenOverlays } from '../../src/renderer/import/pencil/overlay-layout.js';
+
+it('aligns a packaged Pencil sheet with measured content and preserves subsequent manual edits', async () => {
+  const block = (height: number) => ({ type: 'rectangle', width: 200, height });
+  const source = JSON.stringify({ version: '2.26', children: [
+    { type: 'frame', width: 200, layout: 'vertical', clip: true, children: [
+      block(260), block(40),
+      { ...block(275), layoutPosition: 'absolute', fill: '#00000080' },
+      { type: 'frame', width: 200, y: 215, cornerRadius: [12, 12, 0, 0], layoutPosition: 'absolute',
+        layout: 'vertical', clip: true, children: [block(80)] },
+    ] },
+  ] });
+  const harness = await createRuntimeServerTestHarness();
+  const route = '/v1/features/design/documents';
+  const post = (path: string, input: unknown) => harness.runtimeFetch(path, { method: 'POST', body: JSON.stringify(input) });
+  try {
+    const ticket = randomUUID();
+    const directory = path.join(harness.runtimeDataDir, 'runtime', designPackageImportStagingPrefix + ticket);
+    await mkdir(directory);
+    await writeFile(path.join(directory, designPackageStagingFile), zipSync({ 'mobile.pen': Buffer.from(source) }));
+    const { pencilLayoutRevision, ...ref } = importDesignPackage.output.parse(await post(importDesignPackage.path, {
+      ticket, destination: { scope: { storageId: 'local' }, name: 'Mobile' },
+    }));
+    if (!pencilLayoutRevision) throw new Error('Expected a Pencil layout pass.');
+    const read = (): Promise<DesignSnapshot> => harness.runtimeFetch(route + '?' + new URLSearchParams({ storageId: ref.storageId!, path: ref.path }));
+    const commit = (input: unknown): Promise<DesignSnapshot> => post(route + '/edits', input);
+    const client = { read, commit, fonts: { list: vi.fn(), read: vi.fn(), import: vi.fn(), remove: vi.fn() } };
+    await fitImportedPenOverlays(client, ref, pencilLayoutRevision);
+    const { document, revision, canUndo } = await read();
+    expect(canUndo).toBe(false);
+    expect(document.lastEditedLayerId).toBeUndefined();
+    const screen = document.nodes[document.rootIds[0]];
+    if (screen.kind !== 'frame') throw new Error('Expected a screen.');
+    const [, , overlay, sheet] = screen.childIds;
+    expect(document.nodes[overlay].height).toBe(300);
+    expect(document.nodes[sheet].y).toBe(220);
+    const manual = await commit({ ref, expectedRevision: revision, edits: [
+      { kind: 'update', nodeId: overlay, node: { ...document.nodes[overlay], height: 280 } },
+    ] });
+    await fitImportedPenOverlays(client, ref, pencilLayoutRevision);
+    expect((await read()).document.nodes[overlay].height).toBe(280);
+    const undone: DesignSnapshot = await post(route + '/history', { ref, expectedRevision: manual.revision, direction: 'undo' });
+    expect(undone.document).toEqual(document);
+    expect(undone.canUndo).toBe(false);
+  } finally {
+    await harness.close();
+  }
+});
 
 it('saves PEN layers as an editable draft without activating linked content or overwriting a previous import', async () => {
   const source = `// A Pencil design draft\n${JSON.stringify({

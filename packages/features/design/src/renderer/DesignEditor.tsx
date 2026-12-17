@@ -758,7 +758,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     const selection = { ...output, ids: grid ? ids : orderDesignBranches(candidate?.projected ?? projected, ids), networkAccess };
     return prepareDesignExportSelection(selection, t, rect);
   }
-  const designView = { document, projected, resources, scene, layoutEngine, loadImage, scriptResults: currentScripts, shaderSources,
+  const designView = { document, pageId: snapshot.page?.id, projected, resources, scene, layoutEngine, loadImage, scriptResults: currentScripts, shaderSources,
     prepareFonts: fontCatalog?.prepareFonts,
     preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds, scale?: number, grid?: boolean, candidate?: DesignCommandContext) =>
       exportActions.preview(projectExport(ids, network, rect, grid, candidate), signal, rect, scale, grid) };
@@ -768,7 +768,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
-    view={{ ...designView, pageId: snapshot.page?.id, showFocus, setNetworkAccess: setAgentNetworkAccess,
+    view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
         translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
         deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
@@ -784,7 +784,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     ungroup: actions.ungroup, duplicate: () => { void duplicate(); }, delete: actions.delete } : undefined;
   const toolbarActions = <DesignToolbarActions visible={visible} shortcuts={shortcuts} disabled={controlsDisabled}
     history={history} translate={t}
-    publication={libraryPreview ? undefined : { client, documentRef, document, savedRevision: snapshot.savedRevision,
+    publication={libraryPreview ? undefined : { client, documentRef, document, pageId: snapshot.page?.id, savedRevision: snapshot.savedRevision,
       layout: layoutEngine, synchronize, annotationScheme: editorScheme,
       exportDocument: !exportActions.busy && canExportDocument ? (request) => exportSelection(request, 'document') : undefined,
       exportSketch: !exportActions.busy && canExportSketch

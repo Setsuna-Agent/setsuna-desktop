@@ -1,8 +1,7 @@
 import { createHash, randomUUID, type Hash } from 'node:crypto';
-import { maxDesignPreviewBoardBytes, maxDesignPreviewBytes, parseDesignPreviewFrame,
+import { designPreviewKey, maxDesignPreviewBoardBytes, maxDesignPreviewBytes, parseDesignPreviewFrame,
   type BeginDesignPreview, type DesignPreviewFrame, type DesignPublishedPreview } from '../../contracts/design-publication.js';
 import { designPreviewInitialVariant, designPreviewVariantCount } from '../../contracts/design-preview-variables.js';
-import { designFileKey } from '../../contracts/operations.js';
 import { designPreviewBindingKey, listDesignPreviewBindings } from './design-preview-addresses.js';
 import type { DesignPreviewServer, DesignPreviewStoredFrame } from './design-preview-server.js';
 import type { DesignViewerTheme } from './design-preview-viewer.js';
@@ -111,7 +110,7 @@ export class DesignPreviewPublications {
       const bindingKey = designPreviewBindingKey(bindings);
       const contentHash = pending.digest.update(theme).digest('hex');
       const active = this.active;
-      const designKey = designFileKey(input.ref);
+      const designKey = designPreviewKey(input.ref, input.pageId);
       // Refreshing external inputs may reproduce exactly the same public preview. Keep its working links.
       if (input.access.kind === 'link' && active?.status.access === 'link' && active.owner === owner
         && active.bindingKey === bindingKey && active.contentHash === contentHash && active.status.designKey === designKey

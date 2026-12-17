@@ -11,6 +11,7 @@ import type { Bounds } from '../design-geometry.js';
 
 export type DesignMcpCanvasView = DesignCommandContext & Readonly<{
   name: string;
+  pageId?: string;
   revision: string;
   selection: readonly string[];
   prepareFonts?: PrepareDesignFonts;

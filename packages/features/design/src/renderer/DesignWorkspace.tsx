@@ -268,7 +268,18 @@ function DesignWorkspaceContent(props: DesignWorkspaceProps & { canvas: ReturnTy
   const importFromDisk = client.assets.publication?.importPackage;
   async function importPackage(file: File, destination: DesignPackageDestination) {
     if (!importFromDisk) throw new Error(t('feature.design.catalog.packageImportUnavailable'));
-    const ref = await importFromDisk(file, destination);
+    const { pencilLayoutRevision, ...ref } = await importFromDisk(file, destination);
+    if (pencilLayoutRevision) {
+      try {
+        const { fitImportedPenOverlays } = await import('./import/pencil/overlay-layout.js');
+        await fitImportedPenOverlays(client, ref, pencilLayoutRevision);
+      } catch (error) {
+        // The package is already installed. Keep it accessible even if the layout adjustment fails.
+        if (mounted.current && !isFeatureOperationCancelled(error)) {
+          toast.error(t('feature.design.saveFailed', { error: error instanceof Error ? error.message : String(error) }));
+        }
+      }
+    }
     if (!mounted.current) return;
     await refreshCatalog();
     if (!mounted.current) return;
