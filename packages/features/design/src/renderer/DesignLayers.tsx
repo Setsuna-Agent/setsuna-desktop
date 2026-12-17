@@ -332,7 +332,8 @@ export function DesignLayers({
       {layersVisible && ScrollOverlay ? <ScrollOverlay scrollRef={list} /> : null}
       {/* Keep drafts and active tasks mounted when switching tabs or collapsing the sidebar. */}
       {chat && <div className="design-layers-chat" hidden={!showChat}>
-        <DesignChatPanelContext.Provider value={{ visible: open && showChat, showCanvas: fullscreen ? () => setChatFullscreen(false) : undefined }}>
+        <DesignChatPanelContext.Provider value={{ visible: open && showChat, showCanvas: fullscreen ? () => setChatFullscreen(false) : undefined,
+          showChat() { setView('chat'); if (!open) onTogglePanel(); } }}>
           <DesignChatFullscreenContext.Provider value={fullscreen}>{chat}</DesignChatFullscreenContext.Provider>
         </DesignChatPanelContext.Provider>
       </div>}

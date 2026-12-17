@@ -15,6 +15,8 @@ import { useDesignScriptParameters } from './canvas/use-design-script-parameters
 import { useDesignScriptResults, type DesignScriptParameterPreview } from './canvas/use-design-script-results.js';
 import type { DesignWebLayerControls } from './canvas/DesignWebToolbar.js';
 import { useDesignChatPicks } from './agent/use-design-chat-picks.js';
+import { useDesignBoardSelection } from './review/use-design-board-selection.js';
+import type { DesignCommandContext } from './agent/design-command.js';
 import { DesignChatBridge } from './agent/DesignChatBridge.js';
 import { useDesignAgentActivity } from './agent/use-design-agent-activity.js';
 import { useDesignMcpCanvas } from './mcp/use-design-mcp-canvas.js';
@@ -29,7 +31,7 @@ import { DesignInspector, type DesignInspectorHandle } from './inspector/DesignI
 import { DesignContentSourceFields } from './inspector/DesignContentSourceFields.js';
 import type { DesignScriptParameterEdits } from './inspector/DesignScriptParameterFields.js';
 import { DesignLayers } from './DesignLayers.js';
-import { DesignTextInput } from './DesignTextInput.js';
+import { DesignTextInput, designTextInputStyle } from './DesignTextInput.js';
 import type { DesignToolPanel } from './DesignTools.js';
 import { DesignToolbarActions, useDesignHistoryActions } from './canvas/DesignToolbarActions.js';
 import { designInstanceContents, projectDesignComponents, projectDesignSurface, withDesignInstanceContent } from './components/design-components.js';
@@ -54,8 +56,8 @@ import type { DesignNodeEdit, InspectorCanvasPreview, InspectorFieldEdits } from
 import type { DesignComponentDrag, DesignLayerDrag } from './design-layer-drop.js';
 import { hasEditableLayout } from './design-layout-adjustment.js';
 import { resolveDesignScene, type DesignScene } from './design-layout.js';
-import { compositeDesignFill, defaultDesignStroke } from './design-paint.js';
-import { designTextStyle, measureDesignText } from './design-text.js';
+import { defaultDesignStroke } from './design-paint.js';
+import { measureDesignText } from './design-text.js';
 import { designExportScriptIds, prepareDesignExportSelection } from './export/design-export-scene.js';
 import { useDesignExports, type DesignExportRequest } from './export/use-design-exports.js';
 import type { CaptureDesignWebImages } from './canvas/use-design-web-previews.js';
@@ -137,7 +139,8 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
   const fontCatalog = useContext(DesignFontsContext);
   const shaderSources = useContext(DesignShaderAssetsContext)?.sources;
   const [fitRequest, setFitRequest] = useState<readonly string[] | null>(() => libraryPreview ? snapshot.document.rootIds : null);
-  const { running: agentRunning, focus: agentFocus, setRunning: setAgentRunning, showFocus } = useDesignAgentActivity(chatActivity ? setFitRequest : undefined);
+  const { running: agentRunning, focus: agentFocus, trial, setRunning: setAgentRunning, showFocus } =
+    useDesignAgentActivity(chatActivity ? setFitRequest : undefined, snapshot.savedRevision);
   const [agentNetworkAccess, setAgentNetworkAccess] = useState(false);
   const busy = documentBusy || agentRunning;
   const canvas = useRef<DesignCanvasHandle>(null);
@@ -178,6 +181,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     canvas.current?.captureWebImages(layers, signal, networkAccess) ?? Promise.resolve(undefined), []);
   const exportActions = useDesignExports(client.assets.output, loadImage, t, captureWebImages, layoutEngine, editorScheme);
   const { document, revision, canUndo, canRedo } = snapshot;
+  const boardSelection = useDesignBoardSelection(document, scene, selectedIds);
   const history = useDesignHistoryActions(canUndo, canRedo, (direction) => navigate(direction, revision));
   const chatPicks = useDesignChatPicks(document, scene, {
     ref: documentRef,
@@ -640,6 +644,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       else if (layoutAdjustmentId || pathEditingId) setCanvasAdjustment(undefined);
       else if (drawingMode) toggleDrawingMode();
       else {
+        if (boardSelection.group) chatPicks.beginPick(true)?.([]);
         selectLayers([]);
         setTool('select');
       }
@@ -660,18 +665,9 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
     const textLayer = projected.nodes[editing.nodeId];
     const location = scene[editing.nodeId];
     if (textLayer.kind !== 'text') return null;
-    const { scale } = viewport;
-    const fill = compositeDesignFill(textLayer);
-    const typography = designTextStyle(textLayer);
     return <DesignTextInput key={editing.nodeId} initialText={editing.text} label={t('feature.design.text')}
       autoWidth={textLayer.widthMode === 'hug'}
-      style={{
-        left: viewport.x + location.absoluteX * scale, top: viewport.y + location.absoluteY * scale,
-        ...typography, width: Math.max(1, location.width * scale), fontSize: typography.fontSize * scale,
-        letterSpacing: typography.letterSpacing * scale,
-        transformOrigin: '0 0', transform: `rotate(${location.angle}deg) scale(${location.scaleX}, ${location.scaleY})`,
-        color: fill === 'transparent' ? designDefaultColor : fill,
-      }}
+      style={designTextInputStyle(textLayer, location, viewport)}
       onCancel={() => setDraft(null)}
       onCommit={async (text) => {
         if (text === editing.text || await commitEdits([{ kind: 'updateText', nodeId: editing.nodeId, text }], editing.revision)) {
@@ -762,18 +758,19 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
       : toolPanel?.kind === 'icon' ? <DesignIconPicker translate={t} onInsert={(source) => importSvg(source, toolPanel.target)}
         onClose={() => changeToolPanel('icon', false)} /> : imagePicker;
 
-  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds, grid?: boolean) {
-    const selection = { ...projectOutput(), ids: grid ? ids : orderDesignBranches(projected, ids), networkAccess };
+  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds, grid?: boolean, candidate?: DesignCommandContext) {
+    const output = candidate ? projectDesignScriptOutput(candidate.projected, candidate.scene, candidate.scriptResults ?? new Map(), layoutEngine) : projectOutput();
+    const selection = { ...output, ids: grid ? ids : orderDesignBranches(candidate?.projected ?? projected, ids), networkAccess };
     return prepareDesignExportSelection(selection, t, rect);
   }
   const designView = { document, projected, resources, scene, layoutEngine, loadImage, scriptResults: currentScripts, shaderSources,
     prepareFonts: fontCatalog?.prepareFonts,
-    preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds, scale?: number, grid?: boolean) =>
-      exportActions.preview(projectExport(ids, network, rect, grid), signal, rect, scale, grid) };
+    preview: (ids: readonly string[], signal: AbortSignal, network = false, rect?: Bounds, scale?: number, grid?: boolean, candidate?: DesignCommandContext) =>
+      exportActions.preview(projectExport(ids, network, rect, grid, candidate), signal, rect, scale, grid) };
   const mcp = useDesignMcpCanvas(visible, { ...designView, name: documentRef.path.split('/').at(-1)!, selection: selectedIds });
   const bridge = !libraryPreview && (renderChat || chatActivity) && client.tasks ? <DesignChatBridge client={client.tasks}
     canvasRequest={chatActivity?.request} renderChat={renderChat && ((binding) => renderChat(binding, linkedProjectId))}
-    subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
+    subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
     view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
@@ -819,8 +816,12 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, busy: d
         translate={t} />
       <DesignCanvas ref={canvas} toolbarRef={toolbarRef} document={canvasSource} projected={canvasDocument} resources={resources} scene={canvasScene} layoutEngine={layoutEngine}
         revision={revision} layerDrag={layerDrag} onLayerDrop={finishLayerDrop} componentDrag={componentDrag} onComponentDrop={finishComponentDrop}
-        selectedIds={selectedIds} agentFocus={agentFocus} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
-        automaticWebAccess={!libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}
+        selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
+        automaticWebAccess={!trial && !libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}
+        review={{ ref: documentRef, selection: boardSelection, canSend: Boolean(bridge),
+          canImplement: Boolean(bridge && (chatActivity || linkedProjectId)),
+          send: chatPicks.sendFeedback,
+          adopt: (boardId, adopted) => commitEdits([{ kind: 'setBoardAdoption', boardId, adopted }]) }}
         webControlsFor={webControlsFor} editingId={editing?.nodeId ?? null}
         croppingId={croppingId} layoutAdjustmentId={layoutAdjustmentId} pathEditingId={pathEditingId} straightPathId={straightPathId}
         onExitAdjustment={() => setCanvasAdjustment(undefined)} onInspectorPreview={publishInspectorPreview}

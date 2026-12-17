@@ -1,5 +1,5 @@
 import { ArrowUpRight, Check, ChevronDown, Circle, CodeXml, Copy, Ellipsis, Eye, Frame, Globe, Group, Hand, Hash, ImageIcon, LibraryBig, ListChecks,
-  MessageSquare, MousePointer2, Paintbrush, Pencil, Pentagon, PenTool, Scan, Shapes, Signature, Slash, Square, Star, StickyNote, Trash2, Type, Ungroup, Variable, type LucideIcon } from 'lucide-react';
+  MessageCircle, MessageSquare, MousePointer2, Paintbrush, Pencil, Pentagon, PenTool, Scan, Shapes, Signature, Slash, Square, Star, StickyNote, Trash2, Type, Ungroup, Variable, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactElement, type ReactNode, type Ref, type WheelEvent } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Dropdown, IconButton, type MenuItem } from '@setsuna-desktop/renderer-ui';
@@ -97,6 +97,7 @@ export function DesignTools({ toolbarRef, tool, disabled, navigationDisabled, dr
     <ToolButton {...controls} item={frame} />
     {!drawingMode ? <ToolButton {...controls} item={pen} /> : null}
     <ToolButton {...controls} item={text} />
+    {!drawingMode && <ToolButton {...controls} item={{ id: 'comment', icon: MessageCircle }} />}
     {!drawingMode ? <ToolGroup {...controls} choices={annotationTools} anchor={anchor} label={t('feature.design.annotationTools')}
       menuDisabled={navigationDisabled} action={{
         key: 'annotation-visibility', label: t('feature.design.annotation.show'), checked: annotations.visible,

@@ -1,0 +1,218 @@
+.design-review-secondary,
+.design-option-gallery button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--app-radius-md);
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.design-review-secondary {
+  min-height: 30px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+
+.design-review-secondary:is(:hover, [data-overlay-open]),
+.design-options-popover .design-option-gallery button:hover {
+  background: var(--app-surface-muted);
+}
+
+.sd-popover.design-options-popover {
+  max-height: var(--radix-popover-content-available-height, 70vh);
+  overflow: auto;
+  padding: 10px;
+  font-size: 13px;
+}
+
+.design-option-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(124px, 100%), 1fr));
+  width: min(408px, calc(100vw - 48px));
+  max-height: min(312px, 46vh);
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.design-option-gallery button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 7px;
+  text-align: start;
+}
+
+.design-option-gallery .design-thumbnail {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 86px;
+  box-sizing: border-box;
+}
+
+.design-option-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.sd-popover.design-board-picker-popover {
+  width: min(448px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height, 80vh);
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.design-board-picker {
+  flex: none;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.design-board-picker-title {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.design-board-picker-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(28%, 1fr));
+  gap: 12px;
+  margin-inline: -4px;
+  padding: 4px;
+  max-height: min(162px, 26vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.design-board-picker-option {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  text-align: center;
+  color: var(--app-text-secondary);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.design-board-picker-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.design-board-picker-option .design-thumbnail {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  max-height: min(100px, 18vh);
+  box-sizing: border-box;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-surface-group);
+  box-shadow: var(--app-shadow-hairline);
+}
+
+.design-board-picker-option:has(:disabled) {
+  cursor: default;
+  opacity: var(--app-disabled-opacity);
+}
+
+.design-board-picker-option:has(:enabled):hover,
+.design-board-picker-option:has(:checked) {
+  color: var(--app-text);
+}
+
+.design-board-picker-option:has(:enabled):hover .design-thumbnail {
+  box-shadow: 0 0 0 2px var(--app-border-strong);
+}
+
+.design-board-picker-option input:checked ~ .design-option-name {
+  font-weight: 600;
+}
+
+.design-board-picker .design-board-picker-option input:checked + .design-thumbnail {
+  box-shadow: 0 0 0 2px var(--app-surface-overlay), 0 0 0 4px var(--app-primary);
+}
+
+.design-board-picker-option input:focus-visible ~ .design-option-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.design-board-picker-tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--app-primary-fill);
+  color: var(--app-primary-text);
+  box-shadow: 0 0 0 1.5px var(--app-surface-overlay);
+}
+
+.design-board-picker-popover .design-option-refine {
+  width: 100%;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.design-option-refine {
+  display: grid;
+  gap: 10px;
+  width: min(332px, calc(100vw - 48px));
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.design-options-popover .design-option-gallery button[aria-pressed='true'] {
+  background: var(--app-accent-soft);
+  color: var(--app-primary);
+  box-shadow: inset 0 0 0 1px var(--app-primary);
+}
+
+.design-refine-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.design-option-refine > .design-option-name {
+  padding-inline: 4px;
+}
+
+.design-option-refine textarea {
+  resize: none;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-md);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-muted);
+  font: inherit;
+  line-height: 1.55;
+  color: var(--app-text);
+}
+
+.design-option-refine textarea:focus {
+  outline: none;
+  border-color: var(--app-primary);
+}

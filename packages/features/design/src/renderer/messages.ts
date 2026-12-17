@@ -1,5 +1,6 @@
 import { defineRendererMessageBundle } from '@setsuna-desktop/feature-core/renderer';
 import { designAuditMessages } from './agent/design-audit-messages.js';
+import { designReviewMessages } from './review/design-review-messages.js';
 import { designChatMessages } from './agent/design-chat-messages.js';
 import { designContentMessages } from './canvas/design-content-messages.js';
 import { designCatalogMessages } from './catalog/design-catalog-messages.js';
@@ -15,6 +16,7 @@ export const designMessages = defineRendererMessageBundle({
   messages: {
     'zh-CN': {
       ...designChatMessages['zh-CN'],
+      ...designReviewMessages['zh-CN'],
       ...designSettingsMessages['zh-CN'],
       ...designLibraryMessages['zh-CN'],
       'feature.design.rotateQuarter': '旋转 90°',
@@ -455,6 +457,7 @@ export const designMessages = defineRendererMessageBundle({
     },
     'en-US': {
       ...designChatMessages['en-US'],
+      ...designReviewMessages['en-US'],
       ...designSettingsMessages['en-US'],
       ...designLibraryMessages['en-US'],
       'feature.design.rotateQuarter': 'Rotate 90°',

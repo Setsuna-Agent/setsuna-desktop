@@ -1,3 +1,4 @@
+import { useDesignFeedbackSend } from './mentions/DesignSelectionReference.js';
 import { chatDesignProjectId } from './mentions/chatMentionItems.js';
 import { UserMessageEditor } from './conversation/messages/UserMessageEditor.js';
 import type { WorkspaceDraftReference } from './session/chatDraftReferences.js';
@@ -187,6 +188,7 @@ export function ChatWorkspace({
   plugins?: RuntimePluginSummary[];
   variant?: 'main' | 'side';
 }) {
+  useDesignFeedbackSend(readOnly ? undefined : onSend);
   const workspaceRef = useChatCancelTarget(readOnly ? null : activeTurnId, onCancelActiveTurn);
   const messenger = presentation === 'messenger';
   const canMentionAgents = allowAgentMentions && !messenger && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId;

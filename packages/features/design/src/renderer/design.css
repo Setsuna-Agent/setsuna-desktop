@@ -1,4 +1,5 @@
 @import './settings/design-canvas-appearance.css';
+@import './review/design-review.css';
 
 .design-editor,
 .design-workspace__editing,
@@ -114,6 +115,8 @@
 .design-tools,
 .design-canvas__actions,
 .design-drawing-controls,
+.design-review-bar,
+.design-comment-editor,
 .design-panel__toggle[aria-expanded='false'],
 .design-canvas__zoom {
   border: 1px solid var(--design-panel-border);

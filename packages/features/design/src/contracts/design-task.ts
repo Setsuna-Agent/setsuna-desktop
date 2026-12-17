@@ -13,14 +13,26 @@ export const maxDesignTaskResultChars = 200_000;
 export const maxDesignTaskEdits = 20_000;
 export const designToolNames = ['design_measure_text', 'design_diff', 'design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset'] as const;
 export type DesignToolName = typeof designToolNames[number];
-export const designActions = ['batch', 'update', 'bindTokens', 'insert', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
+export const designActions = ['batch', 'update', 'bindTokens', 'insert', 'alternatives', 'layout', 'removeLayout', 'align', 'group', 'frame', 'ungroup', 'duplicate',
   'delete', 'paste', 'replace', 'front', 'back', 'component', 'detach', 'mask', 'removeMask', 'union', 'subtract', 'variant', 'override', 'createVariant', 'insertInstance', 'insertSvg', 'replaceSvg', 'freehand', 'convertScript', 'reparent', 'reorder',
   'setStyle', 'setVariableCollection', 'moveVariable', 'linkLibrary', 'unlinkLibrary', 'addNote'] as const;
 
+const standaloneActions = new Set(['batch', 'alternatives', 'paste', 'replace', 'linkLibrary', 'unlinkLibrary', 'addNote', 'convertScript']);
+export function isBatchableDesignAction(action: unknown): action is typeof designActions[number] {
+  return typeof action === 'string' && !standaloneActions.has(action) && designActions.some(name => name === action);
+}
+
+export function stagesDesignTrial(args: Record<string, unknown>) {
+  return args.dryRun === true && !args.retarget && (args.action === 'batch' || isBatchableDesignAction(args.action));
+}
+
 export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; selection: string[]; threadId: string };
 export type DesignAgent = Readonly<{ threadId: string; turnId: string; name: string; colorIndex: number }>;
-export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: { revision: string; edits: DesignEdit[]; operationSizes?: number[] } };
-export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
+type DesignTaskPlan = { revision: string; edits: DesignEdit[]; operationSizes?: number[]; ids?: string[] };
+export type DesignTrialReplay = Required<DesignTaskPlan> & { ids: string[] };
+export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: DesignTaskPlan };
+export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; activeTrialId?: string; restore?: DesignTrialReplay; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
+  | { kind: 'trialReady'; id: string; trialId: string; agent?: DesignAgent }
   | { kind: 'applied'; id: string; revision: string; agent?: DesignAgent }
   | { kind: 'agentDone'; id: string; agent: DesignAgent }
   | { kind: 'ready'; id: string }
@@ -55,7 +67,7 @@ export function designEditTargetRoots(args: Record<string, unknown>) {
 
 /** An explicit root destination applies to this edit; it does not clear the task's selection scope. */
 export function requestedDesignRootEdit(args: Record<string, unknown>): 'insert' | 'reparent' | undefined {
-  if ((args.action === 'insert' || args.action === 'insertSvg') && Array.isArray(args.ids) && args.ids.length === 0) return 'insert';
+  if ((args.action === 'insert' || args.action === 'insertSvg' || args.action === 'alternatives') && Array.isArray(args.ids) && args.ids.length === 0) return 'insert';
   if (args.action === 'reparent' && designTaskRecord(args.fields ?? {}).parentId === null) return 'reparent';
 }
 
@@ -72,17 +84,36 @@ function readAgent(input: unknown): DesignAgent {
   if (typeof colorIndex !== 'number' || !Number.isSafeInteger(colorIndex) || colorIndex < 0) throw new Error('Invalid design agent color.');
   return { threadId: string(threadId, 256), turnId: string(turnId, 256), name: string(name, 256), colorIndex };
 }
+function readTaskPlan(plan: unknown): DesignTaskPlan {
+  const { revision, edits, operationSizes, ids } = designTaskRecord(plan);
+  if (!Array.isArray(edits) || edits.length > maxDesignTaskEdits) throw new Error('Invalid design command batch.');
+  if (operationSizes !== undefined && (!Array.isArray(operationSizes) || operationSizes.length > 64
+    || operationSizes.some(n => !Number.isSafeInteger(n) || n < 0))) throw new Error('Invalid design operation sizes.');
+  return { revision: string(revision, 256), edits: edits.map(parseDesignEdit), operationSizes, ids: ids === undefined ? undefined : readDesignSelection(ids) };
+}
+
+export function readTrialReplay(input: unknown): DesignTrialReplay {
+  const { revision, edits, operationSizes, ids } = readTaskPlan(input);
+  if (!operationSizes?.length || operationSizes.reduce((sum, size) => sum + size, 0) !== edits.length) {
+    throw new Error('Invalid design checkpoint.');
+  }
+  return { revision, edits, operationSizes, ids: ids ?? [] };
+}
+
 const step = defineRuntimeCodec<DesignTaskStep>((input) => {
   const value = designTaskRecord(input);
   if (value.kind === 'done') return { kind: 'done' };
   if (value.kind === 'agentDone') return { kind: 'agentDone', id: token(value.id), agent: readAgent(value.agent) };
   const identity = value.agent === undefined ? {} : { agent: readAgent(value.agent) };
+  if (value.kind === 'trialReady') return { kind: 'trialReady', ...identity, id: token(value.id), trialId: token(value.trialId) };
   if (value.kind === 'applied') return { kind: 'applied', ...identity, id: token(value.id), revision: string(value.revision, 256) };
   if (value.kind === 'ready') return { kind: 'ready', id: token(value.id) };
   if (value.kind === 'heartbeat') return { kind: 'heartbeat', id: token(value.id) };
   const name = designToolNames.find((item) => item === value.name);
   if (value.kind !== 'tool' || !name) throw new Error('Unknown design tool.');
   return { kind: 'tool', ...identity, id: token(value.id), name, args: designTaskRecord(value.args), libraryId: value.libraryId === undefined ? undefined : string(value.libraryId, 256), networkAccess: value.networkAccess === true,
+    restore: value.restore === undefined ? undefined : readTrialReplay(value.restore),
+    activeTrialId: value.activeTrialId === undefined ? undefined : token(value.activeTrialId),
     canEditSharedResources: value.canEditSharedResources === true,
     baseline: value.baseline === undefined ? undefined : designDocumentCodec.parse(value.baseline),
     selection: value.selection === undefined ? undefined : readDesignSelection(value.selection) };
@@ -132,14 +163,8 @@ export const replyDesignTask = defineFeatureOperation({
     if (image !== undefined && (typeof image !== 'string' || image.length > 8_000_000 || !image.startsWith('data:image/png;base64,'))) {
       throw new Error('Invalid design preview image.');
     }
-    const mutation = plan === undefined ? undefined : designTaskRecord(plan);
-    if (mutation && (!Array.isArray(mutation.edits) || mutation.edits.length > maxDesignTaskEdits)) throw new Error('Invalid design command batch.');
-    const sizes = mutation?.operationSizes;
-    if (sizes !== undefined && (!Array.isArray(sizes) || sizes.length > 64 || sizes.some(n => !Number.isSafeInteger(n) || n < 0))) {
-      throw new Error('Invalid design operation sizes.');
-    }
     return { ...key, result: { content: string(content, maxDesignTaskResultChars), image, failed: failed === true,
-      plan: mutation && { revision: string(mutation.revision, 256), edits: (mutation.edits as unknown[]).map(parseDesignEdit), operationSizes: sizes } } };
+      plan: plan === undefined ? undefined : readTaskPlan(plan) } };
   }), output: step,
 });
 export const watchDesignCommand = defineFeatureOperation({

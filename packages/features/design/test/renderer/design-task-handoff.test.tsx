@@ -88,6 +88,32 @@ it('keeps the selected-layer task and its draft through fullscreen and sidebar n
   });
 });
 
+it('shows an unsaved trial on the live canvas after a manual field edit is acknowledged', async () => {
+  let chat!: DesignChatBinding;
+  let tasks!: DesignTasks;
+  const { read } = await mountEditor({ schemaVersion: designDocumentVersion, documentId: 'manual', rootIds: ['board'],
+    nodes: { board: { kind: 'frame', name: 'Card', x: 0, y: 0, width: 200, height: 100, childIds: [] } } }, undefined, {
+    renderChat: (binding) => { chat = binding; return null; },
+    tasks: (service) => (tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service)),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'feature.design.layers' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+  const name = screen.getByRole('textbox', { name: 'feature.design.name' });
+  name.focus();
+  fireEvent.change(name, { target: { value: 'Edited card' } });
+  fireEvent.keyDown(name, { key: 'Enter' });
+  await waitFor(async () => expect((await read()).document.nodes.board.name).toBe('Edited card'));
+  await act(() => chat.bind('manual', ['board']));
+  try {
+    const saved = await read();
+    const trial = await act(async () => JSON.parse((await tasks.execute('manual', 'design_edit', { revision: saved.revision,
+      dryRun: true, action: 'insert', ids: ['board'], fields: { kind: 'rectangle', width: 30, height: 20 } },
+    new AbortController().signal)).content));
+    expect(drawing.localX.has(trial.feedback[0].id)).toBe(true);
+    expect(await read()).toEqual(saved);
+  } finally { await act(() => chat.release()); }
+});
+
 it('edits only the board picked in main chat and hands the saved edit back for manual undo', async () => {
   const threadId = 'main-chat';
   const turnId = 'design-turn';

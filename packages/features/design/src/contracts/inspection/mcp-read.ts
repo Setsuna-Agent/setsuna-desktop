@@ -8,12 +8,20 @@ const snapshot = {
   documentId: z.string().min(1).max(256).optional().describe('Document ID from get_active_design. Reject a different active draft.'),
   revision: z.string().min(1).max(256).optional().describe('Revision from get_active_design. Omit to read the latest revision.'),
 };
+const sizing = z.enum(['fixed', 'hug', 'fill']);
+const simulation = z.strictObject({
+  id: layerId, coordinateSpace: z.enum(['parent', 'board', 'canvas']).optional(),
+  x: z.number().optional(), y: z.number().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(),
+  widthMode: sizing.optional(), heightMode: sizing.optional(), absolute: z.boolean().optional(),
+}).refine(({ id: _id, coordinateSpace: _space, ...fields }) => Object.keys(fields).length > 0, 'Supply a position, size or sizing mode.');
 const designTarget = { ...snapshot,
+  simulate: z.array(simulation).min(1).max(64).optional().describe('Read-only layout simulation. Apply ordered geometry overrides to authored layers in memory for this call. Pin revision and repeat the same overrides for paging or preview.'),
   layerId: layerId.optional().describe('A layer or artboard ID from get_active_design or inspect_design.'),
 };
 
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() });
 export const inspectDesignInput = { ...designTarget,
+  geometry: z.boolean().optional().describe('Include solved parent, board and canvas origins, sizing, flow, clipping and content extents in index/layers.'),
   mode: z.enum(['index', 'layers', 'svg', 'annotations', 'audit', 'layout', 'references', 'capabilities']).optional().describe('Use index for a compact tree, layers (default) for properties, svg for one imported layer’s saved source, annotations for notes, audit for totals, layout for per-layer diagnostics, references for dependencies on layerIds (also accepts style IDs or asset paths).'),
   layerKind: z.enum(designLayerKinds).optional().describe('For capabilities, list editable fields and actions available in the editor for this layer type. MCP remains read-only.'),
   preset: z.enum(designAuditPresets).optional().describe('Instead of checks in layout/audit. Quick checks geometry. Full also checks contrast, occlusion and possible overlaps. Audit presets include references.'),

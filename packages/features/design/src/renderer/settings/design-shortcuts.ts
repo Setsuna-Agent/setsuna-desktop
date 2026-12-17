@@ -26,7 +26,7 @@ function editor<T extends string>(id: T, labelKey: RendererFeatureMessageKey, ..
 export const designShortcutCommands = [
   tool('select', 'KeyV'), tool('hand', 'KeyH'), tool('frame', 'KeyF'), tool('rectangle', 'KeyR'),
   tool('line', 'KeyL'), tool('arrow', 'Shift+KeyL'), tool('ellipse', 'KeyO'), tool('polygon', 'KeyG'),
-  tool('pen', 'KeyP'), tool('brush', 'KeyB'), tool('pencil', 'KeyN'), tool('text', 'KeyT'),
+  tool('pen', 'KeyP'), tool('brush', 'KeyB'), tool('pencil', 'KeyN'), tool('text', 'KeyT'), tool('comment', 'KeyC'),
   editor('image', 'feature.design.addImage', 'Mod+Shift+KeyK'),
   editor('undo', 'feature.design.undo', 'Mod+KeyZ'), editor('redo', 'feature.design.redo', 'Mod+Shift+KeyZ', 'Mod+KeyY'),
   editor('duplicate', 'feature.design.duplicate', 'Mod+KeyD'), editor('selectAll', 'feature.design.selectAll', 'Mod+KeyA'),

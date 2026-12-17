@@ -128,9 +128,19 @@ it('serves only the active canvas over stdio and revokes a disabled client indep
     const grid = await codex.callTool({ name: 'preview_design', arguments: { layerIds: ['list', 'grid'], layout: 'grid' } });
     expect(JSON.parse((grid.content as { text: string }[])[0].text)).toMatchObject({ layerIds: ['list', 'grid'], coordinateSpace: 'grid' });
     // In production the renderer supplies the native canvas metrics.
-    const context = { measureText: (text: string) => ({ width: text.length * 8 }) };
+    const context = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
     const createCanvas = vi.spyOn(Util, 'createCanvasElement').mockReturnValue({ getContext: () => context } as unknown as HTMLCanvasElement);
     try {
+      const target = { mode: 'index', geometry: true, layerId: 'grid-header', maxDepth: 0 };
+      const simulate = [{ id: 'grid', x: 270 }, { id: 'grid-header', coordinateSpace: 'canvas', x: 310, width: 140 }];
+      const proposed = await inspect({ ...target, simulate });
+      expect(proposed).toMatchObject({ simulated: true, revision: 'edit:1', canEditSharedResources: false,
+        layers: [{ id: 'grid-header', geometry: { parent: { x: 40 }, board: { x: 40 }, canvas: { x: 310 }, width: 140 } }] });
+      const proposedPreview = await codex.callTool({ name: 'preview_design', arguments: { revision: 'edit:1', layerId: 'grid',
+        simulate: [{ id: 'grid', width: 160 }], rect: { x: 120, y: 0, width: 100, height: 50 } } });
+      expect(JSON.parse((proposedPreview.content as { text: string }[])[0].text)).toMatchObject({ simulated: true, bounds: { width: 40 } });
+      expect((await inspect(target)).layers[0].geometry).toMatchObject({ canvas: { x: 0 }, width: 320 });
+      await expect(inspect({ ...target, simulate: [{ id: 'grid-header', x: 10, name: 'Rename' }] })).rejects.toThrow();
       const measured = await codex.callTool({ name: 'measure_design_text', arguments: { items: [{
         text: 'data: 你好', fontSize: 14, runs: [{ start: 6, end: 8, fontSize: 22 }], maxWidth: 24,
       }, { layerId: 'list-title', text: 'Another title', lineHeight: { value: 28, unit: 'px' }, runs: [{ start: 0, end: 7 }] }] } });

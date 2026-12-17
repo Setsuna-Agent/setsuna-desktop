@@ -7,6 +7,7 @@ import {
 } from '@setsuna-desktop/contracts';
 
 export type ChatComposerSendOptions = {
+  preserveDraft?: boolean;
   clientId?: string;
   /** Renderer-only notification of the thread that will receive this submission. */
   onThreadResolved?(thread: RuntimeThread): void;

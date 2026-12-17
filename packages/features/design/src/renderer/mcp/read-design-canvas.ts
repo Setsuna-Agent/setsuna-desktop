@@ -14,7 +14,7 @@ export type DesignMcpCanvasView = DesignCommandContext & Readonly<{
   revision: string;
   selection: readonly string[];
   prepareFonts?: PrepareDesignFonts;
-  preview(ids: readonly string[], signal: AbortSignal, networkAccess: false, rect?: Bounds, scale?: number, grid?: boolean): Promise<{ image: string; bounds: Bounds }>;
+  preview(ids: readonly string[], signal: AbortSignal, networkAccess: false, rect?: Bounds, scale?: number, grid?: boolean, candidate?: DesignCommandContext): Promise<{ image: string; bounds: Bounds }>;
 }>;
 
 const maxPageChars = 35_000;
@@ -68,9 +68,26 @@ function annotationPage({ document, scene }: DesignMcpCanvasView, layerIds: read
 export async function readDesignMcpCanvas(
   view: DesignMcpCanvasView, read: DesignMcpRead, focus: (ids: readonly string[]) => void, signal: AbortSignal, baseDocument?: DesignDocument,
 ): Promise<DesignMcpReadResult> {
-  const { document, scene, revision, selection } = view;
-  const { documentId } = document;
-  const identity = { documentId, revision, canEditSharedResources: false };
+  const { revision, selection, document: { documentId } } = view;
+  signal.throwIfAborted();
+  if (read.kind !== 'active') {
+    if (read.documentId !== undefined && read.documentId !== documentId) throw new Error('The active design changed. Call get_active_design again.');
+    if (read.revision !== undefined && read.revision !== revision) throw new Error('The design revision changed. Call get_active_design again.');
+  }
+  const simulate = (read.kind === 'inspect' || read.kind === 'preview') && read.simulate;
+  if (simulate) {
+    if (read.kind === 'inspect' && (read.baseRevision !== undefined || read.changesOnly !== undefined
+      || !['index', 'layers', 'audit', 'layout'].includes(read.mode ?? 'layers'))) throw new Error('Simulate with index, layers, layout, audit or preview on one revision.');
+    // Only geometry overrides from the strict read schema enter the planner. No editor or save callbacks.
+    const { planTaskEdit } = await import('../agent/design-edit-plan.js');
+    const operations = simulate.map(({ id, coordinateSpace, ...fields }) => ({ action: 'update', ids: [id], coordinateSpace, fields }));
+    const result = await planTaskEdit(view, undefined, undefined, [], { action: 'batch', fields: { operations }, dryRun: true }, signal);
+    if (!result.batchDocument) throw new Error('Choose unlocked, authored layers for simulation. Check operation ' + result.operationIndex + '.');
+    const { designCandidate } = await import('../agent/design-edit-preflight.js');
+    view = { ...view, ...designCandidate(view, result.batchDocument) };
+  }
+  const { document, scene } = view;
+  const identity = { documentId, revision, canEditSharedResources: false, simulated: simulate ? true : undefined };
   const visible = (id: string) => scene[id]?.visible && scene[id].visibleBounds;
   function suggestedTargets() {
     const selected = selection.filter(visible);
@@ -85,8 +102,6 @@ export async function readDesignMcpCanvas(
     return { content: JSON.stringify({ name: view.name, ...identity, ...designResumeContext(document, scene),
       selection: selection.slice(0, 64), selectionCount: selection.length }) };
   }
-  if (read.documentId !== undefined && read.documentId !== documentId) throw new Error('The active design changed. Call get_active_design again.');
-  if (read.revision !== undefined && read.revision !== revision) throw new Error('The design revision changed. Call get_active_design again.');
   if (read.kind === 'measure') {
     const { measureDesignTextBatch } = await import('../agent/design-text-measurement.js');
     const items = await measureDesignTextBatch(read.items, signal, view);
@@ -109,9 +124,9 @@ export async function readDesignMcpCanvas(
     const target = layerIds ?? suggestedTargets();
     const { rect, grid, coordinateSpace } = designPreviewRegion(view.projected, scene, target, read.rect, read.layout);
     if (!target.some(visible)) throw new Error('Choose a visible layer or artboard to preview.');
-    focus(target);
-    const { image, ...preview } = await view.preview(target, signal, false, rect, read.scale, grid);
-    return { image, content: JSON.stringify({ documentId, revision, layerIds: target, ...preview, coordinateSpace }) };
+    if (!simulate) focus(target);
+    const { image, ...preview } = await view.preview(target, signal, false, rect, read.scale, grid, simulate ? view : undefined);
+    return { image, content: JSON.stringify({ documentId, revision, simulated: identity.simulated, layerIds: target, ...preview, coordinateSpace }) };
   }
   // Never infer a raw source request from the selection or a draft with a single root.
   if (read.mode === 'svg' && !layerIds) throw new Error('Pass the imported SVG root layerId to read its saved source.');
@@ -127,6 +142,6 @@ export async function readDesignMcpCanvas(
     { ...view, signal, resolvedProperties: true, baseline: baseDocument }, layerIds ?? document.rootIds, revision, { ...read, ids: layerIds, scope: layerIds ? undefined : 'document' }, !layerIds, selection, maxPageChars,
   );
   signal.throwIfAborted();
-  if (read.mode !== 'capabilities') focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());
+  if (!simulate && read.mode !== 'capabilities') focus(layerIds || hasDesignLayerFilter(read) ? focusIds : suggestedTargets());
   return { content: JSON.stringify({ ...identity, ...inspection, ...(layerIds ? { scope: 'layers', layerIds } : {}) }) };
 }

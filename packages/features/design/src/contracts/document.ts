@@ -183,13 +183,57 @@ export type DesignNode = DesignFrame | DesignText | DesignRectangle | DesignElli
 export type DesignLibraryLinks = Readonly<Record<string, string>>;
 export const maxDesignTreeDepth = 48;
 export const maxExpandedDesignLayers = 20_000;
-export const designDocumentVersion = 15;
+export const designDocumentVersion = 16;
+
+export type DesignAlternatives = Readonly<{ boardIds: readonly string[]; adoptedId?: string }>;
+
+// Membership follows authored IDs, independently of layer order, names and canvas selection.
+export function retainDesignAlternatives(groups: readonly DesignAlternatives[] | undefined, isBoard: (id: string) => boolean) {
+  if (!groups) return;
+  const retained: DesignAlternatives[] = [];
+  for (const group of groups) {
+    const boardIds = group.boardIds.filter(isBoard);
+    if (boardIds.length < 2) continue;
+    const adoptedId = group.adoptedId && boardIds.includes(group.adoptedId) ? group.adoptedId : undefined;
+    retained.push(boardIds.length === group.boardIds.length && adoptedId === group.adoptedId ? group : { boardIds, adoptedId });
+  }
+  return retained.length ? retained : undefined;
+}
+
+export function designTurnSelection(document: DesignDocument, selection: readonly string[]) {
+  const adoptedId = document.alternatives?.at(-1)?.adoptedId;
+  if (selection.length || !adoptedId || document.nodes[adoptedId]?.hidden) return selection;
+  return [adoptedId];
+}
+
+function parseAlternativeIds(value: unknown) {
+  const ids = idList(value);
+  if (ids.length < 2 || ids.length > 64 || new Set(ids).size !== ids.length) throw new Error('Choose 2–64 distinct artboards.');
+  return ids;
+}
+
+function parseAlternatives(value: unknown, roots: readonly string[], nodes: DesignDocument['nodes']) {
+  if (value === undefined) return;
+  if (!Array.isArray(value)) throw new Error('Invalid design alternatives.');
+  const available = new Set(roots.filter((id) => isDesignPrototypeBoard(nodes[id])));
+  const groups = value.map((input) => {
+    const group = record(input);
+    const boardIds = parseAlternativeIds(group.boardIds);
+    const adoptedId = optional(group.adoptedId, nodeId);
+    if (boardIds.some((id) => !available.delete(id)) || (adoptedId && !boardIds.includes(adoptedId))) {
+      throw new Error('Invalid alternative board reference.');
+    }
+    return { boardIds, adoptedId };
+  });
+  return groups.length ? groups : undefined;
+}
 
 export type DesignDocument = Readonly<{
   schemaVersion: typeof designDocumentVersion;
   documentId: string;
   lastEditedLayerId?: string;
   prototypeStartId?: string;
+  alternatives?: readonly DesignAlternatives[];
   annotations?: readonly DesignAnnotation[];
   rootIds: readonly string[];
   nodes: Readonly<Record<string, DesignNode>>;
@@ -211,6 +255,8 @@ export type DesignEdit =
   | Readonly<{ kind: 'setStyle'; styleId: string; style: DesignStyle | null }>
   | Readonly<{ kind: 'setVariableCollection'; collectionId: string; collection: DesignVariableCollection | null }>
   | Readonly<{ kind: 'setPrototypeStart'; boardId: string | null }>
+  | Readonly<{ kind: 'addAlternatives'; boardIds: readonly string[]; extend?: boolean }>
+  | Readonly<{ kind: 'setBoardAdoption'; boardId: string; adopted: boolean }>
   | Readonly<{ kind: 'linkLibrary'; documentId: string; path: string }>
   | Readonly<{ kind: 'unlinkLibrary'; documentId: string }>;
 
@@ -229,6 +275,7 @@ export const designDocumentCodec = defineRuntimeCodec<DesignDocument>((input) =>
   const document = { schemaVersion: designDocumentVersion, documentId: nodeId(value.documentId), rootIds, nodes,
     lastEditedLayerId: typeof value.lastEditedLayerId === 'string' && Object.hasOwn(nodes, value.lastEditedLayerId) ? value.lastEditedLayerId : undefined,
     prototypeStartId: startId && rootIds.includes(startId) && isDesignPrototypeBoard(nodes[startId]) ? startId : undefined,
+    alternatives: parseAlternatives(value.alternatives, rootIds, nodes),
     annotations: parseDesignAnnotations(value.annotations, (id) => nodes[id]?.kind === 'frame'),
     styles: optional(value.styles, (value) => Object.fromEntries(Object.entries(record(value)).map(([id, style]) => [nodeId(id), parseDesignStyle(style)]))),
     variableCollections: parseDesignVariableCollections(value.variableCollections, value.variableModes, shortName),
@@ -309,6 +356,8 @@ export function parseDesignEdit(input: unknown): DesignEdit {
   const annotation = parseDesignAnnotationEdit(value);
   if (annotation) return annotation;
   if (value.kind === 'setPrototypeStart') return { kind: 'setPrototypeStart', boardId: nullableId(value.boardId) };
+  if (value.kind === 'addAlternatives') return { kind: 'addAlternatives', boardIds: parseAlternativeIds(value.boardIds), extend: optional(value.extend, flag) };
+  if (value.kind === 'setBoardAdoption') return { kind: 'setBoardAdoption', boardId: nodeId(value.boardId), adopted: flag(value.adopted) };
   if (value.kind === 'setStyle') return { kind: 'setStyle', styleId: nodeId(value.styleId), style: value.style === null ? null : parseDesignStyle(value.style) };
   if (value.kind === 'linkLibrary') return { kind: 'linkLibrary', ...parseDesignLibraryLink(value.documentId, value.path) };
   if (value.kind === 'unlinkLibrary') return { kind: 'unlinkLibrary', documentId: nodeId(value.documentId) };

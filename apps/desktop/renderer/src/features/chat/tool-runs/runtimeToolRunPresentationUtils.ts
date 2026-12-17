@@ -25,6 +25,24 @@ export function stringField(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function designRunAction(run: RuntimeToolRun) {
+  if (run.plugin || !['design_edit', 'design_inspect', 'design_preview'].includes(run.name)) return;
+  const args = recordFromJson(run.argumentsPreview);
+  if (run.name !== 'design_edit') {
+    if (args.trialId) return run.name === 'design_preview' ? 'toolRun.action.previewTrial' : 'toolRun.action.inspectTrial';
+    return;
+  }
+  if (args.action === 'restoreTrial') return 'toolRun.action.restoreTrial';
+  if (args.action === 'discardTrial') return 'toolRun.action.discardTrial';
+  if (args.action === 'commitTrial') return 'toolRun.action.commitTrial';
+  if (args.dryRun === true || (isRecord(run.data) && run.data.dryRun === true)) return 'toolRun.action.designTrial';
+  // Started calls carry the mode in their preview. Older calls can have only a validation receipt.
+  if (args.action === undefined) {
+    const result = recordFromJson(run.resultPreview);
+    if (result.dryRun === true || typeof result.validated === 'boolean') return 'toolRun.action.designTrial';
+  }
+}
+
 export function readSkillReference(run: RuntimeToolRun) {
   if (run.name !== 'read_skill' || run.plugin) return;
   const data = isRecord(run.data) ? run.data : {};

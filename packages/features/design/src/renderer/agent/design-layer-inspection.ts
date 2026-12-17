@@ -1,4 +1,5 @@
 import { designDiagnosticScope, matchingDesignLayers, hasDesignLayerFilter } from './design-layer-query.js';
+import { designLayerGeometry } from './layout/design-layer-geometry.js';
 import { designResumeContext } from './design-resume.js';
 import type { DesignCommandContext } from './design-command.js';
 import { designDependencies } from '../../contracts/inspection/design-dependencies.js';
@@ -32,6 +33,7 @@ export function designLayerEntry(view: DesignCommandContext, id: string) {
 export async function inspectDesignLayers(view: DesignCommandContext & { resolvedProperties?: boolean; signal?: AbortSignal; baseline?: DesignCommandContext['document'] }, ids: readonly string[], revision: string, args: Record<string, unknown>, documentScope: boolean, selection: readonly string[], reportBudget?: number) {
   const { mode, offset, maxDepth, limit } = args;
   const filtered = hasDesignLayerFilter(args);
+  if (args.geometry !== undefined && typeof args.geometry !== 'boolean') throw new Error('geometry must be a boolean.');
   if (args.scope !== undefined && args.scope !== 'selection' && args.scope !== 'document') throw new Error('Choose selection or document scope.');
   if (args.revision !== undefined && args.revision !== revision) throw new Error('Design revision changed. Restart inspection.');
   if (offset !== undefined && (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0)) throw new Error('Invalid layer offset.');
@@ -105,7 +107,8 @@ export async function inspectDesignLayers(view: DesignCommandContext & { resolve
     const node = view.projected.nodes[id];
     if (index < start) { index += 1; continue; }
     if (layers.length === pageSize) { hasMore = true; break; }
-    const properties = compact ? designLayerEntry(view, id) : designLayerProperties(view, id);
+    const fields = compact ? designLayerEntry(view, id) : designLayerProperties(view, id);
+    const properties = args.geometry === true ? { ...fields, geometry: designLayerGeometry(view, id) } : fields;
     const fullSize = JSON.stringify(properties).length;
     const entry = !compact && fullSize > maxLayerChars
       ? { ...properties, node: { kind: node.kind, name: node.name?.slice(0, 120), abbreviated: true } }

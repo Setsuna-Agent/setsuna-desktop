@@ -25,7 +25,7 @@ import type { DesignLayerBox, DesignScene } from './design-layout.js';
 export type CanvasInteraction = 'edit' | 'navigate' | 'inspect' | 'disabled';
 export type CanvasViewport = Point & Readonly<{ scale: number }>;
 export type DrawingTool = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'web' | 'script' | VectorDrawingTool;
-export type DesignTool = 'select' | 'hand' | 'pen' | FreehandTool | DrawingTool | DesignAnnotationTool;
+export type DesignTool = 'select' | 'hand' | 'comment' | 'pen' | FreehandTool | DrawingTool | DesignAnnotationTool;
 export type LayerPlacements = Readonly<Record<string, LayerPlacement>>;
 
 type Anchor = Readonly<{ x: number; y: number }>;
@@ -78,7 +78,7 @@ type Preview = Readonly<{
 
 export function useDesignCanvasGestures({
   hitTest, document, projected = document, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId, interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction,
-  onPlaceAnnotation, settings = defaultDesignCanvasSettings,
+  onComment, onPlaceAnnotation, settings = defaultDesignCanvasSettings,
 }: Readonly<{
   hitTest(point: Point): Konva.Shape | null;
   document: DesignDocument;
@@ -96,6 +96,7 @@ export function useDesignCanvasGestures({
   beginPick?: BeginCanvasPick;
   onSelect(ids: readonly string[]): void;
   onEditText(id: string, node: DesignText): void;
+  onComment?(id: string | null, point: Point): void;
   onPlaceAnnotation?(tool: DesignAnnotationTool, point: Point, start?: Point): void;
   onAction(action: CanvasAction, revision: string): Promise<boolean>;
 }>) {
@@ -153,6 +154,10 @@ export function useDesignCanvasGestures({
     } else if (!canEdit) {
       gesture.current = { ...start, kind: 'marquee', additive: event.shiftKey, clickedId: layerId };
     } else if (tool === 'pen' || isFreehandTool(tool)) {
+      return;
+    } else if (tool === 'comment') {
+      event.preventDefault();
+      onComment?.(hitId || findDesignFrameAtPoint(projected, scene, world), world);
       return;
     } else if (isDesignAnnotationTool(tool)) {
       gesture.current = { ...start, kind: 'draw', tool };

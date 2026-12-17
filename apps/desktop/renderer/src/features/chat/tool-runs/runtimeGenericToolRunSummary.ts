@@ -2,7 +2,7 @@ import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
 import type { Translate } from '../../../shared/i18n/I18nProvider.js';
 import { builtinToolNameKey } from '../../../shared/i18n/toolNameMessages.js';
 import { activeToolRunOrLast, pendingApprovalRun, toolRunGroupStatus } from './runtimeToolRunGrouping.js';
-import { automaticApprovalReviewTitle, isPreparingToolRun, readSkillReference } from './runtimeToolRunPresentationUtils.js';
+import { automaticApprovalReviewTitle, designRunAction, isPreparingToolRun, readSkillReference } from './runtimeToolRunPresentationUtils.js';
 
 /** Single calls and collapsed groups share action wording instead of exposing tool identifiers. */
 export function genericToolRunSummary(runs: RuntimeToolRun[], t: Translate): { title: string } {
@@ -22,7 +22,7 @@ export function genericToolRunSummary(runs: RuntimeToolRun[], t: Translate): { t
     return { title: t(keyByStatus[status]) };
   }
 
-  const key = active.plugin ? undefined : builtinToolNameKey(active.name);
+  const key = active.plugin ? undefined : designRunAction(active) ?? builtinToolNameKey(active.name);
   // Extension identifiers have no reliable localized meaning. Use their recorded source,
   // while leaving the original identifiers and grouping identity in the persisted run.
   let action = key ? t(key) : t('toolRun.action.useTool', { name: active.plugin?.name.trim() || t('toolRun.tool') });

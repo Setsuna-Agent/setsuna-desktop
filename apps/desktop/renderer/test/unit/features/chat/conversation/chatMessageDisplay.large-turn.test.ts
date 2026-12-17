@@ -5,14 +5,14 @@ import { buildChatTranscript, chatDisplayItemRenderKey, createChatRenderWindow }
 import { fileChangeRunsForMessages, fileChangeSummaryFromRuns, fileChangeToolCallIds } from '../../../../../src/features/chat/tool-runs/runtimeFileChanges.js';
 import { fileRun } from '../tool-runs/RuntimeToolRuns.support.js';
 
-it('windows an oversized active turn and restores every segment when history is requested', () => {
+it('windows an oversized historical turn and restores every segment when history is requested', () => {
   const messages: RuntimeMessage[] = Array.from({ length: 430 }, (_, index) => ({
     id: `message_${index}`, turnId: 'long_turn', role: index === 0 ? 'user' : 'assistant',
     content: `Progress ${index}`, createdAt: '', phase: 'commentary',
   }));
   const items = buildChatTranscript(messages);
   expect(items).toHaveLength(2);
-  const window = createChatRenderWindow(items, { activeTurnId: 'long_turn' });
+  const window = createChatRenderWindow(items);
   const assistant = window.items.find((item) => item.type === 'assistant')!;
   expect(assistant.displaySegments).toHaveLength(160);
   expect(assistant.displaySegments?.at(-1)?.id).toBe('message_429');

@@ -1,0 +1,123 @@
+.design-mix {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--radix-popover-content-available-height, 80vh) - 34px);
+  font-size: 13px;
+}
+
+.design-mix-sources {
+  overflow-y: auto;
+  min-height: 88px;
+  max-height: 360px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.design-mix-source {
+  padding: 12px 0 4px;
+}
+
+.design-mix-source-heading,
+.design-mix-source button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.design-mix-source-heading {
+  justify-content: space-between;
+  min-height: 26px;
+  margin-bottom: 5px;
+}
+
+.design-mix-source button {
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.design-mix-source button:focus-visible {
+  outline: 2px solid var(--app-primary);
+  outline-offset: -2px;
+}
+
+.design-mix-source button:disabled {
+  cursor: default;
+}
+
+.design-mix-source .design-mix-disclosure {
+  flex: none;
+  gap: 3px;
+  min-height: 26px;
+  padding: 0 2px 0 6px;
+  color: var(--app-text-secondary);
+  font-size: 12px;
+}
+
+.design-mix-disclosure[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.design-mix-aspects {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.design-mix-aspects button {
+  justify-content: center;
+  min-height: 34px;
+  background: var(--app-surface-group);
+}
+
+.design-mix-source button:enabled:hover {
+  background: var(--app-surface-group-hover);
+  color: var(--app-text);
+}
+
+.design-mix-source button[aria-pressed='true'] {
+  background: var(--app-accent-soft);
+  color: var(--app-primary);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--app-accent-border);
+}
+
+.design-mix-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.design-mix-parts button {
+  max-width: 100%;
+  padding: 4px 8px;
+}
+
+.design-mix-parts[data-expanded='true'] button {
+  width: 100%;
+}
+
+.design-mix-parts .design-option-name {
+  margin-inline-end: auto;
+}
+
+.design-mix-parts svg {
+  flex: none;
+}
+
+.design-mix-submit.sd-button {
+  margin-top: 14px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.design-mix-submit.sd-button:disabled:not([aria-busy='true']) {
+  background: var(--app-surface-group);
+  color: var(--app-text-muted);
+  opacity: 1;
+}

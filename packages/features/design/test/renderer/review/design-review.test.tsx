@@ -1,0 +1,281 @@
+// @vitest-environment happy-dom
+
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { designDocumentVersion } from '../../../src/contracts/document.js';
+import { parseDesignSelectionMentions } from '../../../src/contracts/design-selection-mention.js';
+import type { DesignChatBinding } from '../../../src/renderer/agent/DesignChatBridge.js';
+import { readComments, sendComments, updateComments, type DesignComment } from '../../../src/renderer/review/design-comments.js';
+import { DesignTasks } from '../../../src/runtime/design-tasks.js';
+import { drawing, mountEditor } from '../support/mount-design-editor.js';
+
+async function start(documentId: string, grouped = false) {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
+  let chat!: DesignChatBinding;
+  let tasks!: DesignTasks;
+  const frame = { kind: 'frame', width: 320, height: 520, x: 0, y: 0, childIds: [] } as const;
+  const editor = await mountEditor({ schemaVersion: designDocumentVersion, documentId,
+    rootIds: grouped ? ['a', 'b', 'c'] : ['a', 'b'],
+    alternatives: grouped ? [{ boardIds: ['a', 'b', 'c'], adoptedId: 'a' }] : undefined,
+    nodes: { a: { ...frame, name: 'First' }, b: { ...frame, name: 'Second', x: 420 },
+      ...(grouped && { c: { ...frame, name: 'Third', x: 840, childIds: ['nav'] },
+        nav: { ...frame, name: 'Navigation', height: 60 } }) } }, undefined, {
+    renderChat: (binding) => { chat = binding; return null; },
+    tasks: (service) => (tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service)),
+  });
+  const surface = await screen.findByRole('region', { name: 'feature.design.canvas' });
+  const signal = new AbortController().signal;
+  async function edit(args: Record<string, unknown>) {
+    const revision = (await editor.read()).revision;
+    return JSON.parse((await tasks.execute(documentId, 'design_edit', { revision, ...args }, signal)).content);
+  }
+  return { ...editor, tasks, surface, edit, binding: () => chat,
+    bind: (ids?: string[]) => act(() => chat.bind(documentId, ids)), release: () => act(() => chat.release()) };
+}
+
+const button = (name: string) => screen.getByRole('button', { name: 'feature.design.' + name });
+
+it('creates editable alternatives alongside the original, then routes implicit and explicit edits independently after adoption', async () => {
+  const editor = await start('choices');
+  try {
+    await editor.bind(['a']);
+    const layers = ['Gallery', 'List'].map((name) => ({ kind: 'frame', name, width: 320, height: 520,
+      children: [{ kind: 'rectangle', width: 160, height: 80 }] }));
+    const args = { action: 'alternatives', ids: [], fields: { layers } };
+    await act(async () => {
+      expect(await editor.edit({ ...args, dryRun: true })).toMatchObject({ validated: true });
+      expect((await editor.read()).document.rootIds).toEqual(['a', 'b']);
+      expect(await editor.edit(args)).toMatchObject({ applied: true, refreshed: true });
+    });
+    await editor.release();
+    const { nodes, alternatives } = (await editor.read()).document;
+    const [gallery, list] = alternatives![0].boardIds;
+    expect(nodes[gallery].x).toBeGreaterThan(nodes.b.x + 320);
+    expect(nodes[list].x).toBeGreaterThan(nodes[gallery].x + 320);
+    expect(nodes[list]).toMatchObject({ kind: 'frame', childIds: [expect.any(String)] });
+    const listBoard = nodes[list];
+    if (listBoard.kind !== 'frame') throw new Error('Expected an editable board.');
+    const pick = vi.fn();
+    editor.binding().subscribePicks!(() => pick);
+    editor.surface.setPointerCapture = () => undefined;
+    fireEvent.keyDown(editor.surface, { key: 'v', code: 'KeyV' });
+    drawing.hit = listBoard.childIds[0];
+    const point = { button: 0, pointerId: 1, clientX: 600, clientY: 100 };
+    fireEvent.pointerDown(editor.surface, point);
+    fireEvent.pointerUp(editor.surface, point);
+    expect(pick).toHaveBeenLastCalledWith(expect.objectContaining({ boards: [list], ids: [listBoard.childIds[0]] }));
+    fireEvent.click(button('review.prev'));
+    expect(pick).toHaveBeenLastCalledWith(expect.objectContaining({ ids: [gallery] }));
+    fireEvent.click(button('review.next'));
+    fireEvent.keyDown(editor.surface, { key: 'Escape' });
+    fireEvent.click(button('review.overview'));
+    expect(pick).toHaveBeenLastCalledWith(expect.objectContaining({ ids: [list] }));
+    fireEvent.pointerDown(editor.surface, point);
+    fireEvent.pointerUp(editor.surface, point);
+    // Panning over another option must not move its layers or change the adoption target.
+    fireEvent.keyDown(editor.surface, { key: 'h', code: 'KeyH' });
+    drawing.hit = gallery;
+    fireEvent.pointerDown(editor.surface, { ...point, buttons: 1 });
+    fireEvent.pointerMove(editor.surface, { ...point, buttons: 1, clientX: 450 });
+    fireEvent.pointerUp(editor.surface, { ...point, clientX: 420 });
+    expect((await editor.read()).document.alternatives?.[0].adoptedId).toBeUndefined();
+    fireEvent.click(button('review.adopt'));
+    await waitFor(async () => expect((await editor.read()).document.alternatives?.[0].adoptedId).toBe(list));
+    expect((await editor.read()).document.nodes).toEqual(nodes);
+    fireEvent.click(button('review.prev'));
+    expect(pick).toHaveBeenLastCalledWith(expect.objectContaining({ ids: [gallery] }));
+    fireEvent.keyDown(editor.surface, { key: 'Escape' });
+    fireEvent.click(button('undo'));
+    await waitFor(async () => expect((await editor.read()).document.alternatives?.[0].adoptedId).toBeUndefined());
+    fireEvent.click(button('redo'));
+    await waitFor(async () => expect((await editor.read()).document.alternatives?.[0].adoptedId).toBe(list));
+    await editor.bind();
+    await act(async () => { await editor.edit({ action: 'update', fields: { name: 'Chosen' } }); });
+    await editor.release();
+    await editor.bind(['a']);
+    await act(async () => { await editor.edit({ action: 'update', fields: { name: 'Explicit' } }); });
+    expect((await editor.read()).document.nodes).toMatchObject({ a: { name: 'Explicit' }, b: { name: 'Second' },
+      [list]: { name: 'Chosen' }, [gallery]: { name: 'Gallery' } });
+    await editor.release();
+    const request = vi.fn(async (_input: string) => true);
+    editor.binding().subscribeFeedback!(request);
+    fireEvent.click(button('review.implement'));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(parseDesignSelectionMentions(request.mock.calls[0][0])[0].reference.ids).toEqual(['a']);
+  } finally { await editor.release(); await editor.tasks.dispose(); }
+});
+
+it('keeps unsent pins across tool switches, retries one batch with the original targets and excludes accepted feedback', async () => {
+  const editor = await start('comments');
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  function comment(layerId: string, text: string) {
+    drawing.hit = layerId;
+    fireEvent.pointerDown(editor.surface, { button: 0, pointerId: 1, clientX: layerId === 'a' ? 200 : 700, clientY: 110 });
+    const field = screen.getByRole('textbox', { name: 'feature.design.tool.comment' });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+  }
+  try {
+    fireEvent.click(button('tool.comment'));
+    comment('a', 'Larger title');
+    comment('b', 'Shorter subtitle');
+    await act(async () => { fireEvent.click(button('review.send')); });
+    fireEvent.click(button('review.close'));
+    fireEvent.click(button('tool.comment'));
+    await act(async () => {
+      fireEvent.click(button('review.send'));
+      fireEvent.click(button('review.send'));
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    const batch = send.mock.calls[1][0];
+    expect(batch).toBe(send.mock.calls[0][0]);
+    expect(parseDesignSelectionMentions(batch).map(({ reference }) => reference.ids)).toEqual([['a'], ['b']]);
+    expect(batch).toContain('Shorter subtitle');
+    comment('a', 'Left align');
+    await act(async () => { fireEvent.click(button('review.send')); });
+    expect(send.mock.calls[2][0]).toContain('Left align');
+    expect(send.mock.calls[2][0]).not.toContain('Larger title');
+    expect(editor.commit).not.toHaveBeenCalled();
+  } finally { disconnect(); await editor.tasks.dispose(); }
+});
+
+it('merges a late chat acknowledgement with edits and additions from another window', async () => {
+  const key = 'comments-' + crypto.randomUUID();
+  const pin: DesignComment = { id: 'a', layerId: 'layer', text: 'First', number: 1, x: 0, y: 0, state: 'draft' };
+  const pending = [pin, { ...pin, id: 'b', text: 'Second', number: 2 }];
+  const sending = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<boolean>();
+  try {
+    await updateComments(key, () => pending);
+    const delivery = sendComments(key, pending, () => { sending.resolve(); return response.promise; });
+    await sending.promise;
+    await updateComments(key, current => [...current.map(item => item.id === 'a' ? { ...item, text: 'Revised' } : item),
+      { ...pin, id: 'c', text: 'Third', number: 3 }]);
+    response.resolve(true);
+    await delivery;
+    const retry = vi.fn(async () => true);
+    await sendComments(key, pending, retry);
+    expect(retry).not.toHaveBeenCalled();
+    expect(readComments(key).map(item => [item.text, item.state])).toEqual([
+      ['Revised', 'draft'], ['Second', 'sent'], ['Third', 'draft'],
+    ]);
+  } finally {
+    response.resolve(false);
+    localStorage.removeItem(key);
+  }
+});
+
+it('mixes sources picked from other boards without changing adoption, then appends independent working copies', async () => {
+  const editor = await start('mix', true);
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  try {
+    fireEvent.keyDown(editor.surface, { key: 'h', code: 'KeyH' });
+    fireEvent.click(button('review.overview'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Third' }));
+    fireEvent.click(button('review.mix'));
+    const first = within(screen.getByRole('group', { name: 'First' }));
+    const second = within(screen.getByRole('group', { name: 'Second' }));
+    fireEvent.click(first.getByRole('button', { name: 'feature.design.review.colors' }));
+    fireEvent.click(second.getByRole('button', { name: 'feature.design.review.colors' }));
+    fireEvent.click(first.getByRole('button', { name: 'feature.design.review.layout' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'First' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Third' }));
+    await act(async () => { fireEvent.click(button('review.createMix')); });
+    await act(async () => { fireEvent.click(button('review.createMix')); });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0]).toBe(send.mock.calls[0][0]);
+    const ids = parseDesignSelectionMentions(send.mock.calls[1][0]).flatMap(({ reference }) => reference.ids);
+    expect(ids).toEqual(['c', 'b', 'a']);
+    const original = (await editor.read()).document;
+    await editor.bind(ids);
+    await act(async () => { await editor.edit({ action: 'alternatives', ids: ['c'], fields: { names: ['Mixed'] } }); });
+    const { alternatives, nodes } = (await editor.read()).document;
+    const copy = alternatives![0].boardIds[3];
+    expect(alternatives).toEqual([{ boardIds: ['a', 'b', 'c', copy], adoptedId: 'a' }]);
+    const board = nodes[copy];
+    if (board.kind !== 'frame') throw new Error('Expected a new board.');
+    await act(async () => { await editor.edit({ action: 'update', ids: [board.childIds[0]], fields: { name: 'New navigation' } }); });
+    const result = (await editor.read()).document;
+    expect(result.nodes[board.childIds[0]].name).toBe('New navigation');
+    expect(result.nodes).toMatchObject(original.nodes);
+  } finally { disconnect(); await editor.release(); await editor.tasks.dispose(); }
+});
+
+it('retargets refinement and variations within the group, preserving the draft and restoring the original local target', async () => {
+  const editor = await start('switch', true);
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  const pickNavigation = () => act(() => editor.binding().reveal!({
+    documentId: 'switch', boards: ['c'], ids: ['nav'], label: 'Navigation',
+  }));
+  try {
+    pickNavigation();
+    fireEvent.click(button('review.refine'));
+    const field = screen.getByRole('textbox', { name: 'feature.design.review.instruction' });
+    fireEvent.change(field, { target: { value: 'Make it quieter' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Second' }));
+    await act(async () => { fireEvent.click(button('review.apply')); });
+    const next = button('review.next');
+    fireEvent.pointerDown(next, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(next);
+    await act(async () => { fireEvent.click(button('review.apply')); });
+
+    pickNavigation();
+    fireEvent.click(button('review.refine'));
+    fireEvent.click(screen.getByRole('radio', { name: 'First' }));
+    await act(async () => { fireEvent.click(button('review.variants')); });
+    const requests = send.mock.calls.map(([input]) => input);
+    expect(requests.map((input) => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids)))
+      .toEqual([['b'], ['nav'], ['a']]);
+    expect(requests[0]).toContain('Make it quieter');
+    expect(requests[1]).toContain('Make it quieter');
+    expect(requests[2]).not.toContain('Make it quieter');
+    expect(editor.commit).not.toHaveBeenCalled();
+  } finally { disconnect(); await editor.tasks.dispose(); }
+});
+
+it('distinguishes a source section, a direct local change and two non-destructive variations of that section', async () => {
+  const editor = await start('parts', true);
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  function pick(id: string) {
+    act(() => editor.binding().reveal!({ documentId: 'parts', boards: [id === 'nav' ? 'c' : id], ids: [id], label: id }));
+  }
+  try {
+    pick('a');
+    fireEvent.click(button('review.mix'));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Second' })).getByRole('button', { name: 'feature.design.review.colors' }));
+    fireEvent.click(button('review.pickPart'));
+    fireEvent.click(screen.getByRole('button', { name: 'Navigation' }));
+    await act(async () => { fireEvent.click(button('review.createMix')); });
+    // Switching the base excludes its own contributions without losing the other selections.
+    fireEvent.click(screen.getByRole('radio', { name: 'Second' }));
+    await act(async () => { fireEvent.click(button('review.createMix')); });
+    pick('nav');
+    fireEvent.click(button('review.refine'));
+    const field = screen.getByRole('textbox', { name: 'feature.design.review.instruction' });
+    fireEvent.change(field, { target: { value: '  Simplify the links  ' } });
+    await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
+    fireEvent.click(button('review.refine'));
+    await act(async () => { fireEvent.click(button('review.variants')); });
+    const targets = send.mock.calls.map(([input]) => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids));
+    expect(targets).toEqual([['a', 'b', 'nav'], ['b', 'nav'], ['nav'], ['c', 'nav']]);
+    expect(send.mock.calls[2][0]).toContain('Simplify the links');
+    expect(send.mock.calls[3][0]).not.toContain('Simplify the links');
+    await editor.bind(targets[2]);
+    await act(async () => { await editor.edit({ action: 'update', fields: { height: 48 } }); });
+    await editor.release();
+    await editor.bind(targets[3]);
+    await act(async () => { await editor.edit({ action: 'alternatives', ids: ['c'], fields: { names: ['Minimal', 'Bold'] } }); });
+    const { alternatives, nodes } = (await editor.read()).document;
+    const copies = alternatives![0].boardIds.slice(3).map((id) => nodes[id]);
+    expect(copies.map((node) => node.name)).toEqual(['Minimal', 'Bold']);
+    const sections = copies.flatMap((node) => node.kind === 'frame' ? node.childIds : []);
+    expect(new Set(['nav', ...sections]).size).toBe(3);
+    expect(nodes.c.height).toBe(520);
+    expect([nodes.nav, ...sections.map((id) => nodes[id])].map((node) => node.height)).toEqual([48, 48, 48]);
+  } finally { disconnect(); await editor.release(); await editor.tasks.dispose(); }
+});

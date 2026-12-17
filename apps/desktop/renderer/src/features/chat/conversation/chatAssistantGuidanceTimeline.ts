@@ -1,4 +1,4 @@
-import type { RuntimeMessage } from '@setsuna-desktop/contracts';
+import type { RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
 import type { AssistantRunTimelineBlock, AssistantWorkItem } from './chatAssistantTimeline.js';
 import { interleaveGuidanceByMessageOrder, type GuidanceTimelineEntry } from './chatGuidanceTimeline.js';
 
@@ -148,19 +148,19 @@ function createWorkHistoryPlan({
 
 function mergeAdjacentToolRuns(entries: AssistantWorkHistoryPlanEntry[]): AssistantWorkHistoryPlanEntry[] {
   const merged: AssistantWorkHistoryPlanEntry[] = [];
+  let batch: RuntimeToolRun[] | undefined;
   for (const entry of entries) {
-    const previous = merged.at(-1);
-    if (previous?.type === 'workItem' && previous.item.type === 'toolRuns'
-      && entry.type === 'workItem' && entry.item.type === 'toolRuns') {
-      // Guidance must already occupy its message position before tool rows are grouped.
-      // Keep the first row's identity so streamed calls preserve its disclosure state.
-      merged[merged.length - 1] = {
-        type: 'workItem',
-        item: { ...previous.item, toolRuns: [...previous.item.toolRuns, ...entry.item.toolRuns] },
-      };
-    } else {
+    if (entry.type !== 'workItem' || entry.item.type !== 'toolRuns') {
+      batch = undefined;
       merged.push(entry);
+      continue;
     }
+    // 每组沿用首条记录的标识，独立累积工具，避免长轮次反复复制整个前缀。
+    if (!batch) {
+      batch = [];
+      merged.push({ type: 'workItem', item: { ...entry.item, toolRuns: batch } });
+    }
+    batch.push(...entry.item.toolRuns);
   }
   return merged;
 }

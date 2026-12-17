@@ -27,8 +27,14 @@ export function useDesignChatPicks(document: DesignDocument, scene: DesignScene,
     listener.current = next;
     return () => { if (listener.current === next) listener.current = undefined; };
   }, []);
+  const feedback = useRef<(input: string) => Promise<boolean>>();
+  const subscribeFeedback = useCallback((send: (input: string) => Promise<boolean>) => {
+    feedback.current = send;
+    return () => { if (feedback.current === send) feedback.current = undefined; };
+  }, []);
+  const sendFeedback = useCallback(async (input: string) => feedback.current?.(input) ?? false, []);
   const connect = options.connect;
-  useLayoutEffect(() => connect?.({ subscribePicks, reveal }), [connect, subscribePicks, reveal]);
+  useLayoutEffect(() => connect?.({ subscribePicks, subscribeFeedback, reveal }), [connect, subscribePicks, subscribeFeedback, reveal]);
 
   function beginPick(additive: boolean) {
     const begin = listener.current;
@@ -49,5 +55,5 @@ export function useDesignChatPicks(document: DesignDocument, scene: DesignScene,
         label: ids.length === 1 ? label : `${label} +${ids.length - 1}` });
     };
   }
-  return { beginPick, subscribePicks, reveal };
+  return { beginPick, subscribePicks, reveal, subscribeFeedback, sendFeedback };
 }

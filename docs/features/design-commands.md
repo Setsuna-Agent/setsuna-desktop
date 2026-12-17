@@ -1,73 +1,272 @@
 # 画布编辑命令参考
 
-这些命令用于 Setsuna 内的设计聊天。以下按一次编辑的顺序说明怎样确定目标、提交版本和检查结果。需要连接 Codex、Claude Code 等外部客户端时，使用[外部设计 MCP 的只读接口](design.md#在外部-agent-中读取设计)。
+适用于 Setsuna 内的设计聊天。所有操作都绑定当前稿件。外部客户端请使用[只读设计 MCP](design.md#在外部-agent-中读取设计)。
 
-## 组织图层和批量写入
-
-不确定图层能改哪些属性时，先查 `design_inspect({mode:"capabilities",layerKind:"image"})`。`editableFields` 对应 `update`，`supportedActions` 列出该类型可能使用的命令，`conditions` 说明前置条件。`unsupportedFields` 提示替代操作，例如给图片加圆角可在父画框设置 `cornerRadius` 和 `clip:true`。用 `mask` 时，`ids` 包含形状和内容，`fields.maskId` 可指定可见的闭合形状。省略时按画布层序取最上层。
-
-需要共用颜色或随主题变化时，用 `design_resources({kind:"styles"})` 查已有变量。整稿任务可用 `setStyle` 添加变量，例如 `fields:{styles:{accent:{kind:"color",name:"主色",color:"#4F7CFF"}}}`。建层时用 `fills:[{color:"#4F7CFF",styleId:"accent"}]` 绑定，之后改变量值会同步到引用它的图层。通过 `design_inspect` 返回的 `taskScope` 查看任务范围，用 `canEditSharedResources` 判断能否修改共享定义。选区任务可绑定已有变量。查询整稿、全选或清空选区不会扩大权限。
-
-页面区块和卡片各自使用画框。行、列和徽章可使用自动布局，图层名可独立于显示文案，例如 `card.orders.link`。文本给定 `width` 时默认使用固定宽度，省略宽度时随文字伸缩。徽章文字垂直居中可在定高画框上使用 `layout:{direction:"horizontal",align:"center",justify:"center",padding:0,gap:0}`。
-
-用 `design_edit` 的 `insert` 在画框上写 `children`，或用 `fields.layers` 一次插入多棵树。`insert` 和 `insertSvg` 的 `fields.beforeId` 指定目标父层下已有的同级层。新根层按输入顺序排在它之前，在自由布局里绘制于其下方。省略时追加到末尾。一次提交对应一次撤销。使用 `run_code` 时按顺序 `await` 每次写入，下一次传入上一次的 `result.data.revision`。
-
-| 要确认的事 | 读哪个回执 |
+| 当前任务 | 建议路径 |
 | --- | --- |
-| 还没写入，布局排得下吗？ | 传 `dryRun:true`。成功会返回 `validated:true, applied:false`。在 `layout` 里看布局解算后的实际宽高、边界，以及裁切、文本溢出和 `fillInHug`；`layerCount` 与 `issueCount` 是完整数量，明细有长度限制。标有 `temporary:true` 的 ID 只在试算中有效。 |
-| 哪些匹配层不能直接写？ | `update`、`delete` 试运行遇到实例投影或锁定目标会返回 `code:"NON_EDITABLE_TARGETS", validated:false, applied:false`。查看 `matchedCount`、`matchedIds` 和分组结果。正式提交会拒绝整批操作并在错误中提供同样的诊断。 |
-| 一批命令为何被拒绝？ | `INVALID_LAYERS` 的 `issues` 指向无效字段，给出原因和已知图层名。每条描边都需要 `color` 和有限的正数 `width`。缺少描边宽度或必填布局字段时可取 `suggestedValue`。`omitted` 表示省略的诊断数。预检与正式提交共用字段校验。 |
-| 实际写入了哪些层？ | 回执带当前 `revision` 和编辑操作数 `changes`。除删除外，`count` 是结果根层总数，`ids` 最多列出前 64 个根层 ID。画布确认保存后，`insertedCount` 是新层总数，`inserted` 列出前 256 个新层的 ID、父 ID、名称与实际边界。还可用 `design_inspect({mode:"index",name:"card.orders.link"})` 查全部同名目标，必要时翻页。 |
-| 该重新读稿还是重试？ | `REVISION_CONFLICT, applied:false` 表示版本冲突，先读取当前版本再决定如何合并。`applied:true, refreshed:false` 表示已经保存，重新检查稿件即可。 |
+| 只查图层、尺寸、选区或权限 | [定位图层](#定位图层) |
+| 给一个明确目标改名或换色 | [直接更新图层](#更新图层)，沿用保存回执的版本 |
+| 换父级、改容器尺寸或自动布局、批量调整、按条件修改、删除 | [结构修改先试排](#结构修改先试排) → [核对影响](#核对试排回执) → [一次保存](#续改保存或放弃) |
+| 调查报错或确认写入结果 | [查看回执](#实际保存了什么) · [按错误码排查](#失败后怎么处理) · [核对删除范围](#删除图层) |
+| 处理组件、主题、图标和图片 | [组件与复制](#组件变体与复制) · [绑定变量](#绑定变量) · [SVG](#插入和重画-svg) · [静态图片](#绘制和导入静态图片) |
+| 保存后核对结果 | [验稿与预览](#验稿与预览) · [版本差异](#版本差异) · [原型与导出](#原型与导出) |
 
-`update` 和 `delete` 的 `matchedCount` 统计去重后的目标层数。用显式 `ids` 或 `where` 试运行都能看到 `matchedCount` 和前 64 个 `matchedIds`。删除回执省略 `count`，`ids` 为空数组。正式执行后的 `removedCount` 包含随父层一起删除的子层。例如只指定一个带三个子层的画框，回执为 `matchedCount:1`、`changes:1`、`removedCount:4`。
+## 定位图层
 
-预检在临时稿上使用与编辑器相同的组件投影、Yoga 布局与文字测量。`layout.impact` 按编辑前和整批操作结束后的差异统计直接修改层数 `changedCount`、受影响的画板数 `boardCount`、实例数 `instanceCount` 和变体数 `variantCount`。写入同值或在批内改回原值仍计入 `matchedCount`，最终没有变化的层不计入 `changedCount`。`layout.layers` 只列发生变化的层，包括因布局和组件投影受到影响的层。`wrapChanged` 和 `wrapChangedCount` 反映自动折行数发生变化的文本层，包含投影。默认只列出编辑分支内的图层变化和问题。传 `dryRun:true,layoutScope:"document"` 可检查全部画板和投影。正式写入时 runtime 在文件锁内复查版本与任务选区。
+### 按已知信息选择查询范围
+
+| 想读什么 | `design_inspect` 参数 |
+| --- | --- |
+| 版本、权限和最近保存位置 | `{mode:"index",ids:[]}`，省略 `scope` |
+| 整稿根层，包括散层 | `{mode:"index",scope:"document",maxDepth:0}`，即使传 `ids:[]` 也从根层开始 |
+| 当前选区本身 | `{mode:"index",scope:"selection",maxDepth:0,geometry:true}` |
+| 画板及其直接子层 | `{mode:"index",ids:[boardId],maxDepth:1}` |
+| 指定分支内的同名层 | `{mode:"index",ids:[cardId],name:["price","tax","total"]}` |
+| 一层的完整属性、绑定和文本 | `{mode:"layers",ids:[id],maxDepth:0}` |
+
+只查版本时还会得到 `rootCount`、`boardCount` 和前 64 个画板。旧稿可能没有 `lastSaved`。成功保存图层编辑后位置随稿件保存，撤销、重做也会恢复。空选区时可在图层列表用历史图标找回画板和区块。
+
+`index` 的 `text` 包含实例覆盖后的文案。超过 160 个 UTF-16 码元时只显示开头并返回 `textLength`。索引、试排和写入摘要里的布局数值最多保留一位小数，原始属性和计算保留原精度。
+
+### 限定匹配和写入范围
+
+`index`、`layers`、`layout`、`audit` 可组合下列条件。各条件同时生效。
+
+- `name` 匹配单个完整名称或最多 256 个名称中的任意一个。`namePrefix` 匹配前缀，`parentId` 只查直接子层。
+- `rect:{x,y,width,height}` 匹配与画布区域相交的边界。按上沿筛选时 `minY <= bounds.y < maxY`。
+- `projected:false` 排除实例投影。`locked:false` 排除本身或祖先被锁定的层。
+
+**查询和编辑要用相同的分支 ID。** 带过滤条件的查询默认查整稿，`update` 和 `delete` 的 `where` 默认查任务绑定的分支。跨选区一次性修改可给明确的 `ids` 加 `retarget:true`。要在另一分支连续编辑，先用 `design_view({action:"select",ids:[targetId]})`。
+
+`taskScope` 表示任务范围。`canEditSharedResources` 决定能否修改共享定义。查询整稿、全选或清空选区都不会扩大资源权限。
+
+分页时保留原条件和 `revision`，将 `nextOffset` 作为下一页的 `offset`。`limit` 可指定条数，索引每页最多 256 层，属性最多 64 层，逐层诊断最多 32 层。
+
+### 坐标和尺寸
+
+给 `index` 或 `layers` 传 `geometry:true`。`bounds` 表示画布上的绘制边界，`geometry` 中的坐标表示图层自身旋转前的布局原点。
+
+| 想在哪个坐标系定位 | 读取原点 | `coordinateSpace` |
+| --- | --- | --- |
+| 直接父框 | `geometry.parent` | `"parent"`，默认值 |
+| 所属顶层画板 | `geometry.board`，画板 ID 为 `geometry.boardId` | `"board"`，仅适用于有画板的子层 |
+| 整张画布 | `geometry.canvas` | `"canvas"`，可用于顶层画板 |
+
+在 `update`、`insert`、`insertSvg` 命令上指定 `coordinateSpace`，批次可设置默认值，单项可覆盖。插入树只转换最外层，嵌套子层相对各自父框。更新时只给一个轴，另一个轴在所选坐标系中保持原值。
+
+`position:"flow"` 表示位置由父框自动布局决定。先检查父框的排列、`gap` 和内边距，再看子层的 `widthMode`、`heightMode`。需要独立定位时才设置 `absolute:true`。
+
+## 结构修改先试排
+
+`design_edit` 的 `dryRun:true` 使用和正式编辑相同的组件投影、Yoga 布局和文字测量，不保存、不增加撤销记录。**试排通过后仍要核对目标、布局和影响范围。**
+
+通过校验的试排会临时显示在画布上，光标跟随试排目标。空稿从[首张画板](../../skills/design-canvas/SKILL.zh-CN.md#空稿起步)开始。用 `feedback[0].id` 取试排新建的根层 ID，`layout.layers` 中的 `temporary:true` 标识新增图层。读取这些层时传入 `trialId`，外部 MCP 仍只读取已保存稿。
 
 ### 在当前稿件中批量编辑
 
-设计工具绑定当前稿件。用户在设计界面管理稿件和全局字体。新建画板用 `insert` 和 `ids:[]`，修改现有页面时直接使用目标图层。测试操作优先用 `dryRun:true`。
+单项修改直接加 `dryRun:true`。多项修改用 `action:"batch"`，只在最外层传 `revision` 和试排参数。每个图层操作指定 `ids` 或 `where`。后续操作看到前面操作的布局结果。最多 64 项，失败时整批不写入。
 
-不同类型的修改可以一次提交，失败时整批不保存，成功时一次撤销。仅在最外层传版本和试排参数，每个图层操作单独指定 `ids` 或 `where`。后续操作使用前面操作的结果。最多 64 项，嵌套批次、剪贴板、库链接、批注、脚本转换和单次跨选区操作请单独调用。
-
-```js
-const fields = { operations: [
-  { action: "update", ids: [titleId], fields: { fontSize: 28 } },
-  { action: "layout", ids: [rowId], fields: { gap: 16 } },
-  { action: "update", ids: [buttonId], fields: { fills: [{ color: "#006C58" }] } }
-] }
-const trial = (await tools.design_edit({ action: "batch", revision, fields, dryRun: true, validation: "audit" })).data
-text(trial.layout)
-```
-
-快速试排在 `layout.checkedRules` 和 `layout.skippedRules` 列出检查范围。加 `validation:"audit"` 后按默认整稿验稿规则检查对比度、遮挡、引用和布局，`layout.auditScope` 标记检查范围，图层明细仍按 `layoutScope` 返回。`validation:"full"` 增加疑似重叠检查。试换长文案、大金额或多语言内容时，在 `update` 或 `batch` 的 `fields` 中提供实际数据，加 `dryRun:true,validation:"stress"`，完整检查受影响的画板及同板相邻内容。工具不会生成替换文案。保存后用 `design_inspect({mode:"audit",baseRevision:revision,changesOnly:true})` 比较最近版本，查看新增和解决的问题、受影响画板、自动换行和几何变化。`wrapChanges` 同时给出显示行数 `beforeLines/afterLines` 和自动折行次数 `before/after`。手动换行只计入显示行数。用同一版本和 `nextOffset` 继续读取。
-
-`design_inspect({mode:"references",ids:[targetId]})` 查询指向图层、变量、样式或素材路径的直接引用。删除试排列出 `estimatedRemovedCount`、`descendantCount`、`affectedInstanceCount` 和 `externalReferenceCount`。批量操作在 `operations[]` 中按每次删除前的状态给出这些数据，保存后补上实际删除层数 `removedCount`。若删除会破坏跳转或实例，回执返回 `REFERENCED_LAYERS` 和来源。批量操作遇到引用保护或不可编辑的目标时，`operationIndex` 给出从 0 开始的操作序号。可在一次批量编辑中先修改引用再删除。跳转和浮层的 `interaction.targetId` 必须指向顶层画板。旧稿可以在验稿后修复无效跳转和变量别名。
-
-`insertSvg` 使用 SVG 声明的尺寸，省略尺寸时按 viewBox 或路径范围导入。可在同次调用传入父层坐标 `x/y`、`width/height` 和 `strokes`，只传宽或高时等比缩放。图标查询按名称子串匹配，精确同名优先，`exact:true` 只返回同名图标。`fields.icons` 可一次插入最多 64 个带各自位置和样式的 Lucide 图标，共用一次撤销。也可在 `fields.svgs` 中按顺序混排图标和 SVG，同时提供两个数组时先插入 `svgs` 再插入 `icons`。裁边时 `svgPlacement.content` 是内容在原视口中的位置和尺寸，`svgPlacement.viewport` 是原视口在裁边后图层中的位置和尺寸。插入画框、闭合形状和文本时默认无描边，线段和箭头有可见描边。
-
-### 绘制和导入静态图片
-
-当前设计任务允许 `design_asset` 时，`run_code` 提供 `createCanvas(width,height)`。下面用一块像素缓冲区生成纹理。执行后可将返回的路径传给 `design_edit` 的图片层 `fields.assetPath`。完整的插入示例见[内置设计技能](../../skills/design-canvas/SKILL.zh-CN.md)。
+选中一个自动布局画框，确保直接子层中只有一个文字层。下面的 `run_code` 把文字调到 28 px，子层间距调到 16 px。先试排，核对回执后再[提交](#续改保存或放弃)。
 
 ```js
-const c = createCanvas(512, 512), ctx = c.getContext("2d");
-const image = ctx.createImageData(c.width, c.height);
-for (let i = 0; i < image.data.length; i += 4) {
-  image.data[i] = image.data[i+1] = image.data[i+2] = Math.random() * 255;
-  image.data[i+3] = 255;
+const {revision, layers, nextOffset} = (await tools.design_inspect({
+  mode:"index", scope:"selection", maxDepth:1, geometry:true
+})).data;
+const [row, ...children] = layers;
+const labels = children.filter(layer => layer.kind === "text");
+if (nextOffset !== undefined || !row?.geometry.layout || labels.length !== 1
+    || children.some(layer => layer.parentId !== row.id)) {
+  throw new Error("Select one auto-layout frame with one direct text child");
 }
-ctx.putImageData(image, 0, 0);
-text(await c.toImageAsset("grain.png"));
+const operations = [
+  {action:"update", ids:[labels[0].id], fields:{fontSize:28}},
+  {action:"layout", ids:[row.id], fields:{gap:16}}
+];
+const trial = (await tools.design_edit({
+  action:"batch", revision, dryRun:true, fields:{operations}
+})).data;
+store("layoutTrial", trial.validated && trial.trialId ? {revision, trialId:trial.trialId} : null);
+text({revision, trialId:trial.trialId, validated:trial.validated,
+  matched:trial.matchedIds, feedback:trial.feedback,
+  impact:trial.layout?.impact, issues:trial.layout?.issues.slice(0,5),
+  issueCount:trial.layout?.issueCount, error:trial.error});
 ```
 
-支持路径、线性/径向/锥形渐变、变换、裁切、文字和像素读写。用 `getImageData(x,y,w,h)` 读取已画内容，`drawImage` 只能引用同一次执行创建的画布。需要跟随尺寸和参数更新时使用 `script` 图层，保留编辑能力的文字和图形分别用原生文字和 SVG。
+### 核对试排回执
 
-一次执行最多 16 个画布、合计 8,388,608 像素和 250,000 次绘图接口调用。每个画布和像素区域的宽高为 1 至 4096 的整数，面积上限为 4,194,304 像素。PNG 文件名仅接受不含路径的 `.png` 名称，单张上限 8 MiB，累计上限 32 MiB。每次导入占用一次工具调用。导入和图层插入分别生效，插入失败时可复用已有的素材路径。
+| 先看什么 | 字段 | 如何判断 |
+| --- | --- | --- |
+| 能否执行 | `validated`、`applied` | `validated:true,applied:false` 表示校验通过，尚未写入 |
+| 此次命中 | `matchedCount`、`matchedIds`、`operations` | 核对目标。`update` 和 `delete` 按去重后的目标计数，显式 `ids` 和 `where` 都适用。ID 最多列 64 个，长路径可能缩短列表 |
+| 实际排布 | `feedback`、`layout.layers` | 看位置、尺寸和父框内容范围。`layers` 只列发生变化的层，包括回流和组件投影 |
+| 最终影响 | `layout.impact` | 对比原稿和整份候选稿。看 `changedCount`、`boardCount`、`instanceCount`、`variantCount` 和 `wrapChangedCount` |
+| 裁切和溢出 | `layout.issues`、`layout.issueCount` | 结合 `layout.checkedRules` 和 `layout.skippedRules` 判断。问题可能在试排前就存在 |
+
+#### 判断内容是否放得下
+
+`feedback` 默认返回前 8 个结果层和直接父框。用 `feedbackIds` 指定最多 16 层，传 `[]` 省略。`clip` 表示画框是否裁切，`clipped` 表示该层实际受到裁切。`content.outside` 是越界的直接子层数。
+
+`content.requiredWidth` 和 `content.requiredHeight` 按当前排布的右边和下边计算，含流式布局末端内边距。向左和向上越界另列。宽度变化可能引起重新换行，因此先试宽，再看需要多高。参见[可运行的画框试排示例](../../skills/design-canvas/SKILL.zh-CN.md#试排示例)。
+
+#### 区分命中和实际改动
+
+把两层宽度都设为 260，其中一层已经是 260，其他属性不变时会得到 `matchedCount:2`、`layout.impact.changedCount:1`。写入同值或批内改回原值仍算命中。
+
+- 本次操作看 `matchedCount`、`matchedIds`、`operations` 和 `changes`。从开始试排到现在累计执行的项数看 `trialOperations`。
+- 整体净变化看 `layout.impact`。其中 `wrapChanged` 表示是否发生自动折行变化，`wrapChangedCount` 是受影响的文本层数，含实例投影。
+- 当前范围内的总量看 `layout.layerCount` 和 `layout.issueCount`。明细受回执长度限制。
+
+### 选择检查范围
+
+先选 `validation` 确定需要查什么。一般只返回相关分支的图层变化。需要跨分支的变化明细时再加 `layoutScope:"document"`，它也会把快速检查和压力测试扩到整稿。`layout.scope` 表示图层范围，`layout.auditScope` 表示验稿范围。
+
+| `validation` | 用途 |
+| --- | --- |
+| 省略或 `"layout"` | 快速检查几何、文字溢出及 `fillInHug` |
+| `"stress"` | 用 `update` 或 `batch` 传入实际长文案、大金额或翻译，完整检查受影响画板和同板相邻内容。工具不会生成替换文案 |
+| `"audit"` | 按默认整稿规则检查布局、对比度、遮挡及引用 |
+| `"full"` | 在整稿检查中增加疑似重叠 |
+
+### 续改、保存或放弃
+
+可批量的命令和 `batch` 试排成功后返回 `trialId`。每个参与者保留一份有效试排，累计最多 64 项。**始终使用原始 `revision` 和最新的 `trialId`。**
+
+| 目的 | 操作 |
+| --- | --- |
+| 检查候选稿 | 给 `design_inspect`、`design_measure_text` 或 `design_preview` 传 `trialId`。省略时查看已保存稿。试排预览禁用网络访问 |
+| 在候选稿上继续调 | 用 `dryRun:true,trialId` 继续编辑。可引用 `temporary:true` 的临时图层 ID，提交后保留最终存在的 ID |
+| 丢弃误选的修改并重来 | 发起新试排，省略 `trialId`。先前的试排在新的可续接试排成功后失效 |
+| 放弃候选稿 | `design_edit({action:"discardTrial",revision,trialId})` |
+
+确认布局后，在同一任务的另一次 `run_code` 中用 `load` 取回参数。若有续改，先用最新的试排 ID 更新缓存。提交时无需重发操作。
+
+```js
+const proposal = load("layoutTrial");
+if (!proposal) throw new Error("Run and verify the layout trial first");
+const saved = (await tools.design_edit({action:"commitTrial", ...proposal})).data;
+text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
+```
+
+切换选区、写入、版本变化或任务结束后，不能用旧令牌直接提交。`run_code` 的局部变量不会跨调用保留。连续写入时逐次 `await`，下一次用上一条保存回执里的 `revision`。
+
+### 继续试排或恢复中断的任务
+
+同一选区追加消息会保留试排。需要继续上次工作时，先调用 `design_inspect({mode:"index",ids:[]})`。
+
+| 返回字段 | 接下来怎么做 |
+| --- | --- |
+| `activeTrial` | 使用 `activeTrial.trialId` 直接续改 |
+| `recoverableTrial` | 调用 `design_edit({action:"restoreTrial",revision,trialId:recoverableTrial.trialId})`。核对返回的新 `trialId` 对应的内容，再继续编辑 |
+| 两者都没有 | 核对当前稿件、选区和已保存内容 |
+
+主任务的可续接试排会尝试在本机应用数据目录保存最近一份操作记录。回执 `checkpointed:true` 表示成功，`false` 表示当前改动仅在内存中。记录上限 8 MiB，24 小时后失效，后续写入时清理过期记录。恢复要求对话、稿件、版本及操作范围匹配，重新执行布局和权限检查。恢复本身不写入稿件。提交或明确放弃会清除恢复点。子代理独立试排，不读取或覆盖主任务的恢复点。
+
+### 哪些命令需要单独调用
+
+批次不能嵌套。`alternatives`、`paste`、`replace`、`linkLibrary`、`unlinkLibrary`、`addNote`、`convertScript` 和 `retarget:true` 的操作单独调用。它们的试排不返回 `trialId`。校验通过且结果符合预期后，去掉试排参数重新提交原命令。
+
+## 写入回执与常见错误
+
+### 实际保存了什么
+
+| 回执 | 含义 |
+| --- | --- |
+| `applied:true` | 已产生新版本。`refreshed:false` 说明画布未确认刷新，先重读，避免重复写入 |
+| `applied:false` | 这次没有保存。区分试排、校验失败和结果没有变化 |
+| `changes`、`count`、`ids` | 编辑操作数、结果根层总数、前 64 个根层 ID。纯删除省略 `count`，`ids` 为空数组 |
+| `insertedCount`、`inserted` | 新层总数和前 256 层的 ID、父 ID、名称及实际边界 |
+| `updated` | 直接执行 `update` 或 `replaceSvg` 后，画布确认的前 64 个目标 |
+| `removedCount` | 删除的实际层数，含后代。只删除一个带三个子层的框时，直接执行的回执为 `matchedCount:1`、`changes:1`、`removedCount:4` |
+
+### 失败后怎么处理
+
+| 信号 | 处理方法 |
+| --- | --- |
+| `REVISION_CONFLICT` | 其他编辑已保存。重读相关分支后重算，保留并发修改 |
+| `INVALID_LAYERS` | 按 `issues[].path` 和图层名定位字段。缺失项参考 `suggestedValue`，`omitted` 表示省略的诊断数 |
+| `NON_EDITABLE_TARGETS` | 核对[实例投影和锁定层](#处理批量命中的实例和锁定层)。试排的 `validated:false` 表示整批被阻止 |
+| `REFERENCED_LAYERS` | 先处理[删除引用](#删除图层)，再重试 |
+| `MISSING_OPERATION_IDS` | 补齐[绑定变量](#绑定变量)所需的目标，`path` 会标记遗漏位置 |
+
+批量失败的 `operationIndex` 从 0 开始。`advice` 提示同版本重复读取、连续无变化或布局回到旧值，不会阻止正常编辑。遇到位置反复时，先检查父框和坐标系。
+
+### 处理批量命中的实例和锁定层
+
+例如，`where:{name:"kpi.label"}` 命中一个主组件标签和三个实例投影时，试运行会返回 `matchedCount:4`、`editableCount:1`、`projectedCount:3` 和 `lockedCount:0`。对应的 `editableIds`、`projectedIds` 和 `lockedIds` 各自列出最多 64 个 ID，长路径可能使列表缩短。数量覆盖全部目标。投影层优先归到 `projectedIds`，锁定状态包含祖先层的锁定。
+
+要统一修改共享样式，先确认主组件，再用 `ids:[masterId],where:{name:"kpi.label",projected:false}` 限定到可直接修改的源层。只替换某个实例的文字或图片时，对该实例用 `override`。确定要排除锁定层时加 `locked:false`。`design_inspect` 也接受这两个条件，可先核对范围。
+
+### 删除图层
+
+1. 用 `design_inspect({mode:"references",ids:[targetId]})` 查指向图层、变量、样式或素材路径的引用。
+2. 给 `delete` 加 `dryRun:true`，核对 `estimatedRemovedCount`、`descendantCount`、`affectedInstanceCount`、`externalReferenceCount` 和阻塞引用数量 `blockingReferenceCount`。`externalReferences` 优先列出阻塞来源。批次在 `operations[]` 中按每项删除前的状态统计。
+3. 删除会破坏跳转或实例时，按回执给出的来源处理依赖。可在同一批次内先修改引用再删除。跳转和浮层的 `interaction.targetId` 必须指向顶层画板。
+
+直接执行混合批次时，各删除项在 `operations[]` 中报告实际删除层数。提交试排后若要核对混合修改，用 `includeDiff:true` 查看保存差异。
+
+## 图层和资源
+
+### 更新图层
+
+不确定哪些属性可改时，先查 `design_inspect({mode:"capabilities",layerKind:"image"})`。`editableFields` 列出 `update` 字段，`supportedActions` 和 `conditions` 说明操作和前提。`unsupportedFields` 提供替代方法，例如给图片加圆角时可给父框设置 `cornerRadius` 和 `clip:true`。
+
+`design_edit({action:"update",revision,ids:[id],fields:{name:"商品标题"}})` 可以直接修改一层。同一组属性可一次更新多个显式 ID。缩放组时先按编辑器规则调整子层，再应用显式子层修改。
+
+### 插入、排序和蒙版
+
+页面区块和卡片各自使用画框。行、列和徽章可使用自动布局，图层名可独立于显示文案，例如 `card.orders.link`。文本给定 `width` 时默认使用固定宽度，省略宽度时随文字伸缩。徽章文字垂直居中可在定高画框上使用 `layout:{direction:"horizontal",align:"center",justify:"center",padding:0,gap:0}`。
+
+`insert` 用 `children` 创建嵌套层，`fields.layers` 同时插入多棵树。顶层新画板用 `ids:[]` 和 `fields.kind:"frame"`。`insert` 和 `insertSvg` 的 `fields.beforeId` 指向已有同级层。新根按输入顺序排在它之前，自由布局中绘制在它下方。省略时追加到末尾。
+
+画框、闭合形状和文字默认无描边，线段和箭头有可见描边。传描边时给出 `color` 和有限的正数 `width`。`mask` 的 `ids` 包含形状和内容，`fields.maskId` 可指定可见的闭合形状，省略时按画布层序取最上层。
+
+### 方案选择、融合和局部修改
+
+`design_edit` 的 `alternatives` 要求显式目标。以下调用把两棵与 `insert` 相同的可编辑画板树放在已有内容右侧，以一次提交保存。传入 2 到 64 个具名顶层画板。需要试排时加 `dryRun:true`。已有独立画板则直接给 ID，省略 `fields`，位置保持原样。
+
+```js
+await tools.design_edit({ action: "alternatives", revision, ids: [], fields: { layers: [first, second] } })
+```
+
+用 `design_inspect({mode:"index",ids:[]})` 查最近 32 组 `alternatives`。每组有按比较顺序排列的 `boardIds` 和用户选择的可选 `adoptedId`。删除或移出根层的画板退出分组，少于两个成员的组解散。
+
+融合或再试两版时，调用 `design_edit({action:"alternatives",ids:[baseId],revision,fields:{names:["精简版","大图版"]}})`。每个名称创建一份可编辑的副本，返回的 `ids` 只包含新画板。原画板已有分组时保留原组和采用记录，未分组时与副本组成新组。每组最多 64 张画板。
+
+融合给一个新名称，读取其他引用的画板或局部图层，将所选属性和内容应用于副本。再试两版给两个名称。局部变体要先从副本的子树定位对应元素，不能沿用原图层 ID 进行修改。直接修改选区则只操作消息指定的图层。
+
+### 组件、变体与复制
+
+`design_export({action:"copy",format:"layers",ids})` 后，同稿 `paste` 和 `replace` 保留实例、内容覆盖、尺寸模式和可复用的变量绑定。复制主组件会得到实例。传 `fields:{detached:true}` 可显式粘贴为普通图层。根层位置与旋转按粘贴目标重新计算。
+
+用 `createVariant` 创建变体时，`fields.name` 同时指定变体名和默认图层名。要分开命名时传 `fields.layerName`。新变体默认放到现有顶层画板右侧，也可用 `fields.x` 和 `fields.y` 定位。
+
+AI 可在当前稿件插入已链接库的组件，对单个实例执行 `detach`，再修改拆出的图层。分离保留根层 ID，保存回执的 `inserted` 提供新子层 ID。仍绑定共享颜色的填充或描边可改绑本稿变量，也可改用局部色值。
+
+### 绑定变量
+
+用 `design_resources({kind:"styles"})` 查已有变量。选区任务可绑定现有变量。整稿任务可用 `setStyle` 添加定义，例如 `fields:{styles:{accent:{kind:"color",name:"主色",color:"#4F7CFF"}}}`。建层时用 `fills:[{color:"#4F7CFF",styleId:"accent"}]` 保持引用。
+
+传入操作级 `ids` 时，列表须覆盖所有 `bindings[].ids`。某个绑定项省略 `ids` 时沿用命令目标。支持图层变量、自动布局变量、文字样式 `textStyleId`、纯色填充和描边、阴影颜色。引用按画板变量模式解析。
+
+```json
+{"action":"bindTokens","revision":"<刚读取的 revision>","fields":{"bindings":[
+  {"ids":["label","amount"],"field":"fills.0.color","tokenId":"muted"},
+  {"ids":["amount"],"field":"fontSize","tokenId":"bodySize"},
+  {"ids":["card"],"field":"layout.gap","tokenId":"spacing"}
+]}}
+```
+
+`LOCKED_LAYER`、`PROJECTED_LAYER` 和 `OUTSIDE_TASK_SCOPE` 分别表示锁定、实例投影和任务范围限制。目标越界、被锁定或类型不匹配时整批取消。
 
 ### 插入和重画 SVG
 
-下面的 `run_code` 示例把海浪和船插入同一画板，海浪在最下方，船在海浪和标题之间。`waves` 和 `boat` 是两个使用相同视口的 SVG 字符串。
+`insertSvg` 优先采用 SVG 声明的尺寸，否则按 viewBox 或路径范围导入。可传 `x/y`、`width/height` 和 `strokes`，只传宽或高时等比缩放。Lucide 图标查询优先精确同名，`exact:true` 只返回同名图标。
+
+#### 按顺序插入
+
+`fields.icons` 可批量传图标，`fields.svgs` 可混排图标和 SVG。两者一起用时先插 `svgs` 再插 `icons`，合计最多 64 项。一项无效就整批取消，错误指出下标。
+
+以下片段假设同一画板中已有标题 `titleId`。`waves` 和 `boat` 是共用视口的 SVG 字符串。插入后船在海浪上方、标题下方。
 
 ```js
 const saved = (await tools.design_edit({
@@ -84,57 +283,81 @@ const [wavesId, boatId] = saved.ids;
 text({ wavesId, boatId, revision: saved.revision });
 ```
 
-`svgs` 最多 64 项。任意一项无效时整批取消，错误指出对应下标。
-
 默认 `bounds:"viewport"` 保留 SVG 视口。`bounds:"content"` 按路径边界收紧图层，`x/y` 和 `width/height` 仍指定原始视口。需要视口裁切的 SVG 保留裁切框。图形的 SVG `id` 会成为独立子图层的名称。
 
-1. 从回执的 `ids` 或 `design_inspect` 找到 SVG 根层。有 `svgSource` 时，调用 `design_inspect({mode:"svg",ids:[id]})` 读取上次导入的 `markup`。长源码按 `nextOffset` 续读，固定首次的 `revision`，按顺序拼接各页 `markup`。
-2. 修改源码后调用 `design_edit({action:"replaceSvg",ids:[id],revision,fields:{markup}})`。根 ID、父层、顺序、旋转、翻转和原视口保留。收紧边界的图层随新轮廓更新。旧子路径由新路径取代，使用回执的 `inserted` 获取新 ID。可用 `dryRun:true` 先试排。
-3. 如果 `modified:true`，源码未包含导入后的路径修改，直接替换会收到 `SVG_MODIFIED`。先检查当前图层。只需局部修改时直接更新对应子层。确认重画可以覆盖这些修改时，才传 `fields.allowModified:true`。锁定的路径和混入非 SVG 内容的分组受保护。
+`svgPlacement.content` 是内容在原视口中的位置和尺寸，`svgPlacement.viewport` 是原视口在裁边后图层中的位置和尺寸。
+
+#### 保留根层重画
+
+1. 对有 `svgSource` 的根层调用 `design_inspect({mode:"svg",ids:[id]})`。长源码固定首次 `revision`，按 `nextOffset` 续读并拼接 `markup`。
+2. 先看 `modified`。若为 `true`，源码未包含手工路径修改。只改局部时直接更新子层。替换会收到 `SVG_MODIFIED`，明确要覆盖时才传 `fields.allowModified:true`。锁定路径和混合内容分组受保护。
+3. 调用 `design_edit({action:"replaceSvg",ids:[id],revision,fields:{markup}})`。根 ID、父层、顺序、旋转、翻转和原视口保留。收紧边界的图层随新轮廓更新。旧路径被替换，从保存回执的 `inserted` 获取新 ID。
 
 旧稿中没有源码的 SVG 矢量或纯 SVG 路径组可以直接提供新 `markup` 替换。源码按文本保存，画布和导出都使用解析后的矢量。普通查层和 `design_diff` 中的 `svgSource` 只包含源码长度、修改状态和边界模式。
 
-### 更新图层
+### 绘制和导入静态图片
 
-用 `createVariant` 创建变体时，`fields.name` 指定变体名，也作为默认图层名。可用 `fields.layerName` 单独指定图层名。新变体默认放到现有顶层画板右侧，也可以通过 `fields.x` 和 `fields.y` 定位。用 `convertScript` 转换脚本输出时，可通过 `ids` 一次指定多个已生成内容的脚本层。任一脚本没有可用输出或无法编辑，整批不保存。
+当前设计任务允许 `design_asset` 时，`run_code` 提供 `createCanvas(width,height)`。下面用一块像素缓冲区生成纹理。执行后可将返回的路径传给 `design_edit` 的图片层 `fields.assetPath`。完整的插入示例见[内置设计技能](../../skills/design-canvas/SKILL.zh-CN.md#用-canvas-2d-生成静态素材)。
 
-`design_edit` 的 `update` 会处理每个显式指定的 ID。`update` 和 `replaceSvg` 在画布确认保存后通过 `updated` 返回前 64 个目标的 ID、名称及实际边界。组缩放先按编辑器规则更新子层，再应用显式子层修改，整批共用一个 revision 和撤销步骤。可用 `design_resources({kind:"styles"})` 查找 token。使用 `bindTokens` 可一次为不同图层绑定不同属性。
-
-### 处理批量命中的实例和锁定层
-
-例如，`where:{name:"kpi.label"}` 命中一个主组件标签和三个实例投影时，试运行会返回 `matchedCount:4`、`editableCount:1`、`projectedCount:3` 和 `lockedCount:0`。对应的 `editableIds`、`projectedIds` 和 `lockedIds` 各自列出最多 64 个 ID，长路径可能使列表缩短。数量覆盖全部目标。投影层优先归到 `projectedIds`，锁定状态包含祖先层的锁定。
-
-要统一修改共享样式，先确认主组件，再用 `ids:[masterId],where:{name:"kpi.label",projected:false}` 限定到可直接修改的源层。只替换某个实例的文字或图片时，对该实例用 `override`。确定要排除锁定层时加 `locked:false`。`design_inspect` 也接受这两个条件，可先核对范围。
-
-### 绑定变量
-
-显式传入操作级 `ids` 时，该列表需要覆盖所有 `bindings[].ids`。`MISSING_OPERATION_IDS` 的 `ids` 列出遗漏目标，`path` 标明出错的绑定，批量命令还带从零开始的 `operationIndex`。`LOCKED_LAYER`、`PROJECTED_LAYER` 和 `OUTSIDE_TASK_SCOPE` 分别表示锁定、实例投影和任务范围限制。
-
-```json
-{"action":"bindTokens","revision":"<刚读取的 revision>","fields":{"bindings":[
-  {"ids":["label","amount"],"field":"fills.0.color","tokenId":"muted"},
-  {"ids":["amount"],"field":"fontSize","tokenId":"bodySize"},
-  {"ids":["card"],"field":"layout.gap","tokenId":"spacing"}
-]}}
+```js
+const c = createCanvas(512, 512), ctx = c.getContext("2d");
+const image = ctx.createImageData(c.width, c.height);
+for (let i = 0; i < image.data.length; i += 4) {
+  image.data[i] = image.data[i+1] = image.data[i+2] = Math.random() * 255;
+  image.data[i+3] = 255;
+}
+ctx.putImageData(image, 0, 0);
+text(await c.toImageAsset("grain.png"));
 ```
 
-绑定项省略 `ids` 时使用命令的目标图层；显式传入命令级 `ids` 时，每项只能取其中的图层。支持图层变量字段、自动布局变量字段、文字样式 `textStyleId`、纯色填充和描边、阴影颜色。引用按画板变量模式解析。目标越界、被锁定或类型不匹配时整批取消。
+支持路径、线性/径向/锥形渐变、变换、裁切、文字和像素读写。用 `getImageData(x,y,w,h)` 读取已画内容，`drawImage` 只能引用同一次执行创建的画布。需要跟随尺寸和参数更新时使用 `script` 图层，保留编辑能力的文字和图形分别用原生文字和 SVG。
 
-## 长稿怎样验收
+一次执行最多 16 个画布、合计 8,388,608 像素和 250,000 次绘图接口调用。每个画布和像素区域的宽高为 1 至 4096 的整数，面积上限为 4,194,304 像素。PNG 文件名仅接受不含路径的 `.png` 名称，单张上限 8 MiB，累计上限 32 MiB。每次导入占用一次工具调用。导入和图层插入分别生效，插入失败时可复用已有的素材路径。
 
-需要检查整板时用 `audit`，需要看某一段的实际外观时给预览传 `rect`。在摆放相邻文字前测量文本，修改后用版本差异复核影响范围。
+用 `convertScript` 转换脚本输出时，可通过 `ids` 一次指定多个已生成内容的脚本层。任一脚本没有可用输出或无法编辑，整批不保存。
 
-整板验稿使用 `design_inspect({ids:[boardId],mode:"audit"})`。`audit` 和 `layout` 通过 `checkedRules`、`skippedRules` 列出实际检查范围。`preset:"quick"` 查越界、文字溢出和填充尺寸冲突，`preset:"full"` 加查对比度、遮挡和疑似重叠。两种预设在 `audit` 中还检查引用。自选 `checks` 和 `preset` 互斥。一次检查所有可见图层，返回 `checked`、`issueCount`、按类别计数的 `summary` 及带图层 ID 和路径的 `issues`。超出传输预算时只对问题明细分页。侧边工具条的「检查布局」使用同一报告，点击条目会选中并缩放到图层。报告区分裁切、仅超出父框、裁切待复核及对比度无法判定。问题路径 `path` 从顶层开始，超过八级时省略中间部分。裁切按实际裁切框 `clipperId` 和参与裁切的蒙版聚合。即使裁切框在范围外也会给出来源，`checked`、`affectedCount` 和最多四个样例 ID（`examples`）限于本次查询。越界项的 `overflow` 按边给出超出距离（设计像素）与画布坐标系下的起止点。点击条目时画布显示标尺，同一边有多层越界时取最大距离。独立的内层裁切、文字自身溢出分别计数。`mode:"layout"` 保留逐层明细。
+## 验稿与预览
 
-设计聊天中的 `design_inspect` 在 `index`、`layers`、`layout`、`audit` 模式下可组合精确名称、`namePrefix`、直接父层 `parentId` 和画布矩形 `rect:{x,y,width,height}`。匹配条件同时生效，区域按解算后的画布边界相交判断。验稿和布局只检查区域内的匹配层。对比度和遮挡会参考同一画板中的周围内容，单查被遮挡文字或遮挡层都能定位问题。`name` 可传单个名称或最多 256 个精确名称，命中其中任意一个即可。比如 `where:{name:["price","tax","total"]}` 一次选中三种名称。`scope:"document",maxDepth:0` 枚举顶层，深度 1 包含直接子层。显式指定整稿时，空 `ids` 也从所有根层开始。可用 `limit` 控制每页条数，索引最多 256 条，属性最多 64 条，逐层诊断最多 32 层。分页时沿用相同条件和版本，将 `nextOffset` 作为下一页的 `offset`。可用 `minY` 和 `maxY` 匹配上沿坐标，前者含下界，后者不含上界。将同一组条件传给 `design_edit` 的 `where` 即可一次更新或删除匹配层。显式 `ids` 限定分支，缺省时查询绑定范围。跨选区的一次性更新或删除使用明确的分支 ID 和 `retarget:true`；连续切换编辑目标可用 `design_view` 选择分支。
+### 验稿范围
 
-索引、试排与写入摘要中的解算边界最多保留一位小数。源属性、布局与过滤计算保留原精度。`mode:"index"` 下，文本层的 `text` 包含实例覆盖后的文案。超过 160 个 UTF-16 码元时只显示开头并给出 `textLength`，用 `mode:"layers"` 查看完整属性。
+整板验稿用 `design_inspect({ids:[boardId],mode:"audit"})`。局部验稿沿用[图层过滤条件](#限定匹配和写入范围)。对比度、遮挡和裁切会参考周围图层与祖先，统计只包含命中范围。单查文字或遮挡它的图层都能定位遮挡问题。
 
-文本层、文字样式和测量中的数值 `lineHeight` 均为倍率。`fontSize:20` 时，`lineHeight:{value:28,unit:"px"}` 会按当前字号换算为 `1.4` 保存，之后字号变化时按比例缩放。测量回执给出基础像素行高 `lineHeightPx`。倍率超过 4 时，测量的 `warning`、新建或修改文字排版的 `warnings` 都会提示实际像素行高和单位写法。试运行和提交使用同一规则，保留显式输入的倍率。
+| 想知道什么 | `design_inspect` 参数 |
+| --- | --- |
+| 总共有多少问题，分布在哪里 | `mode:"audit"` 返回 `checked`、`issueCount`、`summary` 和 `issues`。超出预算时只对问题明细分页 |
+| 每一层的检查结果 | `mode:"layout"`，每页最多 32 层 |
+| 快速检查越界、文字溢出和填充尺寸冲突 | 加 `preset:"quick"` |
+| 同时检查对比度、遮挡和疑似重叠 | 加 `preset:"full"` |
+| 只看指定问题 | 用 `checks:["outOfBounds","textOverflow","lowContrast"]`，与 `preset` 互斥 |
+
+两种预设在 `audit` 中还检查引用。核对 `checkedRules` 和 `skippedRules` 后再解释结果。`path` 从顶层开始，超过八级时省略中间部分。
+
+#### 追溯裁切来源
+
+先区分超出父框、实际被裁切和裁切待复核。裁切按 `clipperId` 和参与裁切的蒙版 `maskId` 聚合。裁切框在范围外仍会标明来源，`affectedCount` 和 `examples` 只包含命中层，样例最多四个。内层裁切和文字自身溢出分别计数。
+
+`overflow` 按边给出超出距离（设计像素）及画布坐标系中的起止点。侧边工具条的「检查布局」使用同一报告。点击问题可定位图层并查看标尺，同一边有多层越界时显示最大距离。
+
+### 对比度和重叠
+
+| 诊断 | 判断依据与处理 |
+| --- | --- |
+| `lowContrast` | 比较实测 `ratio` 和阈值 `minimum`，普通文字为 4.5∶1，大字为 3∶1。若提供 `suggestedColor`，可按问题 `id` 调整文字，注意保留主题绑定 |
+| `unverifiedContrast` | 缺失图片、动态着色器、透明背景或取样不足，需看预览确认 |
+| `possibleOverlap` | `priority:"high"` 优先列出文字排版范围相交或两个控件点击区域相交。`id` 和 `peers` 指向相交的同级层，即使冲突文字在更深的画框中 |
+| `expectedOverlap` | 加 `includeExpectedOverlaps:true` 查看，`relations` 与 `peers` 逐项对应。每类每层最多给四个对象及总数 |
+
+**取样。** 叠层、圆角、图片或渐变影响背景时，按字形覆盖处的像素取样，报告低于阈值的最差结果。可利用输入一致的脚本结果和已加载的静态着色器。完全被不透明层遮住的文字单独检查遮挡。仅在文字为单一不透明纯色且能确认新颜色符合背景亮度范围时提供建议色。
+
+**相交。** 文字按分行和富文本片段估算，考虑对齐、换行和裁切。控件使用完整的可见点击区域。`spacing` 表示仅留白相交，`background` 表示背景与前景，`decoration` 表示嵌套装饰，`illustration` 表示同一 SVG 内的路径，`overlay` 表示图片上的半透明色层。若底层已有文字或控件，仍检查它们与前景的冲突。遮挡和对比度独立判断。
+
+### 测量文字
 
 `design_measure_text` 每次可测量 1 至 256 条文本。新文案用 `{text,fontSize}`。试换文案可用 `design_measure_text({items:[{layerId,text:"替换文案"}]})`，直接继承文本层的排版和富文本范围。固定和填充宽度采用解算结果，随内容伸缩时沿用 `maxWidth`。可逐项覆盖属性，省略文案则量原文。结果按顺序给出自然尺寸 `natural` 和有限宽时的折行尺寸 `constrained`。
 
-`design_diff({baseRevision})` 比较已保存的图层、层级顺序、共享资源、原型起点和标注。省略基准时比较上一次保存。写命令使用 `includeDiff:true` 可直接取得本次提交的同格式差异。`summary.updated` 按变化字段计数。明细较长时按两个版本号翻页，超长值以带长度的摘要返回。与撤销历史共用运行时生命周期，至多缓存 12 份稿件、每份 32 个先前版本；外部改写、缓存淘汰或重启后，已失效的基准返回 `BASE_REVISION_UNAVAILABLE`。
+文本层、文字样式和测量中的数值 `lineHeight` 均为倍率。`fontSize:20` 时，`lineHeight:{value:28,unit:"px"}` 会按当前字号换算为 `1.4` 保存，之后字号变化时按比例缩放。测量回执给出基础像素行高 `lineHeightPx`。倍率超过 4 时，测量的 `warning`、新建或修改文字排版的 `warnings` 都会提示实际像素行高和单位写法。试运行和提交使用同一规则，保留显式输入的倍率。
+
+### 预览限制
 
 调用 `design_preview({ids:[boardId],scale:1})` 按原尺寸预览整板，传 `scale:2` 可整板放大。省略 `scale` 时给出小图预览，整图最长边 1024 像素，局部最长边 2048 像素，均不超过 1024² 像素。要单看局部可加 `rect:{x,y,width,height}`，相对画板左上角。超出画板时取交集，完全在画板外时返回错误。局部回执带 `coordinateSpace:"board"` 和实际裁取的边界。
 
@@ -142,27 +365,21 @@ text({ wavesId, boatId, revision: saved.revision });
 
 显式指定 `scale` 时，整板和局部均按原图层重绘，最长边 8192 像素，总计最多 1600 万像素，PNG 最多 4 MiB。回执的 `requestedScale` 是请求倍率，`scale`、`pixelWidth` 和 `pixelHeight` 给出实际倍率和尺寸。降低倍率时，`limitedBy` 表明触发了边长（`edge`）、像素总数（`pixels`）或编码体积（`bytes`）上限。
 
-任意选区下的 `design_inspect({ids:[],mode:"index"})` 同时返回根图层数量、画板数量和前 64 个画板。较早的稿件可能没有 `lastSaved`。下一次成功保存图层编辑后，该位置随稿件持久化，撤销或重做也会恢复对应的位置。空选区的图层列表用历史图标标记最近保存的画板和区块。
+### 版本差异
 
-`design_inspect({mode:"layout"})` 默认检查越界、文字裁切或溢出、低对比度，以及被不透明同级矩形或画框完全盖住的文字。越界项包含图层名与从顶层开始的路径。对比度按普通文字 4.5:1、大字 3:1 检查，遇到叠层、圆角、图片或渐变等无法直接算出背景色的情况，会按字形覆盖处的实际像素取样，报告低于对应阈值的最差结果。`audit` 和 `layout` 的 `lowContrast` 项返回实测 `ratio` 和阈值 `minimum`。对单一不透明纯色文字，能确认新颜色满足背景亮度范围时，提供 `suggestedColor`。可直接用问题的 `id` 修改，保留主题变量的绑定。能确认被不透明图层完全遮住的文字跳过对比度检查。聊天和外部 MCP 还可利用画布已生成且输入一致的脚本结果和已加载的静态着色器取样。缺失图片、动态着色器、背景透明或无法可靠取样时列入 `unverifiedContrast`。使用 `checks:["outOfBounds","textOverflow","lowContrast"]` 可只检查指定项目。
+保存前记下 `revision`。保存后用 `design_inspect({mode:"audit",baseRevision:revision,changesOnly:true})` 核对新增和解决的问题、受影响画板、换行和几何变化。`wrapChanges` 区分显示行数 `beforeLines/afterLines` 和自动折行次数 `before/after`。手动换行只计入显示行数。
 
-在 `checks` 中加入 `possibleOverlap` 后，审稿会对相交的同级图层检查可见内容，包括嵌套画框中的文字。文字按分行和富文本片段的排版范围估算，考虑对齐、换行与裁切。文字间相交或两个控件的完整可见点击区域相交时，标为 `priority:"high"`，在同层 `peers` 中优先列出。跨画框冲突的 `id` 和 `peers` 仍指向相交的同级图层。
+`design_diff({baseRevision})` 比较已保存的图层、层级顺序、共享资源、原型起点和标注。省略基准时比较上一次保存。写命令加 `includeDiff:true` 可直接取得本次提交的差异。`summary.updated` 按变化字段计数。翻页时固定两个版本号，超长值以带长度的摘要返回。
 
-传入 `includeExpectedOverlaps:true` 可同时查看 `expectedOverlap`，`relations` 与 `peers` 一一对应。`spacing` 表示图层边界相交，但相交处只有留白。`background` 表示前景落在底板或背景图内，`decoration` 表示嵌套装饰，`illustration` 表示同一个 SVG 分组内的路径，`overlay` 表示图片上叠放的半透明色层。海报画框内已有的文字或控件与新前景相交时仍需检查。遮挡和对比度独立检查。每类相交每层最多列出 4 个对象并给出总数。每页检查 32 层，使用返回的 `revision` 和 `nextOffset` 翻页。
+历史与撤销共用运行时生命周期，最多缓存 12 份稿件、每份 32 个先前版本。外部改写、缓存淘汰或重启后，失效的基准返回 `BASE_REVISION_UNAVAILABLE`。
 
-## 命令范围与撤销
+## 原型与导出
 
-| 操作范围 | 设计任务可以调用的功能 |
-| --- | --- |
-| 图层和布局 | 创建、移动、排序、复制粘贴与替换、对齐分布、编组、自动布局、蒙版、布尔运算、锁定与隐藏 |
-| 内容与外观 | 编辑文本和局部样式、填充描边、渐变、图片、阴影、矢量节点、画笔和铅笔、SVG 与图标、网页、脚本与着色器 |
-| 组件与资源 | 查询可用资源、创建组件和变体、插入与分离实例、覆写内容。整稿任务还可管理本稿的样式、变量、集合与资源库链接 |
-| 预览和交付 | 选择或适应图层、缩放和平移、设置像素网格与吸附、读取画布预览、测试原型热点与返回、复制可编辑图层、导出 PNG、SVG、HTML 或 Tailwind HTML |
-| 稿件与资产 | 导入项目资产。可查询已安装的字体。稿件管理、字体安装和移除由用户手动操作 |
-
-`design_export({action:"copy",format:"layers",ids})` 后，同稿 `paste` 和 `replace` 保留实例、内容覆盖、尺寸模式和可复用的变量绑定。复制主组件会得到实例。传 `fields:{detached:true}` 可显式粘贴为普通图层。根层位置与旋转按粘贴目标重新计算。
+### 设置原型起点
 
 `design_prototype` 的 `start` 记录 `startBoard`。`restart` 清空历史和浮层并重回起点，编辑选区不影响它。给 `start` 或 `restart` 传 `ids:[boardId]` 可指定新起点。
+
+### 分段读取 HTML
 
 `design_export` 对 `html` 和 `html-tailwind` 支持 `action:"return"`，直接返回 `html`。`copy` 通过桌面剪贴板写入。复制失败时，源码会随 `exported:false` 一同返回。大段源码在首次渲染后提供 `exportId`、`totalChars` 和 `nextOffset`。每个参与者只保留自己最近一次分段导出的快照。后续使用 `return` 和相同的图层、格式及授权范围续读。稿件版本或目标变化时需要重新导出。
 
@@ -179,6 +396,14 @@ text(html.length);
 
 偏移量按 JavaScript 字符串下标计算。对很大的文件可以逐段处理，或用 `save` 打开保存界面。
 
-AI 可在当前稿件插入已链接库的组件，对单个实例执行 `detach`，再修改拆出的图层。分离保留根层 ID，保存回执的 `inserted` 提供新子层 ID。仍绑定共享颜色的填充或描边可改绑本稿变量，也可改用局部色值。
+## 命令范围与撤销
+
+| 操作范围 | 设计任务可以调用的功能 |
+| --- | --- |
+| 图层和布局 | 创建、移动、排序、复制粘贴与替换、对齐分布、编组、自动布局、蒙版、布尔运算、锁定与隐藏 |
+| 内容与外观 | 编辑文本和局部样式、填充描边、渐变、图片、阴影、矢量节点、画笔和铅笔、SVG 与图标、网页、脚本与着色器 |
+| 组件与资源 | 查询可用资源、创建组件和变体、插入与分离实例、覆写内容。整稿任务还可管理本稿的样式、变量、集合与资源库链接 |
+| 预览和交付 | 选择或适应图层、缩放和平移、设置像素网格与吸附、读取画布预览、测试原型热点与返回、复制可编辑图层、导出 PNG、SVG、HTML 或 Tailwind HTML |
+| 稿件与资产 | 导入项目资产。可查询已安装的字体。稿件管理、字体安装和移除由用户手动操作 |
 
 画布撤销作用于稿件内容。资产文件、系统剪贴板和已保存的导出文件各自沿用原有操作语义。工具和文档契约位于 `packages/features/design/src/contracts`，命令规划和预览在 `renderer/agent`，运行时在持有文件写锁时校验版本及选区范围。

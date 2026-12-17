@@ -310,6 +310,101 @@ it('predicts only net layer changes across boards and agrees with the saved diff
   } finally { await act(() => chat.release()); }
 });
 
+it('refines a nested layout in memory and saves exactly the checked IDs and geometry in one undo step', async () => {
+  const { call, chat, documents, documentRef, signal, replace, read } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'layout-trial', rootIds: ['board', 'other'],
+    styles: { inset: { kind: 'number', name: 'Inset', value: 25 } }, nodes: {
+      board: { ...frame, x: 820, y: -100, childIds: ['panel', 'aside'] },
+      panel: { ...frame, x: 20, y: 0, variableIds: { y: 'inset' }, width: 150, height: 80 },
+      aside: { ...frame, x: 50, y: 10, width: 210, height: 100 },
+      other: { ...frame },
+    },
+  }, undefined, ['board']);
+  try {
+    await act(async () => {
+      const original = await read();
+      const { revision } = original;
+      const first = await call('design_edit', { action: 'insert', revision, dryRun: true, ids: ['panel'], coordinateSpace: 'canvas',
+        fields: { kind: 'frame', name: 'Section', x: 890, y: -50, width: 70, height: 65,
+          children: [{ kind: 'text', name: 'Caption', text: 'Notes', x: 8, y: 4, fontSize: 14 }] } });
+      const id = first.feedback[0].id;
+      expect(first).toMatchObject({ applied: false, trialId: expect.any(String), trialOperations: 1,
+        feedback: [{ id, parentId: 'panel', parent: { x: 50, y: 25 }, board: { x: 70, y: 50 }, clipped: true },
+          { id: 'panel', content: { requiredHeight: 90, outside: 1 } }] });
+      const trial = { trialId: first.trialId, dryRun: true, revision };
+      await expect(call('design_edit', { ...trial, action: 'update', ids: ['other'], fields: { x: 0 } })).rejects.toThrow('design_view');
+      const second = await call('design_edit', { ...trial, action: 'batch', coordinateSpace: 'board', fields: { operations: [
+        { action: 'reparent', ids: [id], fields: { parentId: 'aside' } },
+        { action: 'update', ids: [id], fields: { y: 30 } },
+        { action: 'update', ids: ['panel'], fields: { x: 24 } },
+      ] } });
+      expect(second).toMatchObject({ applied: false, trialOperations: 4, matchedCount: 2 });
+      const query = { mode: 'index', ids: [id], geometry: true };
+      await expect(call('design_inspect', { ...query, trialId: first.trialId })).rejects.toThrow('expired');
+      const { layers } = await call('design_inspect', { ...query, trialId: second.trialId });
+      expect(layers).toMatchObject([{ id, parentId: 'aside', geometry: { parent: { x: 20, y: 20 }, board: { x: 70, y: 30 },
+        canvas: { x: 890, y: -70 } } }, { name: 'Caption', geometry: { board: { x: 78, y: 34 } } }]);
+      const measured = await call('design_measure_text', { trialId: second.trialId, items: [{ layerId: layers[1].id, text: 'Changed' }] });
+      expect(measured.items[0].natural.width).toBeGreaterThan(0);
+      const preview = await call('design_preview', { trialId: second.trialId, ids: [id], scale: 1 });
+      expect(preview).toMatchObject({ trialId: second.trialId, bounds: { x: 890, y: -70, width: 70, height: 65 } });
+      await expect(call('design_inspect', query)).rejects.toThrow('Unknown layer');
+      expect(replace).not.toHaveBeenCalled();
+      const save = { action: 'commitTrial', revision, trialId: second.trialId };
+      await expect(call('design_edit', { ...save, ids: ['other'] })).rejects.toThrow('trialId');
+      const receipt = await call('design_edit', save);
+      expect(receipt).toMatchObject({ applied: true, insertedCount: 2, feedback: [{ id, parent: { x: 20, y: 20 } }, { id: 'panel' }, { id: 'aside' }, { id: 'board' }] });
+      expect((await read()).document.nodes.panel).toMatchObject({ x: 24, y: 0, variableIds: { y: 'inset' } });
+      await expect(call('design_edit', save)).rejects.toThrow('expired');
+      expect((await call('design_inspect', query)).layers).toEqual(layers);
+      expect(replace).toHaveBeenCalledTimes(1);
+      const undo = await documents.navigate({ ref: documentRef, expectedRevision: receipt.revision, direction: 'undo' }, signal);
+      expect(undo.document).toEqual(original.document);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('keeps flow diagnostics separate from saves, detects repeated work and rejects a stale trial after a concurrent change', async () => {
+  const { call, chat, documents, documentRef, signal, replace, read } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'constraints', rootIds: ['stack'], nodes: {
+      stack: { ...frame, childIds: ['item'], layout: { direction: 'vertical', gap: 8, padding: 12, align: 'start' } },
+      item: { ...frame, widthMode: 'fill', height: 36 },
+    },
+  });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const query = { mode: 'index', ids: ['item'], geometry: true };
+      const original = await call('design_inspect', query);
+      expect(original.layers[0].geometry).toMatchObject({ position: 'flow', widthMode: 'fill', width: 296 });
+      expect((await call('design_inspect', query)).advice.code).toBe('REPEATED_INSPECTION');
+      const update = (revision: string, height: number, dryRun = false) =>
+        call('design_edit', { action: 'update', revision, dryRun, ids: ['item'], fields: { height } });
+      const misplaced = await call('design_edit', { action: 'batch', revision, dryRun: true, fields: {
+        operations: [{ action: 'update', ids: ['item'], fields: { y: 120 } }],
+      } });
+      expect(misplaced.warnings).toContainEqual(expect.stringContaining('Auto layout'));
+      expect(misplaced.feedback[0].parent.y).toBe(12);
+      const proposed = await update(revision, 196, true);
+      expect(proposed.feedback[1]).toMatchObject({ id: 'stack', content: { requiredHeight: 220, outside: 1 } });
+      await call('design_edit', { action: 'discardTrial', revision, trialId: proposed.trialId });
+      await expect(call('design_preview', { trialId: proposed.trialId })).rejects.toThrow('expired');
+      expect(replace).not.toHaveBeenCalled();
+      const changed = await update(revision, 64);
+      expect((await call('design_inspect', query)).advice).toBeUndefined();
+      const restored = await update(changed.revision, 36);
+      expect(restored).toMatchObject({ applied: true, advice: { code: 'LAYOUT_OSCILLATION', ids: ['item'] } });
+      await update(restored.revision, 36);
+      expect(await update(restored.revision, 36)).toMatchObject({ applied: false, advice: { code: 'REPEATED_NO_CHANGE' } });
+      const candidate = await update(restored.revision, 48, true);
+      const concurrent = await documents.commit({ ref: documentRef, expectedRevision: restored.revision,
+        edits: [{ kind: 'update', nodeId: 'item', node: { ...frame, height: 84 } }] }, signal);
+      await expect(call('design_edit', { action: 'commitTrial', trialId: candidate.trialId, revision: restored.revision })).rejects.toThrow('REVISION_CONFLICT');
+      expect((await read()).revision).toEqual(concurrent.revision);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
 it('preflights the combined result, commits one revision and compares the solved draft to its undo baseline', async () => {
   const { call, chat, documents, documentRef, signal, replace, read } = await openTask({
     schemaVersion: designDocumentVersion, documentId: 'batch', rootIds: ['board'], nodes: {

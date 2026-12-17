@@ -35,7 +35,7 @@ import {
 } from '@setsuna-desktop/feature-artifact/contracts';
 import { artifactRuntimeFeature } from '@setsuna-desktop/feature-artifact/runtime';
 import { createDesignTurnHost, designCollaborationHost } from './design-turn-host.js';
-import { designToolsCapability, designTurnHostCapability, designFontStorageCapability, designScriptSandboxCapability, designWorkspaceFilesCapability } from '@setsuna-desktop/feature-design/contracts';
+import { designToolsCapability, designTurnHostCapability, designProfileStorageCapability, designScriptSandboxCapability, designWorkspaceFilesCapability } from '@setsuna-desktop/feature-design/contracts';
 import { createDesignWorkspaceFiles } from '../adapters/workspace/design-workspace-files.js';
 import { designRuntimeFeature } from '@setsuna-desktop/feature-design/runtime';
 import { createDesignScriptSandbox } from '../adapters/tool-program/design-script-sandbox.js';
@@ -215,7 +215,7 @@ export async function activateBuiltinRuntimeFeatures(
       provideHostCapability(artifactWorkspaceFilesCapability, runtime.workspaceProjects),
       provideHostCapability(designWorkspaceFilesCapability, createDesignWorkspaceFiles(runtime.workspaceProjects, runtime.dataDir, runtime.relocateDesignChats)),
       provideHostCapability(designTurnHostCapability, createDesignTurnHost(runtime)),
-      provideHostCapability(designFontStorageCapability, { dataDir: runtime.dataDir }),
+      provideHostCapability(designProfileStorageCapability, { dataDir: runtime.dataDir }),
       provideHostCapability(designScriptSandboxCapability, createDesignScriptSandbox()),
       provideHostCapability(
         modelProviderRuntimeHostCapability,

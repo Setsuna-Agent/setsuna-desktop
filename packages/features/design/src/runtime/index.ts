@@ -4,7 +4,7 @@ import { declareCapabilityProvider, requiredCapability } from '@setsuna-desktop/
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { defineRuntimeDependencies, defineRuntimeFeature, runtimeRouteRegistrarCapability } from '@setsuna-desktop/feature-core/runtime';
 import {
-  listProjectDesigns, getDesignCatalog, readDesignImage, searchDesignImages, setDesignProject, commitDesignEdits, createDesignDocument, deleteDesignDocument, designFeature, designFontStorageCapability, designImageExtensions,
+  listProjectDesigns, getDesignCatalog, readDesignImage, searchDesignImages, setDesignProject, commitDesignEdits, createDesignDocument, deleteDesignDocument, designFeature, designProfileStorageCapability, designImageExtensions,
   designScriptSandboxCapability, designWorkspaceFilesCapability, importDesignImage, importDesignScript,
   importDesignShader, listDesignDocumentEntries, listDesignDocuments, maxDesignScriptBytes, maxDesignShaderBytes, moveDesignDocument, navigateDesignHistory,
   parseDesignShaderSource, readDesignDocument, readDesignScriptParameters, readDesignShader, renderDesignScript, resolveDesignDocumentRoot,
@@ -19,6 +19,7 @@ import { importDesignPackage, prepareDesignPackage } from '../contracts/design-p
 import { listLocalDesignFiles, removeUnusedDesignAssets } from '../contracts/design-cleanup.js';
 import { renderDesignPreviewScript } from '../contracts/design-publication.js';
 import { createChatDesignTools } from './chat-design-tools.js';
+import { DesignTrialStore } from './design-trial-store.js';
 import { DesignTasks } from './design-tasks.js';
 import { DesignDocumentService } from './design-document-service.js';
 import { DesignFontStore } from './design-font-store.js';
@@ -29,7 +30,7 @@ const dependencies = defineRuntimeDependencies({
   turns: requiredCapability(designTurnHostCapability),
   routes: requiredCapability(runtimeRouteRegistrarCapability),
   files: requiredCapability(designWorkspaceFilesCapability),
-  fontStorage: requiredCapability(designFontStorageCapability),
+  storage: requiredCapability(designProfileStorageCapability),
   scripts: requiredCapability(designScriptSandboxCapability),
 });
 
@@ -37,9 +38,9 @@ export const designRuntimeFeature = defineRuntimeFeature({
   definition: designFeature,
   dependencies,
   provides: [declareCapabilityProvider(designToolsCapability)],
-  setup({ dependencies: { routes, files, fontStorage, scripts, turns }, scope, provide }) {
+  setup({ dependencies: { routes, files, storage, scripts, turns }, scope, provide }) {
     const documents = new DesignDocumentService(files);
-    const tasks = new DesignTasks(turns, documents);
+    const tasks = new DesignTasks(turns, documents, new DesignTrialStore(storage.dataDir));
     provide(declareCapabilityProvider(designToolsCapability), { editor: tasks, chat: createChatDesignTools(files, documents, tasks) });
     scope.add(() => tasks.dispose());
     routes.register(scope, listDesignConversations, (owner) => turns.list(owner));
@@ -54,7 +55,7 @@ export const designRuntimeFeature = defineRuntimeFeature({
     routes.register(scope, watchDesignCommand, (input, { signal }) => tasks.watchCommand(input, signal));
     routes.register(scope, bindDesignInput, (input) => tasks.bindInput(input));
     routes.register(scope, stopDesignTask, ({ sessionId }) => tasks.stop(sessionId));
-    const fonts = new DesignFontStore(fontStorage.dataDir);
+    const fonts = new DesignFontStore(storage.dataDir);
     routes.register(scope, listDesignFonts, (_, { signal }) => fonts.list(signal));
     routes.register(scope, importDesignFont, ({ base64 }, { signal }) => fonts.import(base64, signal));
     routes.register(scope, readDesignFont, ({ id }, { signal }) => fonts.read(id, signal));

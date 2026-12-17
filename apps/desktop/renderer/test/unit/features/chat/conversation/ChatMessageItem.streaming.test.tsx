@@ -4,7 +4,7 @@ import type { RuntimeMessage } from '@setsuna-desktop/contracts';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageItem } from '../../../../../src/features/chat/conversation/ChatMessageItem.js';
-import { chatDisplayItemRenderKey, createChatDisplayItems } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
+import { chatDisplayItemRenderKey, createChatDisplayItems, createChatRenderWindow } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
 import { withRendererPluginTestHost } from '../../../support/RendererPluginTestHost.js';
 import { toolRun } from '../tool-runs/RuntimeToolRuns.support.js';
 
@@ -22,7 +22,7 @@ describe('assistant transcript streaming', () => {
       ],
     }];
     const panel = (messages: RuntimeMessage[], compacting = false) => {
-      const item = createChatDisplayItems(messages)[0]!;
+      const item = createChatRenderWindow(createChatDisplayItems(messages), { activeTurnId: 'turn_1' }).items[0]!;
       return withRendererPluginTestHost(<MessageItem
         key={chatDisplayItemRenderKey(item)}
         item={item}
@@ -66,6 +66,12 @@ describe('assistant transcript streaming', () => {
     });
     view.rerender(panel(history));
     expectHistoryPreserved();
+    // The next streamed call crosses the history window while the reader has an earlier command open.
+    history.push(...Array.from({ length: 159 }, (_, index): RuntimeMessage => ({
+      id: `inspect_${index}`, turnId: 'turn_1', role: 'assistant', content: '', status: 'complete',
+      createdAt: '2026-09-12T00:00:01.500Z',
+      toolRuns: [toolRun(`read_${index}`, 'read_file', { file_path: `src/file_${index}.ts` })],
+    })));
     for (let index = 0; index < 3; index += 1) {
       const next: RuntimeMessage = {
         id: `assistant_${index}`, turnId: 'turn_1', role: 'assistant', content: '',

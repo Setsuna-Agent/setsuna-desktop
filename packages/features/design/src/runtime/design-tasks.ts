@@ -5,9 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { designTrialValidations } from '../contracts/inspection/layout-checks.js';
 import { designDocumentDiff } from '../contracts/inspection/document-diff.js';
-import { designEditTargetRoots, designToolNames, designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
+import { extendDesignTrial, requestedTrial, type DesignTrial } from './design-trial.js';
+import { designEditTargetRoots, stagesDesignTrial, designToolNames, designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
   type DesignToolName, type DesignToolService, type DesignTurnHost } from '../contracts/design-task.js';
 import type { ChatDesignAssets } from './chat-design-assets.js';
+import type { DesignTrialStore } from './design-trial-store.js';
 import type { DesignDocumentService } from './design-document-service.js';
 import { designEditProperties, designToolDefinitions } from './design-tool-definitions.js';
 import { resolveDesignInputSelection } from '../contracts/design-selection-mention.js';
@@ -21,6 +23,10 @@ function validateEditArguments(args: Record<string, unknown>) {
   // run_code sends arguments directly. Reject a misplaced filter before it can broaden a write.
   for (const key of Object.keys(args)) {
     if (!Object.hasOwn(designEditProperties, key)) throw new Error('Unknown design_edit argument: ' + key + '. Use where for layer filters.');
+  }
+  if (args.feedbackIds !== undefined && readDesignSelection(args.feedbackIds).length > 16) throw new Error('Choose at most 16 feedbackIds.');
+  if (args.coordinateSpace !== undefined && !['parent', 'board', 'canvas'].includes(String(args.coordinateSpace))) {
+    throw new Error('Choose parent, board or canvas coordinates.');
   }
   if (args.action === 'delete' && (args.mode !== undefined || (args.fields !== undefined && Object.keys(designTaskRecord(args.fields)).length))) {
     throw new Error('delete takes layer filters in where and does not accept mode or nonempty fields.');
@@ -42,9 +48,11 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-type Participant = { selection: string[]; roots: Set<string>; reset: boolean; agent?: DesignAgent };
+// The binding controls shared resources. Explicit selections change the targets, while
+// writes may additionally authorize new siblings for the lifetime of this participant.
+type Participant = { trial?: DesignTrial; selection: string[]; targets: string[]; roots: Set<string>; reset: boolean; agent?: DesignAgent };
 function participant(selection: string[], reset: boolean, agent?: DesignAgent): Participant {
-  return { selection, roots: new Set(selection), reset, agent };
+  return { selection, targets: selection, roots: new Set(selection), reset, agent };
 }
 
 type ChatCanvas = {
@@ -62,6 +70,7 @@ type Session = {
   controller: AbortController;
   main: Participant;
   inputs: Map<string, string[]>;
+  sampledSelection?: string[];
   workspaceRoot?: string;
   next: ReturnType<typeof deferred<DesignTaskStep>>;
   pending?: { id: string; signal: AbortSignal; reply: ReturnType<typeof deferred<DesignTaskResult>> };
@@ -70,6 +79,7 @@ type Session = {
   closing?: Promise<void>;
   queue: Promise<void>;
   saving?: ReturnType<DesignDocumentService['commit']>;
+  checkpoint?: Promise<boolean>;
 };
 
 function createSession(start: DesignTaskStart): Session {
@@ -85,7 +95,9 @@ export class DesignTasks implements DesignToolService {
   private readonly threads = new Map<string, Session>();
   private readonly workers = new Map<string, { session: Session; agent: DesignAgent; participant: Participant; controller: AbortController }>();
 
-  constructor(private readonly host: Pick<DesignTurnHost, 'resolveOwnedRoot' | 'cancel'>, private readonly documents: Pick<DesignDocumentService, 'read' | 'commit' | 'diff' | 'revisionPair'>) {}
+  constructor(private readonly host: Pick<DesignTurnHost, 'resolveOwnedRoot' | 'cancel'>,
+    private readonly documents: Pick<DesignDocumentService, 'read' | 'commit' | 'diff' | 'revisionPair'>,
+    private readonly checkpoints?: DesignTrialStore) {}
 
   chatCanvasRole(threadId: string, turnId?: string) {
     if (!turnId) return;
@@ -122,7 +134,7 @@ export class DesignTasks implements DesignToolService {
       || (session.canvas ? session.canvas.turnId !== parentTurnId : !session.workspaceRoot)) {
       throw new Error('Open the design in the parent conversation for this turn before dispatching a canvas agent.');
     }
-    this.workers.set(agent.threadId, { session, agent, participant: participant(session.main.selection, true, agent), controller: new AbortController() });
+    this.workers.set(agent.threadId, { session, agent, participant: participant(session.sampledSelection ?? session.main.selection, true, agent), controller: new AbortController() });
   }
 
   async leave(threadId: string, turnId: string) {
@@ -153,7 +165,17 @@ export class DesignTasks implements DesignToolService {
     const selection = clientId ? session.inputs.get(clientId) : undefined;
     if (clientId && selection) {
       session.inputs.delete(clientId);
-      session.main = participant(selection, true);
+      session.sampledSelection = undefined;
+      // Follow-up messages also carry an editor selection (including []). Only a changed
+      // selection should reset the active trial and tell the editor to drop its projection.
+      const { selection: binding, targets } = session.main;
+      const sameAccess = Boolean(binding.length) === Boolean(selection.length);
+      if (!sameAccess || selection.length !== targets.length || selection.some((id, index) => id !== targets[index])) {
+        session.main = participant(selection, true);
+      } else {
+        // The user may now be referencing a layer previously selected with design_view.
+        session.main.selection = selection;
+      }
     }
     return session.main;
   }
@@ -162,8 +184,11 @@ export class DesignTasks implements DesignToolService {
     const worker = this.worker(threadId, turnId);
     const session = worker?.session ?? this.threads.get(threadId);
     if (!session?.workspaceRoot || session.controller.signal.aborted) return;
-    const bound = worker?.participant ?? this.mainParticipant(session, inputClientId);
-    return { kind: bound.selection.length ? 'selection' : 'document', root: session.workspaceRoot, path: session.start.ref.path };
+    // Inspecting tool availability must not consume a queued input ahead of its first command.
+    // A delegated designer can be the first operation after a new input.
+    if (!worker && inputClientId) session.sampledSelection = session.inputs.get(inputClientId);
+    const selection = worker?.participant.selection ?? session.sampledSelection ?? session.main.selection;
+    return { kind: selection.length ? 'selection' : 'document', root: session.workspaceRoot, path: session.start.ref.path };
   }
 
   async start(input: DesignTaskStart, signal: AbortSignal) {
@@ -329,6 +354,19 @@ export class DesignTasks implements DesignToolService {
     const signal = AbortSignal.any([session.controller.signal, turnSignal]);
     signal.throwIfAborted();
     const args = designTaskRecord(input);
+    // Workers cannot recover or overwrite the owner's checkpoint. Reopening a draft
+    // never stages a previous edit until the caller explicitly asks to restore it.
+    const store = agent || policy?.readOnly ? undefined : this.checkpoints;
+    if (name === 'design_edit' && policy?.readOnly) throw new Error('Design edits are not allowed.');
+    const replaceCheckpoint = (trial?: DesignTrial) => {
+      if (!store || session.controller.signal.aborted) return;
+      session.checkpoint = store.replace(session.start, bound, trial);
+      return session.checkpoint;
+    };
+    const restoring = name === 'design_edit' && args.action === 'restoreTrial';
+    if (restoring && bound.trial) throw new Error('A trial is already active. Inspect it before trying to restore a checkpoint.');
+    const restore = restoring ? await store?.read(session.start, bound, args.revision) : undefined;
+    const prior = requestedTrial(restore ?? bound.trial, name, args);
     if (name === 'design_diff') {
       const diff = await this.documents.diff(session.start.ref, session.start.documentId, args, signal, session.canvas?.authorize);
       return { content: JSON.stringify(diff), containsExternalContext: true as const };
@@ -346,7 +384,9 @@ export class DesignTasks implements DesignToolService {
     const libraryPath = session.canvas && name === 'design_edit' && args.action === 'linkLibrary'
       ? parseDesignLibraryPath(designTaskRecord(args.fields).path) : undefined;
     const libraryId = session.canvas && libraryPath ? await session.canvas.libraryId(libraryPath, signal) : undefined;
-    const selection = name === 'design_view' && args.action === 'select' && args.ids !== undefined ? readDesignSelection(args.ids) : undefined;
+    const selecting = name === 'design_view' && args.action === 'select';
+    if (selecting && args.ids === undefined) throw new Error('design_view select requires explicit ids. Use ids:[] to clear the selection.');
+    const selection = selecting ? readDesignSelection(args.ids) : undefined;
     if (bound.reset && bound.selection.length) {
       const { document } = await this.documents.read(session.start.ref, signal);
       if (bound.selection.some((id) => !Object.hasOwn(document.nodes, id))) throw new Error('A referenced design layer is no longer available.');
@@ -367,21 +407,42 @@ export class DesignTasks implements DesignToolService {
     // Selecting different roots changes layer targets only. Resource access follows the original binding.
     const canEditSharedResources = !policy?.readOnly && !bound.selection.length;
     const result = await this.request(session, { kind: 'tool', id, name, args: requestArgs, baseline, agent, libraryId, networkAccess,
-      canEditSharedResources, selection: bound.reset ? bound.selection : undefined },
+      activeTrialId: bound.trial?.id, canEditSharedResources, selection: bound.reset ? bound.selection : undefined,
+      restore: restore && { revision: restore.revision, edits: restore.edits, operationSizes: restore.operationSizes, ids: restore.ids } },
       agent ? session.controller.signal : signal, signal);
     bound.reset = false;
     signal.throwIfAborted();
     if (result.failed) throw new Error(result.content);
     // Only an acknowledged select command can retarget future writes. Use its full request,
     // since the display receipt can abbreviate large selections.
-    if (selection && !result.plan) { roots.clear(); for (const id of selection) roots.add(id); }
+    if (!result.plan && name === 'design_edit' && args.action === 'discardTrial') {
+      bound.trial = undefined;
+      if (await replaceCheckpoint() === false) {
+        throw new Error('Trial discarded, but its local checkpoint could not be removed.');
+      }
+    }
+    if (selection && !result.plan) {
+      bound.trial = undefined;
+      if (bound.selection.length) {
+        bound.roots = new Set(selection);
+        bound.targets = [...bound.roots];
+      }
+    }
     let content = result.content;
+    if (name === 'design_inspect' && args.mode === 'index' && !args.trialId && !policy?.readOnly) {
+      const inspection = designTaskRecord(JSON.parse(content));
+      const trial = bound.trial ?? await store?.read(session.start, bound, inspection.revision);
+      if (trial && trial.revision === inspection.revision) {
+        const key = bound.trial ? 'activeTrial' : 'recoverableTrial';
+        content = JSON.stringify({ ...inspection, [key]: { trialId: trial.id, trialOperations: trial.scopes.length } });
+      }
+    }
     if (result.plan) {
       if (name !== 'design_edit' || result.plan.revision !== args.revision) throw new Error('Unexpected design mutation.');
-      const { revision, edits, operationSizes } = result.plan;
-      const batch = args.action === 'batch' ? designTaskRecord(args.fields).operations : undefined;
-      if (args.action === 'batch' ? !Array.isArray(batch) || !batch.length || batch.length !== operationSizes?.length
-        : operationSizes !== undefined) throw new Error('Unexpected design operation boundaries.');
+      if (args.action === 'discardTrial') throw new Error('Design edits are not allowed.');
+      const plan = extendDesignTrial(id, args, result.plan, prior);
+      const { revision, edits, operationSizes, scopes } = plan;
+      const onlyDeletes = scopes.every(scope => scope.action === 'delete');
       if (assets && session.canvas && snapshot) {
         const base = snapshot.revision === revision ? snapshot : await session.canvas.verify(signal);
         await assets.check(base.document, edits, signal);
@@ -394,11 +455,11 @@ export class DesignTasks implements DesignToolService {
       }
       const summary = designTaskRecord(JSON.parse(content || '{}'));
       let savedRevision = revision;
-      const dryRun = args.dryRun === true;
+      const dryRun = args.dryRun === true || restoring;
       let refresh: Record<string, unknown> = {};
       let diff: ReturnType<typeof designDocumentDiff> | undefined;
       let removedCount: number | undefined;
-      if (edits.length || dryRun || args.where !== undefined || args.includeDiff === true) {
+      if (edits.length || dryRun || prior || args.where !== undefined || args.includeDiff === true) {
         let base: DesignSnapshot['document'] | undefined;
         const allowed = new Set(roots);
         session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits }, signal, {
@@ -406,18 +467,19 @@ export class DesignTasks implements DesignToolService {
           async authorize(document, file) {
             await session.canvas?.authorize(document.documentId, file);
             if (document.documentId !== session.start.documentId) throw new Error('Design document changed.');
-            if ((args.includeDiff === true || args.action === 'delete') && !dryRun) base = document;
+            if ((args.includeDiff === true || onlyDeletes) && !dryRun) base = document;
           },
           checkOperation(document, changes, index) {
+            // Only a direct editor gesture may record a choice, including in whole-document tasks.
+            if (changes.some((edit) => edit.kind === 'setBoardAdoption')) throw new Error('Only the user can adopt a design alternative.');
             if (!networkAccess && !dryRun) checkDesignWebEdits(document, changes);
             if (explicitRoots) {
               if ([...explicitRoots].some((id) => !Object.hasOwn(document.nodes, id))
                 || changes.some((edit) => edit.kind !== (args.action === 'delete' ? 'remove' : 'update'))) throw new Error('Invalid retargeted edit.');
-              checkDesignTaskEdits(document, changes, explicitRoots, args);
+              checkDesignTaskEdits(document, changes, explicitRoots, scopes[index]);
             } else if (bound.selection.length) {
               // A root destination belongs only to the operation that requested it.
-              const request = Array.isArray(batch) ? designTaskRecord(batch[index]) : args;
-              for (const id of checkDesignTaskEdits(document, changes, allowed, request)) allowed.add(id);
+              for (const id of checkDesignTaskEdits(document, changes, allowed, scopes[index])) allowed.add(id);
             }
           },
         });
@@ -425,7 +487,7 @@ export class DesignTasks implements DesignToolService {
           const saved = await session.saving;
           savedRevision = saved.revision;
           if (base && args.includeDiff === true) diff = designDocumentDiff(base, saved.document, revision, savedRevision);
-          if (base && args.action === 'delete') removedCount = Object.keys(base.nodes).length - Object.keys(saved.document.nodes).length;
+          if (base && onlyDeletes) removedCount = Object.keys(base.nodes).length - Object.keys(saved.document.nodes).length;
           if (!dryRun) for (const id of allowed) roots.add(id);
         } catch (error) {
           if (error instanceof FeatureOperationFailure && error.code === 'REVISION_CONFLICT') {
@@ -433,7 +495,12 @@ export class DesignTasks implements DesignToolService {
           }
           throw error;
         } finally { session.saving = undefined; }
-        if (!dryRun && edits.length) {
+        if (dryRun) {
+          // Only expose the renderer's candidate after the file lock, revision and scope checks have succeeded.
+          const ack = await this.request(session, { kind: 'trialReady', trialId: id, agent, id: randomUUID() },
+            agent ? session.controller.signal : signal, signal);
+          if (ack.failed) throw new Error(ack.content);
+        } else if (edits.length) {
           // The save already succeeded. A lost canvas acknowledgement must not invite a duplicate write.
           try {
             const ack = await this.request(session, { kind: 'applied', revision: savedRevision, agent, id: randomUUID() }, session.controller.signal);
@@ -441,10 +508,23 @@ export class DesignTasks implements DesignToolService {
           } catch { refresh = { refreshed: false }; }
         }
       }
+      const staged = stagesDesignTrial(args) || restoring;
+      let checkpointed: boolean | undefined;
+      if (staged) {
+        bound.trial = plan;
+        if (edits.length) checkpointed = await replaceCheckpoint(plan);
+        else await replaceCheckpoint();
+      } else if (!dryRun) {
+        bound.trial = undefined;
+        await replaceCheckpoint();
+      }
       const annotationId = dryRun ? undefined : edits.find((edit) => edit.kind === 'addAnnotation')?.annotationId;
       content = JSON.stringify({ revision: savedRevision, applied: savedRevision !== revision, ids: dryRun ? [] : summary.ids,
         ...(args.action === 'delete' && summary.removal ? designTaskRecord(summary.removal) : {}),
-        warnings: summary.warnings, operations: summary.operations, count: summary.count, matchedCount: summary.matchedCount, matchedIds: summary.matchedIds, diff, changes: summary.changes, validated: dryRun || undefined, layout: dryRun ? summary.layout : undefined, refreshed: refresh.refreshed,
+        checkpointed, trialId: staged ? id : undefined, trialOperations: staged ? scopes.length : undefined,
+        feedback: dryRun || !edits.length ? summary.feedback : refresh.feedback, advice: refresh.advice,
+        warnings: summary.warnings, operations: summary.operations, count: onlyDeletes ? undefined : summary.count,
+        matchedCount: summary.matchedCount, matchedIds: summary.matchedIds, diff, changes: summary.changes, validated: dryRun || undefined, layout: dryRun ? summary.layout : undefined, refreshed: refresh.refreshed,
         insertedCount: refresh.insertedCount, inserted: refresh.inserted, updated: refresh.updated, removedCount, annotationId });
     }
     const image = name === 'design_preview' ? result.image : undefined;
@@ -495,6 +575,8 @@ export class DesignTasks implements DesignToolService {
     const children = [...this.workers.values()].filter((worker) => worker.session === session);
     for (const { agent } of children) this.workers.delete(agent.threadId);
     await Promise.all(children.map(({ agent }) => this.host.cancel(agent.threadId, agent.turnId).catch(() => undefined)));
+    // A replacement session for this conversation must not race a late checkpoint rename.
+    await session.checkpoint;
     if (!session.canvas && this.threads.get(session.start.threadId) === session) {
       await this.host.cancel(session.start.threadId).catch(() => undefined);
       if (this.threads.get(session.start.threadId) === session) this.threads.delete(session.start.threadId);

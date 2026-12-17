@@ -1,11 +1,16 @@
 import { requestedDesignRootEdit } from '../contracts/design-task.js';
 import { indexDesignParents, type DesignDocument, type DesignEdit } from '../contracts/document.js';
 
+// Retain just the operation's destination authority when extending a validated trial.
+export function designOperationScope(args: Record<string, unknown>) {
+  return { action: args.action, rootEdit: args.action === 'createVariant' ? 'insert' as const : requestedDesignRootEdit(args) };
+}
+
 /** Group, duplicate and ungroup can create siblings of a selected branch. They may change
  * sibling order there, but cannot turn an existing unselected sibling into an editable layer. */
-export function checkDesignTaskEdits(document: DesignDocument, edits: readonly DesignEdit[], roots: ReadonlySet<string>, args: Record<string, unknown>) {
+export function checkDesignTaskEdits(document: DesignDocument, edits: readonly DesignEdit[], roots: ReadonlySet<string>, args: ReturnType<typeof designOperationScope>) {
   const parents = indexDesignParents(document);
-  const rootEdit = args.action === 'createVariant' ? 'insert' : requestedDesignRootEdit(args);
+  const { rootEdit } = args;
   const allowed = new Set<string>();
   const parentsOfRoots = new Set<string | null>();
   const pending = [...roots].filter((id) => parents.has(id));
@@ -32,6 +37,7 @@ export function checkDesignTaskEdits(document: DesignDocument, edits: readonly D
     return extended;
   }
   for (const edit of edits) {
+    if (edit.kind === 'addAlternatives' && args.action === 'alternatives' && edit.boardIds.every((id) => allowed.has(id))) continue;
     if (!('nodeId' in edit) || (edit.kind !== 'insert' && !allowed.has(edit.nodeId))) throw new Error('Edit is outside the bound selection.');
     if (edit.kind === 'insert' || edit.kind === 'reparent') {
       const parent = edit.parentId;

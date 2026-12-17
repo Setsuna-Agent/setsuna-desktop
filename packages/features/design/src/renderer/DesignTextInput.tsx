@@ -1,5 +1,24 @@
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
+import { designDefaultColor } from '../contracts/design-color.js';
+import type { DesignText } from '../contracts/index.js';
+import type { DesignLayerBox } from './design-layout.js';
+import { compositeDesignFill } from './design-paint.js';
+import { designTextStyle } from './design-text.js';
+import type { CanvasViewport } from './use-design-canvas-gestures.js';
 import { useDesignTextSubmission, type DesignTextSubmitTrigger } from './text/use-design-text-submission.js';
+
+export function designTextInputStyle(text: DesignText, location: DesignLayerBox, viewport: CanvasViewport): CSSProperties {
+  const { scale } = viewport;
+  const fill = compositeDesignFill(text);
+  const typography = designTextStyle(text);
+  return {
+    left: viewport.x + location.absoluteX * scale, top: viewport.y + location.absoluteY * scale,
+    ...typography, width: Math.max(1, location.width * scale), fontSize: typography.fontSize * scale,
+    letterSpacing: typography.letterSpacing * scale,
+    transformOrigin: '0 0', transform: `rotate(${location.angle}deg) scale(${location.scaleX}, ${location.scaleY})`,
+    color: fill === 'transparent' ? designDefaultColor : fill,
+  };
+}
 
 export function DesignTextInput({ initialText, label, style, className = '', autoWidth = false, onCommit, onCancel }: Readonly<{
   initialText: string;

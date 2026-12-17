@@ -395,9 +395,10 @@ export function createChatRenderWindow(
   const hiddenItems = items.slice(0, start);
   let hiddenSegments = 0;
   const visible = items.slice(start).map((item) => {
-    // One tool-heavy turn can grow indefinitely inside a single transcript item.
-    // Window only the timeline. File summaries, undo/redo and copy retain the complete group.
     if (item.type !== 'assistant' || item.segments.length <= 160) return item;
+    // 滑动窗口会移除已显示的正文，并改变工具组的首条记录，使展开状态丢失。
+    if (activeTurnId && assistantRunIncludesTurn(item, activeTurnId)) return item;
+    // Window only the timeline. File summaries, undo/redo and copy retain the complete group.
     const earlier = item.segments.slice(0, -160);
     const interactive = earlier.filter((message) => message.toolRuns?.some(isActiveToolRun));
     hiddenSegments += earlier.length - interactive.length;

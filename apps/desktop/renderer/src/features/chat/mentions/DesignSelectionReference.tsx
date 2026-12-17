@@ -8,8 +8,15 @@ import type { ComposerEditor } from '../composer/editor/types.js';
 import { ChatInlineReference } from '../references/ChatInlineReference.js';
 import { ChatDesignReferenceText } from './ChatDesignReference.js';
 
-const DesignSelections = createContext<Partial<Pick<DesignChatBinding, 'documentId' | 'subscribePicks' | 'reveal'>> | null>(null);
+const DesignSelections = createContext<Partial<Pick<DesignChatBinding, 'documentId' | 'subscribePicks' | 'subscribeFeedback' | 'reveal'>> | null>(null);
 export const DesignSelectionProvider = DesignSelections.Provider;
+
+export function useDesignFeedbackSend(send: ((input: string, options: { preserveDraft: true }) => Promise<boolean>) | undefined) {
+  const subscribe = useContext(DesignSelections)?.subscribeFeedback;
+  useLayoutEffect(() => {
+    if (send) return subscribe?.((input) => send(input, { preserveDraft: true }));
+  }, [send, subscribe]);
+}
 
 function DesignSelectionLabel({ reference }: { reference: DesignSelectionReference }) {
   const design = useContext(DesignSelections);
