@@ -509,11 +509,15 @@ it('turns a PEN file dropped on the design home into a new editable draft', asyn
   expect(create).not.toHaveBeenCalled();
 
   expect(fireEvent.dragOver(home, { dataTransfer: drag })).toBe(false);
+  const importButton = view.getByRole('button', { name: 'feature.design.catalog.import' });
+  importButton.focus();
   drop('Dropped.PEN');
   const dialog = within(await view.findByRole('dialog'));
   fireEvent.click(dialog.getByRole('button', { name: 'feature.design.catalog.importDocument' }));
 
   await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith({ storageId: 'local', path }));
+  // The dialog restores focus after unmount. Let it finish before the next test opens a menu.
+  await waitFor(() => expect(document.activeElement).toBe(importButton));
   expect(create).toHaveBeenCalledTimes(1);
   const [[draft]] = create.mock.calls;
   expect(draft).toMatchObject({ storageId: 'local', parentPath: '.', name: path });
