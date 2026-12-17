@@ -42,7 +42,7 @@ import { useDesignCanvasHitTest } from './canvas/use-design-canvas-hit-test.js';
 import { useCanvasSize } from './canvas/use-canvas-size.js';
 import { useDesignCanvasWheel } from './canvas/use-design-canvas-wheel.js';
 import { designCanvasCullingPadding, useDesignCanvasRenderRange } from './canvas/use-design-canvas-render-range.js';
-import { DesignRasterInvalidationContext, useDesignNavigationRaster } from './canvas/use-design-navigation-raster.js';
+import { DesignRasterInvalidationContext, useDesignCanvasRenderer } from './canvas/use-design-canvas-renderer.js';
 import { projectDesignComponents } from './components/design-components.js';
 import type { DesignLibraryResources } from './components/design-library-resources.js';
 import { dropDesignLayer, isFlowChild, planDesignLayerUpdate, previewDesignCanvasDrop, selectedBranches, transformDesignLayer, type LayerPlacement } from './design-canvas-edits.js';
@@ -57,7 +57,7 @@ import { colorWithOpacity, type DesignPaintPreview } from './design-paint.js';
 import { measureDesignText } from './design-text.js';
 import { DesignCanvasGradient } from './styles/DesignCanvasGradient.js';
 import { useDesignCanvasGradient } from './styles/use-design-canvas-gradient.js';
-import { canvasLayoutHandle, toCanvasScreen, toCanvasWorld, useDesignCanvasGestures, type BeginCanvasPick, type CanvasAction, type CanvasInteraction, type CanvasViewport, type DesignTool } from './use-design-canvas-gestures.js';
+import { toCanvasScreen, toCanvasWorld, useDesignCanvasGestures, type BeginCanvasPick, type CanvasAction, type CanvasInteraction, type CanvasViewport, type DesignTool } from './use-design-canvas-gestures.js';
 import { useDesignCanvasLayerDrag } from './use-design-canvas-layer-drag.js';
 import { DesignPathOverlay } from './vectors/DesignPathOverlay.js';
 import { designVectorShape } from './vectors/design-vector.js';
@@ -357,18 +357,19 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const screenRange = {
     ...toCanvasWorld(viewport, { x: 0, y: 0 }), width: size.width / scale, height: size.height / scale,
   };
-  const shaders = useDesignCanvasShaders(stage, paintDocument, paintScene, screenRange, activePaint);
-  const web = useDesignWebPreviews(webHost, projected, scene, screenRange, layoutId, webSession);
   const paint = gradientEdit?.paintPreview ?? activePaint;
+  const shaders = useDesignCanvasShaders(stage, paintDocument, paintScene, screenRange, paint);
+  const web = useDesignWebPreviews(webHost, projected, scene, screenRange, layoutId, webSession);
   const inlineWebId = web.live?.mode === 'inline' ? web.live.id : undefined;
   const inspect = interaction === 'inspect';
   const canvasRender = useMemo(() => ({ range: renderRange, editingId, inspect, paintPreview: paint,
     cropPreview: activeCrop, floating: hoverDrop, pathPreview: pathEdit.preview, drawingPreviews, inlineWebId, loadImage, translate: t }),
   [activeCrop, drawingPreviews, editingId, hoverDrop, inlineWebId, inspect, loadImage, paint, pathEdit.preview, renderRange, t]);
-  const rasterContent = useMemo(() => ({ paintDocument, paintScene, canvasRender, webImages: web.images }),
-    [canvasRender, paintDocument, paintScene, web.images]);
-  const { bindArtwork, noteWheel, invalidateRaster } = useDesignNavigationRaster({ mounted: renderRange, content: rasterContent, panning: controls.panning,
-    enabled: !shaders && !editingId && !preview && !dropPreview && !paint && !drawingPreviews && !web.live });
+  const rasterContent = useMemo(() => ({ paintDocument, paintScene, canvasRender, placements, shaders, webImages: web.images }),
+    [canvasRender, paintDocument, paintScene, placements, shaders, web.images]);
+  const { gpu, bindArtwork, noteWheel, invalidateRaster } = useDesignCanvasRenderer({
+    mounted: renderRange, content: rasterContent, shaders, panning: controls.panning,
+    allowSnapshot: !shaders && !editingId && !preview && !dropPreview && !paint && !drawingPreviews && !web.live });
   useDesignCanvasWheel(surface, (event, pointer) => {
     if (editingId || controls.isActive() || pen.isPlacingAnchor() || pathEdit.isDragging() || freehand.isDrawing()) return;
     noteWheel();
@@ -607,8 +608,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         const point = { x: event.clientX, y: event.clientY };
         const screen = toCanvasScreen(event.currentTarget, point);
         const hit = hitTest(screen);
-        const id = hit?.findAncestor('.design-hit-layer', true)?.id()
-          ?? (canvasLayoutHandle(hit) || hit?.hasName('design-rotate') || hit?.name().startsWith('design-anchor-') ? visibleIds[0] : undefined);
+        const id = hit?.id
+          ?? (hit?.layout || hit?.rotate || hit?.anchor !== undefined ? visibleIds[0] : undefined);
         onContextMenu({ point, world: toCanvasWorld(viewport, screen), id: id && Object.hasOwn(document.nodes, id) ? id : null });
       }}
       onPointerDown={(event) => {
@@ -618,7 +619,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
             event.preventDefault();
             event.currentTarget.focus({ preventScroll: true });
             const point = toCanvasScreen(event.currentTarget, { x: event.clientX, y: event.clientY });
-            const id = hitTest(point)?.findAncestor('.design-hit-layer', true)?.id();
+            const id = hitTest(point)?.id;
             const sample = id ? sampleDesignInk(displayedDocument.nodes[id]) : undefined;
             if (sample) drawingMode.onChangeInk(sample);
             return;
@@ -712,15 +713,16 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           }
         }
       }}>
+      <canvas ref={gpu} className="design-canvas__artwork" aria-hidden="true" />
       <Stage ref={stage} width={size.width} height={size.height}>
         <Layer ref={bindLayer}>
+          <Group ref={bindArtwork} designViewport={viewport}>
+            <DesignRasterInvalidationContext.Provider value={invalidateRaster}>
+              <DesignCanvasLayers document={paintDocument} scene={paintScene} placements={placements} shaders={shaders} webImages={web.images}
+                canvas={canvasRender} scale={scale} />
+            </DesignRasterInvalidationContext.Provider>
+          </Group>
           <Group x={viewport.x} y={viewport.y} scaleX={scale} scaleY={scale}>
-            <Group ref={bindArtwork}>
-              <DesignRasterInvalidationContext.Provider value={invalidateRaster}>
-                <DesignCanvasLayers document={paintDocument} scene={paintScene} placements={placements} shaders={shaders} webImages={web.images}
-                  canvas={canvasRender} scale={scale} />
-              </DesignRasterInvalidationContext.Provider>
-            </Group>
             {settings.showPixelGrid && scale >= 4 ? <PixelGrid range={range} scale={scale} /> : null}
             {dropFrameId ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene}
               ids={[dropFrameId]} scale={scale} handles={false} /> : null}

@@ -51,7 +51,10 @@ export function designCanvasShaderRef({ paint, size, index, images, render }: Sh
           const world = new DOMMatrix(owner.getAbsoluteTransform(pass.top).getMatrix());
           const matrix = pass.transform.multiply(world);
           const raster = designShaderRasterSize(size.width * Math.hypot(matrix.a, matrix.b), size.height * Math.hypot(matrix.c, matrix.d));
-          const bitmap = drawDesignShader(source, paint, { ...raster, time: performance.now() / 1000, texture(sampler) {
+          // Multiple glyphs, paths and compositing planes must sample the same frame.
+          const frame = document.timeline.currentTime;
+          const time = (typeof frame === 'number' ? frame : performance.now()) / 1000;
+          const bitmap = drawDesignShader(source, paint, { ...raster, time, texture(sampler) {
             if (sampler.kind === 'image') return sampler.assetPath ? images.get(sampler.assetPath) : undefined;
             if (sampler.kind === 'object') return captureObject(owner, raster, size);
             return captureBackdrop(pass!.target, matrix, raster, size);

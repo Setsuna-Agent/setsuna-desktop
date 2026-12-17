@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
-import type Konva from 'konva';
 import { useLayoutEffect, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadYoga } from 'yoga-layout/load';
@@ -14,10 +13,8 @@ import { useDesignCanvasGestures, type CanvasAction, type CanvasViewport, type D
 afterEach(cleanup);
 
 function mountGestures(design: DesignDocument, scene: DesignScene, selected: readonly string[],
-  { handle, scale = 1, tool = 'select' }: Readonly<{ handle?: string; scale?: number; tool?: DesignTool }> = {}) {
-  const hitTest = (() => selected.length ? {
-    hasName: (name: string) => name === handle, findAncestor: () => ({ id: () => selected[0] }),
-  } : null) as unknown as Konva.Stage['getIntersection'];
+  { anchor, scale = 1, tool = 'select' }: Readonly<{ anchor?: number; scale?: number; tool?: DesignTool }> = {}) {
+  const hitTest = () => selected.length ? { id: selected[0], anchor } : null;
   const commit = vi.fn<(action: CanvasAction, revision: string) => Promise<boolean>>().mockResolvedValue(true);
   const editText = vi.fn();
   const pick = vi.fn();
@@ -136,7 +133,7 @@ it('snaps a resized edge to the true outline of a rotated and reflected frame', 
   };
   const scale = 0.57;
   const scene = resolveDesignScene(await loadYoga(), design, () => ({ width: 1, height: 1 }));
-  const { canvas, commit, preview } = mountGestures(design, scene, ['tile'], { handle: 'design-anchor-4', scale });
+  const { canvas, commit, preview } = mountGestures(design, scene, ['tile'], { anchor: 4, scale });
   function pointerAt(x: number) {
     const point = toWorld(scene.board, { x, y: 103 });
     return { pointerId: 1, button: 0, clientX: point.x * scale, clientY: point.y * scale };

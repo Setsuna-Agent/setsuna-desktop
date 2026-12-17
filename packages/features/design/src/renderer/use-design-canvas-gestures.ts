@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from 'react';
-import type Konva from 'konva';
+import type { DesignCanvasHit } from './canvas/use-design-canvas-hit-test.js';
 import type { DesignDocument, DesignEdit, DesignLayout, DesignNode, DesignPathAnchor, DesignText, DesignVector, DesignVectorGeometry } from '../contracts/index.js';
 import type { DesignAnnotationEdit } from '../contracts/design-annotations.js';
 import { isDesignAnnotationTool, type DesignAnnotationDrawing, type DesignAnnotationTool } from './annotations/design-annotation-placement.js';
@@ -16,7 +16,7 @@ import {
   unionBounds, type Bounds, type Point,
 } from './design-geometry.js';
 import {
-  adjustFrameLayout, frameLayoutGap, hasEditableLayout, layoutHandleAxis, layoutHandleName, layoutHandles, layoutHandleValue, type LayoutHandle,
+  adjustFrameLayout, frameLayoutGap, hasEditableLayout, layoutHandleAxis, layoutHandleValue, type LayoutHandle,
 } from './design-layout-adjustment.js';
 import { defaultImageCrop, designImageFit, moveImageCrop } from './design-image-fit.js';
 import { findDesignFrameAtPoint } from './design-layer-drop.js';
@@ -80,7 +80,7 @@ export function useDesignCanvasGestures({
   hitTest, document, projected = document, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId, interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction,
   onComment, onPlaceAnnotation, settings = defaultDesignCanvasSettings,
 }: Readonly<{
-  hitTest(point: Point): Konva.Shape | null;
+  hitTest(point: Point): DesignCanvasHit | null;
   document: DesignDocument;
   projected?: DesignDocument;
   scene: DesignScene;
@@ -137,15 +137,15 @@ export function useDesignCanvasGestures({
     const pick = !handle && !wantsPan && tool === 'select' ? beginPick?.(event.shiftKey) : undefined;
     const start: Start = { surface, events: new AbortController(), revision, screen, world, viewport, pick };
     const hit = handle || wantsPan ? null : hitTest(screen);
-    const hitId = handle?.id ?? hit?.findAncestor('.design-hit-layer', true)?.id();
+    const hitId = handle?.id ?? hit?.id;
     const layerId = hitId && Object.hasOwn(document.nodes, hitId) && canSelectLayer(scene[hitId]) ? hitId : null;
     if (handle && (!canEdit || wantsPan || tool !== 'select' || layerId === null)) return;
     const selected = selectedBranches(selectedIds, scene);
     const primary = selected.length === 1 ? selected[0] : null;
-    const isFrameInterior = hit?.hasName('design-frame-interior') && (layerId !== primary || event.shiftKey);
-    const anchorIndex = designAnchors.findIndex((_, index) => hit?.hasName(`design-anchor-${index}`));
+    const isFrameInterior = hit?.frameInterior && (layerId !== primary || event.shiftKey);
+    const anchorIndex = hit?.anchor ?? -1;
     const layoutGesture = layoutAdjustmentId && layoutAdjustmentId === primary && tool === 'select' && !wantsPan
-      ? startLayoutGesture(layoutAdjustmentId, canvasLayoutHandle(hit), start) : undefined;
+      ? startLayoutGesture(layoutAdjustmentId, hit?.layout, start) : undefined;
 
     if (wantsPan) {
       gesture.current = { ...start, kind: 'pan' };
@@ -172,13 +172,13 @@ export function useDesignCanvasGestures({
     } else if (primary && croppingId === primary && layerId === primary) {
       const node = projected.nodes[primary];
       const box = scene[primary];
-      const image: unknown = hit?.hasName('design-image-pixels') ? hit.getAttr('image') : undefined;
-      if (node.kind !== 'image' || !(image instanceof HTMLImageElement) || !image.naturalWidth || !image.naturalHeight) return;
+      const image = hit?.image;
+      if (node.kind !== 'image' || !image?.naturalWidth || !image.naturalHeight) return;
       const { overhang } = designImageFit(node, box.width, box.height, image.naturalWidth, image.naturalHeight);
       if (!overhang || Math.max(overhang.x, overhang.y) <= 0.01) return;
       gesture.current = { ...start, kind: 'crop', id: primary, box, overhang, crop: node.crop ?? defaultImageCrop };
       surface.style.cursor = 'grabbing';
-    } else if (primary && hit?.hasName('design-rotate')) {
+    } else if (primary && hit?.rotate) {
       gesture.current = { ...start, kind: 'rotate', id: primary };
     } else if (primary && anchorIndex >= 0) {
       const anchor = designAnchors[anchorIndex];
@@ -340,18 +340,18 @@ export function useDesignCanvasGestures({
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (gesture.current) return;
     const hit = tool === 'select' && !space && canEdit && selectedIds.length ? hitTest(pointer(event.currentTarget, event)) : null;
-    const index = designAnchors.findIndex((_, index) => hit?.hasName(`design-anchor-${index}`));
+    const index = hit?.anchor ?? -1;
     const anchor = designAnchors[index];
     const pose = selectedIds.length === 1 ? scene[selectedIds[0]] : undefined;
-    const handle = layoutAdjustmentId ? canvasLayoutHandle(hit) : undefined;
+    const handle = layoutAdjustmentId ? hit?.layout : undefined;
     const frame = handle && layoutAdjustmentId ? document.nodes[layoutAdjustmentId] : undefined;
     if (handle && pose && hasEditableLayout(frame)) {
       event.currentTarget.style.cursor = layoutCursor(frame.layout, handle, pose);
       return;
     }
-    if (croppingId && hit?.hasName('design-image-pixels') && hit.findAncestor('.design-hit-layer', true)?.id() === croppingId) {
+    if (croppingId && hit?.image && hit.id === croppingId) {
       event.currentTarget.style.cursor = 'grab';
-    } else event.currentTarget.style.cursor = anchor ? resizeCursor(toWorldVector(pose, anchor)) : hit?.hasName('design-rotate') ? 'crosshair' : '';
+    } else event.currentTarget.style.cursor = anchor ? resizeCursor(toWorldVector(pose, anchor)) : hit?.rotate ? 'crosshair' : '';
   }
 
   function moveGesture(active: Gesture, event: PointerEvent) {
@@ -477,10 +477,6 @@ export function useDesignCanvasGestures({
       return kind === 'layout' || kind === 'crop' || kind === 'move' || kind === 'resize' || kind === 'rotate';
     },
     isActive: () => Boolean(gesture.current) || finishing.current };
-}
-
-export function canvasLayoutHandle(hit: Pick<Konva.Node, 'hasName'> | null | undefined) {
-  return hit ? layoutHandles.find((handle) => hit.hasName(layoutHandleName(handle))) : undefined;
 }
 
 function layoutCursor(layout: DesignLayout, handle: LayoutHandle, box: DesignLayerBox) {
