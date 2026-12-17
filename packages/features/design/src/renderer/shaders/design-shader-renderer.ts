@@ -100,7 +100,7 @@ class ShaderRenderer {
     const program = gl.createProgram();
     try {
       if (!program) throw new Error('WebGL could not allocate a program.');
-      const vertex = this.vertices[version] ??= compile(gl, gl.VERTEX_SHADER, vertexSources[version]);
+      const vertex = this.vertices[version] ??= compileDesignShader(gl, gl.VERTEX_SHADER, vertexSources[version]);
       gl.attachShader(program, vertex);
       gl.attachShader(program, fragment);
       gl.bindAttribLocation(program, 0, 'a_position');
@@ -188,7 +188,7 @@ class ShaderRenderer {
 function compileFragment(gl: ShaderContext, source: string): { fragment: WebGLShader; version: 100 | 300 } {
   const version = version300.test(source) ? 300 : 100;
   try {
-    return { fragment: compile(gl, gl.FRAGMENT_SHADER, source), version };
+    return { fragment: compileDesignShader(gl, gl.FRAGMENT_SHADER, source), version };
   } catch (error) {
     if (version === 300 || gl.getParameter(gl.VERSION).startsWith('WebGL 1')) throw error;
     // Some shaders use modern texture functions with the original GLSL output and sampler names.
@@ -200,12 +200,12 @@ function compileFragment(gl: ShaderContext, source: string): { fragment: WebGLSh
         (token) => names[token] ?? token);
     try {
       const upgraded = `#version 300 es\nout highp vec4 setsuna_fragmentColor;\n#line 1\n${converted}`;
-      return { fragment: compile(gl, gl.FRAGMENT_SHADER, upgraded), version: 300 };
+      return { fragment: compileDesignShader(gl, gl.FRAGMENT_SHADER, upgraded), version: 300 };
     } catch { throw error; }
   }
 }
 
-function compile(gl: ShaderContext, type: number, source: string) {
+export function compileDesignShader(gl: ShaderContext, type: number, source: string) {
   const shader = gl.createShader(type);
   if (!shader) throw new Error('WebGL could not allocate a shader.');
   gl.shaderSource(shader, source);

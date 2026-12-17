@@ -11,7 +11,7 @@ type CanvasFill = Pick<ShapeConfig, 'fill' | 'fillPriority' | 'fillLinearGradien
   | 'fillLinearGradientColorStops' | 'fillRadialGradientStartPoint' | 'fillRadialGradientEndPoint'
   | 'fillRadialGradientEndRadius' | 'fillRadialGradientColorStops'
   | 'fillPatternImage' | 'fillPatternScale' | 'fillPatternX' | 'fillPatternY' | 'fillPatternRepeat' | 'opacity' | 'globalCompositeOperation'>
-  & { shaderRef?: () => RefCallback<Shape> };
+  & { shaderRef?: () => RefCallback<Shape>; designShader?: boolean };
 export type CanvasShaderFill = Readonly<{ render: DesignShaderRender; size: Pick<Bounds, 'width' | 'height'> }>;
 export type DesignPaintImages = ReadonlyMap<string, HTMLImageElement>;
 export const emptyDesignPaintImages: DesignPaintImages = new Map();
@@ -45,7 +45,7 @@ function imageTransform(fit: DesignFillImage['fit'], box: Bounds, image: HTMLIma
 function canvasFill(fill: DesignPaint, box: Bounds, images: DesignPaintImages, index: number, shader?: CanvasShaderFill): CanvasFill {
   const blend = fill.blendMode && fill.blendMode !== 'normal' ? { globalCompositeOperation: fill.blendMode } : undefined;
   const shaderPaint = fill.shader;
-  if (shaderPaint) return { fill: 'transparent', opacity: fill.opacity, ...blend,
+  if (shaderPaint) return { fill: 'transparent', opacity: fill.opacity, ...blend, designShader: true,
     shaderRef: shader && (() => designCanvasShaderRef({ paint: shaderPaint, index, images, ...shader })) };
   if (fill.image) {
     const image = images.get(fill.image.assetPath);

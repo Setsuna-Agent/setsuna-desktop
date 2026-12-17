@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { containsBounds, type Bounds } from '../design-geometry.js';
 
-const movementBuffer = 64;
+const maxMovementBuffer = 256;
 export const designCanvasCullingPadding = 96;
 
 export function useDesignCanvasRenderRange(required: Bounds, scale: number): Bounds {
-  const padding = movementBuffer / scale;
+  // Avoid rebuilding the React scene several times while panning across one cached
+  // tile. Limit overdraw to a quarter of the shorter side on small canvases.
+  const padding = Math.min(maxMovementBuffer / scale, Math.min(required.width, required.height) / 4);
   const next = { x: required.x - padding, y: required.y - padding,
     width: required.width + padding * 2, height: required.height + padding * 2 };
   const [rendered, setRendered] = useState<Bounds>(next);

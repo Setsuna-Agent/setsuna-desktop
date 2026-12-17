@@ -3,12 +3,13 @@ import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import { Image, Rect } from 'react-konva';
 import type { DesignImage } from '../contracts/index.js';
-import { useInvalidateRasterOnChange } from './canvas/use-design-navigation-raster.js';
+import { useInvalidateRasterOnChange } from './canvas/use-design-canvas-renderer.js';
 import { designImageFit } from './design-image-fit.js';
 import type { LayerPaint } from './design-paint.js';
 import type { LoadDesignImage } from './design-images.js';
 
-export function DesignCanvasImage({ node, width, height, loadImage, paint, translate: t }: Readonly<{
+export function DesignCanvasImage({ id, node, width, height, loadImage, paint, translate: t }: Readonly<{
+  id: string;
   node: DesignImage;
   width: number;
   height: number;
@@ -17,7 +18,7 @@ export function DesignCanvasImage({ node, width, height, loadImage, paint, trans
   translate: RendererTranslate;
 }>) {
   const [image, setImage] = useState<HTMLImageElement>();
-  useInvalidateRasterOnChange(image);
+  useInvalidateRasterOnChange(id, image);
   const toast = useToast();
   const path = node.assetPath;
 

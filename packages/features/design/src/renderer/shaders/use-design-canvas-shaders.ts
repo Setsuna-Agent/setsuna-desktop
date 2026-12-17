@@ -1,25 +1,40 @@
 import type Konva from 'konva';
 import { useContext, useEffect, useMemo, type RefObject } from 'react';
-import { designLayerShaderPaths, type DesignDocument } from '../../contracts/index.js';
+import type { DesignDocument } from '../../contracts/index.js';
+import { designProjectedSourceId } from '../components/design-components.js';
 import { intersectBounds, type Bounds } from '../design-geometry.js';
 import type { DesignScene } from '../design-layout.js';
 import type { DesignPaintPreview } from '../design-paint.js';
-import { readDesignShaderUniforms } from './design-shader-uniforms.js';
+import { designShaderUniformValue, readDesignShaderUniforms } from './design-shader-uniforms.js';
 import { DesignShaderAssetsContext } from './use-design-shader-assets.js';
 
 export function useDesignCanvasShaders(stage: RefObject<Konva.Stage>, document: DesignDocument, scene: DesignScene, range: Bounds,
   preview: DesignPaintPreview | undefined) {
   const sources = useContext(DesignShaderAssetsContext)?.sources;
-  const timed = useMemo(() => {
-    const paths = new Set<string>();
-    for (const [path, source] of sources ?? []) {
-      if (readDesignShaderUniforms(source).some(({ kind }) => kind === 'time')) paths.add(path);
+  const uniforms = useMemo(() => new Map(Array.from(sources ?? [], ([path, source]) =>
+    [path, readDesignShaderUniforms(source)] as const)), [sources]);
+  const shaders = useMemo(() => {
+    if (!sources?.size) return;
+    const timed = new Set<string>();
+    const backdrop = new Set<string>();
+    const object = new Set<string>();
+    for (const [id, node] of Object.entries(document.nodes)) {
+      const painted = preview?.nodes.get(designProjectedSourceId(id, node)) ?? node;
+      if (painted.kind === 'image') continue;
+      for (const fill of painted.fills ?? []) {
+        if (!fill.shader || fill.hidden || fill.opacity === 0) continue;
+        for (const uniform of uniforms.get(fill.shader.assetPath) ?? []) {
+          if (uniform.kind === 'time') timed.add(id);
+          if (uniform.kind !== 'sampler') continue;
+          const sampler = designShaderUniformValue(uniform, fill.shader);
+          if (sampler.kind === 'background') backdrop.add(id);
+          if (sampler.kind === 'object') object.add(id);
+        }
+      }
     }
-    return paths;
-  }, [sources]);
-  const timedLayers = useMemo(() => timed.size ? Object.entries(document.nodes).flatMap(([id, node]) =>
-    designLayerShaderPaths(node, true).some((path) => timed.has(path)) ? [id] : []) : [], [document, timed]);
-  const animated = timedLayers.some((id) => {
+    return { sources, timed, backdrop, object };
+  }, [document, preview, sources, uniforms]);
+  const animated = shaders && Array.from(shaders.timed).some((id) => {
     const bounds = scene[id]?.visibleBounds;
     return bounds && intersectBounds(bounds, range);
   });
@@ -39,9 +54,7 @@ export function useDesignCanvasShaders(stage: RefObject<Konva.Stage>, document: 
     return () => cancelAnimationFrame(frame);
   }, [animated, stage]);
 
-  // React Konva may only replace the fill callback when a uniform changes.
-  useEffect(() => {
-    if (sources?.size) stage.current?.getLayers()[0]?.batchDraw();
-  }, [document, preview, sources, stage]);
-  return useMemo(() => sources?.size ? { sources } : undefined, [sources]);
+  return shaders;
 }
+
+export type DesignCanvasShaders = NonNullable<ReturnType<typeof useDesignCanvasShaders>>;
