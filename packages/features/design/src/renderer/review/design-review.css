@@ -1,0 +1,162 @@
+.design-review-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--design-work-bottom);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  margin: auto;
+  padding: 4px;
+  border-radius: 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.design-review-bar .sd-icon-button,
+.design-comment-actions .sd-icon-button {
+  flex: none;
+  border-radius: 50%;
+}
+
+.design-review-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--app-text);
+  color: var(--app-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.design-review-action:enabled:hover {
+  background: color-mix(in srgb, var(--app-text) 84%, var(--app-surface));
+}
+
+.design-review-action:disabled {
+  cursor: default;
+  background: var(--design-control);
+  color: var(--app-text-muted);
+}
+
+.design-review-action[aria-pressed='true'] {
+  background: var(--design-accent-soft);
+  color: var(--design-ink);
+}
+
+.design-comments {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  outline: none;
+  pointer-events: none;
+}
+
+.design-comments > .design-review-bar {
+  inset-inline: var(--design-left-inset) var(--design-right-inset);
+  max-width: calc(100% - var(--design-left-inset) - var(--design-right-inset));
+}
+
+.design-comment-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  translate: 0 -100%;
+  border: 2px solid var(--app-surface);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--app-text);
+  color: var(--app-surface);
+  box-shadow: var(--design-bar-shadow);
+  font: 600 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: scale 120ms ease;
+  transform-origin: bottom left;
+}
+
+.design-comment-pin[data-state='sent'] {
+  background: var(--design-accent-soft);
+  color: var(--design-ink);
+}
+
+.design-comment-pin[data-state='resolved'] {
+  background: var(--app-surface);
+  color: var(--app-text-muted);
+  text-decoration: line-through;
+}
+
+.design-comment-pin:is(:hover, :focus-visible, [aria-pressed='true']) {
+  z-index: 1;
+  scale: 1.1;
+}
+
+.design-comment-editor {
+  --comment-width: min(264px, calc(100% - var(--design-left-inset) - var(--design-right-inset)));
+  position: absolute;
+  z-index: 2;
+  left: clamp(var(--design-left-inset), calc(var(--pin-x) + 10px), calc(100% - var(--design-right-inset) - var(--comment-width)));
+  top: clamp(var(--design-work-top), calc(var(--pin-y) + 10px), calc(100% - var(--design-work-bottom) - 124px));
+  width: var(--comment-width);
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: var(--app-radius-lg);
+  pointer-events: auto;
+}
+
+.design-comment-editor textarea {
+  display: block;
+  resize: none;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+}
+
+.design-comment-editor:focus-within {
+  border-color: var(--design-accent);
+}
+
+.design-comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.design-comment-actions .sd-icon-button:nth-last-child(2) {
+  margin-inline-start: auto;
+}
+
+.design-comment-actions .sd-icon-button:last-child {
+  background: var(--design-accent-soft);
+  color: var(--design-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .design-review-action,
+  .design-comment-pin {
+    transition: none;
+  }
+}

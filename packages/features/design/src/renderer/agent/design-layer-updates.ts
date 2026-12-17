@@ -7,7 +7,7 @@ import { measureDesignText } from '../design-text.js';
 import type { DesignCommandContext } from './design-command.js';
 
 export function planDesignLayerUpdates(view: DesignCommandContext, ids: readonly string[],
-  update: (node: DesignNode, id: string) => DesignNode) {
+  update: (node: DesignNode, id: string, current: DesignCommandContext) => DesignNode, relativeToCanvas = false) {
   const levels: string[][] = [];
   let deepestGroup = -1;
   for (const id of ids) {
@@ -25,7 +25,7 @@ export function planDesignLayerUpdates(view: DesignCommandContext, ids: readonly
     let cascaded = false;
     for (const id of level) {
       const node = view.document.nodes[id];
-      const next = update(node, id);
+      const next = update(node, id, view);
       if (next === node) continue;
       const planned = planDesignLayerUpdate(view.document, id, next, view);
       for (const edit of planned) {
@@ -35,7 +35,7 @@ export function planDesignLayerUpdates(view: DesignCommandContext, ids: readonly
     }
     // Group resizing uses solved bounds and writes descendant geometry. Later groups
     // must see any prior reflow; explicit children must see the geometry they inherited.
-    if (edits.length > applied && (cascaded || depth < deepestGroup)) {
+    if (edits.length > applied && (cascaded || depth < deepestGroup || (relativeToCanvas && depth < levels.length - 1))) {
       const document = applyDesignEdits(view.document, edits.slice(applied));
       const projected = projectDesignComponents(document, view.resources);
       view = { ...view, document, projected, scene: resolveDesignScene(view.layoutEngine, projected, measureDesignText) };

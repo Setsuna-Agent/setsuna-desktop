@@ -1,5 +1,5 @@
 import { applyDesignEdits } from '../../contracts/apply-design-edits.js';
-import { designActions, designTaskRecord, maxDesignTaskEdits } from '../../contracts/design-task.js';
+import { isBatchableDesignAction, designTaskRecord, maxDesignTaskEdits } from '../../contracts/design-task.js';
 import type { DesignDocument, DesignEdit } from '../../contracts/document.js';
 import { selectedBranches } from '../design-canvas-edits.js';
 import { planEditorCommand } from './design-advanced-commands.js';
@@ -27,10 +27,13 @@ type Args = Record<string, unknown>;
 type Roots = ReadonlySet<string> | undefined;
 type Removal = ReturnType<typeof import('./design-edit-preflight.js').designDeletionImpact>;
 type OperationResult = { action: string; changes: number; matchedCount: number; ids: string[]; removedCount?: number } & Partial<Removal>;
-type TaskPlan = { plan: DesignCommandPlan; matched: string[]; editIds: string[]; removal?: Removal; operationIndex?: number; operations?: OperationResult[]; batchDocument?: DesignDocument };
+export type TaskPlan = { plan: DesignCommandPlan; matched: string[]; editIds: string[]; removal?: Removal; operationIndex?: number; operations?: OperationResult[]; batchDocument?: DesignDocument };
 
 async function planOne(view: DesignCommandContext, editor: DesignEditorTools | undefined, roots: Roots, selection: readonly string[] | undefined,
   args: Args, signal: AbortSignal, libraryId?: string): Promise<TaskPlan> {
+  if (args.coordinateSpace !== undefined && !['insert', 'insertSvg', 'update'].includes(String(args.action))) {
+    throw new Error('coordinateSpace applies to insert, insertSvg and update.');
+  }
   const deleting = args.action === 'delete';
   const filtered = args.where !== undefined;
   if (filtered && !deleting && args.action !== 'update') throw new Error('where is available for update and delete.');
@@ -57,6 +60,7 @@ export async function planTaskEdit(view: DesignCommandContext, editor: DesignEdi
   const { designCandidate } = await import('./design-edit-preflight.js');
   const edits: DesignEdit[] = [];
   const operations: OperationResult[] = [];
+  const warnings = new Set<string>();
   const matched = new Set<string>();
   const result = new Set<string>();
   // Plan against the preceding operation's solved state, never the live editor. Only the combined plan crosses the write boundary.
@@ -67,9 +71,9 @@ export async function planTaskEdit(view: DesignCommandContext, editor: DesignEdi
     try {
       if (document !== candidate.document) candidate = designCandidate(view, document);
       const operation = designTaskRecord(item);
-      const action = designActions.find((name) => name === operation.action);
-      if (!action || ['batch', 'paste', 'replace', 'linkLibrary', 'unlinkLibrary', 'addNote', 'convertScript'].includes(action)
-        || Object.keys(operation).some((key) => !['action', 'ids', 'where', 'mode', 'fields'].includes(key))) {
+      const { action } = operation;
+      if (!isBatchableDesignAction(action)
+        || Object.keys(operation).some((key) => !['action', 'ids', 'where', 'mode', 'fields', 'coordinateSpace'].includes(key))) {
         throw new Error('Unsupported batch action or argument.');
       }
       const shared = ['setStyle', 'moveVariable', 'setVariableCollection'].includes(action);
@@ -77,11 +81,13 @@ export async function planTaskEdit(view: DesignCommandContext, editor: DesignEdi
       if (action === 'delete' && (operation.mode !== undefined || Object.keys(designTaskRecord(operation.fields ?? {})).length)) {
         throw new Error('delete takes ids or where.');
       }
-      const step = await planOne(candidate, editor, roots, [], operation, signal);
+      const space = ['insert', 'insertSvg', 'update'].includes(action) ? operation.coordinateSpace ?? args.coordinateSpace : operation.coordinateSpace;
+      const step = await planOne(candidate, editor, roots, [], { ...operation, coordinateSpace: space }, signal);
       // Surface the same diagnostic as a standalone edit before applying an invalid intermediate state.
       if ('blocked' in step.plan || step.removal?.blockingReferenceCount) return { ...step, operationIndex: index };
       if (operation.where !== undefined && !step.matched.length) throw new Error('No matching layers.');
       const { ids, edits: changes } = step.plan;
+      for (const warning of step.plan.warnings ?? []) warnings.add(warning);
       if (edits.length + changes.length > maxDesignTaskEdits) throw new Error('Too many layer operations.');
       for (const id of step.matched) matched.add(id);
       for (const id of ids) result.add(id);
@@ -101,5 +107,5 @@ export async function planTaskEdit(view: DesignCommandContext, editor: DesignEdi
     }
   }
   const ids = [...result].filter((id) => Object.hasOwn(document.nodes, id));
-  return { plan: { edits, ids }, operations, batchDocument: document, matched: [...matched], editIds: [...matched] };
+  return { plan: { edits, ids, warnings: [...warnings] }, operations, batchDocument: document, matched: [...matched], editIds: [...matched] };
 }

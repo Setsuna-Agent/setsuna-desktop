@@ -7,8 +7,13 @@ import { designEntryKey } from '../../features/chat/artifacts/conversationArtifa
 export function createChatCanvasSelections(open: (owner: DesignConversationOwner) => void) {
   const canvases = new Map<string, DesignCanvasSelection>();
   let beginPick: Parameters<DesignCanvasSelection['subscribePicks']>[0] | undefined;
+  let feedback: ((input: string) => Promise<boolean>) | undefined;
   let pending: { key: string; reference: DesignSelectionReference } | undefined;
   const composer: DesignCanvasSelection = {
+    subscribeFeedback(send) {
+      feedback = send;
+      return () => { if (feedback === send) feedback = undefined; };
+    },
     subscribePicks(begin) {
       beginPick = begin;
       return () => { if (beginPick === begin) beginPick = undefined; };
@@ -29,6 +34,7 @@ export function createChatCanvasSelections(open: (owner: DesignConversationOwner
   function connect(owner: DesignConversationOwner, canvas: DesignCanvasSelection) {
     const key = designEntryKey(owner);
     canvases.set(key, canvas);
+    const detachFeedback = canvas.subscribeFeedback?.(async (input) => feedback?.(input) ?? false);
     const unsubscribe = canvas.subscribePicks((additive) => {
       const begin = beginPick;
       const finish = begin?.(additive);
@@ -42,6 +48,7 @@ export function createChatCanvasSelections(open: (owner: DesignConversationOwner
       canvas.reveal(reference);
     }
     return () => {
+      detachFeedback?.();
       unsubscribe();
       if (canvases.get(key) === canvas) canvases.delete(key);
     };

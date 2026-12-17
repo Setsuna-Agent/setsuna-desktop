@@ -197,7 +197,7 @@ const DesignCanvasLayerTree = memo(function DesignCanvasLayerTree({ document, sc
       {/* Treat the entire locked sample as one canvas target, including transparent areas. */}
       {inspectRoot ? <Rect width={width} height={height} fill="transparent" /> : null}
       {groupPaint ? <Group name="design-layer-paint" opacity={node.opacity ?? 1} listening={!inspectRoot}>{paintedLayer}</Group> : paintedLayer}
-      {frameTitle ? <ArtboardDecoration title={frameTitle} width={width} height={height} radius={radius}
+      {frameTitle ? <ArtboardDecoration title={document.alternatives?.some((group) => group.adoptedId === id) ? '✓ ' + frameTitle : frameTitle} width={width} height={height} radius={radius}
         outline={!strokes.length} scaleX={scaleX} scaleY={scaleY} /> : null}
     </Group>;
   }

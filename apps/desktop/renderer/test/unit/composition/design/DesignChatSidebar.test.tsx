@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { parsePluginMentions, type DesktopRuntimeClient, type RuntimeThread, type SendTurnInput, type WorkspaceProject } from '@setsuna-desktop/contracts';
 import { createNoopCollaborationRendererStateService, parseCollaborationAgentMentions } from '@setsuna-desktop/feature-collaboration/contracts';
-import { parseDesignSelectionMentions, type DesignSelectionReference } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
+import { designSelectionMentionText, parseDesignSelectionMentions, type DesignSelectionReference } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { DesignChatFullscreenContext } from '@setsuna-desktop/feature-design/renderer';
 import { appReadySlot } from '@setsuna-desktop/renderer-contracts/shell';
 import { workspacePanelSlot } from '@setsuna-desktop/renderer-contracts/workspace';
@@ -40,7 +40,9 @@ it('finishes a design turn across main-page navigation and reopens the conversat
     createdAt: '2026-01-05T00:00:00.000Z', updatedAt: '2026-01-05T00:00:00.000Z' } satisfies WorkspaceProject;
   let beginPick: (() => ((reference: DesignSelectionReference) => void) | undefined) | undefined;
   const reference = { documentId: 'canvas', boards: ['sidebar'], ids: ['active:rail', 'line/2'], label: '菜单短线 +1' };
-  const binding = { subscribePicks(listener: NonNullable<typeof beginPick>) { beginPick = listener; return () => { beginPick = undefined; }; }, reveal: vi.fn(),
+  let sendFeedback: ((input: string) => Promise<boolean>) | undefined;
+  const binding = { subscribeFeedback(send: NonNullable<typeof sendFeedback>) { sendFeedback = send; return () => { sendFeedback = undefined; }; },
+    subscribePicks(listener: NonNullable<typeof beginPick>) { beginPick = listener; return () => { beginPick = undefined; }; }, reveal: vi.fn(),
     ref: { projectId: project.id, path: 'file.design.json' }, documentId: 'canvas',
     bind: vi.fn(async (): Promise<void> => {}), release: vi.fn(async () => undefined) };
   const chat = { id: 'design-chat', title: 'Layout' };
@@ -64,7 +66,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
     }
     thread.messages.push({ id: 'message-' + thread.messages.length, turnId: 'turn', role: 'user', content: input.input,
       clientId: input.clientId, createdAt: thread.createdAt, attachments: input.attachments, skillReferences: input.skillReferences });
-    return { turnId: 'turn' };
+    return { turnId: thread.activeTurnId ?? 'followup' };
   });
   const sendQueuedTurnInputNow = vi.fn(async () => ({ disposition: 'started', turnId: 'resumed' }));
   let onBatch!: Parameters<DesktopRuntimeClient['subscribeEvents']>[2];
@@ -200,6 +202,16 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   expect(binding.reveal).toHaveBeenCalledTimes(2);
   const followup = screen.getByRole('textbox');
   fireEvent.paste(followup, { clipboardData: { files: [], getData: (type: string) => type === 'text/plain' ? 'Tighten the gap' : '' } });
+  const feedback = designSelectionMentionText({ ...reference, ref: binding.ref }) + ' Move the rail';
+  await act(async () => { expect(await sendFeedback!(feedback)).toBe(true); });
+  expect(binding.bind).toHaveBeenLastCalledWith(chat.id, reference.ids, sendTurn.mock.calls.at(-1)![1].clientId);
+  expect(sendTurn).toHaveBeenLastCalledWith(chat.id, expect.objectContaining({ input: feedback }));
+  const feedbackTurn = { ...firstTurnEvent, turnId: 'followup' };
+  act(() => onBatch({ events: [
+    { ...feedbackTurn, seq: 5, id: 'feedback-start', type: 'turn.started', payload: { input: feedback } },
+    { ...feedbackTurn, seq: 6, id: 'feedback-end', type: 'turn.completed', payload: {} },
+  ] }));
+  thread.lastSeq = 6;
   await act(async () => { fireEvent.keyDown(followup, { key: 'Enter' }); });
   expect(sendTurn).toHaveBeenLastCalledWith(chat.id, expect.objectContaining({ input: 'Tighten the gap' }));
   expect(binding.bind).toHaveBeenLastCalledWith(chat.id, undefined, sendTurn.mock.calls.at(-1)![1].clientId);

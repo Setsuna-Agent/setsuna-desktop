@@ -9,8 +9,12 @@ import type { DesignAnnotation, DesignAnnotationUpdate } from '../contracts/desi
 import type { DesignDocument, DesignEdit, DesignNode, DesignText } from '../contracts/index.js';
 import { clearDesignChangedBindings } from '../contracts/design-variables.js';
 import type { DesignAgentFocus } from './agent/design-agent-focus.js';
+import type { DesignTrialPreview } from './agent/layout/design-edit-trial.js';
 import { DesignAuditRulers } from './agent/DesignAuditRulers.js';
 import type { DesignOverflowMeasurement } from './agent/design-overflow-measurements.js';
+import { DesignBoardActions } from './review/DesignBoardActions.js';
+import { DesignComments, type CommentHandle } from './review/DesignComments.js';
+import type { DesignReview } from './review/design-review.js';
 import { DesignAnnotations } from './annotations/DesignAnnotations.js';
 import { designAnnotationPoint, designAnnotationVisualBounds, isDesignAnnotationTool } from './annotations/design-annotation-placement.js';
 import { useDesignAnnotations } from './annotations/use-design-annotations.js';
@@ -34,6 +38,7 @@ import { projectDesignScriptLayers, type DesignScriptResults } from './canvas/de
 import { drawingPathNode, isDrawingInkTool, isFreehandTool, sampleDesignInk, type DrawingInk, type DrawingPreview } from './canvas/design-drawing.js';
 import { useDesignFreehand } from './canvas/use-design-freehand.js';
 import { useDesignCanvasHitTest } from './canvas/use-design-canvas-hit-test.js';
+import { useCanvasSize } from './canvas/use-canvas-size.js';
 import { useDesignCanvasWheel } from './canvas/use-design-canvas-wheel.js';
 import { designCanvasCullingPadding, useDesignCanvasRenderRange } from './canvas/use-design-canvas-render-range.js';
 import { DesignRasterInvalidationContext, useDesignNavigationRaster } from './canvas/use-design-navigation-raster.js';
@@ -93,9 +98,11 @@ type DesignCanvasProps = Readonly<{
   onComponentDrop(id: string, point: Point, revision: string): Promise<void>;
   selectedIds: readonly string[];
   agentFocus?: DesignAgentFocus;
+  trial?: DesignTrialPreview;
   externalFocus?: DesignAgentFocus;
   scriptResults: DesignScriptResults;
   webHost?: DesignWebPreviewHost;
+  review: DesignReview;
   automaticWebAccess?: boolean;
   webSession?: DesignWebSession;
   webControlsFor(id: string): DesignWebLayerControls | undefined;
@@ -140,7 +147,7 @@ type DesignCanvasProps = Readonly<{
 
 export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(function DesignCanvas({
   document, projected, resources, scene, layoutEngine, revision, layerDrag, componentDrag, onLayerDrop, onComponentDrop,
-  selectedIds, agentFocus, externalFocus, scriptResults, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
+  selectedIds, agentFocus, trial, externalFocus, scriptResults, review, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
   onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, audit, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
   settings, shortcuts, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
 }, ref) {
@@ -179,6 +186,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const blocked = interaction !== 'edit';
   const navigationBlocked = interaction === 'disabled';
   const toast = useToast();
+  const reviewContext = { ...review, document, scene };
+  const comments = useRef<CommentHandle>(null);
   const annotations = useDesignAnnotations({
     document, scene,
     commit: (edit) => onAction({ kind: 'annotation', edit }, revision),
@@ -191,7 +200,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     },
   });
   const controls = useDesignCanvasGestures({ hitTest, document, projected, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId,
-    interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction, onPlaceAnnotation: annotations.place, settings });
+    interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction, onPlaceAnnotation: annotations.place,
+    onComment: (id, point) => comments.current?.place(id, point), settings });
   const pen = useDesignPen({ enabled: tool === 'pen', disabled: blocked, document: projected, scene, revision, viewport,
     snapToPixelGrid: settings.snapToPixelGrid, onAction });
   const ink = drawingMode.ink;
@@ -212,8 +222,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     disabled: blocked, isGestureActive: (): boolean => controls.isActive() || Boolean(pen.preview) || pathEdit.isDragging() || freehand.isDrawing(),
     onDrop: onLayerDrop, onComponentDrop });
   const focusedBoards = interaction === 'navigate' ? agentFocus : undefined;
+  const navigationScene = trial?.scene ?? scene;
   const visibleIds = useMemo(() => (focusedBoards ? focusedBoards.flatMap(({ ids }) => ids) : selectedBranches(selectedIds, scene))
-    .filter((id) => scene[id]?.visible && scene[id].visibleBounds), [focusedBoards, selectedIds, scene]);
+    .filter((id) => navigationScene[id]?.visible && navigationScene[id].visibleBounds), [focusedBoards, selectedIds, scene, navigationScene]);
   const preview = controls.preview;
   const dropPreview = preview?.layerDrop ?? layerDragEvents.preview;
   const hoverDrop = dropPreview?.phase === 'hover' ? dropPreview.drop : undefined;
@@ -280,10 +291,14 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     });
     return { ...scene, ...computed };
   }, [displayedDocument, layoutEngine, layoutScope, pendingLayout, scene]);
-  const paintDocument = useMemo(() => projectDesignScriptLayers(displayedDocument, scriptResults), [displayedDocument, scriptResults]);
-  const paintScene = useMemo(() => paintDocument === displayedDocument ? displayedScene
+  // Only drawing and navigation see a trial. Gestures, web capture and editable targets use the saved scene.
+  const artwork = trial?.projected ?? displayedDocument;
+  const artworkScene = trial?.scene ?? displayedScene;
+  const scripts = trial?.scriptResults ?? scriptResults;
+  const paintDocument = useMemo(() => projectDesignScriptLayers(artwork, scripts), [artwork, scripts]);
+  const paintScene = useMemo(() => paintDocument === artwork ? artworkScene
     : resolveDesignScene(layoutEngine, paintDocument, measureDesignText, { rootIds: paintDocument.rootIds, layout: pendingLayout }),
-  [displayedDocument, displayedScene, layoutEngine, paintDocument, pendingLayout]);
+  [artwork, artworkScene, layoutEngine, paintDocument, pendingLayout]);
   const pathEdit = useDesignPathEdit({ id: pathEditingId ?? straightPathId, direct: Boolean(straightPathId), disabled: blocked,
     document, projected: displayedDocument, scene: displayedScene, revision, viewport, settings, onAction });
   const drawing = preview?.drawing;
@@ -294,14 +309,15 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const activeCrop = preview?.crop && preview.crop.id === croppingId ? preview.crop : undefined;
   const gradientEdit = useDesignCanvasGradient({ document, projected: displayedDocument, scene: displayedScene, revision,
     selectedId: layoutId, preview: activePaint,
-    visible: tool === 'select' && !editingId && !croppingId && !layoutAdjustmentId && !pathEditingId
+    visible: !trial && tool === 'select' && !editingId && !croppingId && !layoutAdjustmentId && !pathEditingId
       && !controls.space && !controls.panning && !controls.isActive() && !pathEdit.isDragging() && !dropPreview,
     onSave: (id, node, base) => onAction({ kind: 'gradient', id, node }, base) });
   const showEndpoints = Boolean(straightPathId && !gradientEdit && !dropPreview && !controls.space && !controls.isActive());
   const outlinedPathId = pathEditingId ?? (showEndpoints ? straightPathId : undefined);
-  const showSelection = !outlinedPathId && (tool === 'select' || tool === 'hand');
+  const isNavigationTool = tool === 'select' || tool === 'hand';
+  const showSelection = !outlinedPathId && isNavigationTool;
   const showSelectionOverlays = !editingId && !dropPreview && !preview?.marquee;
-  const hoverOutlineId = hoveredLayerId && hoveredLayerId !== outlinedPathId && (!showSelection || !visibleIds.includes(hoveredLayerId))
+  const hoverOutlineId = !trial && hoveredLayerId && hoveredLayerId !== outlinedPathId && (!showSelection || !visibleIds.includes(hoveredLayerId))
     ? hoveredLayerId : undefined;
   const placements = resize ? undefined : preview?.placements;
   const movingSelection = Boolean(layoutId && preview?.layerDrop && dropId === layoutId);
@@ -333,7 +349,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const focus = agentFocus && externalFocus ? [...agentFocus, ...externalFocus] : agentFocus ?? externalFocus;
   const onscreenFocus = focus?.filter(({ ids, point }) => containsBounds(range, { ...point, width: 0, height: 0 })
     || ids.some((id) => {
-      const bounds = displayedScene[id]?.visibleBounds;
+      const bounds = artworkScene[id]?.visibleBounds;
       return bounds && intersectBounds(range, bounds);
     }));
   const screenRange = {
@@ -369,7 +385,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const webLayerIds = useMemo(() => webHost ? Object.keys(document.nodes).filter((id) => document.nodes[id].kind === 'web') : [],
     [document.nodes, webHost]);
   const expandedWebId = web.live?.mode === 'expanded' ? web.live.id : undefined;
-  const webToolbarIds = expandedWebId ? [expandedWebId] : webLayerIds;
+  const webToolbarIds = trial ? [] : expandedWebId ? [expandedWebId] : webLayerIds;
   const canDragWeb = tool === 'select' && !controls.space && !controls.panning;
   const webToolbars = webToolbarIds.map((id) => {
     const node = document.nodes[id];
@@ -398,14 +414,16 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     return { ...toCanvasWorld(viewport, area), width: area.width / viewport.scale, height: area.height / viewport.scale };
   }, [size, viewport]);
 
+  const fitLayers = useCallback((ids: readonly string[]) => {
+    const area = readWorkArea(workArea.current, size);
+    setViewport((current) => fittedViewport(sceneBounds(scene, ids), area, current));
+  }, [scene, size]);
+
   // Keep transient previews local to the canvas and the affected inspector fields.
   useImperativeHandle(ref, () => ({
     focus: () => surface.current?.focus({ preventScroll: true }),
     insertionArea,
-    fitLayers: (ids) => {
-      const area = readWorkArea(workArea.current, size);
-      setViewport((current) => fittedViewport(sceneBounds(scene, ids), area, current));
-    },
+    fitLayers,
     zoomTo: (level) => {
       const center = areaCenter(readWorkArea(workArea.current, size));
       setViewport((current) => zoomViewport(current, center, level));
@@ -425,13 +443,35 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         return next;
       });
     },
-  }), [insertionArea, scene, size, web.captureExportImages]);
+  }), [fitLayers, insertionArea, size, web.captureExportImages]);
 
-  const visibleAnnotations = !libraryPreview && annotations.visible ? document.annotations : undefined;
-  const canFit = Boolean(document.rootIds.length || visibleAnnotations?.length);
+  const visibleAnnotations = !libraryPreview && annotations.visible ? (trial ? artwork : document).annotations : undefined;
+  const navigationRoots = trial?.projected.rootIds ?? document.rootIds;
+  const canFit = Boolean(navigationRoots.length || visibleAnnotations?.length);
   const canFitSelection = Boolean(visibleIds.length || (visibleAnnotations && annotationSelection.id));
+  const trialFit = useRef<{ revision: string; ids: string[]; before: CanvasViewport; fitted: CanvasViewport }>();
   useLayoutEffect(() => {
-    if (!size.width || !size.height || lastFit.current === fitRequest) return;
+    if (!size.width || !size.height) return;
+    const previous = trialFit.current;
+    if (trial) {
+      const boards = focusedBoards?.flatMap(({ agent, boardId }) =>
+        agent === focusedBoards[0].agent && boardId && trial.scene[boardId]?.visible ? [boardId] : []) ?? [];
+      const ids = boards.length ? boards : visibleIds;
+      // Follow changes of board, keeping the user's pan and zoom between edits on the same board.
+      if (!ids.length || (previous && previous.ids.length === ids.length && ids.every((id, i) => id === previous.ids[i]))) return;
+      const fitted = fittedViewport(sceneBounds(trial.scene, ids), readWorkArea(workArea.current, size), viewport);
+      trialFit.current = { revision, ids, before: previous?.before ?? viewport, fitted };
+      setViewport(fitted);
+      return;
+    }
+    if (previous) {
+      trialFit.current = undefined;
+      // Keep the view on a committed board. A conflicting revision may have entirely different roots.
+      const retained = revision !== previous.revision && previous.ids.every(id => scene[id]?.visible);
+      if (!retained && viewport === previous.fitted) setViewport(previous.before);
+      if (retained && fitRequest === null) lastFit.current = fitRequest;
+    }
+    if (lastFit.current === fitRequest) return;
     if (!canFit) {
       // Preserve the user's viewport when placing the first stroke or annotation on an empty canvas.
       if (drawingMode.enabled || isDesignAnnotationTool(tool)) lastFit.current = fitRequest;
@@ -444,12 +484,12 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     const selected = sceneBounds(scene, ids, fitRequest ? undefined : visibleAnnotations);
     const bounds = selected && auditFocus ? unionBounds([selected, ...auditFocus.rulers.map(({ from, to }) => boundsBetween(from, to))]) : selected;
     setViewport((current) => fittedViewport(bounds, area, current));
-  }, [auditFocus, canFit, document.rootIds, drawingMode.enabled, fitRequest, scene, size, tool, visibleAnnotations]);
+  }, [auditFocus, canFit, document.rootIds, drawingMode.enabled, fitRequest, focusedBoards, revision, scene, size, tool, trial, viewport, visibleAnnotations, visibleIds]);
 
   function fit(selection: boolean) {
     const area = readWorkArea(workArea.current, size);
     const items = selection ? visibleAnnotations?.filter(({ id }) => id === annotationSelection.id) : visibleAnnotations;
-    const bounds = sceneBounds(scene, selection ? visibleIds : document.rootIds, items);
+    const bounds = sceneBounds(navigationScene, selection ? visibleIds : navigationRoots, items);
     setViewport((current) => fittedViewport(bounds, area, current));
   }
 
@@ -471,6 +511,48 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   function cancelGesture() {
     if (surface.current) surface.current.style.cursor = '';
     controls.cancel();
+  }
+
+  const showBoardActions = !libraryPreview && !blocked && isNavigationTool && !editingId
+    && !pathEditingId && !croppingId && !layoutAdjustmentId && !webSession && !annotationSelection.id;
+  const { board, overview } = review.selection;
+
+  function pickBoard(id: string) {
+    onSelect([id]);
+    beginPick?.(true)?.([id]);
+  }
+
+  function showAlternatives() {
+    const target = overview?.();
+    if (!target) return;
+    if (target.select) pickBoard(target.select);
+    fitLayers(target.ids);
+    surface.current?.focus({ preventScroll: true });
+  }
+
+  function browseBoard(id: string, refineTarget?: string) {
+    if (!board) return;
+    const from = scene[board];
+    const to = scene[id];
+    const pair = sceneBounds(scene, [board, id]);
+    // Leave the overview on the first step. During close inspection, keep zoom and local position.
+    if (pair && containsBounds(insertionArea(), pair)) {
+      fitLayers([id]);
+    } else {
+      setViewport((current) => ({ ...current, x: current.x + (from.absoluteX - to.absoluteX) * current.scale,
+        y: current.y + (from.absoluteY - to.absoluteY) * current.scale }));
+    }
+    // The refinement request carries its own reference. Leave the chat composer's draft alone.
+    if (refineTarget) onSelect([refineTarget]);
+    else pickBoard(id);
+  }
+  async function adoptBoard(adopted: boolean) {
+    if (!board || !await review.adopt(board, adopted)) return;
+    // Keep the options accessible after adopting a board from one of its children.
+    beginPick?.(true)?.([]);
+    onSelect([board]);
+    fitLayers([board]);
+    surface.current?.focus({ preventScroll: true });
   }
 
   return <div className="design-editor__canvas" style={{
@@ -500,6 +582,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           canFit={canFit} canFitSelection={canFitSelection} onZoom={zoom} onFit={fit}
           onZoomTo={(level) => zoomAtCenter(() => level)} translate={t} />
       </div>
+      {showBoardActions && <DesignBoardActions context={reviewContext} projected={projected} loadImage={loadImage} translate={t}
+        onBrowse={browseBoard} onAdopt={(adopted) => void adoptBoard(adopted)}
+        onPick={(id) => { pickBoard(id); fitLayers([id]); surface.current?.focus({ preventScroll: true }); }} onOverview={showAlternatives} />}
       {!libraryPreview && ink && isDrawingInkTool(tool) ? <DesignDrawingControls tool={tool} ink={ink} disabled={drawingBlocked} position={settings.toolbarPosition}
         onChange={drawingMode.onChangeInk} translate={t} /> : null}
     </div>
@@ -640,13 +725,13 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
               {hoverOutlineId ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene}
                 ids={[hoverOutlineId]} placements={placements} scale={scale} handles={false} outlineOpacity={0.55} /> : null}
               {focusedBoards ? onscreenFocus?.map(({ boardId, ids, agent }) => <DesignCanvasSelection key={JSON.stringify([agent?.threadId, boardId])}
-                projected={displayedDocument} scene={displayedScene} ids={ids} scale={scale} handles={false} />)
-                : showSelection ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene} ids={visibleIds}
+                projected={artwork} scene={artworkScene} ids={ids} scale={scale} handles={false} />)
+                : !trial && showSelection ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene} ids={visibleIds}
                 placements={placements} scale={scale} handles={tool === 'select' && !web.live && !controls.space && !controls.panning
                   && !straightPathId && !blocked && !croppingId && !layoutAdjustmentId && !gradientEdit} /> : null}
             </> : null}
-            {auditFocus && showSelectionOverlays && !preview && <DesignAuditRulers rulers={auditFocus.rulers} scale={scale} />}
-            {layoutAdjustmentId && !dropPreview && !controls.space && !controls.panning && !preview?.marquee && !preview?.placements
+            {!trial && auditFocus && showSelectionOverlays && !preview && <DesignAuditRulers rulers={auditFocus.rulers} scale={scale} />}
+            {!trial && layoutAdjustmentId && !dropPreview && !controls.space && !controls.panning && !preview?.marquee && !preview?.placements
               ? <DesignCanvasLayoutHandles id={layoutAdjustmentId} document={displayedDocument} scene={displayedScene} scale={scale}
                 disabled={blocked} preview={liveLayout && shownLayout ? { ...liveLayout, layout: shownLayout } : undefined} /> : null}
             {preview?.marquee ? <Rect {...preview.marquee} listening={false} stroke={designSelectionColor} strokeWidth={1 / scale}
@@ -672,10 +757,10 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           </Group>
         </Layer>
       </Stage>
-      {showSelectionOverlays && onscreenFocus && <DesignAgentFocusOverlays mainAgentName={t('feature.design.chat.mainAgent')} targets={onscreenFocus} scene={displayedScene} viewport={viewport} />}
+      {showSelectionOverlays && onscreenFocus && <DesignAgentFocusOverlays mainAgentName={t('feature.design.chat.mainAgent')} targets={onscreenFocus} scene={artworkScene} viewport={viewport} />}
       {gradientEdit ? <DesignCanvasGradient key={gradientEdit.key} {...gradientEdit.guides}
         viewport={viewport} surface={surface} disabled={blocked} translate={t} /> : null}
-      {!libraryPreview && <DesignAnnotations annotations={document.annotations} controls={annotations} scene={displayedScene} placements={placements}
+      {!libraryPreview && <DesignAnnotations annotations={trial ? artwork.annotations : document.annotations} controls={annotations} scene={artworkScene} placements={placements}
         surface={surface} viewport={viewport} size={size} revision={revision} translate={t} onSelect={annotationSelection.onSelect}
         selectedId={annotationSelection.id} preview={annotationSelection.preview} drawing={preview?.annotation}
         interactive={!blocked && tool === 'select' && !controls.space && !controls.panning && !drawingMode.enabled && !web.live} />}
@@ -692,6 +777,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     {webToolbars}
     <div className="design-canvas__work-area" ref={workArea} aria-hidden="true" />
     {editingId ? renderTextInput(viewport) : null}
+    {!libraryPreview && tool === 'comment' && <DesignComments ref={comments} context={reviewContext} viewport={viewport}
+      disabled={blocked} translate={t} onClose={() => changeTool('select')} />}
   </div>;
 });
 
@@ -729,23 +816,6 @@ function PixelGrid({ range, scale }: Readonly<{ range: Bounds; scale: number }>)
     context.setAttr('lineWidth', 1 / scale);
     context.stroke();
   }} />;
-}
-
-function useCanvasSize(surface: React.RefObject<HTMLDivElement>, enabled = true): Size {
-  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    const element = surface.current;
-    if (!enabled || !element) return;
-    const measure = () => {
-      const { clientWidth: width, clientHeight: height } = element;
-      setSize((current) => current.width === width && current.height === height ? current : { width, height });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [enabled, surface]);
-  return size;
 }
 
 function zoomViewport(current: CanvasViewport, anchor: Point, targetScale: number): CanvasViewport {

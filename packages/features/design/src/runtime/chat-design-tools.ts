@@ -1,4 +1,5 @@
 import type { RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import { designTurnSelection } from '../contracts/document.js';
 import { canAccessChatDesign, chatDesignTool, designMentionText, parseDesignMentions,
   type ChatDesignTools, type DesignConversationOwner, type DesignWorkspaceDocument,
   type DesignWorkspaceFiles } from '../contracts/index.js';
@@ -47,9 +48,10 @@ export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'project
       if (ids.some((id) => !Object.hasOwn(snapshot.document.nodes, id))) throw new Error('A referenced design layer is no longer available.');
       return snapshot;
     });
-    const { revision } = await inspect(signal, selection);
+    const { revision, document } = await inspect(signal, selection);
+    const targets = designTurnSelection(document, selection);
     const ref = await files.resolveResourceRoot(owner.ref, signal);
-    const canvasRequestId = await tasks.openChatCanvas(scope.threadId, { ref, documentId: owner.documentId, selection }, {
+    const canvasRequestId = await tasks.openChatCanvas(scope.threadId, { ref, documentId: owner.documentId, selection: [...targets] }, {
       assets: ref.projectId && ref.projectId === scope.projectId ? undefined : new ChatDesignAssets(ref, documents),
       listDocuments: (signal) => files.list(ref, signal, scope),
       async libraryId(path, signal) {
@@ -65,7 +67,7 @@ export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'project
       },
       turnId: scope.turnId, authorize, verify: inspect,
     }, signal);
-    return { content: JSON.stringify({ reference: designMentionText(owner), revision, next: 'Use design_inspect, design_view and design_edit in the live canvas.' }),
+    return { content: JSON.stringify({ reference: designMentionText(owner), revision, selection: targets, next: 'Use design_inspect, design_view and design_edit in the live canvas.' }),
       data: { resultKind: 'design.draft', resultMajor: 1, payload: { ...owner, action, revision, networkAccess, canvasRequestId } }, containsExternalContext: true };
   } };
 }

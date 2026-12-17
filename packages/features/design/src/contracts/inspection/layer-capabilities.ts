@@ -43,7 +43,7 @@ export function designLayerCapabilities(input: unknown) {
   const editableFields = [...common, ...(kind === 'text' ? [] : ['height', 'heightMode']), ...(kind === 'image' ? [] : ['fills']), ...specific[kind]];
   const supportedActions: Action[] = ['update', 'bindTokens', 'duplicate', 'delete', 'replace', 'reparent', 'reorder', 'front', 'back',
     'align', 'group', 'frame', 'layout', 'component', 'mask', 'addNote'];
-  if (kind === 'frame') supportedActions.push('insert', 'paste', 'insertSvg', 'insertInstance', 'freehand', 'ungroup', 'removeMask',
+  if (kind === 'frame') supportedActions.push('insert', 'alternatives', 'paste', 'insertSvg', 'insertInstance', 'freehand', 'ungroup', 'removeMask',
     'removeLayout', 'createVariant', 'variant', 'override', 'detach');
   if (kind === 'script') supportedActions.push('convertScript');
   if (kind === 'vector' || kind === 'frame') supportedActions.push('replaceSvg');

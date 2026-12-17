@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useToast } from '@setsuna-desktop/renderer-ui';
+import { designTurnSelection } from '../../contracts/document.js';
 import type { DesignSelectionReference } from '../../contracts/design-selection-mention.js';
 import type { DesignConversationOwner, DesignSnapshot } from '../../contracts/index.js';
 import type { DesignTaskClient } from '../../contracts/design-task.js';
@@ -8,6 +9,7 @@ import './design-chat.css';
 import type { DesignTaskView } from './design-selection-task.js';
 
 export type DesignCanvasSelection = {
+  subscribeFeedback?(send: (input: string) => Promise<boolean>): () => void;
   subscribePicks(begin: (additive?: boolean) => ((reference: DesignSelectionReference | null) => void) | undefined): () => void;
   reveal(reference: DesignSelectionReference): void;
 };
@@ -20,7 +22,7 @@ export type RenderDesignChat = (binding: DesignChatBinding, projectId?: string |
 
 export function DesignChatBridge(props: {
   client: DesignTaskClient; owner: DesignConversationOwner; selection: readonly string[]; disabled: boolean;
-  subscribePicks?: DesignChatBinding['subscribePicks']; reveal?: DesignChatBinding['reveal'];
+  subscribeFeedback?: DesignChatBinding['subscribeFeedback']; subscribePicks?: DesignChatBinding['subscribePicks']; reveal?: DesignChatBinding['reveal'];
   view: DesignTaskView; synchronize(signal: AbortSignal): Promise<DesignSnapshot>;
   onRunning(running: boolean): void; renderChat?: RenderDesignChat; canvasRequest?: { threadId: string; id: string };
 }) {
@@ -98,6 +100,13 @@ export function DesignChatBridge(props: {
   }, [bind, release, requestId, threadId, toast]);
 
   // Capture the selection for the send gesture, even if creating its first thread takes time.
-  return props.renderChat?.({ ...props.owner, bind: (id, ids, clientId) => bind(id, ids ?? props.selection, clientId), release, subscribePicks: panel.visible ? props.subscribePicks : undefined,
+  const selection = designTurnSelection(props.view.document, props.selection);
+  const { subscribeFeedback } = props;
+  return props.renderChat?.({ ...props.owner, bind: (id, ids, clientId) => bind(id, ids ?? selection, clientId), release,
+    subscribeFeedback: subscribeFeedback && ((send) => subscribeFeedback((input) => {
+      panel.showChat?.();
+      return send(input);
+    })),
+    subscribePicks: panel.visible ? props.subscribePicks : undefined,
     reveal: props.reveal && ((reference) => { panel.showCanvas?.(); props.reveal?.(reference); }) }) ?? null;
 }

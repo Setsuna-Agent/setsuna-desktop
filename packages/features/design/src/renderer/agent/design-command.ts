@@ -1,5 +1,6 @@
 import { type DesignDocument, type DesignEdit, type DesignNode, rebaseDesignTextRuns } from '../../contracts/index.js';
 import type { Yoga } from 'yoga-layout/load';
+import { designPlacement } from './layout/design-layer-geometry.js';
 import { planDesignLayerUpdates } from './design-layer-updates.js';
 import { designInteractionHint, parseDesignEdit, parseDesignLayout } from '../../contracts/document.js';
 import { designActions, designTaskRecord } from '../../contracts/design-task.js';
@@ -88,7 +89,17 @@ export async function planDesignCommand(context: DesignCommandContext, ids: read
   };
   const update = (next: DesignNode): DesignCommandPlan => ({ edits: [{ kind: 'update', nodeId: id, node: next }], ids });
   switch (action) {
-    case 'update': return planDesignLayerUpdates(context, ids, (layer, id) => patchLayer(layer, id, fields));
+    case 'update': {
+      const plan = planDesignLayerUpdates(context, ids, (layer, id, current) => {
+        const box = current.scene[id];
+        const patch = designPlacement(current, box.parentId, fields, args.coordinateSpace, box);
+        return patchLayer(layer, id, patch);
+      }, args.coordinateSpace === 'board' || args.coordinateSpace === 'canvas');
+      if ((fields.x !== undefined || fields.y !== undefined) && fields.absolute !== true && ids.some(id => isFlowChild(projected, scene, id))) {
+        return { ...plan, warnings: ['Auto layout controls x/y on flow children. Adjust order, gap or padding, or use absolute:true for an independent layer.'] };
+      }
+      return plan;
+    }
     case 'layout': {
       const layout = parseDesignLayout({ ...(frame?.layout ?? defaultDesignAutoLayout(scene, ids)), ...fields });
       return frame ? { edits: changeDesignLayout(document, scene, id, frame, layout), ids } : wrap({ layout });

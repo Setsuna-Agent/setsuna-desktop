@@ -86,6 +86,7 @@ function* changes(before: DesignDocument, after: DesignDocument): Generator<Chan
     for (const change of fieldChanges(null, annotations(before), annotations(after))) yield { ...change, field: 'annotations.' + change.field };
   }
   if (before.prototypeStartId !== after.prototypeStartId) yield { kind: 'updated', id: null, field: 'prototypeStartId', before: before.prototypeStartId, after: after.prototypeStartId };
+  if (!sameDesignValue(before.alternatives, after.alternatives)) yield { kind: 'updated', id: null, field: 'alternatives', before: before.alternatives, after: after.alternatives };
 }
 
 function boundedValue(value: unknown) {

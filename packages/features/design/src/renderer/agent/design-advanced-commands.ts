@@ -9,6 +9,7 @@ import { createDesignVariant, planDesignComponentInsertion } from '../components
 import { planDesignLibraryUnlink } from '../components/design-library-unlink.js';
 import { dropDesignLayer } from '../design-canvas-edits.js';
 import { planDesignTokenBindings } from './design-token-bindings.js';
+import { designPlacement } from './layout/design-layer-geometry.js';
 import { planDesignLayerInsertion } from './design-insert-layers.js';
 import { planDesignNote } from './design-note-command.js';
 import { parseDesignClipboard, planClipboardPaste } from '../context/design-layer-clipboard.js';
@@ -48,6 +49,11 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
   const requireLayer = () => { if (ids.length !== 1 || !node || scene[id]?.locked) throw new Error('Choose one editable layer.'); };
   const requireDocument = () => { if (!wholeDocument) throw new Error('Start a whole-document task to edit shared resources.'); };
   switch (args.action) {
+    case 'alternatives': {
+      if (!editor || !Array.isArray(args.ids) || args.ids.length !== ids.length) throw new Error('Specify [] for new alternatives or distinct existing artboard IDs.');
+      const { planDesignAlternatives } = await import('../alternatives/plan-design-alternatives.js');
+      return planDesignAlternatives(view, ids, fields, editor.translate);
+    }
     case 'addNote': return planDesignNote(view, ids, fields);
     case 'bindTokens': {
       const explicit = args.ids === undefined ? undefined : new Set(ids);
@@ -76,8 +82,11 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
       let plan;
       if (args.action === 'insert') {
         if (!editor) throw new Error('Editor unavailable.');
-        plan = planDesignLayerInsertion(content, parent, editor.translate);
-      } else plan = await planDesignSvgInsertion(view, parent, content, signal);
+        const place = (layer: unknown) => designPlacement(view, parent, designTaskRecord(layer), args.coordinateSpace);
+        const placed = args.coordinateSpace === undefined ? content : Array.isArray(content.layers)
+          ? { ...content, layers: content.layers.map(place) } : place(content);
+        plan = planDesignLayerInsertion(placed, parent, editor.translate);
+      } else plan = await planDesignSvgInsertion(view, parent, content, signal, args.coordinateSpace);
       // Each root moves to the same anchor in input order. Children keep their own order.
       if (beforeId != null) for (const nodeId of plan.ids) plan.edits.push({ kind: 'reorder', nodeId, beforeId });
       return plan;

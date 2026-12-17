@@ -4,6 +4,7 @@ import { toWorld } from '../design-geometry.js';
 import { readDesignLucideSource } from '../vectors/design-lucide-catalog.js';
 import { insertDesignSvg, readDesignSvg, type DesignSvgPlacement } from '../vectors/design-svg-import.js';
 import type { DesignCommandContext } from './design-command.js';
+import { designPlacement } from './layout/design-layer-geometry.js';
 import { textArg } from './design-editor-tools.js';
 
 type Fields = Record<string, unknown>;
@@ -35,7 +36,7 @@ async function source(fields: Fields) {
   return icon;
 }
 
-export async function planDesignSvgInsertion(view: DesignCommandContext, parent: string | null, fields: Fields, signal: AbortSignal) {
+export async function planDesignSvgInsertion(view: DesignCommandContext, parent: string | null, fields: Fields, signal: AbortSignal, space?: unknown) {
   const frame = parent ? view.document.nodes[parent] : undefined;
   const box = parent ? view.scene[parent] : undefined;
   const center = box ? toWorld(box, { x: box.width / 2, y: box.height / 2 }) : { x: 0, y: 0 };
@@ -56,7 +57,7 @@ export async function planDesignSvgInsertion(view: DesignCommandContext, parent:
     try {
       const entry = designTaskRecord(item);
       if (batch === 'icons') textArg(entry.icon, 'icon name');
-      const options = placement(entry, inLayout);
+      const options = placement(designPlacement(view, parent, entry, space), inLayout);
       const asset = await readDesignSvg(await source(entry));
       const plan = insertDesignSvg(asset, parent, center, box, 'SVG', options);
       ids.push(plan.id);

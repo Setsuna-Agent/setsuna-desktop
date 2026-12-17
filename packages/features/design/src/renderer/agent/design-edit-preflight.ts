@@ -161,8 +161,7 @@ export function designCandidate(view: DesignCommandContext, document: DesignComm
 }
 
 export async function inspectPlannedLayout(view: DesignCommandContext, roots: ReadonlySet<string> | undefined, revision: string,
-  plan: { edits: readonly DesignEdit[]; ids: readonly string[]; batchDocument?: DesignCommandContext['document'] }, full: boolean, validation: unknown = 'layout', signal?: AbortSignal) {
-  const candidate = designCandidate(view, plan.batchDocument ?? applyDesignEdits(view.document, plan.edits));
+  plan: { edits: readonly DesignEdit[]; ids: readonly string[] }, candidate: DesignCommandContext, full: boolean, validation: unknown = 'layout', signal?: AbortSignal) {
   const { scene, projected } = candidate;
   const targets = new Set(plan.ids.filter((id) => Object.hasOwn(scene, id)));
   const direct = changedEditTargets(view, candidate, plan.edits);

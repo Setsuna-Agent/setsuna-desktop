@@ -49,9 +49,9 @@ export {
 
 export const designFeature = defineFeature('design');
 
-export const designFontStorageCapability = defineCapability<Readonly<{ dataDir: string }>>({
-  id: 'design.font-storage',
-  description: 'Store imported design fonts in the local runtime profile.',
+export const designProfileStorageCapability = defineCapability<Readonly<{ dataDir: string }>>({
+  id: 'design.profile-storage',
+  description: 'Store imported fonts and temporary design checkpoints in the local runtime profile.',
 });
 
 export const designScriptSandboxCapability = defineCapability<Readonly<{

@@ -1,7 +1,7 @@
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
 import { applyDesignAnnotationEdit, removeOrphanedDesignAnnotations } from './design-annotations.js';
 import { isDesignSvgGroup } from './design-references.js';
-import { indexDesignParents, isDesignPrototypeBoard, isDesignSvgRoot, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
+import { indexDesignParents, isDesignPrototypeBoard, isDesignSvgRoot, retainDesignAlternatives, validateDesignComponents, type DesignDocument, type DesignEdit, type DesignNode, type DesignStyle } from './document.js';
 import { designStylesForModes, resolveDesignNodeStyles } from './design-styles.js';
 import { validateNewDesignReferences } from './inspection/design-dependencies.js';
 import { sameDesignValue } from './inspection/document-diff.js';
@@ -18,6 +18,8 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
   let variableCollections = document.variableCollections;
   let libraries = document.libraries;
   let prototypeStartId = document.prototypeStartId;
+  let alternatives = document.alternatives;
+  const isBoard = (id: string) => parents.get(id) === null && isDesignPrototypeBoard(nodes[id]);
   let annotations = document.annotations;
   const hasFrame = (id: string) => nodes[id]?.kind === 'frame';
 
@@ -52,6 +54,29 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
   for (const edit of edits) {
     if ('annotationId' in edit) {
       annotations = applyDesignAnnotationEdit(annotations ?? [], edit, hasFrame);
+      continue;
+    }
+    if (edit.kind === 'addAlternatives') {
+      const { boardIds } = edit;
+      const groups = alternatives ?? [];
+      // Only the source of a variation can already be grouped. Keep the user's adoption and group order intact.
+      const source = edit.extend && groups.find((group) => group.boardIds.includes(boardIds[0]));
+      const members = new Set(groups.flatMap((group) => group.boardIds));
+      const additions = source ? boardIds.slice(1) : boardIds;
+      if (boardIds.length < 2 || new Set(boardIds).size !== boardIds.length || !isBoard(boardIds[0])
+        || additions.some((id) => !isBoard(id) || members.has(id))) throw invalidEdit('Choose distinct top-level boards outside existing alternatives.');
+      const combined = source ? [...source.boardIds, ...additions] : boardIds;
+      if (combined.length > 64) throw invalidEdit('Choose at most 64 artboards.');
+      alternatives = source ? groups.map((group) => group === source ? { ...source, boardIds: combined } : group)
+        : [...groups, { boardIds }];
+      continue;
+    }
+    if (edit.kind === 'setBoardAdoption') {
+      const groups = alternatives ?? [];
+      const group = groups.find(({ boardIds }) => boardIds.includes(edit.boardId));
+      if (!group || !isBoard(edit.boardId) || (!edit.adopted && group.adoptedId !== edit.boardId)) throw invalidEdit('Invalid alternative board.');
+      // The last decision supplies the default for a new turn without an explicit target.
+      alternatives = [...groups.filter((item) => item !== group), { boardIds: group.boardIds, adoptedId: edit.adopted ? edit.boardId : undefined }];
       continue;
     }
     if (edit.kind === 'setPrototypeStart') {
@@ -212,8 +237,9 @@ export function applyDesignEdits(document: DesignDocument, edits: readonly Desig
     const componentSet = node.component && base?.kind === 'frame' && base.component && !base.componentSet ? node.componentSet : undefined;
     if (maskId !== node.maskId || componentSet !== node.componentSet) nodes[id] = { ...node, maskId, componentSet };
   }
-  if (prototypeStartId && (parents.get(prototypeStartId) !== null || !isDesignPrototypeBoard(nodes[prototypeStartId]))) prototypeStartId = undefined;
+  if (prototypeStartId && !isBoard(prototypeStartId)) prototypeStartId = undefined;
   const next = { ...document, rootIds, nodes, styles, libraries, variableCollections, prototypeStartId,
+    alternatives: retainDesignAlternatives(alternatives, isBoard),
     annotations: removeOrphanedDesignAnnotations(annotations, hasFrame) };
   try {
     indexDesignParents(next);

@@ -1,12 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DesignAgent } from '../../contracts/design-task.js';
 import type { DesignAgentFocus } from './design-agent-focus.js';
+import type { DesignTrialPreview } from './layout/design-edit-trial.js';
 
 const deletionFocusMs = 650;
+type Activity = { id: string; targets?: DesignAgentFocus; preview?: DesignTrialPreview };
 
-export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => void) {
+export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => void, revision?: string) {
   const [running, setActive] = useState(false);
-  const [focus, setFocus] = useState<DesignAgentFocus>();
+  const [activities, setActivities] = useState<readonly Activity[]>([]);
+  // Participants can stage incompatible edits to the same layer. Show the latest view, never merge drafts.
+  const latest = activities[0]?.preview;
+  const trial = latest?.revision === revision ? latest : undefined;
+  const focus = useMemo(() => {
+    const targets = activities.flatMap(item => !item.preview || item.preview === trial ? item.targets ?? [] : []);
+    return targets.length ? targets : undefined;
+  }, [activities, trial]);
+
+  useEffect(() => {
+    setActivities(items => items.some(item => item.preview && item.preview.revision !== revision)
+      ? items.filter(item => !item.preview || item.preview.revision === revision) : items);
+  }, [revision]);
   const followed = useRef<string>();
   const board = focus?.[0]?.boardId;
   // Follow real command targets across boards, preserving manual zoom between edits to the same board.
@@ -14,29 +28,31 @@ export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => vo
     if (!running) followed.current = undefined;
     else if (fitBoard && board && board !== followed.current) {
       followed.current = board;
-      fitBoard([board]);
+      if (trial) return; // The canvas frames temporary IDs locally, without changing the saved view request.
+      const group = focus?.filter((target) => target.agent === focus[0].agent).flatMap((target) => target.boardId ?? []);
+      fitBoard(group?.length ? group : [board]);
     }
-  }, [board, fitBoard, running]);
-  const visible = useRef(new Map<string, DesignAgentFocus>());
+  }, [board, fitBoard, focus, running, trial]);
   const holds = useRef(new Map<string, { timer: number; next?: DesignAgentFocus }>());
 
-  const publish = useCallback((id: string, next?: DesignAgentFocus) => {
-    if (next) visible.current.set(id, next);
-    else visible.current.delete(id);
-    setFocus(visible.current.size ? [...visible.current.values()].flat() : undefined);
+  const publish = useCallback((id: string, targets?: DesignAgentFocus, preview?: DesignTrialPreview) => {
+    setActivities(items => {
+      const rest = items.filter(item => item.id !== id);
+      return targets || preview ? [{ id, targets, preview }, ...rest] : rest;
+    });
   }, []);
 
-  const showFocus = useCallback((next: DesignAgentFocus | undefined, deleted = false, agent?: DesignAgent) => {
+  const showFocus = useCallback((next: DesignAgentFocus | undefined, deleted = false, agent?: DesignAgent, preview?: DesignTrialPreview) => {
     const id = agent?.turnId ?? '';
     const targets = agent ? next?.map((target) => ({ ...target, agent })) : next;
     const hold = holds.current.get(id);
-    if (!deleted && hold && targets) {
+    if (!preview && !deleted && hold && targets) {
       hold.next = targets;
       return;
     }
     window.clearTimeout(hold?.timer);
     holds.current.delete(id);
-    publish(id, targets);
+    publish(id, targets, preview);
     if (!deleted || !targets) return;
     // Retain a deletion briefly, independently of other agents moving or finishing.
     const timer = window.setTimeout(() => {
@@ -50,14 +66,13 @@ export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => vo
   const reset = useCallback(() => {
     for (const hold of holds.current.values()) window.clearTimeout(hold.timer);
     holds.current.clear();
-    visible.current.clear();
   }, []);
   const setRunning = useCallback((active: boolean) => {
     reset();
-    setFocus(undefined);
+    setActivities([]);
     setActive(active);
   }, [reset]);
 
   useEffect(() => reset, [reset]);
-  return { running, focus, setRunning, showFocus };
+  return { running, focus, trial, setRunning, showFocus };
 }
