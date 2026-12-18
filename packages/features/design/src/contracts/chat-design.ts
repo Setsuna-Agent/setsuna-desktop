@@ -2,6 +2,8 @@ import type { RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { defineRuntimeCodec } from '@setsuna-desktop/feature-core/codec';
 import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation';
 import { designOwnerCodec, type DesignConversationOwner } from './design-conversations.js';
+import { parseDesignSelectionMentions } from './design-selection-mention.js';
+import { readDesignSelection } from './design-task.js';
 
 export const chatDesignTool = 'chat_design';
 /** The containing directory disambiguates same-named drafts in the project picker. */
@@ -71,4 +73,17 @@ export function parseDesignMentions(content: string) {
     if (owner) result.push({ owner, start: match.index, end: match.index + match[0].length });
   }
   return result;
+}
+
+/** An editor attachment must be one complete reference, with no extra message text. */
+export function readChatDesignReference(input: unknown): { owner: DesignConversationOwner; selection: string[] } {
+  const reference = typeof input === 'string' ? input.trim() : '';
+  const [mention] = parseDesignMentions(reference);
+  if (mention?.start === 0 && mention.end === reference.length) return { owner: mention.owner, selection: [] };
+  const [pick] = parseDesignSelectionMentions(reference);
+  if (pick?.start === 0 && pick.end === reference.length && pick.reference.ref) {
+    const { ref, documentId, ids } = pick.reference;
+    return { owner: { ref, documentId }, selection: readDesignSelection(ids) };
+  }
+  throw new Error('Use a design reference from the current project or chat.');
 }

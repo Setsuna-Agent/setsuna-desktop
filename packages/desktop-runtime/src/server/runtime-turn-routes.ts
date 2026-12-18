@@ -4,6 +4,7 @@ import type {
   SteerTurnInput,
 } from '@setsuna-desktop/contracts';
 import { normalizeRuntimeQueuedTurnInputKind } from '@setsuna-desktop/contracts';
+import { readChatDesignReference } from '@setsuna-desktop/feature-design/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
 import { stringInput } from './app-server/input.js';
@@ -27,6 +28,7 @@ import { runtimeSkillReferenceList } from './runtime-skill-reference-input.js';
 type RuntimeTurnInputBody = {
   attachments?: unknown;
   clientId?: unknown;
+  editorContext?: unknown;
   collaborationMode?: unknown;
   collaboration_mode?: unknown;
   expectedTurnId?: unknown;
@@ -64,6 +66,7 @@ export async function handleRuntimeTurnRequest(
     sendJson(response, 202, await runtime.agentLoop.startTurn(threadId, {
       attachments,
       clientId: stringInput(input.clientId),
+      editorContext: readEditorContext(input.editorContext),
       input: typeof input.input === 'string' ? input.input : '',
       modelSelection: modelSelection?.reference,
       skillIds: runtimeStringList(input.skillIds),
@@ -116,6 +119,7 @@ export async function handleRuntimeTurnRequest(
     sendJson(response, 202, await runtime.agentLoop.queueTurnInput(threadId, {
       attachments,
       clientId: stringInput(input.clientId),
+      editorContext: readEditorContext(input.editorContext),
       input: typeof input.input === 'string' ? input.input : '',
       kind: queuedTurnInputKind(input.kind),
       modelSelection: modelSelection?.reference,
@@ -243,6 +247,22 @@ function queuedTurnInputKind(value: unknown): QueueTurnInput['kind'] {
     throw new RuntimeHttpError(400, 'Plan mode is no longer supported.', 'plan_mode_removed');
   }
   return normalizeRuntimeQueuedTurnInputKind(kind);
+}
+
+function readEditorContext(value: unknown): SendTurnInput['editorContext'] {
+  if (value === undefined) return;
+  if (!value || typeof value !== 'object' || !('reference' in value) || typeof value.reference !== 'string') {
+    throw new RuntimeHttpError(400, 'Invalid editor context.');
+  }
+  const reference = value.reference.trim();
+  try { readChatDesignReference(reference); }
+  catch { throw new RuntimeHttpError(400, 'Invalid editor reference.'); }
+  if (!('variantCount' in value)) return { reference };
+  const { variantCount } = value;
+  if (typeof variantCount !== 'number' || !Number.isSafeInteger(variantCount) || variantCount < 1) {
+    throw new RuntimeHttpError(400, 'Invalid editor variant count.');
+  }
+  return { reference, variantCount };
 }
 
 function runtimeStringList(value: unknown): string[] {

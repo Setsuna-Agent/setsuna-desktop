@@ -38,6 +38,7 @@ export type RuntimeMailboxExecutionOptions = Pick<SendTurnInput, 'thinking' | 't
 
 export type RuntimeTurnExecutionOptions = {
   userInitiated?: boolean;
+  editorContext?: RuntimeMessage['editorContext'];
   unattended?: boolean;
   automationTask?: RuntimeMessage['automationTask'];
   clientId?: string;
@@ -115,9 +116,9 @@ export class RuntimeTurnRunFactory {
     input: SendTurnInput,
     execution: RuntimeRegularTurnExecutionOptions = {},
   ): Promise<{ turnId: string; done: Promise<void> }> {
-    const text = input.input.trim();
+    const text = input.editorContext ? input.input : input.input.trim();
     let attachments = this.options.normalizeAttachments(input.attachments);
-    if (!text && !attachments.length) throw new Error('Turn input is required.');
+    if (!text.trim() && !attachments.length) throw new Error('Turn input is required.');
     await this.options.turnTasks.waitForFinalizingRegularTurn(threadId);
 
     const thread = await this.requireThread(threadId);
@@ -144,6 +145,7 @@ export class RuntimeTurnRunFactory {
       turnId,
       options: {
         clientId: input.clientId,
+        editorContext: input.editorContext,
         queuedInputId: execution.queuedInputId,
         ...(userInputReply ? {
           promptSource: 'runtime_context' as const,

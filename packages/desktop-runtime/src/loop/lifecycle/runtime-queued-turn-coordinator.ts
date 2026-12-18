@@ -103,12 +103,13 @@ export class RuntimeQueuedTurnCoordinator {
   enqueue(threadId: string, input: QueueTurnInput): Promise<QueuedTurnInputResponse> {
     return this.runExclusive(threadId, async () => {
       this.assertRunning();
-      const text = input.input.trim();
-      const editorSelection = input.clientId ? await this.options.editor?.captureSelection(threadId, input.clientId, text) : undefined;
+      const text = input.editorContext ? input.input : input.input.trim();
+      const editorSelection = input.clientId
+        ? await this.options.editor?.captureSelection(threadId, input.clientId, input.editorContext?.reference ?? text) : undefined;
       const kind = normalizeRuntimeQueuedTurnInputKind(input.kind);
       let attachments = this.options.normalizeAttachments(input.attachments)
         .filter(isRuntimeInputMessageAttachment);
-      assertQueuedInputContent(kind, text, attachments);
+      assertQueuedInputContent(kind, text.trim(), attachments);
 
       const thread = await this.requireThread(threadId);
       if ((thread.queuedTurnInputs?.length ?? 0) >= MAX_QUEUED_INPUTS_PER_THREAD) {
@@ -136,6 +137,7 @@ export class RuntimeQueuedTurnCoordinator {
         kind,
         input: text,
         clientId: input.clientId,
+        ...(input.editorContext && { editorContext: input.editorContext }),
         ...(editorSelection ? { editorSelection } : {}),
         attachments,
         modelSelection: nextTurnModel ? modelReference(nextTurnModel.binding) : undefined,
@@ -436,6 +438,7 @@ function terminalOutcome(
 function queuedInputAsTurnInput(input: RuntimeQueuedTurnInput): SendTurnInput {
   return {
     input: input.input,
+    editorContext: input.editorContext,
     clientId: input.clientId,
     attachments: input.attachments,
     modelSelection: input.modelSelection ? { ...input.modelSelection } : undefined,

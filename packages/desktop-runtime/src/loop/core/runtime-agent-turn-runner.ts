@@ -123,6 +123,7 @@ export class RuntimeAgentTurnRunner {
       promptSource: taskKind === 'subagent' && !options.userInitiated ? 'collaboration' : options.promptSource,
       ...(options.userInputReply ? { userInputReply: { ...options.userInputReply, modelInput: null } } : {}),
       ...(options.automationTask ? { automationTask: { ...options.automationTask } } : {}),
+      ...(options.editorContext ? { editorContext: options.editorContext } : {}),
       content: text,
       skillIds: selectedSkillIds.length ? selectedSkillIds : undefined,
       ...(inheritedSkillIds ? { inheritedSkillIds: [...inheritedSkillIds] } : {}),
@@ -226,6 +227,17 @@ export class RuntimeAgentTurnRunner {
         ...(options.runtimeContextMessages ?? []),
         ...turnStartHooks.contextMessages,
       ];
+      // Bound editors already have their target. Main chat needs the reference to open the right canvas.
+      // Editor data has user trust and never changes the user message or the conversation title.
+      function attachEditorContext(message: RuntimeMessage) {
+        const editor = message.editorContext;
+        if (!editor || (thread.featureId && !editor.variantCount)) return;
+        additionalContextMessages.push({
+          id: `editor_${message.id}`, turnId, role: 'user', promptSource: 'runtime_context', visibility: 'model',
+          createdAt: message.createdAt, status: 'complete', content: JSON.stringify({ editor }),
+        });
+      }
+      attachEditorContext(userMessage);
       // 标题由 Feature 在后台生成并落盘，不阻塞主回答，也不绑定当前轮次的取消信号。
       if (!options.threadMessageTurn) void this.options.threadTitleGeneration().start({
         attachmentCount: attachments.length,
@@ -259,6 +271,7 @@ export class RuntimeAgentTurnRunner {
         // 不在 runtime 侧改写成额外提示词，只在下一个 sampling step 并入上下文。
         conversationMessages.push(...messages);
         for (const message of messages) {
+          attachEditorContext(message);
           responseLanguage = (taskKind !== 'review' && runtimeConfig?.desktopSettings?.interfaceLanguage
             ? requestedRuntimeResponseLanguage(message.content)
             : inferRuntimeResponseLanguage(message.content)) ?? responseLanguage;

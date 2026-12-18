@@ -71,6 +71,7 @@ export type RuntimeMessage = {
   threadMessage?: RuntimeThreadMessageOrigin;
   /** 自动化任务触发该轮执行时记录来源任务；任务改名或删除后仍保留历史标识。 */
   automationTask?: RuntimeAutomationTaskReference;
+  editorContext?: RuntimeEditorContext;
   content: string;
   /** 超限工具结果的本地引用；content 只保留有界首尾摘要，可用 read_tool_result 分页恢复。 */
   toolResultRef?: RuntimeToolResultRef;
@@ -548,6 +549,9 @@ export function normalizeRuntimeQueuedTurnInputKind(value: unknown): RuntimeQueu
 /** A validated queue item follows its owning design chat through file moves. Older snapshots have no owner. */
 export type RuntimeEditorSelection = Readonly<{ documentId: string; ids: readonly string[]; ownerThreadId?: string }>;
 
+/** The editor attachment and the requested number of alternatives are independent of the user's text. */
+export type RuntimeEditorContext = Readonly<{ reference: string; variantCount?: number }>;
+
 /**
  * 等待当前轮次结束后再作为独立用户轮次发送的输入。
  *
@@ -555,6 +559,7 @@ export type RuntimeEditorSelection = Readonly<{ documentId: string; ids: readonl
  * 模型请求消费；只有被调度或手动立即发送后才会生成真正的用户消息。
  */
 export type RuntimeQueuedTurnInput = {
+  editorContext?: RuntimeEditorContext;
   /** Editor target captured when this input entered the queue. */
   editorSelection?: RuntimeEditorSelection;
   id: string;
@@ -769,6 +774,7 @@ export type ThreadMemoryModePatch = {
 
 export type SendTurnInput = {
   input: string;
+  editorContext?: RuntimeEditorContext;
   clientId?: string;
   attachments?: RuntimeInputMessageAttachment[];
   modelSelection?: RuntimeConfiguredModelReference;
@@ -790,6 +796,7 @@ export type SteerTurnInput = {
 };
 
 export type QueueTurnInput = Omit<SteerTurnInput, 'expectedTurnId'> & {
+  editorContext?: RuntimeEditorContext;
   /**
    * 旧客户端省略时按普通消息处理；runtime 持久化后始终写入显式类型。
    */
