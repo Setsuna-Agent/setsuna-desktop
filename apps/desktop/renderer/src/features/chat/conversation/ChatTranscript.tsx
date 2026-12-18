@@ -13,6 +13,7 @@ import type {
 import { ArrowDown } from 'lucide-react';
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -53,7 +54,7 @@ import { ChatFindBar } from './search/ChatFindBar.js';
 import { createChatMessageNavigation } from './navigation/chatMessageNavigation.js';
 import { ContextCompactionStatus } from './ContextCompactionStatus.js';
 import { StreamingScrollPinProvider } from './StreamingScrollPinProvider.js';
-import { ChatThreadProvider } from './ChatThreadProvider.js';
+import { ChatThreadProvider, ChatTurnDetailsContext } from './ChatThreadProvider.js';
 import type { AnswerApprovalHandler, ChatPresentation, WorkHistoryExpandedChangeHandler } from './chat-workspace-types.js';
 import { ChatMessageTimestamp } from './messenger/ChatMessageTimestamp.js';
 import { messengerDisplayItems, messengerItemTimestamp } from './messenger/chatMessengerMessages.js';
@@ -166,6 +167,9 @@ export function ChatTranscript({
   const { t } = useI18n();
   const threadId = currentThread?.id ?? null;
   const messenger = presentation === 'messenger';
+  const details = useContext(ChatTurnDetailsContext);
+  const turnsById = useMemo(() => details && !messenger
+    ? new Map(currentThread?.turns?.map((turn) => [turn.id, turn])) : undefined, [details, currentThread?.turns, messenger]);
   const contextCompactionRunning = !messenger && compactionRunning;
   const attachContent = useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node;
@@ -518,6 +522,8 @@ export function ChatTranscript({
                               onCancel: cancelEditingMessage, onSubmit: (input) => submitEditingMessage(item.message.id, input),
                             }) : undefined}
                             item={item}
+                            completedTurn={turnsById && item.type === 'assistant' && item.turnId && item.turnId !== activeTurnId
+                              && assistantItemIdByTurnId.get(item.turnId) === chatDisplayItemRenderKey(item) ? turnsById.get(item.turnId) : undefined}
                             pending={pendingMessageIds.has(item.id)}
                             onAnswerApproval={answerApproval}
                             onFileChangesAction={!readOnly && onFileChangesAction ? applyFileChanges : undefined}

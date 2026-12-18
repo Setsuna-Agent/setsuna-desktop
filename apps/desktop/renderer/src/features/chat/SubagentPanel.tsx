@@ -9,9 +9,30 @@ import { WorkspaceResizeHandle } from '../workspace/WorkspaceResizeHandle.js';
 import { SubagentConversationPanel } from './SubagentConversationPanel.js';
 import { ChildBrowserMentions } from './mentions/WorkspaceBrowserMentions.js';
 
-type SubagentPanelProps = Omit<ComponentProps<typeof SubagentConversationPanel>, 'childThreadId' | 'onBack'> & {
+type SubagentContentProps = Omit<ComponentProps<typeof SubagentConversationPanel>, 'childThreadId' | 'onBack'> & {
   childThreadId: string | null;
-  hidden: boolean;
+  hidden?: boolean;
+};
+
+export function SubagentPanelContent({ childThreadId, hidden, ...conversation }: SubagentContentProps) {
+  const { t } = useI18n();
+  const navigation = useCollaborationFeatureNavigation();
+  if (!childThreadId) {
+    return <CollaborationFeatureTaskDirectory parentThreadId={conversation.parentThreadId} translate={t} active={!hidden} />;
+  }
+  return (
+    <ChildBrowserMentions threadId={childThreadId}>
+      <SubagentConversationPanel
+        {...conversation}
+        key={childThreadId}
+        childThreadId={childThreadId}
+        onBack={() => navigation?.openList(conversation.parentThreadId)}
+      />
+    </ChildBrowserMentions>
+  );
+}
+
+type SubagentPanelProps = SubagentContentProps & {
   placement?: DesktopPanelSlot;
   onResizeStep: (delta: number) => void;
   onResizeStart: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -26,7 +47,6 @@ export function SubagentPanel({
   workspaceMaxWidth, workspaceMinWidth, workspaceWidth, ...conversation
 }: SubagentPanelProps) {
   const { t } = useI18n();
-  const navigation = useCollaborationFeatureNavigation();
   return (
     <aside
       className={`desktop-workspace-panel desktop-subagent-panel${placement === 'bottom' ? ' desktop-workspace-panel--bottom-floating' : ''}`}
@@ -39,16 +59,7 @@ export function SubagentPanel({
           onResizeStart={onResizeStart} onResizeStep={onResizeStep}
         />
       ) : null}
-      {childThreadId ? (
-        <ChildBrowserMentions threadId={childThreadId}><SubagentConversationPanel
-          {...conversation}
-          key={childThreadId}
-          childThreadId={childThreadId}
-          onBack={() => navigation?.openList(conversation.parentThreadId)}
-        /></ChildBrowserMentions>
-      ) : (
-        <CollaborationFeatureTaskDirectory parentThreadId={conversation.parentThreadId} translate={t} active={!hidden} />
-      )}
+      <SubagentPanelContent {...conversation} childThreadId={childThreadId} hidden={hidden} />
     </aside>
   );
 }

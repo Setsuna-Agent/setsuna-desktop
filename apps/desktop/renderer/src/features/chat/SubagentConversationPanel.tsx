@@ -13,7 +13,7 @@ import {
   useCollaborationFeatureState,
 } from '../../composition/CollaborationFeatureBoundary.js';
 import { ArrowLeft } from 'lucide-react';
-import { useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { BrandIconMark } from '../../shared/branding/BrandIconMark.js';
 import { resolveModelBrand } from '../../shared/branding/providerBranding.js';
@@ -56,11 +56,11 @@ export function SubagentConversationPanel({
   workspaceRoot?: string;
   onBack: () => void;
   onClose: () => void;
-  onError: Dispatch<SetStateAction<string | null>>;
+  onError: (message: string) => void;
   onOpenFileReview?: DesktopReviewOpenHandler;
-  onOpenMarkdownWebLink: (url: string) => void;
-  onOpenInAppBrowser: (url: string) => void;
-  onOpenWorkspaceFile: (filePath: string, line?: number) => void;
+  onOpenMarkdownWebLink?: (url: string) => void;
+  onOpenInAppBrowser?: (url: string) => void;
+  onOpenWorkspaceFile?: (filePath: string, line?: number) => void;
   onSearchWorkspaceEntries?: SearchMarkdownWorkspaceEntries;
 }) {
   const { t } = useI18n();

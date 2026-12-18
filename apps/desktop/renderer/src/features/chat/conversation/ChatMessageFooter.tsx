@@ -17,6 +17,7 @@ export function ChatMessageFooter({
   onDelete,
   onEdit,
   onExport,
+  turnActions,
   timePosition = 'before-actions',
   forkMessageId = message.id,
 }: {
@@ -26,6 +27,7 @@ export function ChatMessageFooter({
   onDelete?: () => void;
   onEdit?: () => void;
   onExport?: () => void;
+  turnActions?: ReactNode;
   timePosition?: 'before-actions' | 'after-actions' | 'none';
   forkMessageId?: string | null;
 }) {
@@ -88,6 +90,7 @@ export function ChatMessageFooter({
       <div className="chat-message-footer__controls">
         {timePosition === 'before-actions' ? timeNode : null}
         {actionNodes}
+        {turnActions}
         {timePosition === 'after-actions' ? timeNode : null}
       </div>
       {message.role === 'user' && message.inputKind === 'review' ? (

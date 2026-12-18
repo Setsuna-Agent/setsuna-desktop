@@ -1,10 +1,10 @@
 import type { ThreadFileChangesResult, WorkspaceFileChangeAction } from '@setsuna-desktop/contracts';
 import { Button, useConfirm } from '@setsuna-desktop/renderer-ui';
-import { FileDiff, Redo2, Undo2 } from 'lucide-react';
+import { FileDiff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import type { DesktopReviewOpenHandler } from '../../workspace/model.js';
-import { ChatSummaryCard } from '../ChatSummaryCard.js';
+import { ChatSummaryCard, ChatSummaryHistoryAction } from '../ChatSummaryCard.js';
 import { useChatThreadId } from '../conversation/ChatThreadProvider.js';
 import { useThreadFileChanges } from '../hooks/ThreadFileChangesProvider.js';
 import { useWorkspaceFileContextMenu } from '../markdown/useWorkspaceFileContextMenu.js';
@@ -86,27 +86,11 @@ export function FileChangesSummaryCard({
       actions={onOpenReview || onApplyChanges ? (
         <span className="chat-file-changes__actions">
           {onApplyChanges ? (
-            <Button variant={undone ? 'ghost' : 'danger'}
-              className={`chat-file-changes__action${undone ? '' : ' chat-file-changes__action--danger'}`}
-              type="button"
-              disabled={!canApply || pendingAction !== null}
-              onClick={() => void applyChanges()}
-            >
-              <span>
-                {t(
-                  pendingAction
-                    ? pendingAction === 'undo' ? 'toolRun.changes.undoing' : 'toolRun.changes.redoing'
-                    : undone
-                      ? 'toolRun.changes.redo'
-                      : 'toolRun.changes.undo',
-                )}
-              </span>
-              {undone ? <Redo2 size={13} /> : <Undo2 size={13} />}
-            </Button>
+            <ChatSummaryHistoryAction undone={undone} pending={pendingAction} disabled={!canApply} onClick={() => void applyChanges()} />
           ) : null}
           {onOpenReview ? (
             <Button variant="ghost"
-              className="chat-file-changes__action chat-file-changes__action--review"
+              className="chat-summary-card__action chat-summary-card__action--review"
               type="button"
               onClick={() => onOpenReview()}
             >
