@@ -269,6 +269,8 @@ Offer alternatives only on request. Honor the requested count, or start with two
 2. Review the returned board IDs with `design_preview({ids,layout:"grid"})`. Check readability, key actions and content coverage, then fix local issues. Explain where each direction works and keep all candidates.
 3. Adoption belongs to the user. Read groups and `adoptedId` from `design_inspect({mode:"index",ids:[]})` in `alternatives`. Explicit references and the current selection take priority. Keep all candidates and the adoption decision intact.
 
+When the user continues an adopted design, inspect the first referenced board and existing screens. Address the attached numbered comments first. Reuse the chosen components, typography, colors and data to complete key interactions from the brief. Add missing screens as editable boards alongside the design and connect the flow where needed. Check and focus the result. Change project code only on an explicit implementation request.
+
 For a mix or variations, use the first referenced board as the base. Start with `design_edit({action:"alternatives",ids:[baseId],revision,fields:{names:["Mixed"]}})`. Give one name for a mix or two distinct names for two variations. The returned `ids` identify new boards in the same group. Inspect the copied subtrees for fresh layer IDs. Edit only the copies, transferring the chosen colors, layout, typography or referenced sections and adapting the content to fit. For local variations change only the corresponding part in each copy. Check previews and overflow, then focus the new options.
 
 For a direct refinement, edit only the referenced selection in place. Preserve surrounding areas and avoid changing shared resources that affect other layers.

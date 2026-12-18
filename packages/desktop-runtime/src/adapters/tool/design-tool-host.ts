@@ -18,6 +18,9 @@ const designLayoutPrompt = 'When creating a page in an empty draft, show the fir
   + 'When interrupted or given follow-up instructions, inspect {mode:"index",ids:[]} before starting over. Continue activeTrial or, when resuming the same work, use design_edit restoreTrial with recoverableTrial.trialId and revision. Verify the new trialId before committing. '
   + 'Use geometry:true on targeted index reads. Reuse IDs and revisions from receipts. ';
 const designReviewPrompt = 'Use design_edit alternatives only for requested options and leave adoption to the user. '
+  + 'When continuing an adopted design, inspect the referenced board and existing flow. Apply its numbered feedback first. '
+  + 'Advance the original brief on the editable canvas with matching components, styling and data. Refine key interactions or add missing screens beside the board. '
+  + 'Preserve other options and the adoption. Check the result and use design_view fit on the finished boards. Only implement project code when requested. '
   + 'For mixes or variations, first use design_edit alternatives with ids:[baseId] and fields.names to make working copies. Edit only those copies and preserve the rest. '
   + 'For implementation, keep the design unchanged. Check the project against the requested board using permitted tools, fix discrepancies and report what was verified. ';
 

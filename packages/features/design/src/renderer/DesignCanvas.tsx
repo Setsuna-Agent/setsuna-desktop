@@ -521,6 +521,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const showBoardActions = !libraryPreview && !blocked && isNavigationTool && !editingId
     && !pathEditingId && !croppingId && !layoutAdjustmentId && !webSession && !annotationSelection.id;
   const { board, overview, target } = review.selection;
+  // A completed save must not take focus back from a later canvas pick or tool.
+  const pendingAdoption = useRef<string>();
+  useLayoutEffect(() => () => { pendingAdoption.current = undefined; }, [selectedIds, tool]);
   const refineBounds = showBoardActions && review.canSend && target && !trial && !gradientEdit && showSelectionOverlays
     && !resize && placement?.rotation === undefined && !pathEdit.isDragging() ? overlayBox(target)?.visibleBounds : undefined;
 
@@ -554,7 +557,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     else pickBoard(id);
   }
   async function adoptBoard(adopted: boolean) {
-    if (!board || !await review.adopt(board, adopted)) return;
+    if (!board) return;
+    pendingAdoption.current = board;
+    if (!await review.adopt(board, adopted) || pendingAdoption.current !== board) return;
     // Keep the options accessible after adopting a board from one of its children.
     beginPick?.(true)?.([]);
     onSelect([board]);

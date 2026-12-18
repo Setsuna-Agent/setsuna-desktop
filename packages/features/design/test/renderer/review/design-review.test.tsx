@@ -4,13 +4,13 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Util } from 'konva/lib/Util.js';
 import { expect, it, vi } from 'vitest';
 import { designDocumentVersion } from '../../../src/contracts/document.js';
-import { parseDesignSelectionMentions } from '../../../src/contracts/design-selection-mention.js';
+import { parseDesignSelectionMentions, resolveDesignInputSelection } from '../../../src/contracts/design-selection-mention.js';
 import type { DesignChatBinding } from '../../../src/renderer/agent/DesignChatBridge.js';
 import { readComments, sendComments, updateComments, type DesignComment } from '../../../src/renderer/review/design-comments.js';
 import { DesignTasks } from '../../../src/runtime/design-tasks.js';
 import { drawing, mountEditor } from '../support/mount-design-editor.js';
 
-async function start(documentId: string, grouped = false) {
+async function start(documentId: string, grouped = false, saveGate?: Promise<void>) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
   const metrics = { save() {}, restore() {}, measureText: (text: string) => ({ width: text.length * 8 }) };
@@ -26,7 +26,7 @@ async function start(documentId: string, grouped = false) {
       ...(grouped && { c: { ...frame, name: 'Third', x: 840, childIds: ['nav'] },
         nav: { ...frame, name: 'Navigation', height: 60, childIds: ['home', 'profile'] },
         home: { kind: 'text', name: 'Link', text: 'Home', x: 0, y: 0, width: 90, fontSize: 14 },
-        profile: { kind: 'text', name: 'Link', text: 'My account', x: 100, y: 0, width: 90, fontSize: 14 } }) } }, undefined, {
+        profile: { kind: 'text', name: 'Link', text: 'My account', x: 100, y: 0, width: 90, fontSize: 14 } }) } }, saveGate, {
     renderChat: (binding) => { chat = binding; return null; },
     tasks: (service) => (tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service)),
   });
@@ -41,6 +41,14 @@ async function start(documentId: string, grouped = false) {
 }
 
 const button = (name: string) => screen.getByRole('button', { name: 'feature.design.' + name });
+
+function comment(surface: HTMLElement, layerId: string, text: string) {
+  drawing.hit = layerId;
+  fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: layerId === 'a' ? 200 : 700, clientY: 110 });
+  const field = screen.getByRole('textbox', { name: 'feature.design.tool.comment' });
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+}
 
 it('creates editable alternatives alongside the original, then routes implicit and explicit edits independently after adoption', async () => {
   const editor = await start('choices');
@@ -112,21 +120,93 @@ it('creates editable alternatives alongside the original, then routes implicit a
   } finally { await editor.release(); await editor.tasks.dispose(); }
 });
 
+it('waits for adoption to save and respects a later pick while the write is pending', async () => {
+  const save = Promise.withResolvers<void>();
+  const editor = await start('slow-adoption', true, save.promise);
+  const send = vi.fn(async (_input: string) => true);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  try {
+    fireEvent.click(button('review.overview'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Second' }));
+    fireEvent.click(button('review.adopt'));
+    await waitFor(() => expect(editor.replace).toHaveBeenCalledOnce());
+    fireEvent.click(button('review.continue'));
+    fireEvent.click(button('review.next'));
+    await act(async () => { save.resolve(); await editor.commit.mock.results[0].value; });
+    expect(send).not.toHaveBeenCalled();
+    // Moving back from Third must land on Second, even if its save finished after the move.
+    fireEvent.click(button('review.prev'));
+    await act(async () => { fireEvent.click(button('review.continue')); });
+    expect(resolveDesignInputSelection(send.mock.calls[0][0]).selection?.ids).toEqual(['b']);
+  } finally { save.resolve(); disconnect(); await editor.tasks.dispose(); }
+});
+
+it('continues the adopted board with only its pending feedback, then allows switching direction from the new screen', async () => {
+  const editor = await start('continue', true);
+  const accepted = Promise.withResolvers<boolean>();
+  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false).mockReturnValueOnce(accepted.promise);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  const pickChild = () => act(() => editor.binding().reveal!({
+    documentId: 'continue', boards: ['c'], ids: ['nav'], label: 'Navigation',
+  }));
+  try {
+    fireEvent.click(button('tool.comment'));
+    comment(editor.surface, 'a', 'Larger title');
+    comment(editor.surface, 'nav', 'Compact navigation');
+    fireEvent.click(button('review.close'));
+    pickChild();
+    fireEvent.keyDown(editor.surface, { key: 'h', code: 'KeyH' });
+    await act(async () => { fireEvent.click(button('review.adopt')); });
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(button('review.continue')); });
+    pickChild();
+    fireEvent.click(button('review.continue'));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    // The comment tool replaces the entire option toolbar while the chat is still accepting the turn.
+    fireEvent.click(button('tool.comment'));
+    fireEvent.click(button('review.close'));
+    fireEvent.click(button('review.continue'));
+    await act(async () => { accepted.resolve(true); });
+    expect(send).toHaveBeenCalledTimes(2);
+    const request = send.mock.calls[1][0];
+    expect(request).toBe(send.mock.calls[0][0]);
+    expect(request).toContain('Compact navigation');
+    expect(request).not.toContain('Larger title');
+    const target = resolveDesignInputSelection(request);
+    expect(target.selection).toEqual({ documentId: 'continue', ids: ['c', 'nav'] });
+    await editor.bind([...target.selection!.ids]);
+    await act(async () => {
+      await editor.edit({ action: 'update', ids: ['nav'], fields: { height: 44 } });
+      await editor.edit({ action: 'insert', ids: [], fields: { kind: 'frame', name: 'Detail', width: 320, height: 520, x: 1260 } });
+    });
+    await editor.release();
+    const { document } = await editor.read();
+    expect(document.nodes.nav.height).toBe(44);
+    expect(document.alternatives).toEqual([{ boardIds: ['a', 'b', 'c'], adoptedId: 'c' }]);
+    fireEvent.click(button('review.overview'));
+    fireEvent.click(await screen.findByRole('button', { name: 'First' }));
+    await act(async () => { fireEvent.click(button('review.adopt')); });
+    await act(async () => { fireEvent.click(button('review.continue')); });
+    expect(send.mock.calls[2][0]).toContain('Larger title');
+    expect(resolveDesignInputSelection(send.mock.calls[2][0]).selection?.ids).toEqual(['a']);
+    await act(async () => { fireEvent.click(button('review.undoAdopt')); });
+    expect((await editor.read()).document.alternatives?.[0].adoptedId).toBeUndefined();
+    pickChild();
+    await act(async () => { fireEvent.click(button('review.adopt')); });
+    await act(async () => { fireEvent.click(button('review.continue')); });
+    expect(resolveDesignInputSelection(send.mock.calls[3][0]).selection?.ids).toEqual(['c']);
+    expect(send.mock.calls[3][0]).not.toContain('Compact navigation');
+  } finally { accepted.resolve(false); disconnect(); await editor.release(); await editor.tasks.dispose(); }
+});
+
 it('keeps unsent pins across tool switches, retries one batch with the original targets and excludes accepted feedback', async () => {
   const editor = await start('comments');
   const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
   const disconnect = editor.binding().subscribeFeedback!(send);
-  function comment(layerId: string, text: string) {
-    drawing.hit = layerId;
-    fireEvent.pointerDown(editor.surface, { button: 0, pointerId: 1, clientX: layerId === 'a' ? 200 : 700, clientY: 110 });
-    const field = screen.getByRole('textbox', { name: 'feature.design.tool.comment' });
-    fireEvent.change(field, { target: { value: text } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-  }
   try {
     fireEvent.click(button('tool.comment'));
-    comment('a', 'Larger title');
-    comment('b', 'Shorter subtitle');
+    comment(editor.surface, 'a', 'Larger title');
+    comment(editor.surface, 'b', 'Shorter subtitle');
     await act(async () => { fireEvent.click(button('review.send')); });
     fireEvent.click(button('review.close'));
     fireEvent.click(button('tool.comment'));
@@ -139,7 +219,7 @@ it('keeps unsent pins across tool switches, retries one batch with the original 
     expect(batch).toBe(send.mock.calls[0][0]);
     expect(parseDesignSelectionMentions(batch).map(({ reference }) => reference.ids)).toEqual([['a'], ['b']]);
     expect(batch).toContain('Shorter subtitle');
-    comment('a', 'Left align');
+    comment(editor.surface, 'a', 'Left align');
     await act(async () => { fireEvent.click(button('review.send')); });
     expect(send.mock.calls[2][0]).toContain('Left align');
     expect(send.mock.calls[2][0]).not.toContain('Larger title');

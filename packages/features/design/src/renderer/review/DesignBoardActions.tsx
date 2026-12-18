@@ -1,13 +1,14 @@
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Blend, Check, ChevronLeft, ChevronRight, CodeXml, GalleryHorizontal, Sparkles } from 'lucide-react';
+import { useImperativeHandle, useState, type Ref } from 'react';
+import { Blend, Check, ChevronLeft, ChevronRight, CodeXml, GalleryHorizontal, Sparkles, Undo2, WandSparkles } from 'lucide-react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
-import { Button, IconButton, Popover, useToast } from '@setsuna-desktop/renderer-ui';
+import { Button, IconButton, Popover } from '@setsuna-desktop/renderer-ui';
 import type { DesignDocument } from '../../contracts/document.js';
 import { useDesignToolbarPopover } from '../canvas/design-panel-position.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignOptionGallery, DesignOptionMix, DesignRefinement } from './DesignOptionPanels.js';
 import { DesignRefinementAnchor, type RefinementAnchor } from './DesignRefinementAnchor.js';
 import { reviewMention, type DesignReview, type ReviewContext } from './design-review.js';
+import { useDesignReviewRequest } from './use-design-review-request.js';
 
 type Panel = { name: 'gallery' | 'mix' }
   | { name: 'refine'; board?: string; original: string; current: string };
@@ -31,10 +32,8 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
   const [panel, setPanel] = useState<Panel>();
   const gallery = useDesignToolbarPopover('top', panel?.name === 'gallery');
   const mix = useDesignToolbarPopover('top', panel?.name === 'mix');
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
-  const toast = useToast();
-  const adopted = group?.adoptedId === board;
+  const { busy, continuing, submit } = useDesignReviewRequest(context, t);
+  const adopted = !!board && group?.adoptedId === board;
   const showBar = overview || (board && context.canImplement);
   const refineGroup = base && options.length > 1 ? group : undefined;
   const refining = panel?.name === 'refine';
@@ -66,33 +65,14 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
   }
 
   async function send(input: string) {
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    try {
-      if (await context.send(input)) setPanel((current) => current === panel ? undefined : current);
-      else toast.error(t('feature.design.review.requestError'));
-    } catch {
-      toast.error(t('feature.design.review.requestError'));
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
+    if (await submit({ kind: 'edit', input })) setPanel((current) => current === panel ? undefined : current);
   }
 
   const previews = { projected, loadImage, context, translate: t };
   const bar = showBar && <div className="design-review-bar" data-design-toolbar>
-    {group && <>
-      <IconButton size="small" label={t('feature.design.review.prev')} disabled={disableBrowse} onClick={() => browse(-1)}>
-        <ChevronLeft size={16} />
-      </IconButton>
-      <button type="button" className="design-review-action" aria-pressed={adopted} disabled={busy} onClick={() => onAdopt(!adopted)}>
-        <Check size={14} />{t(adopted ? 'feature.design.review.undoAdopt' : 'feature.design.review.adopt')}
-      </button>
-      <IconButton size="small" label={t('feature.design.review.next')} disabled={disableBrowse} onClick={() => browse(1)}>
-        <ChevronRight size={16} />
-      </IconButton>
-    </>}
+    {group && <IconButton size="small" label={t('feature.design.review.prev')} disabled={disableBrowse} onClick={() => browse(-1)}>
+      <ChevronLeft size={16} />
+    </IconButton>}
     {overview && <Popover {...gallery} className="design-options-popover"
       onOpenChange={(open) => toggle('gallery', open)} onCloseAutoFocus={(event) => event.preventDefault()}
       contentLabel={t('feature.design.review.overview')}
@@ -100,6 +80,14 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
         onPick={(id) => { setPanel(undefined); onPick(id); }} />}>
       <IconButton size="small" label={t('feature.design.review.overview')} disabled={busy}><GalleryHorizontal size={16} /></IconButton>
     </Popover>}
+    {group && <IconButton size="small" label={t('feature.design.review.next')} disabled={disableBrowse} onClick={() => browse(1)}>
+      <ChevronRight size={16} />
+    </IconButton>}
+    {group && !adopted && <button type="button" className="design-review-action" disabled={busy || context.saving}
+      onClick={() => onAdopt(true)}><Check size={14} />{t('feature.design.review.adopt')}</button>}
+    {adopted && context.canSend && <Button variant="primary" size="small" className="design-review-continue"
+      icon={<WandSparkles size={15} />} disabled={busy || context.saving || refining} loading={continuing}
+      onClick={() => void submit({ kind: 'continue', board })}>{t('feature.design.review.continue')}</Button>}
     {context.canSend && group && board && base && options.length > 1 && <Popover {...mix} className="design-board-picker-popover"
       onOpenChange={(open) => toggle('mix', open)} contentLabel={t('feature.design.review.mix')}
       content={<DesignOptionMix key={base} {...previews} group={group} board={base} onSend={send} busy={busy} onHoverLayer={onHoverLayer} />}>
@@ -109,6 +97,8 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
       onClick={() => void send(reviewMention(context, board) + ' ' + t('feature.design.review.implementationRequest'))}>
       <CodeXml size={16} />
     </IconButton>}
+    {adopted && <IconButton size="small" label={t('feature.design.review.undoAdopt')}
+      disabled={busy || context.saving} onClick={() => onAdopt(false)}><Undo2 size={16} /></IconButton>}
   </div>;
   return <>
     {context.canSend && target && <DesignRefinementAnchor {...anchor} open={refining}>

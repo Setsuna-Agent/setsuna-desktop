@@ -817,7 +817,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
         revision={revision} layerDrag={layerDrag} onLayerDrop={finishLayerDrop} componentDrag={componentDrag} onComponentDrop={finishComponentDrop}
         selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
         automaticWebAccess={!trial && !libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}
-        review={{ ref: documentRef, selection: boardSelection, canSend: Boolean(bridge),
+        review={{ ref: documentRef, selection: boardSelection, canSend: Boolean(bridge), saving: !snapshot.savedRevision,
           canImplement: Boolean(bridge && (chatActivity || linkedProjectId)),
           send: chatPicks.sendFeedback,
           adopt: (boardId, adopted) => commitEdits([{ kind: 'setBoardAdoption', boardId, adopted }]) }}
