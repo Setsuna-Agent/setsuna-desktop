@@ -5,7 +5,7 @@ import type { DesignNoteTextDraft, DesignNoteTextFieldState } from '../annotatio
 
 const noLayers: readonly string[] = [];
 type Selection = Readonly<{ inspectorOpen: boolean } & (
-  { kind: 'layers'; ids: readonly string[] } | { kind: 'annotation'; id: string }
+  { kind: 'layers'; ids: readonly string[]; additive?: boolean } | { kind: 'annotation'; id: string }
 )>;
 
 export function useDesignEditorSelection(document: DesignDocument, revision: string, clearWebMode: () => void) {
@@ -35,11 +35,11 @@ export function useDesignEditorSelection(document: DesignDocument, revision: str
     },
   };
 
-  const selectLayers = useCallback((next: SetStateAction<readonly string[]>, source: 'user' | 'agent' = 'user') => {
+  const selectLayers = useCallback((next: SetStateAction<readonly string[]>, source: 'user' | 'agent' | 'toggle' = 'user') => {
     setSelection((current) => {
       const ids = typeof next === 'function' ? next(current.kind === 'layers' ? current.ids : noLayers) : next;
       // A design command can move the selection while the user keeps the inspector closed.
-      return { kind: 'layers', ids, inspectorOpen: ids.length > 0 && (source === 'user' || current.inspectorOpen) };
+      return { kind: 'layers', ids, additive: source === 'toggle', inspectorOpen: ids.length > 0 && (source !== 'agent' || current.inspectorOpen) };
     });
     clearWebMode();
     setPreview(undefined);
@@ -57,6 +57,7 @@ export function useDesignEditorSelection(document: DesignDocument, revision: str
   const inspectorOpen = selection.inspectorOpen && (Boolean(annotation) || selectedIds.length > 0);
   return {
     selectedIds, selectLayers, annotation, selectAnnotation, noteText, inspectorOpen, collapseInspector,
+    additive: selection.kind === 'layers' && selection.additive && selectedIds === layerIds,
     annotationPreview: preview && preview.revision === revision && preview.id === annotation?.id ? preview.patch : undefined,
     previewAnnotation(patch: DesignAnnotationUpdate | undefined, owner: string) {
       if (!annotation) return;

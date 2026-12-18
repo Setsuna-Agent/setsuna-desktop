@@ -1,7 +1,71 @@
 .design-agent-selection-glow,
+.design-refine-glow,
 .design-agent-cursor {
   position: absolute;
   pointer-events: none;
+}
+
+.design-refine-glow {
+  --refine-light: color-mix(in srgb, var(--sd-palette-purple) 38%, transparent);
+  min-width: 1px;
+  min-height: 1px;
+  transform-origin: top left;
+}
+
+.design-refine-glow__surface {
+  position: absolute;
+  inset: -4px;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 7px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--sd-palette-blue) 9%, transparent),
+    color-mix(in srgb, var(--sd-palette-purple) 13%, transparent));
+  box-shadow: 0 0 12px var(--refine-light), inset 0 0 7px var(--refine-light);
+}
+
+.design-refine-glow__surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: linear-gradient(110deg, var(--sd-palette-blue), var(--sd-palette-purple) 62%, var(--sd-palette-pink));
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+}
+
+.design-refine-glow__spark {
+  position: absolute;
+  top: -15px;
+  right: -15px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: white;
+  border-radius: 50%;
+  background: linear-gradient(140deg, var(--sd-palette-blue), var(--sd-palette-purple) 70%);
+  box-shadow: 0 2px 8px var(--refine-light), inset 0 0 0 1px rgb(255 255 255 / 45%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .design-refine-glow__surface::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: clamp(28px, 60%, 200px);
+    background: linear-gradient(105deg, transparent 10%, var(--refine-light) 40%, rgb(255 255 255 / 60%) 54%, transparent 82%);
+    animation: design-refine-sweep 1.85s ease-in-out infinite;
+  }
+
+  .design-refine-glow__spark svg {
+    animation: design-agent-twinkle 1.85s ease-in-out infinite;
+  }
+}
+
+@keyframes design-refine-sweep {
+  from { transform: translateX(-100%); }
+  85%, to { transform: translateX(100cqw); }
 }
 
 .design-agent-selection-glow {
@@ -61,16 +125,138 @@
   opacity: 0.6;
 }
 
-.design-agent-cursor__name {
+.design-agent-cursor__trail {
   position: absolute;
-  top: 14px;
-  left: 16px;
+  top: 2px;
+  left: 3px;
+  height: 2px;
+  transform-origin: left center;
+  background: linear-gradient(to right, var(--design-agent-color), transparent);
+  opacity: 0;
+}
+
+.design-agent-cursor__name {
+  display: block;
+  box-sizing: border-box;
+  max-width: min(100%, 240px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 5px;
   padding: 2px 6px;
   color: white;
   background: color-mix(in srgb, var(--design-agent-color, var(--sd-palette-purple)) 70%, #191923);
   font: var(--app-font-weight-semibold, 600) 11px/16px var(--app-font-family, sans-serif);
   white-space: nowrap;
+}
+
+.design-agent-pointer {
+  --design-agent-color: var(--sd-palette-purple);
+  position: absolute;
+  pointer-events: none;
+}
+
+.design-agent-pointer:not([data-attached]) {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  bottom: var(--design-panel-gap);
+  max-width: 100%;
+  padding: 14px 0 0 16px;
+  box-sizing: border-box;
+}
+
+.design-agent-pointer:not([data-attached]) > .design-agent-cursor {
+  top: 0;
+  left: 0;
+}
+
+/* Convert the stage point once for both the pointer and its label. */
+.design-agent-pointer[data-attached] {
+  --drawing-left: calc(var(--cursor-x) - var(--design-left-inset));
+  --drawing-top: calc(var(--cursor-y) - var(--design-work-top));
+  inset: 0;
+  /* The fit area reserves a footer. The label can use the gap above the actual controls. */
+  bottom: calc(var(--design-panel-edge) + var(--design-bottom-controls-height) - var(--design-work-bottom));
+  anchor-scope: --design-drawing-pointer;
+}
+
+.design-agent-pointer[data-attached] > .design-agent-cursor {
+  left: var(--drawing-left);
+  top: var(--drawing-top);
+  anchor-name: --design-drawing-pointer;
+}
+
+.design-agent-pointer[data-attached] > .design-agent-cursor__name {
+  position: absolute;
+  left: calc(var(--drawing-left) + 16px);
+  top: calc(var(--drawing-top) + 14px);
+}
+
+.design-agent-progress {
+  --progress-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(100%, 320px);
+  height: var(--progress-height);
+  padding: 0 11px 0 9px;
+  border-radius: var(--app-radius-full);
+  color: white;
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--design-agent-color) 65%, #181425),
+    color-mix(in srgb, var(--design-agent-color) 26%, #181425));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 2px 5px rgb(21 14 41 / 16%),
+    0 5px 16px color-mix(in srgb, var(--design-agent-color) 18%, transparent);
+  font: var(--app-font-weight, 500) 12px/18px var(--app-font-family, sans-serif);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.design-agent-pointer[data-attached] > .design-agent-progress {
+  position: absolute;
+  position-anchor: --design-drawing-pointer;
+  position-visibility: anchors-visible;
+  left: calc(anchor(right, calc(var(--drawing-left) + 20px)) - 4px);
+  top: clamp(anchor(top, var(--drawing-top)), calc(anchor(top, var(--drawing-top)) + 14px), 100% - var(--progress-height));
+  position-try-fallbacks: flip-inline, --design-progress-center, flip-block, flip-inline flip-block, --design-progress-center flip-block;
+}
+
+/* Neither side can fit the label in a narrow work area. */
+@position-try --design-progress-center {
+  inset-inline: 0;
+  justify-self: anchor-center;
+}
+
+.design-agent-progress > svg {
+  flex: none;
+  fill: currentColor;
+  animation: design-agent-twinkle 1.8s ease-in-out infinite;
+}
+
+.design-agent-progress__name,
+.design-agent-progress__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.design-agent-progress__name {
+  flex: none;
+  max-width: 40%;
+  font-weight: var(--app-font-weight-semibold, 600);
+}
+
+.design-agent-progress__name + .design-agent-progress__label {
+  border-inline-start: 1px solid rgb(255 255 255 / 30%);
+  padding-inline-start: 7px;
+  color: rgb(255 255 255 / 90%);
+}
+
+@keyframes design-agent-twinkle {
+  0%, 100% { opacity: 0.72; transform: scale(0.86) rotate(-6deg); }
+  50% { opacity: 1; transform: scale(1) rotate(6deg); }
 }
 
 @keyframes design-agent-cursor-halo {
@@ -80,7 +266,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .design-agent-selection-glow,
+  .design-agent-cursor__trail,
   .design-agent-cursor::before { display: none; }
 
-  .design-agent-selection-glow rect { animation: none; }
+  .design-agent-selection-glow rect,
+  .design-agent-progress > svg { animation: none; }
 }

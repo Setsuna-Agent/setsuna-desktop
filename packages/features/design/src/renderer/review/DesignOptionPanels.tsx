@@ -6,12 +6,12 @@ import type { DesignAlternatives, DesignDocument } from '../../contracts/documen
 import { DesignThumbnail, useDesignThumbnails } from '../canvas/DesignThumbnail.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignMixLayerPicker } from './DesignMixLayerPicker.js';
-import { reviewLayerName, reviewMention, type ReviewContext } from './design-review.js';
+import { reviewLayerName, reviewMention, selectionLabel, type DesignRefinementInputProps, type ReviewContext } from './design-review.js';
 import './design-options.css';
 import './design-mix.css';
 
 type PanelProps = { context: ReviewContext; translate: RendererTranslate };
-type RequestProps = PanelProps & { onSend(input: string): void; busy: boolean };
+type RequestProps = PanelProps & { onSend: ReviewContext['send']; busy: boolean };
 type PreviewProps = PanelProps & { projected: DesignDocument; loadImage: LoadDesignImage };
 type OptionsProps = PreviewProps & { group: DesignAlternatives };
 
@@ -160,50 +160,54 @@ export function DesignOptionMix(props: OptionsProps & RequestProps & { board: st
 }
 
 export function DesignRefinement(props: PreviewProps & RequestProps & {
-  target: string;
+  targets: readonly string[];
   base?: string;
   group?: DesignAlternatives;
   onChange(id: string): void;
   onClose(): void;
 }) {
-  const { context, target, base, group, onChange, onSend, onClose, busy, translate: t } = props;
+  const { context, targets, base, group, onChange, onSend, onClose, busy, translate: t } = props;
   const { list, observe } = useOptionPreviews(props, !!group);
-  const [text, setText] = useState('');
-  const field = useRef<HTMLTextAreaElement>(null);
-  // Focusing the expanding editor must not scroll the entire canvas at a viewport edge.
-  useLayoutEffect(() => { field.current?.focus({ preventScroll: true }); }, []);
-  const instruction = text.trim();
-
-  function submit(variants: boolean) {
-    const lines = [];
-    if (variants && base) {
-      lines.push(reviewMention(context, base) + ' ' + t('feature.design.review.variantsRequest'));
-      if (base !== target) lines.push(t('feature.design.review.localVariants') + ' ' + reviewMention(context, target));
-    } else {
-      lines.push(reviewMention(context, target) + ' ' + t('feature.design.review.refineRequest'));
-    }
-    if (instruction) lines.push(instruction);
-    onSend(lines.join('\n'));
-  }
-
-  const name = reviewLayerName(context.document.nodes[target], t);
-  const apply = t('feature.design.review.apply');
-  const variations = t('feature.design.review.variants');
-  return <div className="design-option-refine" ref={list} role="dialog" aria-label={t('feature.design.review.refine')}
+  const names = targets.map((id) => reviewLayerName(context.document.nodes[id], t));
+  const input: DesignRefinementInputProps = {
+    busy, allowVariants: !!base, onCancel: onClose,
+    onSubmit({ content, ...options }, variants) {
+      // The board picker can change the target while the same editor keeps its draft.
+      const reference = reviewMention(context, targets, variants ? base : undefined);
+      const text = variants && !content.trim() ? t('feature.design.review.variants') : content;
+      return onSend(text, { targets, options, editorContext: variants ? { reference, variantCount: 2 } : { reference } });
+    },
+  };
+  const editor = context.renderRefinement?.(input);
+  return <div className={editor ? 'design-option-refine design-option-refine--chat' : 'design-option-refine'}
+    ref={list} role="dialog" aria-label={t('feature.design.review.refine')}
     onKeyDown={(event) => {
       event.stopPropagation();
-      if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing && event.currentTarget.contains(event.target as Node)) {
         event.preventDefault();
         onClose();
       }
     }}>
     <div className="design-refine-heading">
       <Sparkles size={15} aria-hidden="true" />
-      <span className="design-option-name" title={name}>{name}</span>
+      <span className="design-option-name" title={names.join('\n')}>{selectionLabel(names[0], names.length)}</span>
       <IconButton size="small" label={t('feature.design.review.close')} onClick={onClose}><CloseIcon size={15} /></IconButton>
     </div>
     {base && group && <BoardPicker compact options={props} title={t('feature.design.review.refineBoard')} observe={observe}
       base={base} onChange={onChange} />}
+    {editor ?? <RefinementTextInput {...input} translate={t} />}
+  </div>;
+}
+
+function RefinementTextInput({ busy, allowVariants, onSubmit, translate: t }: DesignRefinementInputProps & { translate: RendererTranslate }) {
+  const [text, setText] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { field.current?.focus({ preventScroll: true }); }, []);
+  const instruction = text.trim();
+  const apply = t('feature.design.review.apply');
+  const variations = t('feature.design.review.variants');
+  const submit = (variants: boolean) => void onSubmit({ content: text }, variants);
+  return <>
     <textarea ref={field} rows={2} maxLength={2000} value={text} disabled={busy} onChange={(event) => setText(event.target.value)}
       aria-label={t('feature.design.review.instruction')} placeholder={t('feature.design.review.instruction')}
       onKeyDown={(event) => {
@@ -212,7 +216,7 @@ export function DesignRefinement(props: PreviewProps & RequestProps & {
         if (instruction) submit(false);
       }} />
     <div className="design-refine-actions">
-      {base && <Button size="small" variant="ghost" icon={<Layers2 size={15} />} disabled={busy}
+      {allowVariants && <Button size="small" variant="ghost" icon={<Layers2 size={15} />} disabled={busy}
         title={variations} aria-label={variations} onClick={() => submit(true)}>
         <span>{variations}</span>
       </Button>}
@@ -220,5 +224,5 @@ export function DesignRefinement(props: PreviewProps & RequestProps & {
         <ArrowUp size={18} strokeWidth={2.5} />
       </Button>
     </div>
-  </div>;
+  </>;
 }

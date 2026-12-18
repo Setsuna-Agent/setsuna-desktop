@@ -1,19 +1,23 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import { designTurnSelection } from '../../contracts/document.js';
 import type { DesignSelectionReference } from '../../contracts/design-selection-mention.js';
-import type { DesignConversationOwner, DesignSnapshot } from '../../contracts/index.js';
+import type { DesignConversationOwner, DesignSnapshot, DesignTurnHistory } from '../../contracts/index.js';
 import type { DesignTaskClient } from '../../contracts/design-task.js';
 import { DesignChatPanelContext } from './design-chat-layout.js';
 import './design-chat.css';
 import type { DesignTaskView } from './design-selection-task.js';
+import type { DesignFeedback } from '../review/design-review.js';
 
+export type DesignPickIntent = 'select' | 'toggle' | 'append';
 export type DesignCanvasSelection = {
-  subscribeFeedback?(send: (input: string) => Promise<boolean>): () => void;
-  subscribePicks(begin: (additive?: boolean) => ((reference: DesignSelectionReference | null) => void) | undefined): () => void;
+  subscribeFeedback?(send: DesignFeedback['send'], render?: DesignFeedback['renderRefinement']): () => void;
+  subscribePicks(begin: (intent?: DesignPickIntent) => ((reference: DesignSelectionReference | null) => void) | undefined): () => void;
   reveal(reference: DesignSelectionReference): void;
 };
 export type DesignChatBinding = DesignConversationOwner & Partial<DesignCanvasSelection> & {
+  turnHistory?: readonly DesignTurnHistory[];
+  navigateTurn?(change: DesignTurnHistory): Promise<boolean>;
   bind(threadId: string, ids?: readonly string[], clientId?: string, sentAt?: number): Promise<void>;
   release(): Promise<void>;
   onBusyChange?(busy: boolean): void;
@@ -22,11 +26,14 @@ export type RenderDesignChat = (binding: DesignChatBinding, projectId?: string |
 
 export function DesignChatBridge(props: {
   client: DesignTaskClient; owner: DesignConversationOwner; selection: readonly string[]; disabled: boolean;
+  showChatRef?: Ref<() => void>;
+  turnHistory?: DesignChatBinding['turnHistory']; navigateTurn?: DesignChatBinding['navigateTurn'];
   subscribeFeedback?: DesignChatBinding['subscribeFeedback']; subscribePicks?: DesignChatBinding['subscribePicks']; reveal?: DesignChatBinding['reveal'];
   view: DesignTaskView; synchronize(signal: AbortSignal): Promise<DesignSnapshot>;
   onRunning(running: boolean, sentAt?: number): void; renderChat?: RenderDesignChat; canvasRequest?: { threadId: string; id: string; sentAt?: number };
 }) {
   const panel = useContext(DesignChatPanelContext);
+  useImperativeHandle(props.showChatRef, () => () => panel.showChat?.(), [panel]);
   const toast = useToast();
   const latest = useRef(props);
   const mounted = useRef(false);
@@ -101,12 +108,9 @@ export function DesignChatBridge(props: {
 
   // Capture the selection for the send gesture, even if creating its first thread takes time.
   const selection = designTurnSelection(props.view.document, props.selection);
-  const { subscribeFeedback } = props;
   return props.renderChat?.({ ...props.owner, bind: (id, ids, clientId, sentAt) => bind(id, ids ?? selection, clientId, sentAt), release,
-    subscribeFeedback: subscribeFeedback && ((send) => subscribeFeedback((input) => {
-      panel.showChat?.();
-      return send(input);
-    })),
+    turnHistory: props.turnHistory, navigateTurn: props.navigateTurn,
+    subscribeFeedback: props.subscribeFeedback,
     subscribePicks: panel.visible ? props.subscribePicks : undefined,
     reveal: props.reveal && ((reference) => { panel.showCanvas?.(); props.reveal?.(reference); }) }) ?? null;
 }

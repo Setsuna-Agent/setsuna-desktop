@@ -1,6 +1,7 @@
 import { useDesignFeedbackSend } from './mentions/DesignSelectionReference.js';
 import { chatDesignProjectId } from './mentions/chatMentionItems.js';
 import { UserMessageEditor } from './conversation/messages/UserMessageEditor.js';
+import { DesignRefinementInput } from './composer/inline/DesignRefinementInput.js';
 import type { WorkspaceDraftReference } from './session/chatDraftReferences.js';
 import type { ChatComposerSendIntent, SetChatComposerDraft } from './hooks/useChatComposerSession.js';
 import type {
@@ -10,6 +11,7 @@ import type {
   DesktopRuntimeClient,
   RuntimeConfiguredModelReference,
   RuntimeConfigState,
+  RuntimeEditorContext,
   RuntimePluginSummary,
   RuntimeSkillSummary,
   RuntimeSkillReference,
@@ -165,7 +167,7 @@ export function ChatWorkspace({
   onDeleteMessages: (messageIds: string[]) => void | Promise<void>;
   onFileChangesAction?: (toolCallIds: string[], action: WorkspaceFileChangeAction) => void | Promise<void | ThreadFileChangesResult>;
   onDraftChange: SetChatComposerDraft;
-  onEditUserMessage: (messageId: string, input: MessagePatch) => void | Promise<void>;
+  onEditUserMessage: (messageId: string, input: MessagePatch, editorContext?: RuntimeEditorContext) => void | Promise<void>;
   onOpenSideChat?: () => void;
   onOpenFileReview?: DesktopReviewOpenHandler;
   onOpenModelSettings?: () => void;
@@ -188,12 +190,22 @@ export function ChatWorkspace({
   plugins?: RuntimePluginSummary[];
   variant?: 'main' | 'side';
 }) {
-  useDesignFeedbackSend(readOnly ? undefined : onSend);
   const workspaceRef = useChatCancelTarget(readOnly ? null : activeTurnId, onCancelActiveTurn);
   const messenger = presentation === 'messenger';
   const canMentionAgents = allowAgentMentions && !messenger && !readOnly && currentThread?.kind !== 'side' && !currentThread?.parentThreadId;
+  const inlineSources = {
+    client, activeProject, allowAgentMentions: canMentionAgents, designProjectId: chatDesignProjectId(currentThread, activeProject),
+    skills, plugins, onSearchProjectEntries,
+  };
+  const rememberFeedbackOptions = useDesignFeedbackSend(composerKey, readOnly ? undefined : onSend, (props, defaults) =>
+    <DesignRefinementInput {...inlineSources} {...props} config={config} currentThread={currentThread} defaults={defaults} />);
   const messageHistory = useThreadMessageHistory(client, currentThread);
   const messages = messageHistory.messages;
+  const editMessage = useCallback((id: string, patch: MessagePatch) => {
+    // Older pages live in the transcript, outside the current thread's tail snapshot.
+    const context = messages.find(message => message.id === id)?.editorContext;
+    return context ? onEditUserMessage(id, patch, context) : onEditUserMessage(id, patch);
+  }, [messages, onEditUserMessage]);
   const { pendingMessages, sendInput, submitting } = useChatSendPresentation({
     activeTurnId, composerKey, currentThread, draft, messages, onSend,
   });
@@ -321,6 +333,7 @@ export function ChatWorkspace({
             onSelectModel={onSelectModel}
             onSearchProjectEntries={onSearchProjectEntries}
             onOpenSideChat={onOpenSideChat}
+            onDesignFeedbackOptions={rememberFeedbackOptions}
             onSend={handleSend}
             queuedTurnActions={queuedTurnActions}
             onStartThreadReview={onStartThreadReview}
@@ -391,11 +404,9 @@ export function ChatWorkspace({
               starterContent={starterPresentation?.content}
               onAnswerApproval={onAnswerApproval}
               {...(readOnly ? { readOnly: true } : {
-                onDeleteMessages, onEditUserMessage, onFileChangesAction, onSelectionModeChange: setSelectionModeActive,
+                onDeleteMessages, onEditUserMessage: editMessage, onFileChangesAction, onSelectionModeChange: setSelectionModeActive,
                 onExportMessages: currentThread ? (ids, format) => exportPreview.prepare(currentThread.id, format, ids) : undefined,
-                renderMessageEditor: (props) => <UserMessageEditor key={props.message.id} {...props} client={client}
-                  activeProject={activeProject} allowAgentMentions={canMentionAgents} designProjectId={chatDesignProjectId(currentThread, activeProject)}
-                  skills={skills} plugins={plugins} onSearchProjectEntries={onSearchProjectEntries} />,
+                renderMessageEditor: (props) => <UserMessageEditor key={props.message.id} {...props} {...inlineSources} />,
               })}
               onOpenFileReview={onOpenFileReview}
             />

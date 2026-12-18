@@ -7,7 +7,7 @@ const deletionFocusMs = 650;
 type Activity = { id: string; targets?: DesignAgentFocus; preview?: DesignTrialPreview };
 
 export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => void, revision?: string) {
-  const [request, setRequest] = useState<{ sentAt?: number; revision?: string }>();
+  const [request, setRequest] = useState<{ sentAt?: number; revision?: string; agents: readonly DesignAgent[] }>();
   const running = !!request;
   const [activities, setActivities] = useState<readonly Activity[]>([]);
   // Participants can stage incompatible edits to the same layer. Show the latest view, never merge drafts.
@@ -35,6 +35,16 @@ export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => vo
     }
   }, [board, fitBoard, focus, running, trial]);
   const holds = useRef(new Map<string, { timer: number; next?: DesignAgentFocus }>());
+
+  // Presence outlives any one selection or trial. A late completion must not remove a resumed agent.
+  const onAgentChange = useCallback((agent: DesignAgent, active: boolean) => {
+    setRequest(current => {
+      if (!current) return current;
+      const agents = current.agents.filter(item => active ? item.threadId !== agent.threadId : item.turnId !== agent.turnId);
+      if (active) agents.push(agent);
+      return { ...current, agents };
+    });
+  }, []);
 
   const publish = useCallback((id: string, targets?: DesignAgentFocus, preview?: DesignTrialPreview) => {
     setActivities(items => {
@@ -71,11 +81,11 @@ export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => vo
   const setRunning = useCallback((active: boolean, sentAt?: number) => {
     reset();
     setActivities([]);
-    setRequest(active ? { sentAt, revision } : undefined);
+    setRequest(active ? { sentAt, revision, agents: [] } : undefined);
   }, [reset, revision]);
 
   useEffect(() => reset, [reset]);
   // A read or automatic focus on the saved draft cannot be the first design result.
   const sentAt = trial || request?.revision !== revision ? request?.sentAt : undefined;
-  return { running, focus, trial, sentAt, setRunning, showFocus };
+  return { running, agents: request?.agents, focus, trial, sentAt, setRunning, showFocus, onAgentChange };
 }

@@ -4,6 +4,7 @@ import {
   type MessagePatch,
   type DesktopRuntimeClient,
   type RuntimeConfigState,
+  type RuntimeEditorContext,
   type RuntimeThread,
 } from '@setsuna-desktop/contracts';
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
@@ -80,24 +81,31 @@ export function useChatTurnActions({
   });
   const sendInput = useCallback(
     async (value?: string, options: ChatTurnSendOptions = {}) => {
-      const input = (value ?? draft).trim();
+      const { editorContext } = options;
+      const text = value ?? draft;
+      const input = editorContext ? text : text.trim();
       const attachments = (options.attachments ?? []).filter(isRuntimeInputMessageAttachment);
-      if (!input && !attachments.length) return false;
+      if (!input.trim() && !attachments.length) return false;
       const isCurrentRequest = actionRequests.begin();
       const clientId = options.clientId ?? createChatTurnClientId();
+      const separate = options.newThread === true;
+      const destination = separate ? null : currentThread;
+      // Canvas requests may write project files. Keep the originating checkout unless a location was chosen.
+      const source = separate ? currentThread : null;
+      const existingWorktreeId = options.existingWorktreeId ?? (options.workspaceMode ? undefined : source?.workspaceId);
       let submissionDispatched = false;
       let submissionThreadId: string | null = null;
       if (isCurrentRequest()) setError(null);
       try {
         if (beforeSend && (!await beforeSend() || !isCurrentRequest())) return false;
-        let thread = currentThread ?? await (createThread ? createThread() : client.createThread({
-          projectId: activeProjectId ?? undefined,
+        let thread = destination ?? await (createThread ? createThread() : client.createThread({
+          projectId: source?.projectId ?? activeProjectId ?? undefined,
           ...(options.workspaceMode ? { workspaceMode: options.workspaceMode } : {}),
-          ...(options.existingWorktreeId ? { existingWorktreeId: options.existingWorktreeId } : {}),
+          ...(existingWorktreeId ? { existingWorktreeId } : {}),
         }));
         // The send still belongs to this thread if navigation has released its draft.
         options.onThreadResolved?.(thread);
-        if (!currentThread) {
+        if (!destination && !separate) {
           claimCreatedChatThreadForSend({
             activeProjectId,
             claimComposerForThread,
@@ -118,17 +126,18 @@ export function useChatTurnActions({
         }
         const threadId = thread.id;
         const modelSelection = options.modelSelection
+          ?? (source ? chatThreadModelSelection(config, source).reference : null)
           ?? (!thread.modelBinding ? chatThreadModelSelection(config, thread).reference : null)
           ?? undefined;
-        if (!currentThread && thread.modelBinding && modelSelection) {
+        if (!destination && thread.modelBinding && modelSelection) {
           // Side conversations inherit the parent's binding at creation. Persist the model shown
           // in the empty side composer before starting its first turn.
           thread = await client.updateThread(threadId, { modelSelection });
-          if (isCurrentRequest()) setCurrentThread(thread);
+          if (!separate && isCurrentRequest()) setCurrentThread(thread);
         }
         if (prepareTurn) {
           if (!isCurrentRequest()) return false;
-          await prepareTurn(threadId, input, clientId);
+          await prepareTurn(threadId, editorContext?.reference ?? input, clientId);
           if (!isCurrentRequest()) return false;
         }
         submissionThreadId = threadId;
@@ -138,6 +147,7 @@ export function useChatTurnActions({
           attachments,
           clientId,
           input,
+          ...(editorContext && { editorContext }),
           modelSelection,
           skillIds: options.skillIds,
           skillReferences: options.skillReferences,
@@ -147,11 +157,12 @@ export function useChatTurnActions({
         // Goal 无论线程当前是否空闲都先进入同一持久化入口；空闲时 runtime 会立刻
         // 原子消费并启动，忙碌时则保留完整附件、Skill 与 thinking 语义等待调度。
         submissionDispatched = true;
-        const response = shouldQueueComposerTurn(activeTurnId, options)
+        const response = shouldQueueComposerTurn(separate ? null : activeTurnId, options)
           ? await client.queueTurnInput(threadId, {
               attachments,
               clientId,
               input,
+              ...(editorContext && { editorContext }),
               kind: options.goalMode
                 ? 'goal'
                 : 'message',
@@ -162,10 +173,13 @@ export function useChatTurnActions({
               thinkingEffort: options.thinkingEffort,
             })
           : await startTurn();
-        if (isCurrentRequest() && response.turnId && !terminalTurnIdsRef.current.has(response.turnId)) {
-          setActiveTurnId(response.turnId);
+        // Switching composers invalidates this request. Adopt a separate chat only after its first send
+        // succeeds, so the original conversation retains its draft, attachments and retry state.
+        if (isCurrentRequest()) {
+          if (separate) setCurrentThread(thread);
+          if (response.turnId && !terminalTurnIdsRef.current.has(response.turnId)) setActiveTurnId(response.turnId);
         }
-        if (!isCurrentRequest()) void reloadThreads().catch(() => undefined);
+        if (separate || !isCurrentRequest()) void reloadThreads().catch(() => undefined);
         return true;
       } catch (unknownError) {
         if (
@@ -180,7 +194,7 @@ export function useChatTurnActions({
           );
           if (reconciled) {
             if (isCurrentRequest()) {
-              setCurrentThread((current) => (
+              setCurrentThread(separate ? reconciled.thread : (current) => (
                 current?.id === reconciled.thread.id
                 && current.lastSeq > reconciled.thread.lastSeq
                   ? current
@@ -240,7 +254,7 @@ export function useChatTurnActions({
   );
 
   const editUserMessage = useCallback(
-    async (messageId: string, input: MessagePatch) => {
+    async (messageId: string, input: MessagePatch, editorContext?: RuntimeEditorContext) => {
       if (!currentThread || activeTurnId) return;
       const nextContent = input.content.trim();
       if (!nextContent && !input.attachments?.length) {
@@ -254,7 +268,8 @@ export function useChatTurnActions({
         // Regeneration bypasses composer submission, so read its model preference at click time.
         const thinking = readChatModelThinkingSelection(createChatComposerModelCapabilities(provider, model));
         if (prepareTurn) {
-          await prepareTurn(currentThread.id, nextContent);
+          // Editing changes the message body, but its separately attached selection still owns the turn.
+          await prepareTurn(currentThread.id, editorContext?.reference ?? nextContent);
           if (!isCurrentRequest()) return;
         }
         const response = await client.regenerateFromMessage(currentThread.id, messageId, {

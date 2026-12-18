@@ -7,18 +7,22 @@ import { useDesignToolbarPopover } from '../canvas/design-panel-position.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignOptionGallery, DesignOptionMix, DesignRefinement } from './DesignOptionPanels.js';
 import { DesignRefinementAnchor, type RefinementAnchor } from './DesignRefinementAnchor.js';
-import { reviewMention, type DesignReview, type ReviewContext } from './design-review.js';
+import { reviewMention, type DesignReview, type RefinementRequest, type ReviewContext } from './design-review.js';
 import { useDesignReviewRequest } from './use-design-review-request.js';
 
 type Panel = { name: 'gallery' | 'mix' }
-  | { name: 'refine'; board?: string; original: string; current: string };
+  | { name: 'refine'; board?: string; original: readonly string[]; current: readonly string[] };
+
+function refinementPanel(board: string | undefined, targets: readonly string[]): Panel {
+  return { name: 'refine', board, original: targets, current: targets };
+}
 
 export function DesignBoardActions({ context, projected, loadImage, onBrowse, onOverview, onPick, onAdopt, translate: t,
   focusCanvas, dismissRefinement, onHoverLayer, ...anchor }: RefinementAnchor & {
   context: ReviewContext & DesignReview;
   projected: DesignDocument;
   loadImage: LoadDesignImage;
-  onBrowse(id: string, refineTarget?: string): void;
+  onBrowse(id: string, refineTargets?: readonly string[]): void;
   onOverview(): void;
   onPick(id: string): void;
   onAdopt(adopted: boolean): void;
@@ -27,7 +31,7 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
   focusCanvas(): void;
   translate: RendererTranslate;
 }) {
-  const { board, group, target, base, overview } = context.selection;
+  const { board, group, targets, additive, base, overview } = context.selection;
   const options = group?.boardIds ?? [];
   const [panel, setPanel] = useState<Panel>();
   const gallery = useDesignToolbarPopover('top', panel?.name === 'gallery');
@@ -38,14 +42,16 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
   const refineGroup = base && options.length > 1 ? group : undefined;
   const refining = panel?.name === 'refine';
   useImperativeHandle(dismissRefinement, () => refining ? closeRefinement : null);
-  // Only the option switcher may carry a draft to another target.
-  if (refining && panel.current !== target) setPanel(undefined);
+  // A modifier pick edits this draft's selection. A replacement pick must not inherit its instructions.
+  if (refining && (panel.current.length !== targets?.length || targets.some((id, index) => panel.current[index] !== id))) {
+    setPanel(additive && targets ? refinementPanel(board, targets) : undefined);
+  }
   const browsable = refining ? options.filter((id) => !context.scene[id].locked) : options;
   const disableBrowse = browsable.length < 2 || busy;
 
   function choose(id: string) {
     if (!refining) return onBrowse(id);
-    const current = panel.board === id ? panel.original : id;
+    const current = panel.board === id ? panel.original : [id];
     setPanel({ ...panel, current });
     onBrowse(id, current);
   }
@@ -64,8 +70,10 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
     focusCanvas();
   }
 
-  async function send(input: string) {
-    if (await submit({ kind: 'edit', input })) setPanel((current) => current === panel ? undefined : current);
+  async function send(input: string, refinement?: RefinementRequest) {
+    const sent = await submit({ kind: 'edit', input, refinement });
+    if (sent) setPanel((current) => current === panel ? undefined : current);
+    return sent;
   }
 
   const previews = { projected, loadImage, context, translate: t };
@@ -101,12 +109,12 @@ export function DesignBoardActions({ context, projected, loadImage, onBrowse, on
       disabled={busy || context.saving} onClick={() => onAdopt(false)}><Undo2 size={16} /></IconButton>}
   </div>;
   return <>
-    {context.canSend && target && <DesignRefinementAnchor {...anchor} open={refining}>
+    {context.canSend && targets && <DesignRefinementAnchor {...anchor} open={refining}>
       {refining
-        ? <DesignRefinement {...previews} group={refineGroup} target={target} base={base} onChange={choose}
+        ? <DesignRefinement {...previews} group={refineGroup} targets={targets} base={base} onChange={choose}
           onSend={send} busy={busy} onClose={closeRefinement} />
-        : <Button key={target} className="design-refine-trigger" icon={<Sparkles size={16} />} aria-haspopup="dialog" disabled={busy}
-          onClick={() => setPanel({ name: 'refine', board, original: target, current: target })}>
+        : <Button key={targets[0]} className="design-refine-trigger" icon={<Sparkles size={16} />} aria-haspopup="dialog" disabled={busy}
+          onClick={() => setPanel(refinementPanel(board, targets))}>
           {t('feature.design.review.refine')}
         </Button>}
     </DesignRefinementAnchor>}

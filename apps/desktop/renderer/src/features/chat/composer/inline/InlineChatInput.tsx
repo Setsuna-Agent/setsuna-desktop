@@ -13,6 +13,11 @@ type InlineChatInputProps = InlineChatInputOptions & {
   submitLabel: string;
   placeholder?: string;
   heading?: ReactNode;
+  renderActions?(actions: {
+    disabled: boolean;
+    canSubmit: boolean;
+    submit: ReturnType<typeof useInlineChatInput>['submit'];
+  }): ReactNode;
   cancelOnEscape?: boolean;
   threadId: string | null;
   onCancel(): void;
@@ -22,6 +27,8 @@ export function InlineChatInput(props: InlineChatInputProps) {
   const { t } = useI18n();
   const editor = useInlineChatInput(props);
   const { commands, attachments, locked } = editor;
+  const disabled = locked || attachments.busy;
+  const canSubmit = !disabled && Boolean(editor.draft.trim() || attachments.sendableAttachments.length);
   const screenshotTarget = useChatScreenshotTarget('inline', locked || attachments.atLimit ? undefined : attachments.captureScreenshot);
   return (
     <div className="chat-user-edit" {...screenshotTarget} {...editor.clipboard}>
@@ -40,7 +47,7 @@ export function InlineChatInput(props: InlineChatInputProps) {
       />
       <ChatPromptInput ref={editor.editorRef} value={editor.draft} slotConfig={editor.initialSlots} disabled={locked}
         autoSize={{ minRows: 2, maxRows: 8 }} allowEmptySubmit={Boolean(attachments.sendableAttachments.length)}
-        aria-label={props.label} placeholder={props.placeholder} onChange={editor.onChange} onSubmit={editor.submit}
+        aria-label={props.label} placeholder={props.placeholder} onChange={editor.onChange} onSubmit={() => void editor.submit()}
         onEscape={props.cancelOnEscape ? props.onCancel : undefined}
         onFocus={commands.handleComposerFocus} onBlur={commands.handleComposerBlur}
         onKeyDown={editor.onKeyDown} onKeyUp={commands.updateCursorOffset}
@@ -51,12 +58,12 @@ export function InlineChatInput(props: InlineChatInputProps) {
             <IconButton label={t('chat.composer.uploadAttachment')} disabled={locked || attachments.atLimit} onClick={() => editor.fileInputRef.current?.click()}>
               <Paperclip size={16} />
             </IconButton>
-            <span className="chat-user-edit__actions">
+            {props.renderActions?.({ disabled, canSubmit, submit: editor.submit }) ?? <span className="chat-user-edit__actions">
               <Button variant="ghost" disabled={locked} onClick={props.onCancel}>{t('common.cancel')}</Button>
-              <Button variant="primary" type="submit" disabled={locked || attachments.busy || (!editor.draft.trim() && !attachments.sendableAttachments.length)} onClick={() => void editor.submit()}>
+              <Button variant="primary" type="submit" disabled={!canSubmit} onClick={() => void editor.submit()}>
                 {props.submitting ? t('chat.message.sending') : props.submitLabel}
               </Button>
-            </span>
+            </span>}
           </div>
         )}
       />

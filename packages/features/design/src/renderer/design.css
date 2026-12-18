@@ -147,6 +147,7 @@
 .design-editor__inspector {
   --design-panel-duration: 230ms;
   --design-panel-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --design-panel-bottom-radius: var(--design-panel-radius);
   position: absolute;
   z-index: 1;
   display: flex;
@@ -155,7 +156,7 @@
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--design-panel-border);
-  border-radius: var(--design-panel-radius);
+  border-radius: var(--design-panel-radius) var(--design-panel-radius) var(--design-panel-bottom-radius) var(--design-panel-bottom-radius);
   background: var(--app-surface);
   box-shadow: var(--design-panel-shadow);
   transition:
@@ -228,6 +229,9 @@
 .design-editor__body[data-layers='false'] {
   --design-tools-left: var(--design-panel-edge);
   --design-tools-top: calc(var(--design-panel-top) + var(--design-toolbar-space));
+}
+
+.design-editor__body[data-layers='false']:not([data-toolbar-position='side']) {
   --design-top-controls-left: var(--design-file-bar-max-end, calc(var(--design-panel-edge) + var(--design-toolbar-space)));
 }
 
@@ -376,13 +380,15 @@
 }
 
 [data-toolbar-position='side'] > .design-panel__toggle[data-side='layers'][aria-expanded='false'] {
-  inset-inline-start: calc(var(--design-tools-left) + (var(--design-tool-rail-width) - var(--design-toolbar-height)) / 2);
+  inset-inline-start: var(--design-tools-left);
+  width: var(--design-tool-rail-width);
 }
 
 .design-panel__resize {
+  --resize-inset: 7px;
   position: absolute;
   z-index: 1;
-  inset-block: 7px;
+  inset-block: var(--resize-inset);
   inset-inline-end: -9px;
   inline-size: 10px;
   cursor: col-resize;
@@ -391,7 +397,9 @@
 
 .design-panel__resize::after {
   position: absolute;
-  inset-block: 0;
+  /* Keep the hit area intact, but highlight only the straight edge between the rounded corners. */
+  inset-block: calc(var(--design-panel-radius) - var(--resize-inset))
+    calc(var(--design-panel-bottom-radius) - var(--resize-inset));
   inset-inline-start: 1px;
   inline-size: 1px;
   content: '';
@@ -731,6 +739,7 @@
 .design-canvas__work-area {
   position: absolute;
   z-index: 3;
+  container: design-work-area / inline-size;
   inset-block: var(--design-work-top) var(--design-work-bottom);
   inset-inline: var(--design-left-inset) var(--design-right-inset);
   display: flex;
@@ -738,21 +747,6 @@
   justify-content: flex-end;
   gap: var(--design-panel-gap);
   pointer-events: none;
-}
-
-.design-canvas__progress {
-  position: absolute;
-  inset-block-start: var(--design-panel-gap);
-  inset-inline-start: var(--design-panel-gap);
-  max-width: min(75%, 28em);
-  padding: 5px 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  border-radius: var(--design-panel-radius);
-  background: var(--app-surface);
-  box-shadow: var(--design-float-shadow);
 }
 
 .design-editor__stage[data-tool='select'] {

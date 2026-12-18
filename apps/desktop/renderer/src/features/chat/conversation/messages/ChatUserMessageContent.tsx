@@ -7,6 +7,7 @@ import { useI18n } from '../../../../shared/i18n/I18nProvider.js';
 import { SkillReferenceText } from '../../skills/SkillReference.js';
 import { ChatMessageAttachments } from '../ChatMessageAttachments.js';
 import { BrowserAnnotationReference } from '../../mentions/BrowserAnnotationReference.js';
+import { DesignEditorReference } from '../../mentions/DesignSelectionReference.js';
 import { useUserMessageDisclosure, userMessagePreviewHeight } from './useUserMessageDisclosure.js';
 
 export function UserMessageContent({ message, streaming }: {
@@ -14,14 +15,14 @@ export function UserMessageContent({ message, streaming }: {
   streaming: boolean;
 }) {
   const { attachments } = message;
-  const showText = Boolean(message.content || streaming);
+  const showText = Boolean(message.content || message.editorContext || streaming);
   if (!showText && !attachments?.length) return null;
 
   const source = message.threadMessage?.from;
   const annotations = source ? null : parseBrowserAnnotationMessage(message.content);
   const content = source ? message.content
     : annotations ? <BrowserAnnotationReference message={annotations} />
-      : <SkillReferenceText content={message.content || '...'} skillReferences={message.skillReferences} />;
+      : <SkillReferenceText content={message.content || (streaming ? '...' : '')} skillReferences={message.skillReferences} />;
   return (
     <div className={`chat-user-message-content${annotations ? ' chat-user-message-content--annotations' : ''}`}>
       {attachments?.length ? (
@@ -29,7 +30,10 @@ export function UserMessageContent({ message, streaming }: {
       ) : null}
       {showText ? (
         <div className="chat-user-message-content__text">
-          <UserMessageBody key={message.id} messageId={message.id}>{content}</UserMessageBody>
+          <UserMessageBody key={message.id} messageId={message.id}>
+            <DesignEditorReference context={message.editorContext} />
+            {content}
+          </UserMessageBody>
         </div>
       ) : null}
     </div>

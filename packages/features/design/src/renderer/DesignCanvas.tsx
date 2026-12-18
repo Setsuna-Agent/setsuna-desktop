@@ -6,6 +6,7 @@ import type { Yoga } from 'yoga-layout/load';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import type { DesignAnnotation, DesignAnnotationUpdate } from '../contracts/design-annotations.js';
+import type { DesignAgent } from '../contracts/design-task.js';
 import type { DesignDocument, DesignEdit, DesignNode, DesignText } from '../contracts/index.js';
 import { clearDesignChangedBindings } from '../contracts/design-variables.js';
 import type { DesignAgentFocus } from './agent/design-agent-focus.js';
@@ -29,7 +30,7 @@ import { DesignTools, type DesignToolPanels, type DesignToolSelectionActions } f
 import { DesignZoomControls } from './DesignZoomControls.js';
 import { DesignPageMenu, type DesignPageNavigation } from './document/DesignPageMenu.js';
 import type { DesignShortcuts } from './settings/design-shortcuts.js';
-import { DesignAgentFocusOverlays } from './canvas/DesignAgentFocusOverlay.js';
+import { DesignAgentCursors, DesignAgentGlow, useDesignFocusOverlays } from './canvas/DesignAgentFocusOverlay.js';
 import { DesignDrawingControls } from './canvas/DesignDrawingControls.js';
 import { designPanelGap } from './canvas/design-panel-position.js';
 import { DesignWebPreview, type DesignWebPreviewHandle } from './canvas/DesignWebPreview.js';
@@ -99,6 +100,7 @@ type DesignCanvasProps = Readonly<{
   onLayerDrop(id: string, edits: readonly DesignEdit[], revision: string): Promise<boolean>;
   onComponentDrop(id: string, point: Point, revision: string): Promise<void>;
   selectedIds: readonly string[];
+  activeAgents?: readonly DesignAgent[];
   agentFocus?: DesignAgentFocus;
   trial?: DesignTrialPreview;
   sentAt?: number;
@@ -142,7 +144,7 @@ type DesignCanvasProps = Readonly<{
   pageNavigation?: DesignPageNavigation;
   beginPick?: BeginCanvasPick;
   annotationSelection: Readonly<{ id?: string; preview?: DesignAnnotationUpdate; onSelect(id: string | undefined): void }>;
-  onSelect(ids: readonly string[]): void;
+  onSelect(ids: readonly string[], source?: 'toggle'): void;
   onEditText(nodeId: string, node: DesignText): void;
   onAction(action: CanvasAction, expectedRevision: string): Promise<boolean>;
   renderTextInput(viewport: CanvasViewport): ReactNode;
@@ -151,7 +153,7 @@ type DesignCanvasProps = Readonly<{
 
 export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(function DesignCanvas({
   document, projected, resources, scene, layoutEngine, revision, layerDrag, componentDrag, onLayerDrop, onComponentDrop,
-  selectedIds, agentFocus, trial, sentAt, externalFocus, scriptResults, review, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
+  selectedIds, activeAgents, agentFocus, trial, sentAt, externalFocus, scriptResults, review, webHost, automaticWebAccess = true, webSession, webControlsFor, croppingId, layoutAdjustmentId, pathEditingId, straightPathId, onExitAdjustment,
   onInspectorPreview, editingId, interaction, fitRequest, loadImage, tool, drawing: drawingMode, onToolChange, audit, toolPanels, selectionActions, libraryPreview, toolbarRef, toolbarActions,
   settings, shortcuts, pageNavigation, onContextMenu, onSelect, beginPick, onEditText, onAction, annotationSelection, renderTextInput, translate: t,
 }, ref) {
@@ -206,6 +208,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   });
   const controls = useDesignCanvasGestures({ hitTest, document, projected, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId,
     interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction, onPlaceAnnotation: annotations.place,
+    isRefining: () => !!dismissRefinement.current,
     onComment: (id, point) => comments.current?.place(id, point), settings });
   const pen = useDesignPen({ enabled: tool === 'pen', disabled: blocked, document: projected, scene, revision, viewport,
     snapToPixelGrid: settings.snapToPixelGrid, onAction });
@@ -350,13 +353,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const range: Bounds = { ...toCanvasWorld(viewport, { x: -padding, y: -padding }),
     width: (size.width + 2 * padding) / scale, height: (size.height + 2 * padding) / scale };
   const renderRange = useDesignCanvasRenderRange(range, scale);
-  // Mount animated overlays only near the viewport, including a held cursor after its layer was deleted.
   const focus = agentFocus && externalFocus ? [...agentFocus, ...externalFocus] : agentFocus ?? externalFocus;
-  const onscreenFocus = focus?.filter(({ ids, point }) => containsBounds(range, { ...point, width: 0, height: 0 })
-    || ids.some((id) => {
-      const bounds = artworkScene[id]?.visibleBounds;
-      return bounds && intersectBounds(range, bounds);
-    }));
+  const { cursorTargets, outlineIds, glowIds } = useDesignFocusOverlays(artworkScene, range, showSelectionOverlays ? focus : undefined, review.refining);
   const screenRange = {
     ...toCanvasWorld(viewport, { x: 0, y: 0 }), width: size.width / scale, height: size.height / scale,
   };
@@ -457,10 +455,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
   const navigationRoots = trial?.projected.rootIds ?? document.rootIds;
   const canFit = Boolean(navigationRoots.length || visibleAnnotations?.length);
   const canFitSelection = Boolean(visibleIds.length || (visibleAnnotations && annotationSelection.id));
-  const trialFocus = focusedBoards?.[0];
-  const trialSection = trialFocus?.ids.length === 1 && trial?.projected.nodes[trialFocus.ids[0]];
-  const trialName = (trialSection && trialSection.kind === 'frame' && trialSection.name)
-    || (trialFocus?.boardId && trial?.projected.nodes[trialFocus.boardId]?.name);
+  const showProgress = interaction === 'navigate' && (Boolean(trial) || !document.rootIds.length);
+  const progressTarget = showProgress ? focusedBoards?.[0] : undefined;
   const trialFit = useRef<{ revision: string; ids: string[]; fitIds?: readonly string[]; before: CanvasViewport; fitted: CanvasViewport }>();
   useLayoutEffect(() => {
     if (!size.width || !size.height) return;
@@ -530,12 +526,13 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
 
   const showBoardActions = !libraryPreview && !blocked && isNavigationTool && !editingId
     && !pathEditingId && !croppingId && !layoutAdjustmentId && !webSession && !annotationSelection.id;
-  const { board, overview, target } = review.selection;
+  const { board, overview, targets } = review.selection;
   // A completed save must not take focus back from a later canvas pick or tool.
   const pendingAdoption = useRef<string>();
   useLayoutEffect(() => () => { pendingAdoption.current = undefined; }, [selectedIds, tool]);
-  const refineBounds = showBoardActions && review.canSend && target && !trial && !gradientEdit && showSelectionOverlays
-    && !resize && placement?.rotation === undefined && !pathEdit.isDragging() ? overlayBox(target)?.visibleBounds : undefined;
+  const refineBounds = showBoardActions && review.canSend && targets && !trial && !gradientEdit && showSelectionOverlays
+    && !resize && placement?.rotation === undefined && !pathEdit.isDragging()
+    ? unionBounds(targets.flatMap((id) => overlayBox(id)?.visibleBounds ?? [])) : undefined;
 
   function pickBoard(id: string) {
     onSelect([id]);
@@ -550,7 +547,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
     surface.current?.focus({ preventScroll: true });
   }
 
-  function browseBoard(id: string, refineTarget?: string) {
+  function browseBoard(id: string, refineTargets?: readonly string[]) {
     if (!board) return;
     const from = scene[board];
     const to = scene[id];
@@ -563,7 +560,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         y: current.y + (from.absoluteY - to.absoluteY) * current.scale }));
     }
     // The refinement request carries its own reference. Leave the chat composer's draft alone.
-    if (refineTarget) onSelect([refineTarget]);
+    if (refineTargets) onSelect(refineTargets);
     else pickBoard(id);
   }
   async function adoptBoard(adopted: boolean) {
@@ -624,7 +621,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
         '--design-grid-y': `${viewport.y % gridStep}px`,
       } as CSSProperties}
       onContextMenu={(event) => {
-        if ((ink && (event.metaKey || event.ctrlKey)) || freehand.isDrawing()) { event.preventDefault(); return; }
+        const controlClick = tool === 'select' && event.ctrlKey && shortcuts.platform === 'darwin';
+        if (controlClick || (ink && (event.metaKey || event.ctrlKey)) || freehand.isDrawing()) { event.preventDefault(); return; }
         if (blocked || controls.isActive()) return;
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
@@ -750,13 +748,13 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           <Group x={viewport.x} y={viewport.y} scaleX={scale} scaleY={scale}>
             {settings.showPixelGrid && scale >= 4 ? <PixelGrid range={range} scale={scale} /> : null}
             {dropFrameId ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene}
-              ids={[dropFrameId]} scale={scale} handles={false} /> : null}
+              ids={outlineIds([dropFrameId])} scale={scale} handles={false} /> : null}
             {showSelectionOverlays ? <>
               {hoverOutlineId ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene}
-                ids={[hoverOutlineId]} placements={placements} scale={scale} handles={false} hover /> : null}
-              {focusedBoards ? onscreenFocus?.map(({ boardId, ids, agent }) => <DesignCanvasSelection key={JSON.stringify([agent?.threadId, boardId])}
-                projected={artwork} scene={artworkScene} ids={ids} scale={scale} handles={false} />)
-                : !trial && showSelection ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene} ids={visibleIds}
+                ids={outlineIds([hoverOutlineId])} placements={placements} scale={scale} handles={false} hover /> : null}
+              {focusedBoards ? cursorTargets?.map(({ boardId, ids, agent }) => <DesignCanvasSelection key={JSON.stringify([agent?.threadId, boardId])}
+                projected={artwork} scene={artworkScene} ids={outlineIds(ids)} scale={scale} handles={false} />)
+                : !trial && showSelection ? <DesignCanvasSelection projected={displayedDocument} scene={displayedScene} ids={outlineIds(visibleIds)}
                 placements={placements} scale={scale} dimensions={!refineBounds} handles={tool === 'select' && !web.live && !controls.space && !controls.panning
                   && !straightPathId && !blocked && !croppingId && !layoutAdjustmentId && !gradientEdit} /> : null}
             </> : null}
@@ -787,7 +785,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
           </Group>
         </Layer>
       </Stage>
-      {showSelectionOverlays && onscreenFocus && <DesignAgentFocusOverlays mainAgentName={t('feature.design.chat.mainAgent')} targets={onscreenFocus} scene={artworkScene} viewport={viewport} />}
+      {cursorTargets?.map(({ agent, boardId, ids }) =>
+        <DesignAgentGlow key={JSON.stringify([agent?.threadId, boardId])} ids={outlineIds(ids)} agent={agent} scene={artworkScene} viewport={viewport} />)}
+      {glowIds?.map((id) => <DesignAgentGlow key={id} refining ids={[id]} scene={artworkScene} viewport={viewport} />)}
       {gradientEdit ? <DesignCanvasGradient key={gradientEdit.key} {...gradientEdit.guides}
         viewport={viewport} surface={surface} disabled={blocked} translate={t} /> : null}
       {!libraryPreview && <DesignAnnotations annotations={trial ? artwork.annotations : document.annotations} controls={annotations} scene={artworkScene} placements={placements}
@@ -806,9 +806,9 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, DesignCanvasProps>(fu
       reportFailure={false} onSnapshot={web.exportCapture.onSnapshot} onNavigate={onWebNavigate} translate={t} /> : null}
     {webToolbars}
     <div className="design-canvas__work-area" ref={workArea}>
-      {interaction === 'navigate' && (trial || !document.rootIds.length) && <div className="design-canvas__progress" role="status">
-        {trialName ? t('feature.design.chat.drawingBoard', { name: trialName }) : t('feature.design.chat.drawing')}
-      </div>}
+      {activeAgents || cursorTargets?.length ? <DesignAgentCursors targets={cursorTargets} activeAgents={activeAgents}
+        pending={showProgress && !progressTarget} progressTarget={progressTarget} document={artwork} scene={artworkScene}
+        viewport={viewport} translate={t} /> : null}
       {showBoardActions && <DesignBoardActions context={reviewContext} projected={projected} loadImage={loadImage} translate={t}
         viewport={viewport} size={size} bounds={refineBounds} workArea={workArea} dismissRefinement={dismissRefinement}
         focusCanvas={() => surface.current?.focus({ preventScroll: true })}

@@ -3,6 +3,45 @@
 @import './chat-model-picker.css';
 @import './chat-command-menu.css';
 
+.chat-design-refinement {
+  container: chat-refinement / inline-size;
+}
+
+.chat-design-refinement .chat-user-edit {
+  /* Keep the grid track within the canvas panel even for unbroken model IDs. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-radius: var(--app-radius-md);
+}
+
+.chat-design-refinement .chat-user-edit__footer {
+  gap: 4px;
+}
+
+.chat-design-refinement .chat-model-picker {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  max-width: none;
+}
+
+.chat-design-refinement .chat-model-selector {
+  flex-shrink: 1;
+}
+
+@container chat-refinement (width < 350px) {
+  .chat-design-refinement__variants > span:not(.sd-button__icon),
+  .chat-design-refinement .chat-model-selector__effort {
+    display: none;
+  }
+}
+
+@container chat-refinement (width < 210px) {
+  .chat-design-refinement .chat-model-selector__mark,
+  .chat-design-refinement .chat-model-selector > svg {
+    display: none;
+  }
+}
+
 .chat-sender {
   --chat-composer-stack-gap: 8px;
   display: flex;

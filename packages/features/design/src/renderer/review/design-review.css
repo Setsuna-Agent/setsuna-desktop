@@ -61,6 +61,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
+  anchor-scope: --design-comment-pin;
   overflow: hidden;
   outline: none;
   pointer-events: none;
@@ -110,12 +111,20 @@
   scale: 1.1;
 }
 
+.design-comment-pin[aria-pressed='true'] {
+  anchor-name: --design-comment-pin;
+}
+
 .design-comment-editor {
   --comment-width: min(264px, calc(100% - var(--design-left-inset) - var(--design-right-inset)));
   position: absolute;
   z-index: 2;
+  /* Flip above the pin near the bottom edge so the editor never slides over the target. */
+  position-anchor: --design-comment-pin;
+  position-try-fallbacks: flip-block;
   left: clamp(var(--design-left-inset), calc(var(--pin-x) + 10px), calc(100% - var(--design-right-inset) - var(--comment-width)));
-  top: clamp(var(--design-work-top), calc(var(--pin-y) + 10px), calc(100% - var(--design-work-bottom) - 124px));
+  top: max(var(--design-work-top), calc(anchor(bottom, var(--pin-y)) + 10px));
+  margin-bottom: var(--design-work-bottom);
   width: var(--comment-width);
   padding: 8px;
   box-sizing: border-box;

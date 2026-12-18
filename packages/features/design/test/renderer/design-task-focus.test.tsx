@@ -3,7 +3,7 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { loadYoga } from 'yoga-layout/load';
 import { designDocumentVersion, type DesignDocument } from '../../src/contracts/index.js';
@@ -40,7 +40,8 @@ async function openFocusTask(source: DesignDocument | ReturnType<typeof createEd
     view() {
       const { document } = snapshot;
       const scene = resolveDesignScene(layoutEngine, document, () => ({ width: 0, height: 0 }));
-      return { document, projected: document, scene, layoutEngine, resources: emptyDesignLibraryResources, showFocus: result.current.showFocus,
+      return { document, projected: document, scene, layoutEngine, resources: emptyDesignLibraryResources,
+        showFocus: result.current.showFocus, onAgentChange: result.current.onAgentChange,
         editor: { client: editorClient, ref, translate: (key) => key, scripts: new Map(), settings: defaultDesignCanvasSettings,
           canvas: () => null, select: vi.fn(), toggleSetting: vi.fn(), deliver: vi.fn() },
         preview: async ([id], _signal, _network, _rect, _scale, _grid, trial) => ({ image: 'data:image/png;base64,AA==', bounds: (trial?.scene ?? scene)[id].paintBounds }) };
@@ -57,6 +58,33 @@ async function openFocusTask(source: DesignDocument | ReturnType<typeof createEd
     act(async () => JSON.parse((await client.execute(threadId, name, args, signal)).content));
   return { client, sessionId, signal, call, result, close, documents, ref, snapshot: () => snapshot };
 }
+
+it('tracks a child before its first command and releases a tool-free turn without displacing the parent trial', async () => {
+  const { client, call, result, close, snapshot } = await openFocusTask({
+    schemaVersion: designDocumentVersion, documentId: 'team', rootIds: [], nodes: {},
+  });
+  const child = { threadId: 'child', turnId: 'first', name: 'Navigation', colorIndex: 0 };
+  try {
+    await call('design_edit', { revision: snapshot().revision, action: 'insert', dryRun: true, ids: [],
+      fields: { kind: 'frame', width: 160, height: 100 } });
+    const trial = result.current.trial;
+    expect(trial).toBeDefined();
+    client.join('chat', child);
+    await waitFor(() => expect(result.current.agents).toEqual([child]));
+    expect(result.current.trial).toBe(trial);
+    await act(() => client.leave(child.threadId, child.turnId));
+    expect(result.current.agents).toEqual([]);
+
+    const resumed = { ...child, turnId: 'second' };
+    client.join('chat', resumed);
+    await waitFor(() => expect(result.current.agents).toEqual([resumed]));
+    await act(() => client.leave(child.threadId, child.turnId));
+    expect(result.current.agents).toEqual([resumed]);
+    expect(result.current.trial).toBe(trial);
+    act(() => result.current.setRunning(false));
+    expect(result.current.agents).toBeUndefined();
+  } finally { await close(); }
+});
 
 it('tracks a cross-board preview, then retains the deleted target until the next focus takes over', async () => {
   const source: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'focus', rootIds: ['chart', 'nav'], nodes: {

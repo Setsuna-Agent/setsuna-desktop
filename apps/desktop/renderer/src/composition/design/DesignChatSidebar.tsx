@@ -2,13 +2,15 @@ import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import { designFileKey } from '@setsuna-desktop/feature-design/contracts';
 import type { DesignConversation } from '@setsuna-desktop/feature-design/contracts';
 import { DesignChatFullscreenContext, type DesignChatBinding, type DesignClient } from '@setsuna-desktop/feature-design/renderer';
-import { Button, IconButton, NewChatIcon, SelectField, useToast } from '@setsuna-desktop/renderer-ui';
-import { Archive, History, MessageCircle } from 'lucide-react';
+import { Button, IconButton, NewChatIcon, useToast } from '@setsuna-desktop/renderer-ui';
+import { Archive, ChevronLeft } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { DesignChatRuntime } from './DesignChatHost.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { notifyDesignConversationArchiveChanged, observeDesignConversationArchives } from '../../services/runtime-client/designConversationArchives.js';
 import { DesignConversationPanel } from './DesignConversationPanel.js';
+import { DesignChatHistory } from './DesignChatHistory.js';
 
 export type DesignChatProps = {
   binding: DesignChatBinding;
@@ -26,6 +28,8 @@ export default function DesignChatSidebar({ binding, conversations, project, run
   const preference = 'design-chat:' + JSON.stringify([designFileKey(ref), documentId]);
   const [history, setHistory] = useState<DesignConversation[]>([]);
   const [selected, setSelected] = useState<string | null>();
+  const [showList, setShowList] = useState(false);
+  const browsing = showList && !fullscreen;
   const [busy, setBusy] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const version = useRef(0);
@@ -60,11 +64,29 @@ export default function DesignChatSidebar({ binding, conversations, project, run
     if (id) localStorage.setItem(preference, id);
     else localStorage.removeItem(preference);
   };
-  const designChats = history.filter((item) => !item.legacy);
-  const legacyChats = history.filter((item) => item.legacy);
+  function openChat(id: string | null) {
+    select(id);
+    setShowList(false);
+  }
+
+  // Browsing keeps the draft alive. Only an explicit “Add to chat” may reopen it and move the caret.
+  const subscribePicks = useMemo<DesignChatBinding['subscribePicks']>(() => {
+    const subscribe = binding.subscribePicks;
+    if (!browsing || !subscribe) return subscribe;
+    return (begin) => subscribe((intent) => {
+      if (intent !== 'append') return;
+      const insert = begin(intent);
+      if (!insert) return;
+      return (reference) => {
+        flushSync(() => setShowList(false));
+        insert(reference);
+      };
+    });
+  }, [binding.subscribePicks, browsing]);
+
+  const currentChat = useMemo(() => history.find((item) => item.id === selected), [history, selected]);
   const historyLabel = t('feature.design.chat.history');
-  const newLabel = t('feature.design.chat.new');
-  const legacyLabel = t('feature.design.chat.legacy');
+  const newLabel = t(fullscreen ? 'feature.design.chat.new' : 'sidebar.newChat');
   const navigationDisabled = busy || archiving || selected === undefined;
   async function archiveSelected() {
     if (!selected || navigationDisabled) return;
@@ -73,7 +95,8 @@ export default function DesignChatSidebar({ binding, conversations, project, run
       await runtime.client.updateThread(selected, { archived: true });
       ++version.current;
       setHistory((items) => items.filter(({ id }) => id !== selected));
-      select(designChats.find(({ id }) => id !== selected)?.id ?? null);
+      select(history.find(({ id, legacy }) => !legacy && id !== selected)?.id ?? null);
+      if (!fullscreen) setShowList(true);
       notifyDesignConversationArchiveChanged();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -83,47 +106,31 @@ export default function DesignChatSidebar({ binding, conversations, project, run
   }
   const archiveButton = selected && <IconButton label={t('sidebar.archiveChat')} disabled={navigationDisabled}
     onClick={() => void archiveSelected()}><Archive size={15} /></IconButton>;
-  function chatRow({ id, title, legacy }: DesignConversation) {
-    const active = id === selected;
-    const Icon = legacy ? History : MessageCircle;
-    return <li className="design-chat-sidebar__row" key={id}>
-      <Button className="design-chat-sidebar__entry" variant="ghost" size="small" title={title}
-        aria-current={active ? 'true' : undefined} icon={<Icon size={15} aria-hidden="true" />}
-        disabled={navigationDisabled} onClick={() => select(id)}>
-        <span className="design-chat-sidebar__label">{title}</span>
-      </Button>
-      {active && archiveButton}
-    </li>;
-  }
 
-  return <section className="design-chat-sidebar desktop-side-chat-panel" data-fullscreen={fullscreen || undefined} aria-label={t('feature.design.chat.title')}>
-    {fullscreen ? <nav className="design-chat-sidebar__navigation" aria-label={historyLabel}>
-      <Button className="design-chat-sidebar__new" size="small" icon={<NewChatIcon size={15} />}
-        title={newLabel} disabled={navigationDisabled} onClick={() => select(null)}>
+  return <section className="design-chat-sidebar" data-fullscreen={fullscreen || undefined} aria-label={t('feature.design.chat.title')}>
+    {(fullscreen || browsing) && <nav className="design-chat-sidebar__navigation" aria-label={historyLabel}>
+      <Button className="design-chat-sidebar__new" variant={fullscreen ? 'secondary' : 'primary'} size="small" icon={<NewChatIcon size={16} />}
+        title={newLabel} autoFocus={browsing && selected === null} disabled={navigationDisabled} onClick={() => openChat(null)}>
         <span className="design-chat-sidebar__label">{newLabel}</span>
       </Button>
-      <div className="design-chat-sidebar__conversations design-panel-scroll">
-        {designChats.length ? <ul>{designChats.map(chatRow)}</ul> : null}
-        {legacyChats.length ? <ul aria-label={legacyLabel}>{legacyChats.map(chatRow)}</ul> : null}
-      </div>
-    </nav> : <header className="design-chat-sidebar__bar">
-      <SelectField className="design-chat-sidebar__history" menuClassName="design-chat-sidebar__history-menu"
-        aria-label={historyLabel} menuAlign="start" menuMinWidth={192}
-        disabled={navigationDisabled} value={selected ?? ''} onValueChange={(id) => select(id || null)}>
-        {!selected && <option value="">{newLabel}</option>}
-        {designChats.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-        {legacyChats.length > 0 && <optgroup label={legacyLabel}>
-          {legacyChats.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-        </optgroup>}
-      </SelectField>
-      {archiveButton}
-      <IconButton label={newLabel} disabled={navigationDisabled} onClick={() => select(null)}><NewChatIcon size={15} /></IconButton>
-    </header>}
-    {selected !== undefined && <DesignConversationPanel conversations={conversations} readOnly={archiving || legacyChats.some((item) => item.id === selected)} binding={binding} project={project} runtime={runtime} threadId={selected}
-      reload={reload} onBusy={setBusy} create={async () => {
-        const next = await conversations.create(owner);
-        setHistory((items) => [next, ...items.filter((item) => item.id !== next.id)]);
-        return next.id;
-      }} onCreated={select} />}
+      <DesignChatHistory key={fullscreen ? 'fullscreen' : 'panel'} history={history} selected={selected} fullscreen={fullscreen} busy={busy}
+        disabled={navigationDisabled} onOpen={openChat} archiveButton={archiveButton} />
+    </nav>}
+    <div className="design-chat-sidebar__detail" hidden={browsing}>
+      {!fullscreen && <header className="design-chat-sidebar__bar">
+        <IconButton label={t('feature.design.chat.backToList')} disabled={archiving || (busy && !currentChat)}
+          onClick={() => setShowList(true)}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
+        <h2 className="design-chat-sidebar__label" title={currentChat?.title}>{currentChat?.title ?? newLabel}</h2>
+        {archiveButton}
+      </header>}
+      {selected !== undefined && <DesignConversationPanel conversations={conversations} readOnly={archiving || !!currentChat?.legacy}
+        browsing={browsing}
+        binding={{ ...binding, subscribePicks }} project={project} runtime={runtime} threadId={selected}
+        reload={reload} onBusy={setBusy} create={async () => {
+          const next = await conversations.create(owner);
+          setHistory((items) => [next, ...items.filter((item) => item.id !== next.id)]);
+          return next.id;
+        }} onCreated={select} />}
+    </div>
   </section>;
 }

@@ -2,9 +2,10 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import { commentRequest, commentStorageKey, pendingComments, readComments, sendComments, type DesignComment } from './design-comments.js';
-import { reviewKey, reviewMention, type ReviewContext } from './design-review.js';
+import { reviewKey, reviewMention, type RefinementRequest, type ReviewContext } from './design-review.js';
 
-type Request = { kind: 'continue'; board: string } | { kind: 'comments'; items: DesignComment[] } | { kind: 'edit'; input: string };
+type Request = { kind: 'continue'; board: string } | { kind: 'comments'; items: DesignComment[] }
+  | { kind: 'edit'; input: string; refinement?: RefinementRequest };
 
 // Switching tools unmounts the toolbar. Keep a single handoff per draft until chat accepts or rejects it.
 const pending = new Map<string, Request['kind']>();
@@ -20,7 +21,7 @@ export function useDesignReviewRequest(context: ReviewContext, t: RendererTransl
   const active = useSyncExternalStore(subscribe, () => pending.get(key));
 
   async function deliver(request: Request) {
-    if (request.kind === 'edit') return context.send(request.input);
+    if (request.kind === 'edit') return context.send(request.input, request.refinement);
     const storage = commentStorageKey(context);
     // Lead with the whole adopted board, even when the user has a child layer selected.
     const input = request.kind === 'continue'

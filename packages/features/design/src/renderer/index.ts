@@ -32,4 +32,5 @@ export const designRendererFeature = defineRendererFeature({
 });
 
 export type { DesignCanvasSelection, DesignChatBinding } from './agent/DesignChatBridge.js';
-export { DesignChatFullscreenContext } from './agent/design-chat-layout.js';
+export type { DesignFeedback, DesignRefinementInputProps } from './review/design-review.js';
+export { DesignChatFullscreenContext, DesignChatPanelContext } from './agent/design-chat-layout.js';

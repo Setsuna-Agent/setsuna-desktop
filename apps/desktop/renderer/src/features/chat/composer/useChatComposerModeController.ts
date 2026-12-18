@@ -3,8 +3,6 @@ import { useId } from 'react';
 import type {
   ProviderConfigState,
   ProviderModelConfig,
-  RuntimeMessageAttachment,
-  RuntimeSkillReference,
 } from '@setsuna-desktop/contracts';
 import {
   useCallback,
@@ -29,6 +27,7 @@ import {
 import {
   createChatComposerSendOptions,
   type ChatComposerSendOptions,
+  type ChatComposerSubmission,
 } from './chatComposerSendOptions.js';
 import {
   readChatModelThinkingSelection,
@@ -169,19 +168,9 @@ export function useChatComposerModeController({
     setLocalModes(resetChatComposerModesAfterSend);
   }, [setLocalModes]);
 
-  const createSendOptions = useCallback(({
-    attachments,
-    selectedSkillIds,
-    selectedSkillReferences,
-  }: {
-    attachments: RuntimeMessageAttachment[];
-    selectedSkillIds: string[];
-    selectedSkillReferences: RuntimeSkillReference[];
-  }): ChatComposerSendOptions => createChatComposerSendOptions({
-    attachments,
+  const createSendOptions = useCallback((submission: ChatComposerSubmission): ChatComposerSendOptions => createChatComposerSendOptions({
+    ...submission,
     goalModeEnabled: localModes.sendIntent === 'goal',
-    selectedSkillIds,
-    selectedSkillReferences,
     supportsImageInput: modelCapabilities.supportsImageInput,
     thinkingEffort: thinkingSelection.effort,
     thinkingEnabled: thinkingSelection.enabled,

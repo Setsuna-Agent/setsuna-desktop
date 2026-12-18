@@ -14,13 +14,16 @@ import { useReviewFeatureService } from '../ReviewFeatureBoundary.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import type { DesignChatProps } from './DesignChatSidebar.js';
 import { DesignChatStarter } from './DesignChatStarter.js';
+import { DesignChatAgents } from './DesignChatAgents.js';
+import { DesignTurnDetails } from './DesignChangesSummaryCard.js';
 
 type Props = DesignChatProps & {
+  browsing: boolean;
   readOnly: boolean; threadId: string | null; create(): Promise<string>; onCreated(id: string): void;
   reload(): Promise<void>; onBusy(busy: boolean): void;
 };
 
-export function DesignConversationPanel({ binding, conversations, project, runtime, readOnly, threadId, create, onCreated, reload, onBusy }: Props) {
+export function DesignConversationPanel({ binding, conversations, project, runtime, readOnly, threadId, create, onCreated, reload, onBusy, browsing }: Props) {
   const { client, config } = runtime;
   // Keep an open file search across chat and canvas renders.
   const searchProjectEntries = useCallback(
@@ -76,7 +79,7 @@ export function DesignConversationPanel({ binding, conversations, project, runti
   const createThread = async () => client.getThread(await create());
   const selectSnapshot: typeof observed.setCurrentThread = (next) => {
     observed.setCurrentThread(next);
-    if (!threadId && next && typeof next !== 'function') onCreated(next.id);
+    if (next && typeof next !== 'function' && next.id !== threadId) onCreated(next.id);
   };
   async function matchesFile(ref: DesignDocumentRef, id: string) {
     if (designFileKey(ref) === designFileKey(binding.ref)) return true;
@@ -122,27 +125,33 @@ export function DesignConversationPanel({ binding, conversations, project, runti
       else toast.error(t('feature.design.selectionUnavailable'));
     }).catch(report);
   };
-  return <DesignSelectionProvider value={{ ...binding, reveal: binding.reveal && reveal }}><ChatWorkspace readOnly={readOnly} variant="side" client={client} config={config} activeProject={project} activeTurnId={activeTurnId}
-    currentThread={currentThread} composerKey={composer.composerKey} attachmentStore={composer.attachmentStore}
-    draft={composer.draft} draftSkillReferences={composer.draftSkillReferences} draftWorkspaceReferences={composer.draftWorkspaceReferences}
-    draftSendIntent={composer.draftSendIntent} retrievingQueuedInput={composer.retrievingQueuedInput} onDraftChange={composer.setDraft}
-    focusComposerRequest={composerFocusRequest} onFocusComposerRequestConsumed={consumeComposerFocus}
-    starterPresentation={threadId === null ? { content: <DesignChatStarter onChoose={choosePrompt} />, visible: !busy } : undefined}
-    skills={chatSkills} plugins={chatPlugins} capabilitySelectionRequest={null}
-    onCapabilitySelectionRequestConsumed={() => undefined} onAccessModeChange={(selection) => { void runtime.saveRuntimePreferences(selection); }}
-    onSelectModel={runtime.selectConversationModel} onSearchProjectEntries={searchProjectEntries}
-    onAnswerApproval={observed.answerApproval} queuedTurnActions={{ ...actions, sendQueuedTurnInputNow: (id) => submit(() => actions.sendQueuedTurnInputNow(id)) }} onDeleteMessages={actions.deleteMessages}
-    onSend={(value, options) => submit(() => actions.sendInput(value, options))}
-    onEditUserMessage={(id, patch) => submit(() => actions.editUserMessage(id, patch))}
-    onCancelActiveTurn={() => { void (owned.current ? binding.release() : actions.cancelActiveTurn()).catch(report); }}
-    canClearContext={Boolean(currentThread?.messages.length)} onClearContext={() => context('clearThreadContext')}
-    onCompactContext={() => context('compactThreadContext')} onStartThreadReview={(target, modelSelection) => submit(async () => {
-      try {
-        const thread = currentThread ?? await createThread();
-        if (!currentThread) { composer.claimForThread(thread.id); selectSnapshot(thread); }
-        const started = await review.start({ threadId: thread.id, language: locale, target, modelSelection });
-        observed.setActiveTurnId(started.turnId);
-        return started;
-      } catch (error) { report(error); throw error; }
-    })} /></DesignSelectionProvider>;
+  return <DesignSelectionProvider value={{ ...binding, reveal: binding.reveal && reveal }}>
+    <DesignTurnDetails turnHistory={binding.turnHistory} navigateTurn={busy || readOnly ? undefined : binding.navigateTurn}>
+      <DesignChatAgents threadId={threadId} browsing={browsing} runtime={runtime} skills={chatSkills} plugins={chatPlugins} onError={report}>
+        <ChatWorkspace readOnly={readOnly} variant="side" client={client} config={config} activeProject={project} activeTurnId={activeTurnId}
+          currentThread={currentThread} composerKey={composer.composerKey} attachmentStore={composer.attachmentStore}
+          draft={composer.draft} draftSkillReferences={composer.draftSkillReferences} draftWorkspaceReferences={composer.draftWorkspaceReferences}
+          draftSendIntent={composer.draftSendIntent} retrievingQueuedInput={composer.retrievingQueuedInput} onDraftChange={composer.setDraft}
+          focusComposerRequest={composerFocusRequest} onFocusComposerRequestConsumed={consumeComposerFocus}
+          starterPresentation={threadId === null ? { content: <DesignChatStarter onChoose={choosePrompt} />, visible: !busy } : undefined}
+          skills={chatSkills} plugins={chatPlugins} capabilitySelectionRequest={null}
+          onCapabilitySelectionRequestConsumed={() => undefined} onAccessModeChange={(selection) => { void runtime.saveRuntimePreferences(selection); }}
+          onSelectModel={runtime.selectConversationModel} onSearchProjectEntries={searchProjectEntries}
+          onAnswerApproval={observed.answerApproval} queuedTurnActions={{ ...actions, sendQueuedTurnInputNow: (id) => submit(() => actions.sendQueuedTurnInputNow(id)) }} onDeleteMessages={actions.deleteMessages}
+          onSend={(value, options) => submit(() => actions.sendInput(value, options))}
+          onEditUserMessage={(...args) => submit(() => actions.editUserMessage(...args))}
+          onCancelActiveTurn={() => { void (owned.current ? binding.release() : actions.cancelActiveTurn()).catch(report); }}
+          canClearContext={Boolean(currentThread?.messages.length)} onClearContext={() => context('clearThreadContext')}
+          onCompactContext={() => context('compactThreadContext')} onStartThreadReview={(target, modelSelection) => submit(async () => {
+            try {
+              const thread = currentThread ?? await createThread();
+              if (!currentThread) { composer.claimForThread(thread.id); selectSnapshot(thread); }
+              const started = await review.start({ threadId: thread.id, language: locale, target, modelSelection });
+              observed.setActiveTurnId(started.turnId);
+              return started;
+            } catch (error) { report(error); throw error; }
+          })} />
+      </DesignChatAgents>
+    </DesignTurnDetails>
+  </DesignSelectionProvider>;
 }

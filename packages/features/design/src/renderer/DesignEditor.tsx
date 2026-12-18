@@ -102,7 +102,7 @@ const initialDrawingInks: Readonly<Record<DrawingInkTool, DrawingInk>> = {
 function isEditorEvent({ target, currentTarget }: SyntheticEvent<HTMLElement>) {
   // Keep keyboard and clipboard commands in the active panel, including fullscreen chat controls.
   return target instanceof Element && currentTarget.contains(target)
-    && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .design-layers-chat, .design-panel-navigation, .design-editor__layers[data-fullscreen]');
+    && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .design-layers-chat, .design-chat-questions, .design-panel-navigation, .design-editor__layers[data-fullscreen]');
 }
 
 export default function DesignEditor({ layoutEngine, ...props }: DesignDocumentSurfaceProps & { layoutEngine: Yoga }) {
@@ -135,7 +135,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
   const fontCatalog = useContext(DesignFontsContext);
   const shaderSources = useContext(DesignShaderAssetsContext)?.sources;
   const [fitRequest, setFitRequest] = useState<readonly string[] | null>(() => libraryPreview ? snapshot.document.rootIds : null);
-  const { running: agentRunning, focus: agentFocus, trial, sentAt, setRunning: setAgentRunning, showFocus } =
+  const { running: agentRunning, agents, focus: agentFocus, trial, sentAt, setRunning: setAgentRunning, showFocus, onAgentChange } =
     useDesignAgentActivity(chatActivity ? setFitRequest : undefined, snapshot.savedRevision);
   const [agentNetworkAccess, setAgentNetworkAccess] = useState(false);
   const busy = documentBusy || agentRunning;
@@ -153,7 +153,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
   }, []);
   const clearWebMode = useCallback(() => setWebMode(undefined), []);
   const { selectedIds, selectLayers, annotation, selectAnnotation, noteText, annotationPreview, previewAnnotation, inspectorOpen,
-    collapseInspector } = useDesignEditorSelection(snapshot.document, snapshot.revision, clearWebMode);
+    collapseInspector, additive } = useDesignEditorSelection(snapshot.document, snapshot.revision, clearWebMode);
   const [tool, setTool] = useState<DesignTool>('select');
   const [drawingMode, setDrawingMode] = useState(false);
   const [drawingInks, setDrawingInks] = useState(initialDrawingInks);
@@ -162,7 +162,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
   const [toolPanel, setToolPanel] = useState<OpenToolPanel>();
   const [importingAsset, setImportingAsset] = useState(false);
   const [canvasAdjustment, setCanvasAdjustment] = useState<Readonly<{ kind: 'crop' | 'layout' | 'path'; id: string }>>();
-  const [showLayers, setShowLayers] = useState(!chatActivity);
+  const [showLayers, setShowLayers] = useState(Boolean(libraryPreview));
   const [layerMenu, setLayerMenu] = useState<(DesignLayerMenuTarget & { revision: string }) | null>(null);
   const [variableCollectionKey, setVariableCollectionKey] = useState<string>();
   const [stylePreview, setStylePreview] = useState<{ styleId: string; style: DesignStyle; revision: string }>();
@@ -177,10 +177,10 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     canvas.current?.captureWebImages(layers, signal, networkAccess) ?? Promise.resolve(undefined), []);
   const exportActions = useDesignExports(client.assets.output, loadImage, t, captureWebImages, layoutEngine, editorScheme);
   const { document, revision, canUndo, canRedo } = snapshot;
-  const boardSelection = useDesignBoardSelection(document, scene, selectedIds);
+  const boardSelection = useDesignBoardSelection(document, scene, selectedIds, additive);
   const history = useDesignHistoryActions(canUndo, canRedo, (direction) => navigate(direction, revision));
   const chatPicks = useDesignChatPicks(document, scene, {
-    ref: documentRef,
+    ref: documentRef, running: agentRunning,
     connect: chatActivity?.connectSelection,
     unavailable: () => toast.error(t('feature.design.selectionUnavailable')),
     show(ids) {
@@ -764,11 +764,13 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
       exportActions.preview(projectExport(ids, network, rect, grid, candidate), signal, rect, scale, grid) };
   const mcp = useDesignMcpCanvas(visible, { ...designView, name: documentRef.path.split('/').at(-1)!, selection: selectedIds });
   const bridge = !libraryPreview && (renderChat || chatActivity) && client.tasks ? <DesignChatBridge client={client.tasks}
+    turnHistory={snapshot.turnHistory} navigateTurn={controlsDisabled || !snapshot.savedRevision ? undefined :
+      ({ threadId, turnId, direction }) => navigate(direction, revision, { threadId, turnId })}
     canvasRequest={chatActivity?.request} renderChat={renderChat && ((binding) => renderChat(binding, linkedProjectId))}
-    subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
+    showChatRef={chatPicks.showChatRef} subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
     disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running, start) => { setAgentNetworkAccess(false); setAgentRunning(running, start); }}
-    view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
+    view={{ ...designView, showFocus, onAgentChange, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
         translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
         deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
@@ -800,7 +802,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
         chat={renderChat && bridge} open={showLayers} onTogglePanel={() => { captureToolbarPosition(); setShowLayers((open) => !open); }}
         showThumbnails={settings.showLayerThumbnails} onContextMenu={openLayerMenu} onHoverLayer={(id) => canvas.current?.highlightLayer(id)}
         selectedIds={selectedIds} disabled={controlsDisabled} onSelect={(id, additive) => selectLayers((ids) =>
-          additive ? toggleSelection(ids.filter((item) => Object.hasOwn(document.nodes, item)), id) : [id])}
+          additive ? toggleSelection(ids.filter((item) => Object.hasOwn(document.nodes, item)), id) : [id], additive ? 'toggle' : 'user')}
         onToggle={(nodeId, flag) => {
           const source = document.nodes[nodeId];
           const next = flag === 'hidden' ? bindDesignVariable(source, 'hidden', undefined, !projected.nodes[nodeId].hidden)
@@ -815,11 +817,11 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
           pageNavigation.select(id);
         } }}
         revision={revision} layerDrag={layerDrag} onLayerDrop={finishLayerDrop} componentDrag={componentDrag} onComponentDrop={finishComponentDrop}
-        selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} sentAt={visible ? sentAt : undefined} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
+        selectedIds={selectedIds} activeAgents={agents} agentFocus={agentFocus} trial={trial} sentAt={visible ? sentAt : undefined} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
         automaticWebAccess={!trial && !libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}
         review={{ ref: documentRef, selection: boardSelection, canSend: Boolean(bridge), saving: !snapshot.savedRevision,
           canImplement: Boolean(bridge && (chatActivity || linkedProjectId)),
-          send: chatPicks.sendFeedback,
+          send: chatPicks.sendFeedback, renderRefinement: chatPicks.renderRefinement, refining: chatPicks.refining ?? chatActivity?.refining,
           adopt: (boardId, adopted) => commitEdits([{ kind: 'setBoardAdoption', boardId, adopted }]) }}
         webControlsFor={webControlsFor} editingId={editing?.nodeId ?? null}
         croppingId={croppingId} layoutAdjustmentId={layoutAdjustmentId} pathEditingId={pathEditingId} straightPathId={straightPathId}
@@ -887,10 +889,10 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     </DesignPanelLayout>
     {activeLayerMenu ? <DesignLayerMenu
       point={activeLayerMenu.point} hasSelection={selectedIds.length > 0} actions={commands(activeLayerMenu)} components={components}
+      onAddToChat={bridge && (renderChat || chatActivity?.connectSelection) ? () => chatPicks.addToChat(selectedIds) : undefined}
       onCopyPng={exportDisabled ? undefined : () => exportSelection({ kind: 'image', action: 'copy', scale: 1 })}
       onCopyHtml={exportDisabled ? undefined : () => exportSelection({ kind: 'code', action: 'copy', format: 'html' })}
-      settings={settings} shortcuts={shortcuts} onToggle={toggleSetting} translate={t}
-      onClose={() => setLayerMenu(null)} /> : null}
+      settings={settings} shortcuts={shortcuts} onToggle={toggleSetting} translate={t} onClose={() => setLayerMenu(null)} /> : null}
   </section>
   {prototypeStart && prototypeOutput ? <DesignPrototypePreview start={prototypeStart} boards={boards} {...prototypeOutput}
     loadImage={loadImage} captureWebImages={captureWebImages} onClose={closePrototype} translate={t} /> : null}

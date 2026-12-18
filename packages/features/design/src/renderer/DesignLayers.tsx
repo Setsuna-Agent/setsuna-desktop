@@ -81,6 +81,7 @@ export function DesignLayers({
   }, []);
   const [view, setView] = useState<'chat' | 'layers'>('chat');
   const [chatFullscreen, setChatFullscreen] = useState(false);
+  const [questionHost, setQuestionHost] = useState<HTMLDivElement | null>(null);
   const showChat = Boolean(chat) && view === 'chat';
   const fullscreen = showChat && chatFullscreen;
   const layersVisible = open && !showChat;
@@ -332,11 +333,13 @@ export function DesignLayers({
       {layersVisible && ScrollOverlay ? <ScrollOverlay scrollRef={list} /> : null}
       {/* Keep drafts and active tasks mounted when switching tabs or collapsing the sidebar. */}
       {chat && <div className="design-layers-chat" hidden={!showChat}>
-        <DesignChatPanelContext.Provider value={{ visible: open && showChat, showCanvas: fullscreen ? () => setChatFullscreen(false) : undefined,
+        <DesignChatPanelContext.Provider value={{ visible: open && showChat, questionHost, showCanvas: fullscreen ? () => setChatFullscreen(false) : undefined,
           showChat() { setView('chat'); if (!open) onTogglePanel(); } }}>
           <DesignChatFullscreenContext.Provider value={fullscreen}>{chat}</DesignChatFullscreenContext.Provider>
         </DesignChatPanelContext.Provider>
       </div>}
     </DesignSidePanel>
+    {/* Keep questions in the owning editor, outside the collapsed panel's inert subtree. */}
+    {chat && <div ref={setQuestionHost} className="design-chat-questions design-panel-scroll" aria-live="polite" aria-relevant="additions" />}
   </>;
 }
