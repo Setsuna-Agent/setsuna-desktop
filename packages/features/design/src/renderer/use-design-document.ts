@@ -7,6 +7,7 @@ import { useToast } from '@setsuna-desktop/renderer-ui';
 import { commitDesignEdits, type DesignEdit, type DesignSnapshot, type NavigateDesignHistoryInput } from '../contracts/index.js';
 import { applyDesignEdits } from '../contracts/apply-design-edits.js';
 import { designPageDocument, type DesignPage } from '../contracts/document/pages.js';
+import { sameDesignValue } from '../contracts/inspection/document-diff.js';
 import type { DesignDocumentSurfaceProps } from './DesignDocumentSurface.js';
 import { planDesignLayerUpdate, type DesignEditGeometry } from './design-canvas-edits.js';
 import type { DesignFieldUpdates } from './inspector/design-inspector-edit.js';
@@ -19,6 +20,12 @@ export type DesignEditorSnapshot = DesignSnapshot & Readonly<{
   page?: DesignPage;
   pages?: readonly DesignPage[];
 }>;
+
+// Undo can return to identical file content with a different turn at the top of the history.
+function sameSavedState(current: DesignSnapshot | undefined, next: DesignSnapshot) {
+  return current?.revision === next.revision && current.canUndo === next.canUndo && current.canRedo === next.canRedo
+    && sameDesignValue(current.turnHistory, next.turnHistory);
+}
 
 export function useDesignDocument({ client, documentRef, fileRevision, expectedDocumentId, readOnly = false, libraryPreview, watchAssetDirectories: boundWatch, watchDirectories, shouldRefresh, onDocumentMissing, translate }: DesignDocumentSurfaceProps) {
   const [snapshot, setSnapshot] = useState<DesignEditorSnapshot>();
@@ -105,7 +112,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
         if (!matchesReference(next)) return;
         setWorkspaceRoot(next.workspaceRoot);
         setLinkedProjectId(next.linkedProjectId);
-        if (saved.current?.revision === next.revision && saved.current.canUndo === next.canUndo && saved.current.canRedo === next.canRedo) return;
+        if (sameSavedState(saved.current, next)) return;
         saved.current = next;
         publishSaved(next);
       } catch (error) {
@@ -219,7 +226,7 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
       || (generation !== readGeneration.current && saved.current?.revision !== next.revision)) throw new Error('The editor changed. Inspect again.');
     if (!matchesReference(next)) throw new Error(translate('feature.design.replacedDraft'));
     const current = shown.current;
-    if (!current || saved.current?.revision !== next.revision) {
+    if (!current || !sameSavedState(saved.current, next)) {
       saved.current = next;
       flushSync(() => publishSaved(next));
     } else {
@@ -249,8 +256,9 @@ export function useDesignDocument({ client, documentRef, fileRevision, expectedD
     appendStroke,
     currentRevision: () => shown.current?.revision,
     commit: (edits: readonly DesignEdit[], expectedRevision: string) => submit(edits, expectedRevision, edits.some(changesLayerTree)),
-    navigate: (direction: NavigateDesignHistoryInput['direction'], expectedRevision: string) => canSubmit(expectedRevision)
-      ? enqueue((base) => client.navigate({ ref: documentRef, direction, expectedRevision: base.revision }), true) : Promise.resolve(false),
+    navigate: (direction: NavigateDesignHistoryInput['direction'], expectedRevision: string, turn?: NavigateDesignHistoryInput['turn']) =>
+      canSubmit(expectedRevision) && (!turn || shown.current?.savedRevision)
+        ? enqueue((base) => client.navigate({ ref: documentRef, direction, expectedRevision: base.revision, turn }), true) : Promise.resolve(false),
   };
 }
 

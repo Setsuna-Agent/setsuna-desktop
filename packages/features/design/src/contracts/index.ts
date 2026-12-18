@@ -43,6 +43,7 @@ export {
   designFileKey, parseDesignWorkspace, commitDesignEdits, createDesignDocument, deleteDesignDocument, designImageExtensions, designImageFileExtensions, importDesignImage, importDesignScript,
   importDesignShader, listDesignDocumentEntries, listDesignDocuments, moveDesignDocument, navigateDesignHistory, readDesignDocument, readDesignScriptParameters, readDesignShader, renderDesignScript, resolveDesignDocumentRoot,
   type CommitDesignEditsInput, type CreateDesignDocumentInput, type DesignImageExtension,
+  parseDesignTurnSummary, type DesignChatTurn, type DesignTurnSummary, type DesignTurnHistory,
   type DesignDocumentListEntry, type DesignDocumentRef, type DesignSnapshot, type DesignWorkspace, type ImportDesignImageInput, type ImportDesignScriptInput, type MoveDesignDocumentInput, type NavigateDesignHistoryInput,
   type ImportDesignShaderInput, type ReadDesignScriptParametersInput, type ReadDesignShaderInput, type RenderDesignScriptInput,
 } from './operations.js';

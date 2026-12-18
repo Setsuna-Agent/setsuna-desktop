@@ -34,7 +34,13 @@ export type CreateDesignDocumentInput = DesignWorkspace & Readonly<{
 }>;
 export type PrepareDesignLibraryPresetInput = Readonly<{ ref: DesignDocumentRef; presetId: DesignLibraryPresetId }>;
 export type MoveDesignDocumentInput = Readonly<{ ref: DesignDocumentRef; destination: DesignWorkspace; expectedRevision?: string }>;
-export type DesignSnapshot = Readonly<{ document: DesignDocument; revision: string; canUndo: boolean; canRedo: boolean; workspaceRoot?: string; linkedProjectId?: string | null }>;
+export type DesignChatTurn = Readonly<{ threadId: string; turnId: string }>;
+export type DesignTurnSummary = DesignChatTurn & Readonly<{ added: number; updated: number; removed: number; other: number }>;
+export type DesignTurnHistory = DesignTurnSummary & Readonly<{ direction: 'undo' | 'redo'; available: boolean }>;
+export type DesignSnapshot = Readonly<{
+  document: DesignDocument; revision: string; canUndo: boolean; canRedo: boolean;
+  turnHistory?: readonly DesignTurnHistory[]; workspaceRoot?: string; linkedProjectId?: string | null;
+}>;
 
 export const designImageExtensions = {
   'image/bmp': 'bmp', 'image/gif': 'gif', 'image/jpeg': 'jpg', 'image/png': 'png',
@@ -91,6 +97,34 @@ const entryCodec = defineRuntimeCodec<WorkspaceEntry>((input) => {
   return { path: designPath(value.path), name: requiredString(value.name), type: 'file' };
 });
 
+function chatTurn(input: unknown): DesignChatTurn {
+  const value = record(input);
+  return { threadId: requiredString(value.threadId), turnId: requiredString(value.turnId) };
+}
+
+export function parseDesignTurnSummary(input: unknown): DesignTurnSummary {
+  const value = record(input);
+  function count(n: unknown) {
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) throw new Error('Invalid design change count.');
+    return n;
+  }
+  return { ...chatTurn(value), added: count(value.added), updated: count(value.updated), removed: count(value.removed), other: count(value.other) };
+}
+
+function historyDirection(direction: unknown) {
+  if (direction !== 'undo' && direction !== 'redo') throw new Error('Invalid design history direction.');
+  return direction;
+}
+
+function turnHistory(input: unknown): DesignTurnHistory[] {
+  if (!Array.isArray(input)) throw new Error('Invalid design turn history.');
+  return input.map((entry) => {
+    const value = record(entry);
+    if (typeof value.available !== 'boolean') throw new Error('Invalid design turn availability.');
+    return { ...parseDesignTurnSummary(value), direction: historyDirection(value.direction), available: value.available };
+  });
+}
+
 const snapshotCodec = defineRuntimeCodec<DesignSnapshot>((input) => {
   const value = record(input);
   if (typeof value.canUndo !== 'boolean' || typeof value.canRedo !== 'boolean') throw new Error('Invalid design history state.');
@@ -99,6 +133,7 @@ const snapshotCodec = defineRuntimeCodec<DesignSnapshot>((input) => {
     revision: requiredString(value.revision),
     canUndo: value.canUndo,
     canRedo: value.canRedo,
+    ...(value.turnHistory === undefined ? {} : { turnHistory: turnHistory(value.turnHistory) }),
     ...(value.workspaceRoot === undefined ? {} : { workspaceRoot: requiredString(value.workspaceRoot) }),
     ...(value.linkedProjectId === undefined ? {} : { linkedProjectId: value.linkedProjectId === null ? null : requiredString(value.linkedProjectId) }),
   };
@@ -110,7 +145,7 @@ export type CommitDesignEditsInput = DesignMutation & Readonly<{
   pageId?: string;
   initializePencilLayout?: true;
 }>;
-export type NavigateDesignHistoryInput = DesignMutation & Readonly<{ direction: 'undo' | 'redo' }>;
+export type NavigateDesignHistoryInput = DesignMutation & Readonly<{ direction: 'undo' | 'redo'; turn?: DesignChatTurn }>;
 
 const editCodec = defineRuntimeCodec<CommitDesignEditsInput>((input) => {
   const value = record(input);
@@ -121,8 +156,8 @@ const editCodec = defineRuntimeCodec<CommitDesignEditsInput>((input) => {
 
 const historyCodec = defineRuntimeCodec<NavigateDesignHistoryInput>((input) => {
   const value = record(input);
-  if (value.direction !== 'undo' && value.direction !== 'redo') throw new Error('Invalid design history direction.');
-  return { ...mutation(value), direction: value.direction };
+  return { ...mutation(value), direction: historyDirection(value.direction),
+    ...(value.turn === undefined ? {} : { turn: chatTurn(value.turn) }) };
 });
 
 const documentErrors = { INVALID_DESIGN_DOCUMENT: { status: 422 }, DESIGN_NOT_FOUND: { status: 404 } } as const;

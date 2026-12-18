@@ -133,6 +133,26 @@ it.each(['design', 'main'] as const)('dispatches named designers in %s chat and 
     if (mainTurn) {
       expect(childTools.has('exec_command')).toBe(false);
       expect(childTools.has('chat_design')).toBe(false);
+    } else {
+      const saved = await read();
+      const ownerTurn = { threadId, turnId: turn.turnId };
+      expect(saved.turnHistory).toMatchObject([{ ...ownerTurn, updated: 2, direction: 'undo', available: true }]);
+      const navigate = (direction: 'undo' | 'redo', expectedRevision: string) =>
+        post(base + '/documents/history', { ref, turn: ownerTurn, direction, expectedRevision });
+      const undone = await navigate('undo', saved.revision);
+      expect(undone.document.nodes.nav.name).toBeUndefined();
+      expect(undone.document.nodes.chart.name).toBeUndefined();
+      expect(undone.turnHistory).toMatchObject([{ direction: 'redo', available: true }]);
+      const reapplied = await navigate('redo', undone.revision);
+      expect(reapplied.document).toEqual(saved.document);
+
+      // A current disk revision alone is insufficient when a newer, manual edit owns the undo step.
+      const manual = await post(base + '/documents/edits', { ref, expectedRevision: reapplied.revision, edits: [
+        { kind: 'update', nodeId: 'nav', node: { ...reapplied.document.nodes.nav, name: 'Manual' } },
+      ] });
+      expect(manual.turnHistory).toMatchObject([{ available: false }]);
+      await expect(navigate('undo', manual.revision)).rejects.toThrow();
+      expect((await read()).document.nodes.nav.name).toBe('Manual');
     }
   } finally {
     releaseWrites.resolve();

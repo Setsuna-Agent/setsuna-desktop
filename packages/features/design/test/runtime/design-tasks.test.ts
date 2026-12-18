@@ -89,6 +89,14 @@ it('ends an abandoned canvas and its pending inspection without cancelling the c
         return new Promise<DesignSnapshot>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
       },
     }, signal);
+    // A child interrupted before mount must not hold up cancellation or greet the editor later.
+    const worker = { threadId: 'child', turnId: 'child-turn', name: 'Navigation', colorIndex: 0 };
+    tasks.join('design-chat', worker, 'turn');
+    const controller = new AbortController();
+    const childRead = tasks.execute(worker.threadId, 'design_inspect', {}, controller.signal, worker.turnId);
+    controller.abort();
+    await expect(childRead).rejects.toMatchObject({ name: 'AbortError' });
+    await tasks.leave(worker.threadId, worker.turnId);
     const waiting = reply(await bind(receipt));
     await vi.advanceTimersToNextTimerAsync();
     const next = await waiting;

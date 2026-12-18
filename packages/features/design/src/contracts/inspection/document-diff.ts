@@ -89,6 +89,19 @@ function* changes(before: DesignDocument, after: DesignDocument): Generator<Chan
   if (!sameDesignValue(before.alternatives, after.alternatives)) yield { kind: 'updated', id: null, field: 'alternatives', before: before.alternatives, after: after.alternatives };
 }
 
+/** Count each authored layer once, even when a move also changes several fields. */
+export function designChangeCounts(before: DesignDocument, after: DesignDocument) {
+  const updated = new Set<string>();
+  let added = 0, removed = 0, other = 0;
+  for (const change of changes(before, after)) {
+    if (change.id === null) other++;
+    else if (change.kind === 'added') added++;
+    else if (change.kind === 'removed') removed++;
+    else updated.add(change.id);
+  }
+  return { added, updated: updated.size, removed, other };
+}
+
 function boundedValue(value: unknown) {
   if (value === undefined) return undefined;
   const encoded = JSON.stringify(value);

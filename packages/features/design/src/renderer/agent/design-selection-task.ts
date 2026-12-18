@@ -22,6 +22,7 @@ export type DesignTaskView = DesignCommandContext & {
   prepareFonts?: PrepareDesignFonts;
   setNetworkAccess?(allowed: boolean): void;
   showFocus?(focus: DesignAgentFocus | undefined, deleted?: boolean, agent?: DesignAgent, preview?: DesignTrialPreview): void;
+  onAgentChange?(agent: DesignAgent, active: boolean): void;
   preview(ids: readonly string[], signal: AbortSignal, networkAccess: boolean, rect?: Bounds, scale?: number, grid?: boolean, candidate?: DesignCommandContext): Promise<{ image: string; bounds: Bounds }>;
 };
 
@@ -360,9 +361,13 @@ export async function runDesignSelectionTask(input: DesignSelectionTask) {
       let result: DesignTaskResult;
       try {
         if (step.kind === 'ready') { input.onReady(); result = { content: '' }; }
-        else if (step.kind === 'agentDone') {
-          participants.delete(step.agent.turnId);
-          input.view().showFocus?.(undefined, false, step.agent);
+        else if (step.kind === 'agentJoined' || step.kind === 'agentDone') {
+          const view = input.view();
+          view.onAgentChange?.(step.agent, step.kind === 'agentJoined');
+          if (step.kind === 'agentDone') {
+            participants.delete(step.agent.turnId);
+            view.showFocus?.(undefined, false, step.agent);
+          }
           result = { content: '' };
         } else {
           const key = step.agent?.turnId ?? '';
