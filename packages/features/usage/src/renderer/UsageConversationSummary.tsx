@@ -1,30 +1,17 @@
-import type { RuntimeThread } from '@setsuna-desktop/contracts';
+import type { RuntimeThread, RuntimeThreadTurn, RuntimeUsage } from '@setsuna-desktop/contracts';
 import { CircleGauge } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { useUsageRendererContext, useUsageThreadState } from './context.js';
-import { chatThreadUsageForDisplay } from './thread-usage.js';
+import { chatThreadUsageForDisplay, chatTurnUsage } from './thread-usage.js';
 import { formatTokens } from './usage/usage-format.js';
 import './conversation-summary.css';
 
 export function UsageConversationSummary({ thread }: Readonly<{ thread: RuntimeThread }>) {
-  const { host: { Tooltip }, translate } = useUsageRendererContext();
+  const { translate } = useUsageRendererContext();
   const state = useUsageThreadState(thread.id);
-  const usage = useMemo(
-    () => chatThreadUsageForDisplay(state.usage, thread),
+  const summary = useMemo(
+    () => chatThreadUsageForDisplay(state.usage, thread)?.summary,
     [state.usage, thread],
-  );
-  const summary = usage?.summary;
-  const input = summary?.inputTokens ?? 0;
-  const cached = summary?.cachedInputTokens ?? 0;
-  const total = summary?.totalTokens ?? 0;
-  const calls = summary?.requestCount;
-  const totalTokensLabel = formatTokens(total);
-  const cacheHitRateLabel = formatCacheHitRate(cached, input);
-  const callCountLabel = calls === undefined ? '—' : translate(
-    calls === 1
-      ? 'feature.usage.conversation.callCount.one'
-      : 'feature.usage.conversation.callCount.many',
-    { count: calls },
   );
 
   return (
@@ -33,33 +20,58 @@ export function UsageConversationSummary({ thread }: Readonly<{ thread: RuntimeT
       <span className="chat-conversation-overview-panel__label">
         {translate('feature.usage.conversation.usage')}
       </span>
-      <Tooltip
-        title={(
-          <div className="chat-conversation-overview-usage-tooltip">
-            <UsageTooltipMetric
-              label={translate('feature.usage.conversation.tooltip.totalTokens')}
-              value={totalTokensLabel}
-            />
-            <UsageTooltipMetric
-              label={translate('feature.usage.conversation.tooltip.cacheHitRate')}
-              value={cacheHitRateLabel}
-            />
-            <UsageTooltipMetric
-              label={translate('feature.usage.cacheHit')}
-              value={formatTokens(cached)}
-            />
-            <UsageTooltipMetric
-              label={translate('feature.usage.conversation.tooltip.callCount')}
-              value={callCountLabel}
-            />
-          </div>
-        )}
-      >
-        <span className="chat-conversation-overview-panel__meta" title={state.error ?? undefined}>
-          {[totalTokensLabel, cacheHitRateLabel, callCountLabel].join(' · ')}
-        </span>
-      </Tooltip>
+      <UsageTooltip totals={summary ?? {}} calls={summary?.requestCount} error={state.error} />
     </div>
+  );
+}
+
+export function UsageTurnTooltip({ turn }: Readonly<{ turn: RuntimeThreadTurn }>) {
+  const { translate } = useUsageRendererContext();
+  const { calls, totals } = useMemo(() => chatTurnUsage(turn), [turn]);
+  if (!totals && !calls) return null;
+  return (
+    <UsageTooltip totals={totals} calls={calls}>
+      <button type="button" aria-label={translate('feature.usage.turn.label')}>
+        <CircleGauge size={14} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    </UsageTooltip>
+  );
+}
+
+function UsageTooltip({ totals, calls, error, children }: Readonly<{
+  totals?: RuntimeUsage;
+  calls?: number;
+  error?: string | null;
+  children?: ReactElement;
+}>) {
+  const { host: { Tooltip }, translate: t } = useUsageRendererContext();
+  const cached = totals?.cachedInputTokens ?? 0;
+  const totalTokens = formatTokens(totals?.totalTokens ?? 0);
+  const cacheHitRate = formatCacheHitRate(cached, totals?.inputTokens ?? 0);
+  const callCount = calls === undefined ? '—' : t(
+    calls === 1 ? 'feature.usage.conversation.callCount.one' : 'feature.usage.conversation.callCount.many',
+    { count: calls },
+  );
+
+  return (
+    <Tooltip title={(
+      <div className="chat-conversation-overview-usage-tooltip">
+        {totals && (
+          <>
+            <UsageTooltipMetric label={t('feature.usage.conversation.tooltip.totalTokens')} value={totalTokens} />
+            <UsageTooltipMetric label={t('feature.usage.conversation.tooltip.cacheHitRate')} value={cacheHitRate} />
+            <UsageTooltipMetric label={t('feature.usage.cacheHit')} value={formatTokens(cached)} />
+          </>
+        )}
+        <UsageTooltipMetric label={t('feature.usage.conversation.tooltip.callCount')} value={callCount} />
+      </div>
+    )}>
+      {children ?? (
+        <span className="chat-conversation-overview-panel__meta" title={error ?? undefined}>
+          {[totalTokens, cacheHitRate, callCount].join(' · ')}
+        </span>
+      )}
+    </Tooltip>
   );
 }
 

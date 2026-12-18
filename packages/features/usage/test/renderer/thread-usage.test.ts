@@ -2,9 +2,19 @@ import type { RuntimeThread, RuntimeUsageRecord } from '@setsuna-desktop/contrac
 import type { RuntimeUsageResponse } from '../../src/contracts/index.js';
 import { usageTurnModelKey } from '../../src/contracts/record-metadata.js';
 import { describe, expect, it } from 'vitest';
-import { chatThreadUsageForDisplay } from '../../src/renderer/thread-usage.js';
+import { chatThreadUsageForDisplay, chatTurnUsage } from '../../src/renderer/thread-usage.js';
 
 describe('chat thread usage projection', () => {
+  it('keeps retry attempts separate from reported tokens and counts cached input only once', () => {
+    const thread = runtimeThread('completed', [
+      tokenCount('2026-07-16T00:00:01.000Z', 100, 20, 70),
+      { createdAt: '2026-07-16T00:00:03.000Z', usage: { inputTokens: 90, outputTokens: 10, cachedInputTokens: 80 } },
+    ], 3);
+    expect(chatTurnUsage(thread.turns![0])).toEqual({
+      calls: 3, totals: { inputTokens: 190, cachedInputTokens: 150, outputTokens: 30, totalTokens: 220 },
+    });
+  });
+
   it('reconciles long turns and older cancelled turns against complete totals while details are paginated', () => {
     const records = Array.from({ length: 101 }, (_, index) => ({
       ...usageRecord(`usage_${index}`, 10, 1), source: 'conversation' as const,

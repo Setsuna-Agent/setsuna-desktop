@@ -1,5 +1,6 @@
 import type {
   RuntimeThread,
+  RuntimeThreadTurn,
   RuntimeUsage,
   RuntimeUsageRecord,
 } from '@setsuna-desktop/contracts';
@@ -37,7 +38,7 @@ export function chatThreadUsageForDisplay(
     ? new Map(storedUsage.summary.byTurnModel.map((bucket) => [bucket.key, bucket]))
     : aggregateStoredUsage(storedRecords);
   const latestTurnId = thread.turns.at(-1)?.id;
-  const requestCount = latestTurnModelRequestCount(thread);
+  const requestCount = modelRequestCount(thread.turns.at(-1));
   const liveByKey = new Map<string, LiveUsageBucket>();
 
   for (const turn of thread.turns) {
@@ -104,8 +105,23 @@ export function chatThreadUsageForDisplay(
   };
 }
 
-function latestTurnModelRequestCount(thread: RuntimeThread): number {
-  const turn = thread.turns?.at(-1);
+/** A reply owns its own samplings, including a compaction in the same turn. Cache reads are part of input. */
+export function chatTurnUsage(turn: RuntimeThreadTurn) {
+  const calls = modelRequestCount(turn);
+  if (!turn.tokenCounts?.length) return { calls };
+  const totals = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  for (const { usage } of turn.tokenCounts) {
+    const input = tokenCount(usage.inputTokens);
+    const output = tokenCount(usage.outputTokens);
+    totals.inputTokens += input;
+    totals.cachedInputTokens += tokenCount(usage.cachedInputTokens);
+    totals.outputTokens += output;
+    totals.totalTokens += Number.isFinite(usage.totalTokens) ? tokenCount(usage.totalTokens) : input + output;
+  }
+  return { calls, totals };
+}
+
+function modelRequestCount(turn?: RuntimeThreadTurn): number {
   if (!turn) return 0;
   // 旧事件日志早于步骤快照功能；即使无法恢复失败的旧版请求，其中的用量事件仍是
   // 当前最佳回退数据。
