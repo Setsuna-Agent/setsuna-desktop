@@ -52,13 +52,7 @@ export async function readDesignResources(view: DesignCommandContext, editor: De
     case 'icons': values = Object.keys(await loadDesignLucideCatalog()); break;
     default: throw new Error('Unknown resource collection.');
   }
-  let filtered = values;
-  if (query && args.kind === 'icons') {
-    const names = values.filter((item): item is string => typeof item === 'string');
-    filtered = args.exact === true ? names.filter((name) => name === query)
-      : [...names.filter((name) => name === query), ...names.filter((name) => name !== query && name.includes(query))];
-  }
-  return designResourcePage(filtered, args);
+  return designResourcePage(values, args);
 }
 
 export async function importDesignResource(editor: DesignEditorTools, args: Args, signal: AbortSignal) {

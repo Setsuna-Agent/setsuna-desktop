@@ -29,8 +29,32 @@ export function stagesDesignTrial(args: Record<string, unknown>) {
 
 export type DesignTaskStart = { sessionId: string; canvasRequestId?: string; clientId?: string; ref: DesignDocumentRef; documentId: string; pageId?: string; selection: string[]; threadId: string };
 export type DesignAgent = Readonly<{ threadId: string; turnId: string; name: string; colorIndex: number }>;
-type DesignTaskPlan = { revision: string; edits: DesignEdit[]; operationSizes?: number[]; ids?: string[] };
-export type DesignTrialReplay = Required<DesignTaskPlan> & { ids: string[] };
+export type DesignLayerRefs = Record<string, string>;
+
+export function parseDesignRef(name: unknown) {
+  if (typeof name !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,63}$/u.test(name)
+    || Object.hasOwn(Object.prototype, name) || name === 'prototype') throw new Error('Invalid layer ref. Use a short name without a leading $.');
+  return name;
+}
+
+export function designLayerRefs(entries: Iterable<readonly [string, unknown]>, nodes?: DesignDocument['nodes']) {
+  const refs: DesignLayerRefs = Object.create(null);
+  let size = 0;
+  for (const [name, id] of entries) {
+    if (++size > 1024) throw new Error('Declare refs only for layers you need to reference (max 1024).');
+    const key = parseDesignRef(name);
+    if (Object.hasOwn(refs, key)) throw new Error('Duplicate layer ref: ' + key);
+    refs[key] = parseDesignId(id);
+  }
+  // A later operation may have removed a whole subtree, including descendants with refs.
+  if (nodes) for (const [key, id] of Object.entries(refs)) {
+    if (!Object.hasOwn(nodes, id)) delete refs[key];
+  }
+  return Object.keys(refs).length ? refs : undefined;
+}
+
+type DesignTaskPlan = { refs?: DesignLayerRefs; revision: string; edits: DesignEdit[]; operationSizes?: number[]; ids?: string[] };
+export type DesignTrialReplay = DesignTaskPlan & { operationSizes: number[]; ids: string[] };
 export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: DesignTaskPlan };
 export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; activeTrialId?: string; restore?: DesignTrialReplay; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
   | { kind: 'trialReady'; id: string; trialId: string; agent?: DesignAgent }
@@ -86,19 +110,20 @@ function readAgent(input: unknown): DesignAgent {
   return { threadId: string(threadId, 256), turnId: string(turnId, 256), name: string(name, 256), colorIndex };
 }
 function readTaskPlan(plan: unknown): DesignTaskPlan {
-  const { revision, edits, operationSizes, ids } = designTaskRecord(plan);
+  const { revision, edits, operationSizes, ids, refs } = designTaskRecord(plan);
   if (!Array.isArray(edits) || edits.length > maxDesignTaskEdits) throw new Error('Invalid design command batch.');
   if (operationSizes !== undefined && (!Array.isArray(operationSizes) || operationSizes.length > 64
     || operationSizes.some(n => !Number.isSafeInteger(n) || n < 0))) throw new Error('Invalid design operation sizes.');
-  return { revision: string(revision, 256), edits: edits.map(parseDesignEdit), operationSizes, ids: ids === undefined ? undefined : readDesignSelection(ids) };
+  return { revision: string(revision, 256), edits: edits.map(parseDesignEdit), operationSizes, ids: ids === undefined ? undefined : readDesignSelection(ids),
+    refs: refs === undefined ? undefined : designLayerRefs(Object.entries(designTaskRecord(refs))) };
 }
 
 export function readTrialReplay(input: unknown): DesignTrialReplay {
-  const { revision, edits, operationSizes, ids } = readTaskPlan(input);
+  const { revision, edits, operationSizes, ids, refs } = readTaskPlan(input);
   if (!operationSizes?.length || operationSizes.reduce((sum, size) => sum + size, 0) !== edits.length) {
     throw new Error('Invalid design checkpoint.');
   }
-  return { revision, edits, operationSizes, ids: ids ?? [] };
+  return { revision, edits, operationSizes, refs, ids: ids ?? [] };
 }
 
 const step = defineRuntimeCodec<DesignTaskStep>((input) => {
@@ -133,12 +158,58 @@ export function designSourcePage(source: string, start: number, limit: number, b
   return { content: source.slice(start, end), nextOffset: end < source.length ? end : undefined };
 }
 
+function resourceDefinition(kind: unknown, item: unknown) {
+  if (kind === 'icons') return { kind: 'icon', icon: item };
+  if (kind === 'components') return { kind: 'frame', instanceOf: designTaskRecord(item).id };
+  if (kind === 'fonts') {
+    if (typeof item === 'string') return { fontFamily: item };
+    const { family, style } = designTaskRecord(item);
+    return { fontFamily: family, fontStyle: style };
+  }
+  if (kind === 'images') return { kind: 'image', assetPath: item };
+  throw new Error('Definitions are available for icons, components, fonts and images.');
+}
+
+function resourceKeys(item: unknown) {
+  if (typeof item === 'string') return [item.toLowerCase()];
+  const { id, name, family } = designTaskRecord(item);
+  return [id, name, family].flatMap(value => typeof value === 'string' ? [value.toLowerCase()] : []);
+}
+
 export function designResourcePage(values: readonly unknown[], args: Record<string, unknown>) {
-  const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
-  const filtered = query ? values.filter((item) => JSON.stringify(item).toLowerCase().includes(query)) : values;
-  const offset = args.offset ?? 0;
+  const { queries, kind, offset = 0 } = args;
   if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid resource offset.');
-  return { items: filtered.slice(offset, offset + 64), total: filtered.length };
+  const batchable = kind === 'icons' || kind === 'fonts' || kind === 'components';
+  if (queries !== undefined && (args.query !== undefined || !batchable || !Array.isArray(queries)
+    || !queries.length || queries.length > 64 || queries.some(value => typeof value !== 'string' || !value.trim() || value.length > 256))) {
+    throw new Error('Use 1–64 queries without query for icons, fonts or components.');
+  }
+  if (args.includeDefinitions === true && !batchable && kind !== 'images') throw new Error('No insertion definitions for this collection.');
+  const limit = Array.isArray(queries) ? Math.floor(64 / queries.length) : 64;
+  const page = (filtered: readonly unknown[]) => {
+    const items = filtered.slice(offset, offset + limit);
+    return { items, total: filtered.length,
+      ...(args.includeDefinitions === true ? { definitions: items.map(item => resourceDefinition(kind, item)) } : {}),
+      ...(queries && offset + limit < filtered.length ? { nextOffset: offset + limit } : {}) };
+  };
+  const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+  if (!queries && !query) return page(values);
+  if (!batchable) return page(values.filter(item => JSON.stringify(item).toLowerCase().includes(query)));
+
+  // Index one catalog per request. Exact queries never serialize the resource payloads.
+  const catalog = values.map(item => ({ item, keys: resourceKeys(item),
+    search: args.exact === true ? '' : (typeof item === 'string' ? item : JSON.stringify(item)).toLowerCase() }));
+  function search(term: string) {
+    const exact = [], partial = [];
+    for (const entry of catalog) {
+      if (entry.keys.includes(term)) exact.push(entry.item);
+      else if (entry.search.includes(term)) partial.push(entry.item);
+    }
+    return page([...exact, ...partial]);
+  }
+  return Array.isArray(queries)
+    ? { results: queries.map(query => ({ query, ...search(query.trim().toLowerCase()) })) }
+    : search(query);
 }
 
 export function readDesignSelection(value: unknown): string[] {

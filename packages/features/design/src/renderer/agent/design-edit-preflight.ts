@@ -69,6 +69,13 @@ function changedEditTargets(before: DesignCommandContext, after: DesignCommandCo
   return targets;
 }
 
+function sameLayout(before: DesignCommandContext, after: DesignCommandContext, id: string) {
+  const prior = before.scene[id], box = after.scene[id];
+  return prior && prior.parentId === box.parentId && prior.width === box.width && prior.height === box.height
+    && sameBounds(prior.paintBounds, box.paintBounds) && sameBounds(prior.visibleBounds, box.visibleBounds)
+    && sameLayerProperties(before.projected.nodes[id], after.projected.nodes[id]);
+}
+
 // A local edit can change many projections. Keep the global impact separate from the branch diagnostics.
 function layoutImpact(before: DesignCommandContext, after: DesignCommandContext, direct: Set<string>) {
   const boards = new Set<string>();
@@ -99,13 +106,11 @@ function layoutImpact(before: DesignCommandContext, after: DesignCommandContext,
     const prior = before.scene[id];
     const node = after.projected.nodes[id];
     const old = before.projected.nodes[id];
-    const sameNode = sameLayerProperties(old, node);
-    if (prior && sameNode && prior.parentId === box.parentId && prior.width === box.width && prior.height === box.height
-      && sameBounds(prior.paintBounds, box.paintBounds) && sameBounds(prior.visibleBounds, box.visibleBounds) && !direct.has(id)) continue;
+    if (!direct.has(id) && sameLayout(before, after, id)) continue;
     changed.add(id);
     includeAncestors(after, id);
     if (prior && prior.parentId !== box.parentId) includeAncestors(before, id);
-    if (node.kind === 'text' && (!sameNode || prior?.width !== box.width)) {
+    if (node.kind === 'text' && (prior?.width !== box.width || !sameLayerProperties(old, node))) {
       const previous = old?.kind === 'text' ? wrapCount(old, prior.width) : 0;
       if (previous !== wrapCount(node, box.width)) wrapChangedCount++;
     }
@@ -160,12 +165,36 @@ export function designCandidate(view: DesignCommandContext, document: DesignComm
   return { ...view, document, projected, scene, scriptResults };
 }
 
+type LayoutPlan = { edits: readonly DesignEdit[]; ids: readonly string[] };
+
 export async function inspectPlannedLayout(view: DesignCommandContext, roots: ReadonlySet<string> | undefined, revision: string,
-  plan: { edits: readonly DesignEdit[]; ids: readonly string[] }, candidate: DesignCommandContext, full: boolean, validation: unknown = 'layout', signal?: AbortSignal) {
+  plan: LayoutPlan, candidate: DesignCommandContext, options: {
+    scope: unknown; validation: unknown; signal: AbortSignal; compact: boolean;
+    step?: { before: DesignCommandContext; plan: LayoutPlan };
+  }) {
+  const { scope: requested, validation = 'layout', signal, compact, step } = options;
   const { scene, projected } = candidate;
   const targets = new Set(plan.ids.filter((id) => Object.hasOwn(scene, id)));
   const direct = changedEditTargets(view, candidate, plan.edits);
   const { impact, changed, boards } = layoutImpact(view, candidate, direct);
+  async function inspect(ids: readonly string[]) {
+    const preset = validation === 'full' || validation === 'stress' ? 'full' : undefined;
+    const audit = await auditDesignBoard({ ...candidate, signal, preset }, ids, revision, validation === 'layout' ? designQuickChecks : undefined);
+    const { checked, issues, summary, issueCount, checkedRules, skippedRules } = designAuditPage(audit, 0, compact ? 8_000 : 85_000, compact ? 5 : Infinity);
+    return { checked, issues, summary, issueCount, checkedRules, skippedRules };
+  }
+  // Only narrow quick checks on a continuation. Compare the solved scenes so reflow and
+  // instance projections are checked even outside the command targets. Impact stays cumulative.
+  const incremental = compact && !requested && validation === 'layout' && step && step.plan.edits.every(edit => 'nodeId' in edit);
+  if (incremental) {
+    const affected = new Set<string>();
+    const edits = changedEditTargets(step.before, candidate, step.plan.edits);
+    for (const id of Object.keys(scene)) if (edits.has(id) || !sameLayout(step.before, candidate, id)) affected.add(id);
+    const layerCount = affected.size;
+    for (const id of step.plan.ids) if (Object.hasOwn(scene, id)) affected.add(id);
+    const scope = selectedBranches([...affected], scene);
+    return { scope: 'step', auditScope: 'step', impact, layerCount, ...await inspect(scope) };
+  }
   const branches = new Set([...direct, ...targets]);
   for (const edit of plan.edits) {
     if (edit.kind !== 'remove' && edit.kind !== 'reparent') continue;
@@ -174,7 +203,7 @@ export async function inspectPlannedLayout(view: DesignCommandContext, roots: Re
   }
   // Shared style edits can affect the whole document without naming a layer. An empty match affects none.
   const sharedEdit = plan.edits.some((edit) => !('nodeId' in edit));
-  const documentScope = full || (sharedEdit && !roots);
+  const documentScope = requested === 'document' || (sharedEdit && !roots);
   if (sharedEdit && roots) for (const id of roots) branches.add(id);
   const scope = documentScope ? projected.rootIds : trialBranches(candidate, roots, branches);
   // A stress test must see siblings of the edited text and all affected instances, even
@@ -183,9 +212,7 @@ export async function inspectPlannedLayout(view: DesignCommandContext, roots: Re
   const auditAll = validation === 'audit' || validation === 'full';
   const auditRoots = stress ? selectedBranches([...new Set([...scope, ...boards])].filter((id) => !!scene[id]), scene)
     : auditAll ? projected.rootIds : scope;
-  const preset = validation === 'full' || validation === 'stress' ? 'full' : undefined;
-  const audit = await auditDesignBoard({ ...candidate, signal, preset }, auditRoots, revision, validation === 'layout' ? designQuickChecks : undefined);
-  const { checked, issues, summary, issueCount, checkedRules, skippedRules } = designAuditPage(audit, 0, 85_000);
+  const report = await inspect(auditRoots);
   const layers: TrialLayer[] = [];
   let layerCount = 0;
   let length = 0;
@@ -194,7 +221,7 @@ export async function inspectPlannedLayout(view: DesignCommandContext, roots: Re
     const before = view.scene[id];
     if (!changed.has(id)) return;
     layerCount++;
-    if (layers.length >= 256 || length >= 65_000) return;
+    if (compact || layers.length >= 256 || length >= 65_000) return;
     const layer = { ...designLayerEntry(candidate, id), ...reportSize(box), temporary: !before || undefined,
       visibleBounds: boundsAreClipped(box.paintBounds, box.visibleBounds) ? box.visibleBounds && reportBounds(box.visibleBounds) : undefined };
     length += JSON.stringify(layer).length + 1;
@@ -210,5 +237,5 @@ export async function inspectPlannedLayout(view: DesignCommandContext, roots: Re
     if (node.kind === 'frame') for (let i = node.childIds.length - 1; i >= 0; i--) stack.push(node.childIds[i]);
   }
   return { scope: documentScope ? 'document' : 'branch', auditScope: stress ? 'affectedBoards' : auditAll || documentScope ? 'document' : 'branch',
-    checkedRules, skippedRules, impact, checked, issueCount, issues, summary, layerCount, layers };
+    ...report, impact, layerCount, layers: compact ? undefined : layers };
 }

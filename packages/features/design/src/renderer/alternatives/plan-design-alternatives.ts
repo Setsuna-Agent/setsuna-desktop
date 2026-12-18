@@ -29,8 +29,8 @@ function copyAlternatives(view: DesignCommandContext, base: string, fields: Reco
   return { ids, edits };
 }
 
-export function planDesignAlternatives(view: DesignCommandContext, ids: readonly string[], fields: Record<string, unknown>,
-  translate: RendererTranslate): DesignCommandPlan {
+export async function planDesignAlternatives(view: DesignCommandContext, ids: readonly string[], fields: Record<string, unknown>,
+  translate: RendererTranslate, signal: AbortSignal): Promise<DesignCommandPlan> {
   if (ids.some((id) => !view.scene[id].visible || view.scene[id].locked
     || view.scene[id].parentId !== null || !isDesignPrototypeBoard(view.document.nodes[id]))) {
     throw new Error('Choose visible, editable top-level boards.');
@@ -40,7 +40,7 @@ export function planDesignAlternatives(view: DesignCommandContext, ids: readonly
     return { ids, edits: [parseDesignEdit({ kind: 'addAlternatives', boardIds: ids })] };
   }
   if (!ids.length && !Array.isArray(fields.layers)) throw new Error('Supply fields.layers with named artboards.');
-  const plan = ids.length ? copyAlternatives(view, ids[0], fields) : planDesignLayerInsertion(fields, null, translate);
+  const plan = ids.length ? copyAlternatives(view, ids[0], fields) : await planDesignLayerInsertion(fields, null, translate, signal);
   const group = parseDesignEdit({ kind: 'addAlternatives', boardIds: [...ids, ...plan.ids], extend: ids.length === 1 });
   // Solve the new trees first. A frame sized to its content can differ from its authored width.
   const draft = applyDesignEdits(view.document, [...plan.edits, group]);
@@ -61,5 +61,5 @@ export function planDesignAlternatives(view: DesignCommandContext, ids: readonly
     left += paintBounds.width + gap;
     return { ...edit, node: { ...node, x, y } };
   });
-  return { ids: plan.ids, edits: [...edits, group] };
+  return { ...plan, edits: [...edits, group] };
 }

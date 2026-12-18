@@ -1,6 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { Util } from 'konva/lib/Util.js';
 import { loadYoga } from 'yoga-layout/load';
 import { expect, it, vi } from 'vitest';
 import { createRuntimeServerTestHarness } from '../../../../desktop-runtime/test/support/runtime-server/harness.js';
@@ -17,6 +18,8 @@ import { resolveDesignScene } from '../../src/renderer/design-layout.js';
 
 it('waits for the main chat canvas, edits and inspects real layers, and rejects commands after the draft changes project', async () => {
   const harness = await createRuntimeServerTestHarness();
+  const metrics = { save() {}, restore() {}, measureText: () => ({ width: 40 }) };
+  const canvas = vi.spyOn(Util, 'createCanvasElement').mockReturnValue({ getContext: () => metrics } as unknown as HTMLCanvasElement);
   const live = new AbortController();
   const inspected = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
@@ -26,8 +29,11 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
   let savedRevision = '';
   let resourcePaths: string[] = [];
   let images: string[] = [];
+  let unused: string[][] = [];
   let privateImage = '';
+  let originalImage = '';
   let ownImage = '';
+  let alternateImage = '';
   let reference = '';
   let board = '';
   const provider = createServer(async (request, response) => {
@@ -39,7 +45,8 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
       switch (catalogs.length) {
         case 1: call = { name: 'chat_design', args: { action: 'open', reference } }; break;
         case 2: call = { name: 'design_edit', args: { revision: result().revision, action: 'insert', ids: [],
-          fields: { kind: 'frame', name: 'Screen', width: 400, height: 600, children: [{ kind: 'text', name: 'Title', text: 'Hello' }] } } }; break;
+          fields: { kind: 'frame', name: 'Screen', width: 400, height: 600, fills: [{ color: '#FFFFFF', image: { assetPath: originalImage } }],
+            children: [{ kind: 'text', name: 'Title', text: 'Hello' }] } } }; break;
         case 3: {
           const raw = body.messages.findLast((message: { role: string }) => message.role === 'tool').content;
           if (!raw.startsWith('{') || !JSON.parse(raw).ids?.length) {
@@ -68,12 +75,34 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
           images = result().items;
           call = { name: 'design_edit', args: { action: 'insert', ids: [board], revision: savedRevision, fields: { kind: 'image', assetPath: privateImage } } }; break;
         case 9:
-          call = { name: 'design_edit', args: { action: 'insert', ids: [board], revision: savedRevision, fields: { kind: 'image', assetPath: ownImage } } }; break;
-        case 10:
+          call = { name: 'run_code', args: { code: `
+            const list = async () => (await tools.design_resources({ kind:'images', unusedOnly:true })).data.items;
+            const target = ${JSON.stringify({ action: 'update', ids: [board], revision: savedRevision })};
+            const unused = [await list()];
+            let trialId;
+            for (const assetPath of ${JSON.stringify([ownImage, alternateImage, originalImage])}) {
+              const fields = { fills: [{ color: '#FFFFFF', image: { assetPath } }] };
+              trialId = (await tools.design_edit({ ...target, fields, dryRun:true, trialId })).data.trialId;
+              unused.push(await list());
+            }
+            await tools.design_edit({action:'discardTrial', revision:target.revision, trialId});
+            unused.push(await list());
+            const saved = (await tools.design_edit({ ...target, action:'insert', fields: { kind:'image', assetPath:${JSON.stringify(ownImage)} } })).data;
+            unused.push(await list());
+            text({revision:saved.revision, unused});
+          ` } }; break;
+        case 10: {
+          const raw = body.messages.findLast((message: { role: string }) => message.role === 'tool').content;
+          if (!raw.startsWith('{') || !result().revision) {
+            inspected.reject(new Error('Image trial failed: ' + raw));
+            break;
+          }
           savedRevision = result().revision;
+          unused = result().unused;
           inspected.resolve();
           await resume.promise;
           call = { name: 'design_edit', args: { revision: savedRevision, action: 'delete', ids: [board] } }; break;
+        }
         case 11: call = { name: 'chat_design', args: { action: 'finish' } }; break;
       }
     }
@@ -101,7 +130,10 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
       await post(base + '/storage/project', { ref, documentId: library.document.documentId, projectId });
       if (name === 'Main.design.json') {
         reference = designMentionText({ ref, documentId: library.document.documentId });
-        ownImage = await post(base + '/images', { ref, name: 'own.png', base64: ONE_PIXEL_PNG_BASE64 });
+        const upload = (name: string) => post(base + '/images', { ref, name, base64: ONE_PIXEL_PNG_BASE64 });
+        originalImage = await upload('original.png');
+        ownImage = await upload('own.png');
+        alternateImage = await upload('alternate.png');
       }
       if (projectId === other.id) privateImage = await post(base + '/images', { ref, name: 'private.png', base64: ONE_PIXEL_PNG_BASE64 });
     }
@@ -146,7 +178,9 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
     expect(await readFile(path.join(projectRoot, 'index.html'), 'utf8')).toBe('<h1>Title</h1>');
     expect(toolRuns.find((run) => run.id === 'canvas_3')).toMatchObject({ status: 'success', resultPreview: expect.stringContaining('<h1>Title</h1>') });
     expect(toolRuns.find((run) => run.id === 'canvas_5')?.status).toBe('error');
-    expect(images).toEqual([ownImage]);
+    const both = [ownImage, alternateImage].sort();
+    expect(images).toEqual([...both, originalImage].sort());
+    expect(unused).toEqual([both, [alternateImage], [ownImage], both, both, [alternateImage]]);
     expect(toolRuns.find((run) => run.id === 'canvas_8')).toMatchObject({ status: 'error', resultPreview: expect.stringContaining('Import this asset') });
     expect(toolRuns.find((run) => run.id === 'canvas_10')?.status).toBe('error');
     expect(Object.values((await read()).document.libraries ?? {})).toEqual(['Shared.design.json']);
@@ -154,6 +188,7 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
     expect(await read()).toMatchObject({ revision: savedRevision, document: { rootIds: [board] }, canUndo: true });
     await exchange;
   } finally {
+    canvas.mockRestore();
     resume.resolve();
     live.abort();
     await exchange?.catch(() => undefined);

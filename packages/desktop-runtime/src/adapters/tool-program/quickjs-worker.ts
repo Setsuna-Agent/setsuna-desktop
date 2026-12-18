@@ -2,6 +2,7 @@ import { parentPort } from 'node:worker_threads';
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant, type QuickJSDeferredPromise } from 'quickjs-emscripten-core';
 import { TOOL_PROGRAM_MAX_CALLS, TOOL_PROGRAM_OUTPUT_BYTES, TOOL_PROGRAM_TIMEOUT_MS } from '../../ports/tool-program-runtime.js';
+import { designBuilders } from './program-design.js';
 import { installProgramCanvas } from './program-canvas.js';
 import { ToolProgramState } from './program-state.js';
 
@@ -120,6 +121,7 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       const ALL_TOOLS = Object.freeze(${JSON.stringify(catalog)}.map(tool => Object.freeze(tool)));
     `;
     vm.unwrapResult(vm.evalCode(bootstrap)).dispose();
+    if (!returnValue && toolNames.includes('design_edit')) vm.unwrapResult(vm.evalCode(designBuilders)).dispose();
     if (!returnValue && toolNames.includes('design_asset') && maxImageBytes > 0) {
       installProgramCanvas(vm, maxImageBytes, (name, png) => submit('design_asset', JSON.stringify({ action: 'image', name }), png));
     }

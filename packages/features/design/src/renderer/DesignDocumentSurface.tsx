@@ -29,7 +29,7 @@ export type DesignDocumentSurfaceProps = Readonly<{
   visible?: boolean;
   fileRevision?: string;
   expectedDocumentId?: string;
-  chatActivity?: { request?: { threadId: string; id: string }; networkAccess: boolean;
+  chatActivity?: { request?: { threadId: string; id: string; sentAt?: number }; networkAccess: boolean;
     connectSelection?(canvas: DesignCanvasSelection): () => void };
   shouldRefresh?(): boolean;
   watchDirectories?: WatchDesignRootDirectories;

@@ -143,6 +143,7 @@ export type DesignFrame = Box & Fill & Readonly<{
   cornerRadii?: DesignQuad;
   clip?: boolean;
   group?: boolean;
+  role?: 'illustration' | 'icon';
   layout?: DesignLayout;
   childIds: readonly string[];
   component?: boolean;
@@ -429,6 +430,7 @@ export function parseDesignNode(input: unknown, legacyPaint = false, legacyArrow
       const instanceOf = optional(value.instanceOf, parseDesignResourceId);
       if (!instanceOf && value.contentOverrides !== undefined) throw new Error('Content overrides require a component instance.');
       return { ...box, ...paint, kind: 'frame', childIds: idList(value.childIds), svgSource: optional(value.svgSource, parseSvgOrigin),
+        role: option(value.role, ['illustration', 'icon'] as const, 'role'),
         component: optional(value.component, flag),
         componentSet: optional(value.componentSet, nodeId), variantName: optional(value.variantName, shortName), maskId: optional(value.maskId, nodeId),
         instanceOf, contentOverrides: optional(value.contentOverrides, parseContentOverrides),
@@ -569,7 +571,9 @@ export function parseDesignLayout(input: unknown): DesignLayout {
     align: requiredOption(align, ['start', 'center', 'end'], 'layout.align'),
     justify: option(justify, ['start', 'center', 'end', 'space-between', 'space-around'], 'layout.justify'),
     variableIds: parseDesignVariableIds(variableIds, designLayoutVariableFields),
-    paddingX: optional(paddingX, spacing), paddingY: optional(paddingY, spacing), paddingSides: optional(paddingSides, quad), wrap: optional(wrap, flag) };
+    paddingX: optional(paddingX, spacing), paddingY: optional(paddingY, spacing),
+    paddingSides: optional(paddingSides, value => quad(value, 'Use paddingSides: [10, 14, 10, 20] in top, right, bottom, left order.')),
+    wrap: optional(wrap, flag) };
 }
 
 function parseStrokes({ strokes, stroke }: Record<string, unknown>): readonly DesignStroke[] | undefined {
@@ -597,8 +601,8 @@ function parseShadow(input: unknown): DesignShadow {
     variableIds: parseDesignVariableIds(variableIds, ['x', 'y', 'blur', 'opacity']) };
 }
 
-function quad(value: unknown): DesignQuad {
-  if (!Array.isArray(value) || value.length !== 4) throw new Error('Expected four design measurements.');
+function quad(value: unknown, message = 'Expected four design measurements.'): DesignQuad {
+  if (!Array.isArray(value) || value.length !== 4) throw new Error(message);
   const [first, second, third, fourth] = value;
   return [spacing(first), spacing(second), spacing(third), spacing(fourth)];
 }

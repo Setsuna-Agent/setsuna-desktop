@@ -36,6 +36,31 @@ async function source(fields: Fields) {
   return icon;
 }
 
+// Cache parsed glyphs only while building this tree. Each occurrence still owns its paint and placement.
+export function designIconFields() {
+  const icons = new Map<string, Awaited<ReturnType<typeof readDesignSvg>>>();
+  return async ({ icon, color, strokeWidth, strokes, geometry, ...layer }: Fields): Promise<Fields> => {
+    const key = textArg(icon, 'icon name');
+    let asset = icons.get(key);
+    if (!asset) {
+      asset = await readDesignSvg(await source({ icon: key }));
+      icons.set(key, asset);
+    }
+    if (geometry !== undefined || (strokes !== undefined && (color !== undefined || strokeWidth !== undefined))) {
+      throw new Error('Use color and strokeWidth or a strokes array for an icon. Geometry comes from the glyph.');
+    }
+    const bounds = placement({ x: 0, y: 0, width: layer.width, height: layer.height }, false);
+    const { edits } = insertDesignSvg(asset, null, { x: 0, y: 0 }, undefined, key, bounds);
+    const root = edits[0];
+    if (root.kind !== 'insert' || root.node.kind !== 'vector') throw new Error('Expected a vector icon.');
+    const node = root.node;
+    const outline = node.strokes?.map(stroke => ({
+      ...stroke, color: color ?? stroke.color, width: strokeWidth ?? stroke.width,
+    }));
+    return { ...node, ...layer, kind: 'vector', strokes: strokes ?? outline };
+  };
+}
+
 export async function planDesignSvgInsertion(view: DesignCommandContext, parent: string | null, fields: Fields, signal: AbortSignal, space?: unknown) {
   const frame = parent ? view.document.nodes[parent] : undefined;
   const box = parent ? view.scene[parent] : undefined;

@@ -1,7 +1,8 @@
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { designInteractionHint, maxDesignTreeDepth, parseDesignEdit, type DesignEdit } from '../../contracts/document.js';
 import { designUnknownField } from '../../contracts/inspection/layer-capabilities.js';
-import { designTaskRecord, maxDesignTaskEdits } from '../../contracts/design-task.js';
+import { designLayerRefs, designTaskRecord, maxDesignTaskEdits, parseDesignRef } from '../../contracts/design-task.js';
+import { designIconFields } from './design-svg-command.js';
 import { designDrawnVector, drawnDesignLayer, isSegmentDrawingTool } from '../canvas/design-shape-drawing.js';
 import { diagnoseInsertFields, errorMessage, type LayerIssue } from './design-insert-validation.js';
 
@@ -12,7 +13,7 @@ function insertLayer(fields: Record<string, unknown>, nodeId: string, parentId: 
   if (fields.svgSource !== undefined) throw new Error('Use insertSvg with markup to create an SVG layer.');
   const shape = drawingTools.find((tool) => tool === fields.kind);
   if (!shape && fields.kind !== 'image' && fields.kind !== 'vector') {
-    throw new Error('Expected one of: ' + [...drawingTools, 'image', 'vector'].join(', ') + '.');
+    throw new Error('Expected one of: ' + [...drawingTools, 'image', 'vector', 'icon'].join(', ') + '.');
   }
   const bounds = { x: 0, y: 0, width: 128, height: 96 };
   const vector = shape && designDrawnVector(shape, { bounds, start: bounds, end: { x: bounds.width, y: bounds.height } }, true);
@@ -37,7 +38,9 @@ function insertLayer(fields: Record<string, unknown>, nodeId: string, parentId: 
   return edit;
 }
 
-export function planDesignLayerInsertion(fields: Record<string, unknown>, parentId: string | null, translate: RendererTranslate) {
+export async function planDesignLayerInsertion(fields: Record<string, unknown>, parentId: string | null, translate: RendererTranslate, signal: AbortSignal) {
+  const refs = new Map<string, string>();
+  const icon = designIconFields();
   const edits: DesignEdit[] = [];
   const issues: LayerIssue[] = [];
   let omitted = 0;
@@ -48,15 +51,23 @@ export function planDesignLayerInsertion(fields: Record<string, unknown>, parent
     if (length < 160_000) issues.push(issue);
     else omitted++;
   }
-  function visit(input: unknown, parent: string | null, path: string, depth: number): string {
+  async function visit(input: unknown, parent: string | null, path: string, depth: number): Promise<string> {
+    signal.throwIfAborted();
     if (++visited > maxDesignTaskEdits || depth > maxDesignTreeDepth) throw new Error(path + ': Layer tree exceeds the document limits.');
     const id = crypto.randomUUID();
     let record: Record<string, unknown>;
     try { record = designTaskRecord(input); }
     catch (error) { report({ path, message: errorMessage(error) }); return id; }
-    const { children, ...layer } = record;
+    const { children, ref, ...layer } = record;
     const name = typeof layer.name === 'string' ? layer.name.slice(0, 120) : undefined;
     const fieldIssue = (key: string, message: string) => report({ path: path + '.' + key, layer: name, message });
+    if (ref !== undefined) {
+      try {
+        const key = parseDesignRef(ref);
+        if (refs.has(key)) throw new Error('Duplicate layer ref: ' + key);
+        refs.set(key, id);
+      } catch (error) { fieldIssue('ref', errorMessage(error)); }
+    }
     if (layer.layers !== undefined) {
       fieldIssue('layers', 'Use children for nested layers.');
       delete layer.layers;
@@ -66,29 +77,37 @@ export function planDesignLayerInsertion(fields: Record<string, unknown>, parent
       delete layer.childIds;
     }
     const validate = (candidate: Record<string, unknown>) => insertLayer(candidate, id, parent, translate);
-    try { edits.push(validate(layer)); }
+    let fields = layer;
+    if (layer.kind === 'icon') {
+      try { fields = await icon(layer); }
+      catch (error) { fieldIssue('icon', errorMessage(error)); return id; }
+      signal.throwIfAborted();
+    }
+    try { edits.push(validate(fields)); }
     catch (error) {
-      const details = diagnoseInsertFields(layer, path, validate);
+      const details = diagnoseInsertFields(fields, path, validate);
       for (const issue of details.length ? details : [{ path, message: errorMessage(error) }]) report({ ...issue, layer: name });
     }
     if (children !== undefined) {
       if (!Array.isArray(children) || layer.kind !== 'frame' || layer.instanceOf !== undefined) {
         fieldIssue('children', 'children must be an array on an editable frame.');
       }
-      if (Array.isArray(children)) children.forEach((child, index) => visit(child, id, path + '.children[' + index + ']', depth + 1));
+      if (Array.isArray(children)) {
+        for (const [index, child] of children.entries()) await visit(child, id, path + '.children[' + index + ']', depth + 1);
+      }
     }
     return id;
   }
 
   let ids: string[] = [];
-  if (fields.layers === undefined) ids = [visit(fields, parentId, 'fields', 0)];
+  if (fields.layers === undefined) ids = [await visit(fields, parentId, 'fields', 0)];
   else {
     for (const key of Object.keys(fields).filter((key) => key !== 'layers')) {
       report({ path: 'fields.' + key, message: 'Unexpected field alongside fields.layers. Put command options such as ids outside fields.' });
     }
     if (!Array.isArray(fields.layers) || !fields.layers.length) report({ path: 'fields.layers', message: 'Expected a non-empty array.' });
-    else ids = fields.layers.map((layer, index) => visit(layer, parentId, 'fields.layers[' + index + ']', 0));
+    else for (const [index, layer] of fields.layers.entries()) ids.push(await visit(layer, parentId, 'fields.layers[' + index + ']', 0));
   }
   if (issues.length || omitted) throw new Error(JSON.stringify({ code: 'INVALID_LAYERS', applied: false, issues, ...(omitted ? { omitted } : {}) }));
-  return { ids, edits };
+  return { ids, edits, refs: designLayerRefs(refs) };
 }

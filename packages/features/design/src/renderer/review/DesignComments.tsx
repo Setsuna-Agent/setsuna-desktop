@@ -4,8 +4,10 @@ import { IconButton, useToast } from '@setsuna-desktop/renderer-ui';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { toLocal, toWorld, type Point } from '../design-geometry.js';
 import type { CanvasViewport } from '../use-design-canvas-gestures.js';
-import { commentRequest, observeComments, readComments, sendComments, updateComments, type CommentTarget, type DesignComment } from './design-comments.js';
-import { reviewKey, type ReviewContext } from './design-review.js';
+import { commentStorageKey, observeComments, pendingComments, readComments, updateComments,
+  type CommentTarget, type DesignComment } from './design-comments.js';
+import type { ReviewContext } from './design-review.js';
+import { useDesignReviewRequest } from './use-design-review-request.js';
 
 export type CommentHandle = { place(id: string | null, world: Point): void };
 
@@ -17,23 +19,15 @@ type CommentsProps = {
   onClose(): void;
 };
 
-// A send may finish after the tool or the draft has closed. Keep the in-flight batch keyed by its original draft.
-const sending = new Map<string, Promise<void>>();
-
 export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function DesignComments({
   context, viewport, translate: t, onClose, disabled,
 }, ref) {
-  // Keep existing canvas comments at their original storage key.
-  const key = 'setsuna:design-comments:' + JSON.stringify([reviewKey(context), null, null]);
+  const key = commentStorageKey(context);
   const [items, setItems] = useState(() => readComments(key));
   const [editing, setEditing] = useState<DesignComment>();
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(sending.has(key));
-  useLayoutEffect(() => {
-    const inFlight = sending.get(key);
-    if (inFlight) void inFlight.then(() => setBusy(false));
-    return observeComments(key, () => setItems(readComments(key)));
-  }, [key]);
+  const { busy, submit } = useDesignReviewRequest(context, t);
+  useLayoutEffect(() => observeComments(key, () => setItems(readComments(key))), [key]);
   const toast = useToast();
   const panel = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -81,19 +75,9 @@ export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function 
     },
   }));
 
-  const pending = items.filter((item) => item.state === 'draft' && position(item) && Object.hasOwn(document.nodes, item.layerId));
+  const pending = pendingComments(context, items);
   function send() {
-    if (!pending.length || editing || sending.has(key) || disabled) return;
-    setBusy(true);
-    const operation = sendComments(key, pending, async batch => {
-      const accepted = await context.send(commentRequest(context, batch, t));
-      if (!accepted) toast.error(t('feature.design.review.sendError'));
-      return accepted;
-    }).catch(() => { toast.error(t('feature.design.review.sendError')); }).finally(() => {
-      sending.delete(key);
-      setBusy(false);
-    });
-    sending.set(key, operation);
+    if (pending.length && !editing && !disabled) void submit({ kind: 'comments', items: pending });
   }
 
   const anchor = editing && position(editing);

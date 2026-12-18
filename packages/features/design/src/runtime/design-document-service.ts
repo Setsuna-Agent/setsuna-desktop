@@ -7,7 +7,7 @@ import {
   type DesignDocumentRef, type DesignSnapshot, type DesignWorkspaceDocument, type DesignWorkspaceFiles,
   type NavigateDesignHistoryInput,
 } from '../contracts/index.js';
-import { applyDesignEdits } from '../contracts/apply-design-edits.js';
+import { applyDesignOperations } from '../contracts/apply-design-edits.js';
 import { designPageDocument } from '../contracts/document/pages.js';
 import { designLibraryPresetIdPrefix, designLibraryPresets, findBundledDesignLibrary,
   isDesignLibraryPresetDocumentId, type DesignLibraryPresetId } from '../contracts/design-library-presets.js';
@@ -162,18 +162,11 @@ export class DesignDocumentService {
       assertRevision(state, input.expectedRevision);
       signal.throwIfAborted();
       if (!input.edits.length) return toSnapshot(state);
-      // Replay the planner's operation boundaries in memory. For example, a freshly
-      // imported SVG becomes the baseline for a later recolor in the same undo step.
-      let edited = state.document;
-      let start = 0;
-      for (const [index, size] of (options.operationSizes ?? [input.edits.length]).entries()) {
+      const sizes = options.operationSizes ?? [input.edits.length];
+      const edited = applyDesignOperations(state.document, input.edits, sizes, input.pageId, (current, changes, index) => {
         signal.throwIfAborted();
-        const edits = input.edits.slice(start, start + size);
-        options.checkOperation?.(edited, edits, index);
-        if (edits.length) edited = applyDesignEdits(edited, edits, input.pageId);
-        start += size;
-      }
-      if (start !== input.edits.length) throw new Error('Invalid design operation sizes.');
+        options.checkOperation?.(current, changes, index);
+      });
       const content = serializeDocument(edited);
       if (content === serializeDocument(state.document)) return toSnapshot(state);
       // Only a freshly installed ZIP revision can become the initial layout without an undo entry.

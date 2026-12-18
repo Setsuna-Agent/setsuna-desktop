@@ -1,5 +1,5 @@
 import { splitDesignColor } from '../../contracts/design-color.js';
-import type { DesignFrame, DesignText } from '../../contracts/document.js';
+import type { DesignFrame, DesignNode, DesignText } from '../../contracts/document.js';
 import { isDesignSvgGroup } from '../../contracts/design-references.js';
 import { designFills, visibleDesignStrokes } from '../design-paint.js';
 import { opaqueInteriorColor, simplePaint } from './design-text-contrast.js';
@@ -183,9 +183,13 @@ function contentOverlap(view: DesignReportView, inScope: ReadonlySet<string>, te
   };
 }
 
+function isArtworkLayer(node: DesignNode) {
+  return node.kind === 'vector' || node.kind === 'rectangle' || node.kind === 'ellipse' || node.kind === 'image';
+}
+
 export function classifyDesignOverlap(view: DesignReportView, inScope: ReadonlySet<string>, textLayout: TextLayout) {
   const { projected: { nodes }, scene } = view;
-  const svgGroups = new Map<string, boolean>();
+  const artworkGroups = new Map<string, boolean>();
   const checkContent = contentOverlap(view, inScope, textLayout);
   function classify(id: string, other: string, bounds: Bounds) {
     const upper = nodes[id], lower = nodes[other];
@@ -195,10 +199,11 @@ export function classifyDesignOverlap(view: DesignReportView, inScope: ReadonlyS
     if (upper.interaction || lower.interaction) return 'possible';
 
     const parentId = box.parentId;
-    if (parentId && upper.kind === 'vector' && lower.kind === 'vector') {
+    // Only sibling artwork can opt into intentional layering. Text, controls and external peers stay checked.
+    if (parentId && isArtworkLayer(upper) && isArtworkLayer(lower)) {
       const parent = nodes[parentId];
-      if (!svgGroups.has(parentId)) svgGroups.set(parentId, parent.kind === 'frame' && isDesignSvgGroup(nodes, parent));
-      if (svgGroups.get(parentId)) return 'illustration';
+      if (!artworkGroups.has(parentId)) artworkGroups.set(parentId, parent.kind === 'frame' && (!!parent.role || isDesignSvgGroup(nodes, parent)));
+      if (artworkGroups.get(parentId)) return 'illustration';
     }
 
     // Test the uncropped foreground. A partial intersection must not disappear because an ancestor clips it.

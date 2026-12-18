@@ -77,7 +77,11 @@ describe('programmatic tools in the agent loop', () => {
       const crop = createCanvas(384,384);
       crop.getContext('2d').drawImage(c,0,0);
       const assetPath = await crop.toImageAsset('星空.png');
-      const saved = await tools.design_edit({action:'insert', fields:{kind:'image',assetPath}});
+      const fields = design.row({ gap: 6, padding: 0, paddingX: 16, paddingY: 4, layout: { paddingY: 8 }, children: [
+        design.image(assetPath), design.icon('trophy', { size: 18, ref: 'award' }),
+        design.text('Rank', { weight: 600, lineHeightPx: 24 }),
+      ] });
+      const saved = await tools.design_edit({ action: 'insert', fields });
       text(saved.data);
     `;
     const runtime = new QuickJsToolProgramRuntime();
@@ -94,7 +98,12 @@ describe('programmatic tools in the agent loop', () => {
     try {
       await loop.sendTurn(thread.id, { input: 'Insert a generated poster.' });
       expect(requests[1].messages).toContainEqual(expect.objectContaining({ toolCallId: 'draw', content: '{"applied":true}' }));
-      expect(edit).toEqual({ action: 'insert', fields: { kind: 'image', assetPath } });
+      expect(edit).toMatchObject({ action: 'insert', responseMode: 'compact', fields: {
+        kind: 'frame', layout: { direction: 'horizontal', gap: 6, padding: 0, paddingX: 16, paddingY: 8 }, children: [
+          { kind: 'image', assetPath }, { kind: 'icon', icon: 'trophy', ref: 'award', width: 18, height: 18 },
+          { kind: 'text', text: 'Rank', fontWeight: 600, lineHeight: { value: 24, unit: 'px' } },
+        ],
+      } });
       expect(png!.length).toBeGreaterThan(256 * 1024);
       const { info, data } = await sharp(png!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
       expect([info.width, info.height]).toEqual([384, 384]);

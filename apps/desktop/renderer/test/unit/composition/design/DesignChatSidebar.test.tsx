@@ -155,7 +155,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   const [id, sent] = sendTurn.mock.calls[0]!;
   expect(id).toBe(chat.id);
   expect(sent.input).toContain(quickPrompt);
-  expect(binding.bind).toHaveBeenLastCalledWith(id, reference.ids, sent.clientId);
+  expect(binding.bind).toHaveBeenLastCalledWith(id, reference.ids, sent.clientId, expect.any(Number));
   expect(parseDesignSelectionMentions(sent.input).map((mention) => mention.reference)).toEqual([reference]);
   expect(parsePluginMentions(sent.input)).toMatchObject([{ pluginId: 'tables' }]);
   expect(parseCollaborationAgentMentions(sent.input)).toMatchObject([{ role: designer.name, displayName: designer.displayName }]);
@@ -204,7 +204,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   fireEvent.paste(followup, { clipboardData: { files: [], getData: (type: string) => type === 'text/plain' ? 'Tighten the gap' : '' } });
   const feedback = designSelectionMentionText({ ...reference, ref: binding.ref }) + ' Move the rail';
   await act(async () => { expect(await sendFeedback!(feedback)).toBe(true); });
-  expect(binding.bind).toHaveBeenLastCalledWith(chat.id, reference.ids, sendTurn.mock.calls.at(-1)![1].clientId);
+  expect(binding.bind).toHaveBeenLastCalledWith(chat.id, reference.ids, sendTurn.mock.calls.at(-1)![1].clientId, expect.any(Number));
   expect(sendTurn).toHaveBeenLastCalledWith(chat.id, expect.objectContaining({ input: feedback }));
   const feedbackTurn = { ...firstTurnEvent, turnId: 'followup' };
   act(() => onBatch({ events: [
@@ -214,7 +214,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   thread.lastSeq = 6;
   await act(async () => { fireEvent.keyDown(followup, { key: 'Enter' }); });
   expect(sendTurn).toHaveBeenLastCalledWith(chat.id, expect.objectContaining({ input: 'Tighten the gap' }));
-  expect(binding.bind).toHaveBeenLastCalledWith(chat.id, undefined, sendTurn.mock.calls.at(-1)![1].clientId);
+  expect(binding.bind).toHaveBeenLastCalledWith(chat.id, undefined, sendTurn.mock.calls.at(-1)![1].clientId, expect.any(Number));
   expect(conversations.create).toHaveBeenCalledOnce();
 
   reopened.unmount();
@@ -228,7 +228,7 @@ it('finishes a design turn across main-page navigation and reopens the conversat
   await act(async () => { fireEvent.click(legacy); });
   expect(sendQueuedTurnInputNow).not.toHaveBeenCalled();
   fireEvent.click(resume);
-  await waitFor(() => expect(binding.bind).toHaveBeenLastCalledWith(chat.id, ['card-b'], 'original-input'));
+  await waitFor(() => expect(binding.bind).toHaveBeenLastCalledWith(chat.id, ['card-b'], 'original-input', expect.any(Number)));
   expect(sendQueuedTurnInputNow).not.toHaveBeenCalled();
   await act(async () => finishBinding());
   await waitFor(() => expect(sendQueuedTurnInputNow).toHaveBeenCalledExactlyOnceWith(chat.id, 'paused'));

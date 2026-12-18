@@ -48,9 +48,13 @@
   color: var(--app-text-muted);
 }
 
-.design-review-action[aria-pressed='true'] {
-  background: var(--design-accent-soft);
-  color: var(--design-ink);
+.design-review-continue.sd-button {
+  min-height: 30px;
+  gap: 6px;
+  padding-inline: 12px;
+  border-radius: var(--app-radius-full);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .design-comments {

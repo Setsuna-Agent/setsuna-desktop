@@ -8,6 +8,7 @@ import type { useDesignBoardSelection } from './use-design-board-selection.js';
 export type DesignReview = Readonly<{
   ref: DesignDocumentRef;
   canSend: boolean;
+  saving: boolean;
   canImplement: boolean;
   selection: ReturnType<typeof useDesignBoardSelection>;
   send(input: string): Promise<boolean>;

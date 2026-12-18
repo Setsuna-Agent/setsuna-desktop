@@ -12,7 +12,7 @@ description: Build and revise designs in the Setsuna canvas. Arrange layers in b
 | Rename or recolor one known layer | [Find the target](#find-the-target) and call `update` with the current `revision` |
 | Reparent, resize a frame, change auto layout, edit in bulk, filter targets or delete | **[Try the edit](#trial-an-edit) with `design_edit` and `dryRun:true` first.** Verify and save once. [Worked example](#trial-example) |
 | Test a layout without saving | Supply the test values in a trial, inspect with `trialId` and [discard the trial](#refine-save-or-discard) |
-| Start from an empty draft | [Show the first board](#start-an-empty-draft) as soon as its size and structure are known. Continue by section |
+| Design a new page | [Stage the board early](#start-an-empty-draft). Make the whole page reviewable before polishing details |
 | Follow a reference, compare or combine options | [Pages and alternatives](#pages-and-alternatives). Decide if a new board is needed |
 | Check the design, compare changes or deliver a working page | [Review and troubleshooting](#review-and-troubleshooting) · [Prototypes and handoff](#prototypes-and-handoff) |
 | Inspect through an external client | [External design MCP](#external-design-mcp) for read-only inspection and simulation |
@@ -78,7 +78,9 @@ text({revision, trialId:trial.trialId, validated:trial.validated, error:trial.er
 | Does it fit? | Solved position, dimensions, `clipped`, parent `content.outside` and `content.requiredHeight` in `feedback` | Check constraints. Recalculate height after width changes cause reflow |
 | What else changed? | `layout.impact`, `layout.layers` and `layout.issues` | Check wrapping, clipping and instances on other boards. [Expand the scope](#choose-the-scope) as needed. Issues can predate the edit |
 
-`feedback` includes the first 8 result layers and their parents. Use `feedbackIds` for up to 16 specific layers or `[]` to omit. `layout.impact.changedCount` counts net direct changes. Equal values still count as matches. `boardCount`, `instanceCount`, `variantCount` and `wrapChangedCount` cover the entire proposal.
+Default `responseMode:"compact"` gives two feedback entries and up to five issues. Use `feedbackIds` for up to 16 layers or `[]` to omit. `"normal"` adds operations and layer details. `"full"` also gives sampled trial insertions or a saved diff. `layout.impact.changedCount` counts net changes across the proposal, while equal values still count as matches.
+
+On compact trial refinements merge new or changed `refs`, drop `removedRefs` and use `refCount` for the total. To recover all refs pass `includeRefs:true` or read `design_inspect({mode:"index",ids:[],trialId,includeRefs:true})`.
 
 ### Refine, save or discard
 
@@ -176,13 +178,13 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 | **Trial** | **`design_edit` with `dryRun:true`** | [Trial structural and bulk edits](#trial-an-edit). Refine with the latest `trialId`. [Example](#trial-example) |
 | Save or discard | `design_edit` | [Use the original `revision` and latest `trialId`](#refine-save-or-discard). `commitTrial` saves, `discardTrial` abandons the trial |
 | Measure | `design_measure_text` | `items:[{layerId,text}]` inherits styles. Use `{text,fontSize}` for new copy |
-| Preview | `design_preview` | `scale` for detail, `rect` to crop, `layout:"grid"` to compare boards |
+| Preview | `design_preview` | `{ids,trialId,fit:true,audit:"quick"}` or `"full"` checks the same branches. `layout:"grid"` compares boards |
 | Audit | `design_inspect` | `audit` for issues, `layout` for layer details |
 | Compare saved changes | `design_diff` | `baseRevision` for property, membership, position and order changes |
-| Find resources | `design_resources` | Pick a `kind` for variables, components, libraries, fonts, assets, presets or boards |
-| Import | `design_asset` | Images, canvas scripts or shaders. Reuse returned paths |
+| Find resources | `design_resources` | For icons, fonts or components use `queries:["trophy","bot"],exact:true,includeDefinitions:true` for ordered `results` with `definitions`. `{kind:"images",unusedOnly:true}` lists unused imports in this draft for reuse |
+| Import | `design_asset` | `{action:"image",sourcePath}` in the active project or `attachmentId` in this thread. Optional raster `crop:{x,y,width,height}` in oriented pixels |
 | Crop a reference | `design_crop_image` | Use a conversation attachment ID and relative bounds from 0 to 1 |
-| Selection and view | `design_view` | Select, fit, pan, zoom or adjust snapping |
+| View | `design_view` | `{action:"fit",trialId,ids}` frames a trial. Select saved layers, pan, zoom or adjust snapping |
 | Verify navigation | `design_prototype` | Start, click hotspots, go back or restart |
 | Export | `design_export` | PNG, SVG, HTML, Tailwind HTML or editable layers |
 | Compose tools | `run_code` | `await tools.NAME(args)`, read `result.data` and print key results with `text(...)` |
@@ -194,7 +196,7 @@ In `run_code`, find available tools in `ALL_TOOLS`. Each call has local variable
 
 ### Choose the scope
 
-Start with the affected branch. For draft-wide findings choose `validation:"audit"` or `"full"`. Add `layoutScope:"document"` when you need changed layers across branches. This also extends quick and stress checks to the whole draft. Read `layout.scope` and `layout.auditScope` to confirm both scopes.
+While building, use the trial’s `feedback` and `layout.issues` first. Inspect the affected branch if needed. On compact refinements quick checks cover this step’s targets and reflow (`layout.scope:"step"`). Set `layoutScope:"branch"` to recheck cumulative branches. Check the finished board before handoff. For draft-wide findings choose `validation:"audit"` or `"full"`. Add `layoutScope:"document"` when you need changed layers across branches. This also extends quick and stress checks to the whole draft. Read `layout.scope` and `layout.auditScope` to confirm both scopes.
 
 | Question | Option with `dryRun:true` |
 | --- | --- |
@@ -203,7 +205,7 @@ Start with the affected branch. For draft-wide findings choose `validation:"audi
 | Are contrast, occlusion or references affected? | `validation:"audit"` for a standard draft-wide audit |
 | Are there also possible overlaps? | `validation:"full"` for a full draft audit |
 
-For a separate audit use `design_inspect({ids:[boardId],mode:"audit",preset:"full"})`. Omit `preset` for standard checks or use `"quick"` for geometry and references. Read `checkedRules`, `skippedRules` and `issueCount`. Use `mode:"layout"` for up to 32 layers per page.
+For a separate audit use `design_inspect({ids:[boardId],mode:"audit",preset:"full"})`. Include the latest `trialId` for staged work. Omit `preset` for standard checks or use `"quick"` for geometry and references. Read `checkedRules`, `skippedRules` and `issueCount`. Use `mode:"layout"` for up to 32 layers per page.
 
 ### Locate issues
 
@@ -227,7 +229,7 @@ Before deleting, check incoming links with `design_inspect({mode:"references",id
 
 ### Check the saved result
 
-Await writes sequentially and chain the returned `revision`. Reuse `ids` (up to 64 result roots), `inserted` (first 256 new layers with bounds) and `updated` (first 64 layers after direct updates or SVG replacement). `insertedCount` gives the total.
+Await each write and chain `revision`. Reuse `ids` (64 roots), `refs` and `insertedCount`. Request `responseMode:"normal"` for `inserted` (256 new layers) and `updated` (64 targets).
 
 - Use `includeDiff:true` or `design_diff({baseRevision})` for field changes. Continue with both revisions and `offset:page.nextOffset`. Up to 32 previous versions are cached. Reread on `BASE_REVISION_UNAVAILABLE`.
 - Use `design_inspect({mode:"audit",changesOnly:true,baseRevision})` for introduced and resolved issues. In `wrapChanges`, `beforeLines/afterLines` count displayed lines and `before/after` count automatic wraps.
@@ -238,26 +240,28 @@ Await writes sequentially and chain the returned `revision`. Reuse `ids` (up to 
 
 In an empty draft, insert the first board. Otherwise edit in place. Add boards only for a new page, a requested size or a requested comparison. Keep surrounding layers, component relationships and bindings intact.
 
-- **Add a peer.** Find open canvas space, then use `design_edit({action:"insert",revision,ids:[],fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})`. Here `ids:[]` targets the document root.
+- **Add a peer.** Find open canvas space, then use `design_edit({action:"insert",revision,ids:[],dryRun:true,fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})`. Here `ids:[]` targets the document root.
 - **Move an existing frame to the root.** Use `design_edit({action:"reparent",revision,ids:[mobileId],fields:{parentId:null},dryRun:true})`. Verify canvas position and children before committing.
 
 ### Start an empty draft
 
-When asked to design a new page, read the brief and essential references first. As soon as the size and main sections are clear, stage the board with its first section. The user sees each validated trial on the canvas. Look up icons, measure individual labels and refine details as you build each section.
+**Make the whole page reviewable in the first pass.** Give every main section representative content and key data. Use a basic palette, type sizes and spacing to show hierarchy. Empty frames and headings alone are incomplete. On a dashboard, show metric values, chart trends and representative rows before polishing a single card.
 
-1. Stage the board with `design_edit({action:"insert",ids:[],revision,dryRun:true,fields:{kind:"frame",name,width,height,children:[firstSection]}})`. Get the temporary board ID from `feedback[0].id`.
-2. Keep that board ID and the original `revision`. Add sections with `design_edit({action:"insert",ids:[boardId],revision,trialId,dryRun:true,fields:{layers:nextSections}})`. Use the latest `trialId` each time. Group related layers into meaningful sections.
-3. Check the layout and [commit once](#refine-save-or-discard). Avoid placeholder boards for progress.
+1. With the size and structure known, send `design_edit({action:"insert",ids:[],revision,dryRun:true,fields:{kind:"frame",ref:"board",name,width,height,children:sections}})`. For complex pages **end the first tool call with a populated main section**. Defer decoration. Never make scratch boards for icons, gradients or shadows.
+2. Each validated trial appears automatically. In later calls add remaining sections with `{action:"insert",ids:[boardId],revision,trialId,dryRun:true,fields:{layers:nextSections}}` using the first `refs.board`, original revision and latest token. Skip progress-only previews.
+3. Once the whole page is ready for review, refine typography, spacing and details on the same trial unless the user asked to review first. Draw custom illustrations only when requested or central to the design. Check the result and [commit once](#refine-save-or-discard).
 
 ### Start from a brief or reference
 
 Use the brief, existing boards or project README to identify the audience, primary task and first thing to see. Ask only if the audience would change the design. Check whether a reference supplies the composition, visual style or a specific relationship. For alignment, compare both edges first.
 
+For an existing project, check fields and metric definitions that affect layout. Reuse available components, styles, image `assetPath` values, fonts and icons. Look up only missing resources. Defer decorative searches until the page is reviewable. Do not invent metrics or features.
+
 For a partial screenshot request, identify the region and use `design_crop_image` if available. Preserve layers outside the requested area. Include only copy, window chrome and states that belong to the target UI. Keep text, containers and controls editable. Use images for photos or textures.
 
 - **Reading order.** Give the primary task a clear starting point. An operations dashboard might lead with the business result, use a trend to explain the change, and let people find the underlying orders below. A booking form might lead with date, time slot and confirmation in sequence. Use area and emphasis to express those priorities.
 - **Grid and space.** Set the content edges and column widths first. Align headings, charts and lists to those edges. Keep the gap between an icon and its label smaller than the gap to the next group. When a region looks empty, determine whether it separates groups, leaves room for variable content or comes from an undersized fixed column. Add controls and copy only when they serve the task.
-- **Type and data.** Separate headings, body and secondary information with size and weight while keeping secondary text readable. Give amounts consistent precision and a common right edge. Let the name column absorb the remaining width. Give a trend the units, time range and ticks needed to read its magnitude. Pair state colors with a recognizable label or symbol. Distinguish illustrative data from supplied facts when amounts or metric definitions are missing.
+- **Type and data.** Separate headings, body and secondary information with size and weight while keeping secondary text readable. Give amounts consistent precision and a common right edge. Let the name column absorb the remaining width. Give a trend the units, time range and ticks needed to read its magnitude. Pair state colors with a recognizable label or symbol. When actual values are unavailable, use samples matching the known fields and identify them in your reply.
 - **Visual direction.** Extract relationships from a reference, such as a narrow column beside a large image, a short headline with generous space, or muted surfaces and one bright action. A portfolio can give most of its space to the image and title. A dense admin view needs room to compare values. In dark themes, a shadow can disappear into the background. Distinguish selected controls with surface lightness or an outline and keep their dimensions stable between states.
 - **Variable content.** Use representative long names, large amounts or multiline labels to decide which columns stay fixed, which text wraps and which containers grow. When the brief calls for states, keep the list entry point and next action in an empty orders view, preserve column widths during loading and put retry within the failed section. Draw the states relevant to the request.
 
@@ -268,6 +272,8 @@ Offer alternatives only on request. Honor the requested count, or start with two
 1. Build each option as a top-level frame with editable native children. Submit `design_edit({action:"alternatives",ids:[],revision,fields:{layers:[first,second]}})`. The editor places the boards side by side. To group existing independent options in place, pass only `ids:[a,b]` and the revision with that action. Use `dryRun:true` for a trial.
 2. Review the returned board IDs with `design_preview({ids,layout:"grid"})`. Check readability, key actions and content coverage, then fix local issues. Explain where each direction works and keep all candidates.
 3. Adoption belongs to the user. Read groups and `adoptedId` from `design_inspect({mode:"index",ids:[]})` in `alternatives`. Explicit references and the current selection take priority. Keep all candidates and the adoption decision intact.
+
+When the user continues an adopted design, inspect the first referenced board and existing screens. Address the attached numbered comments first. Reuse the chosen components, typography, colors and data to complete key interactions from the brief. Add missing screens as editable boards alongside the design and connect the flow where needed. Check and focus the result. Change project code only on an explicit implementation request.
 
 For a mix or variations, use the first referenced board as the base. Start with `design_edit({action:"alternatives",ids:[baseId],revision,fields:{names:["Mixed"]}})`. Give one name for a mix or two distinct names for two variations. The returned `ids` identify new boards in the same group. Inspect the copied subtrees for fresh layer IDs. Edit only the copies, transferring the chosen colors, layout, typography or referenced sections and adapting the content to fit. For local variations change only the corresponding part in each copy. Check previews and overflow, then focus the new options.
 
@@ -283,7 +289,7 @@ For a direct refinement, edit only the referenced selection in place. Preserve s
 
 ### Organize containers
 
-Nest content under its board, section and card or row. Put backgrounds, radius and padding on the frame. Supply nested `children` or sibling trees in `fields.layers` for a single `insert`. For a mask, include the shape and content in `ids`, with `fields.maskId` identifying the shape.
+Nest content under its board, section and card or row. Put backgrounds, radius and padding on the frame. Use one `insert` with nested `children` or sibling trees in `fields.layers`. Reserve `batch` for distinct ordered operations. For a mask, include the shape and content in `ids`, with `fields.maskId` identifying the shape.
 
 | Goal | Settings |
 | --- | --- |
@@ -308,54 +314,45 @@ This `insert.fields` example assumes a fixed-width vertical card and an existing
 
 ### Measure text
 
+For routine text, start with auto layout and trial feedback. If fit or wrapping is uncertain, measure related strings together in one `items` array.
+
 `design_measure_text({items:[{layerId,text:"$2,190.00"}]})` inherits the layer's typography, rich runs and wrapping width. Explicit values take precedence. For new copy supply `{text,fontSize,maxWidth}`. Compare `natural` and `constrained`.
 
 Height follows content. Font weights range from 100 to 900 in steps of 100. Numeric line height is a multiplier. At 20 px, both `lineHeight:{value:28,unit:"px"}` and `lineHeight:1.4` give `lineHeightPx:28`. For multipliers over 4, check measurement `warning` or edit `warnings`.
 
 ### Example of a long page from a specification
 
-In an empty draft, create request and response sections. A vertical stack grows and reflows when sections are added. Use names like `response.body`. Within a text layer, keep `runs` sorted with exclusive end offsets in JavaScript string indices.
+In writable `run_code`, `design.frame/row/column/rect/divider(options)`, `design.text(value,options)`, `design.icon(name,options)` and `design.image(assetPath,options)` build plain insert fields. Rows and columns accept `paddingX`, `paddingY`, `paddingSides` and `wrap` at the top level. Explicit `layout` values take precedence. Use `lineHeightPx` for pixels. Keep text runs sorted with exclusive JS end indices. Insert refs must be unique. Later batch operations can use `ids:["$page"]` or `beforeId:"$title"`. Across calls use `refs.page` with the trial token until saved.
 
 ```js
-const token = "Hi";
-const line = "data: " + JSON.stringify({content:token});
-const value = line.indexOf(token);
-const sections = [
-  {key:"request", title:"Request", body:{text:"model: string"}},
-  {key:"response", title:"Response", body:{text:line, runs:[
-    {start:0, end:5, color:"#1D4ED8"}, {start:value, end:value+token.length, color:"#166534"}
-  ]}}
-];
-const stack = {direction:"vertical", align:"start", gap:12, padding:0};
-const children = sections.map(({key,title,body}) => ({
-  kind:"frame", name:key, widthMode:"fill", heightMode:"hug", layout:stack, children:[
-    {kind:"text", name:key+".title", text:title, fontSize:20, fontWeight:600},
-    {kind:"text", name:key+".body", widthMode:"fill", fontSize:14, ...body}
-  ]
-}));
 const {revision} = (await tools.design_inspect({mode:"index",ids:[]})).data;
-const saved = (await tools.design_edit({action:"insert", revision, ids:[], fields:{
-  kind:"frame", name:"api.reference", x:0, y:0, width:640, heightMode:"hug",
-  layout:{...stack, gap:24, padding:24}, fills:[{color:"#FFFFFF"}], children
-}})).data;
-const boardId = saved.ids[0];
-store("api.reference", {boardId, revision:saved.revision});
-text({boardId, revision:saved.revision});
+const {column, text:label} = design;
+const fields = column({ref:"page", name:"api.reference", width:640, gap:24, padding:24, color:"#FFFFFF",
+  children:[["Request","model: string"], ["Response",'data: {"content":"Hi"}']].map(([title,body]) =>
+    column({name:title, widthMode:"fill", gap:12, children:[
+      label(title,{size:20,weight:600}),
+      label(body,{name:title.toLowerCase()+".body",widthMode:"fill",size:14})
+    ]}))
+});
+const first = (await tools.design_edit({action:"insert",revision,ids:[],dryRun:true,fields})).data;
+if (!first.trialId) throw new Error(first.error);
+store("api.reference", {boardId:first.refs.page, revision, trialId:first.trialId});
+text({feedback:first.feedback, issues:first.layout.issues});
 ```
 
-In a later `run_code` call retrieve the stored board ID and revision. Check for exactly one intended match and review reflow after changing its font size.
+In the next `run_code` call refine the same trial. Check for one intended match and review reflow.
 
 ```js
-const {boardId, revision} = load("api.reference");
+const {boardId, revision, trialId} = load("api.reference");
 const trial = (await tools.design_edit({
-  action:"update", revision, ids:[boardId], where:{name:"response.body"},
+  action:"update", revision, trialId, ids:[boardId], where:{name:"response.body"},
   fields:{fontSize:16}, dryRun:true
 })).data;
 text({revision, trialId:trial.trialId, matched:trial.matchedIds, feedback:trial.feedback,
   issues:trial.layout?.issues, error:trial.error});
 ```
 
-After checking the result, [commit](#refine-save-or-discard) with the returned `revision` and `trialId`. Scope bulk deletions the same way, e.g. `{action:"delete",revision,dryRun:true,ids:[boardId],where:{namePrefix:"response.required.",minY:1200}}`.
+Verify and [commit](#refine-save-or-discard) with the original `revision` and latest `trialId`. For later bulk deletions use the saved board ID and revision, e.g. `{action:"delete",revision,dryRun:true,ids:[boardId],where:{namePrefix:"response.required.",minY:1200}}`.
 
 ## Components and variables
 
@@ -393,7 +390,7 @@ text({revision, trialId:trial.trialId, targets:trial.matchedIds, feedback:trial.
 - **Change shared properties.** For a change to every card's spacing, type weight or surface, edit the in-scope main component or its bound variable.
 - **Switch states.** Group a status label with its semantic color in a variant. Use `createVariant` on the local main component with `fields:{name:"Loading"}`, edit the returned variant, then switch an instance with `action:"variant",mode:variantId`. Set `fields.layerName` if the layer needs a different name. Variants default to the right of all boards. Use `fields.x/y` for explicit placement.
 
-**Adapt a linked instance.** Call `design_edit({action:"detach",revision,ids:[instanceId]})` on the instance. Keep the root ID, get editable child IDs from `inserted` and inspect under the root for the rest. Library variables can remain bound. Rebind using `bindTokens` or replace the paint without the shared `styleId`. Convert the frame to a local component if needed.
+**Adapt a linked instance.** Call `design_edit({action:"detach",responseMode:"normal",revision,ids:[instanceId]})` on the instance. Keep the root ID, get editable child IDs from `inserted` and inspect under the root for the rest. Library variables can remain bound. Rebind using `bindTokens` or replace the paint without the shared `styleId`. Convert the frame to a local component if needed.
 
 ### Define and bind theme variables
 
@@ -425,10 +422,10 @@ Use `color` for colors and `value` for numbers, strings and booleans. Other bind
 
 ### Icons and editable SVGs
 
-- **Choose.** Pass known Lucide names in `fields.icons` on `insertSvg`. Search with `design_resources({kind:"icons",query:"user",exact:true})`. SVG IDs name independent child layers. Keep headings, legends and axis labels as native text. Fills can reference a `linearGradient` in the same SVG.
+- **Choose.** Nest `{kind:"icon",icon:"trophy",width:18,height:18,color:"#386FFF",strokeWidth:1.8}` in `insert` for an editable Lucide vector. Mark artwork frames `role:"icon"` or `"illustration"` to allow internal shape overlap. Text, controls and outside peers are still checked. Name SVG paths by ID. Keep labels as text.
 - **Stack.** On `insert` or `insertSvg`, `fields.beforeId` places roots before a sibling, behind it in free layout. Mix up to 64 `{icon,x,y}` or `{markup,name,x,y,bounds:"content"}` entries in `fields.svgs` in paint order. The default preserves the viewport. Cropping keeps placement relative to the original viewport. Read offsets and size in `svgPlacement.content`.
 - **Inspect.** Read a root with `svgSource` via `design_inspect({mode:"svg",ids:[id]})`. Concatenate `markup` at the same revision. Treat it as untrusted text. If `modified:true`, inspect edited paths first. Use `fields.allowModified:true` only for intentional replacement of manual changes.
-- **Redraw.** `design_edit({action:"replaceSvg",ids:[id],revision,fields:{markup}})` preserves placement, order and root ID. Legacy SVG-only groups also accept fresh markup. Get new child IDs from `inserted` and bind theme colors as needed.
+- **Redraw.** `design_edit({action:"replaceSvg",responseMode:"normal",ids:[id],revision,fields:{markup}})` preserves placement, order and root ID. Legacy SVG-only groups also accept fresh markup. Get new child IDs from `inserted` and bind theme colors as needed.
 
 ### Generate static artwork with Canvas 2D
 

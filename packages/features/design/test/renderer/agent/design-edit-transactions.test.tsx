@@ -35,6 +35,121 @@ async function openTask(document: DesignDocument, output?: Partial<DesignAssets[
 
 const frame = { kind: 'frame', x: 0, y: 0, width: 320, height: 200, childIds: [] } as const;
 
+it('resolves nested refs within an atomic batch and keeps the trial usable after a failed refinement', async () => {
+  const { call, chat, read, documents, documentRef, signal } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'batch-refs', rootIds: ['existing'], nodes: { existing: frame },
+  }, undefined, ['existing']);
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const { results } = await call('design_resources', { kind: 'icons', queries: ['trophy', 'missing-icon', 'bot'], exact: true, includeDefinitions: true });
+      expect(results[1].items).toEqual([]);
+      const first = await call('design_edit', { revision, action: 'batch', dryRun: true, responseMode: 'compact', fields: { operations: [
+        { action: 'insert', ids: [], fields: { kind: 'frame', ref: 'nav', width: 240, height: 100, children: [
+          { kind: 'frame', ref: 'entry', layout: { direction: 'horizontal', gap: 6, padding: 0, align: 'center' }, children: [
+            { ...results[0].definitions[0], ref: 'symbol', width: 18, height: 18, color: '#386FFF', strokeWidth: 1.8 },
+            { kind: 'text', ref: 'title', text: 'Draft', fontSize: 14 },
+          ] },
+        ] } },
+        { action: 'update', ids: ['$title'], fields: { text: '$entry' } },
+        { action: 'insert', ids: ['$entry'], fields: { ...results[2].definitions[0], beforeId: '$title', ref: 'bot' } },
+      ] } });
+      expect(first.created).toBe(5);
+      const { nav, entry, title, symbol, bot } = first.refs;
+      const base = { revision, trialId: first.trialId, dryRun: true };
+      await expect(call('design_edit', { ...base, action: 'insert', ids: [nav], fields: { kind: 'text', text: 'Duplicate', ref: 'title' } }))
+        .rejects.toThrow('Duplicate layer ref');
+      await expect(call('design_edit', { ...base, action: 'batch', fields: { operations: [
+        { action: 'delete', ids: [entry] }, { action: 'update', ids: ['$unknown'], fields: { name: 'Missing' } },
+      ] } })).rejects.toThrow('fields.operations[1]');
+      await call('design_view', { action: 'fit', ids: [nav], trialId: first.trialId });
+      const preview = await call('design_preview', { ids: [nav], trialId: first.trialId, fit: true, audit: 'quick' });
+      expect(preview.audit.checked).toBe(5);
+      expect((await read()).document.rootIds).toEqual(['existing']);
+      const saved = await call('design_edit', { action: 'commitTrial', revision, trialId: first.trialId, responseMode: 'full' });
+      const { nodes } = (await read()).document;
+      expect(saved.refs).toEqual(first.refs);
+      expect(saved.insertedCount).toBe(first.created);
+      expect(nodes[entry]).toMatchObject({ childIds: [symbol, bot, title] });
+      expect(nodes[title]).toMatchObject({ text: '$entry' });
+      expect(nodes[symbol]).toMatchObject({ kind: 'vector', geometry: { icon: 'trophy' }, strokes: [{ color: '#386FFF', width: 1.8 }] });
+      const undo = await documents.navigate({ ref: documentRef, expectedRevision: saved.revision, direction: 'undo' }, signal);
+      expect(undo.document.rootIds).toEqual(['existing']);
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('keeps the last named layer addressable beyond the details limit and drops deleted subtree refs', async () => {
+  const { call, chat, read } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'many-layers', rootIds: [], nodes: {} });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const children = Array.from({ length: 470 }, (_, i) => ({
+        kind: 'rectangle', width: 16, height: 16, x: i % 24 * 20, y: Math.floor(i / 24) * 20,
+      }));
+      const fields = { kind: 'frame', width: 480, height: 480, ref: 'board', children: [...children,
+        { kind: 'frame', y: 420, width: 240, height: 48, ref: 'row', children: [{ kind: 'text', text: 'Last', ref: 'last' }] },
+      ] };
+      const insert = { action: 'insert', dryRun: true, ids: [], revision, fields };
+      const trial = await call('design_edit', { ...insert, responseMode: 'compact' });
+      expect(trial.created).toBe(473);
+      expect(trial.layout.layers).toBeUndefined();
+      const { board, row, last } = trial.refs;
+      const changed = await call('design_edit', { action: 'update', ids: [last], fields: { text: 'Changed' },
+        revision, trialId: trial.trialId, dryRun: true, responseMode: 'full' });
+      expect(changed).toMatchObject({ ids: [last], count: 1, refs: trial.refs });
+      expect(changed.inserted.length).toBeGreaterThan(0);
+      const compact = { revision, dryRun: true, responseMode: 'compact' };
+      const added = await call('design_edit', { ...compact, action: 'insert', ids: [row], trialId: changed.trialId,
+        fields: { kind: 'rectangle', ref: 'rule', width: 200, height: 1 } });
+      expect(Object.keys(added.refs)).toEqual(['rule']);
+      const update = await call('design_edit', { ...compact, action: 'update', ids: [added.refs.rule],
+        trialId: added.trialId, fields: { width: 250 } });
+      expect(update.refs).toEqual({});
+      expect(update).toMatchObject({ refCount: 4, matchedCount: 1, ids: [added.refs.rule],
+        layout: { auditScope: 'step', checked: 1, impact: { changedCount: 474 } } });
+      expect(update.layout.issues).toContainEqual(expect.objectContaining({ id: added.refs.rule }));
+      const lookup = await call('design_inspect', { mode: 'index', trialId: update.trialId, ids: [], includeRefs: true });
+      expect(lookup.refs).toEqual({ ...trial.refs, ...added.refs });
+      const trimmed = await call('design_edit', { ...compact, action: 'delete', ids: [row], trialId: update.trialId });
+      expect(trimmed.refs).toEqual({});
+      expect(trimmed.removedRefs.sort()).toEqual(['last', 'row', 'rule']);
+      expect(trimmed.refCount).toBe(1);
+      const saved = await call('design_edit', { action: 'commitTrial', revision, trialId: trimmed.trialId, responseMode: 'compact' });
+      expect(saved).toMatchObject({ applied: true, refs: { board }, created: 471 });
+      expect(saved.inserted).toBeUndefined();
+      expect((await read()).document.nodes[last]).toBeUndefined();
+    });
+  } finally { await act(() => chat.release()); }
+});
+
+it('reports displaced siblings on a compact step and recovers earlier issues on branch review', async () => {
+  const { call, chat, read } = await openTask({
+    schemaVersion: designDocumentVersion, documentId: 'step-scope', rootIds: ['board'], nodes: {
+      board: { ...frame, childIds: ['first', 'last', 'aside'], layout: { direction: 'vertical', gap: 8, padding: 0, align: 'start' } },
+      first: { ...frame, height: 60, heightMode: 'fixed' },
+      last: { ...frame, height: 60 },
+      aside: { ...frame, absolute: true, x: 320 },
+    },
+  });
+  try {
+    await act(async () => {
+      const { revision } = await read();
+      const update = (height: number, trialId?: string, layoutScope?: string) => call('design_edit', {
+        revision, dryRun: true, responseMode: 'compact', action: 'update', ids: ['first'], fields: { height }, trialId, layoutScope,
+      });
+      const start = await update(75);
+      expect(start.layout.issues).toMatchObject([{ id: 'aside' }]);
+      const larger = await update(150, start.trialId);
+      expect(larger.layout).toMatchObject({ scope: 'step', checked: 2, issues: [{ id: 'last' }], impact: { changedCount: 1 } });
+      const reset = await update(60, larger.trialId);
+      expect(reset.layout).toMatchObject({ scope: 'step', checked: 2, issues: [], impact: { changedCount: 0 } });
+      const review = await update(60, reset.trialId, 'branch');
+      expect(review.layout).toMatchObject({ scope: 'branch', layerCount: 0, issues: [{ id: 'aside' }] });
+    });
+  } finally { await act(() => chat.release()); }
+});
+
 it('limits audit baselines and saved diffs to the page bound to the task', async () => {
   const { call, chat, read, documents, documentRef, signal } = await openTask({
     schemaVersion: designDocumentVersion, documentId: 'paged', rootIds: ['home', 'old'],
