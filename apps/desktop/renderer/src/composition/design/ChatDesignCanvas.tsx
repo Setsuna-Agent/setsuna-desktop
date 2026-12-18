@@ -14,7 +14,7 @@ import { useDesignClient } from './DesignClientContext.js';
 import { watchDesignDirectories } from './design-assets.js';
 import { createChatCanvasSelections } from './chatCanvasSelections.js';
 
-const Activity = createContext<{ entries: ReturnType<typeof conversationArtifacts>; turnId: string | null; threadId?: string }>({ entries: new Map(), turnId: null });
+const Activity = createContext<{ entries: ReturnType<typeof conversationArtifacts>; turnId: string | null; threadId?: string; sentAt?: number }>({ entries: new Map(), turnId: null });
 const Selections = createContext<ReturnType<typeof createChatCanvasSelections> | null>(null);
 
 export function MainChatDesignSelection({ children }: { children: ReactNode }) {
@@ -40,7 +40,12 @@ export function ChatDesignPanels({ thread, activeTurnId, open, children }: {
   const threadId = thread?.id;
   // A pending gesture or reveal belongs to this conversation, even if its tab is reused.
   const selections = useMemo(() => createChatCanvasSelections(open), [open, threadId]);
-  const activity = useMemo(() => ({ entries, turnId: activeTurnId, threadId }), [entries, activeTurnId, threadId]);
+  // Opening the canvas may be several tool calls into the turn. Include that wait.
+  const activity = useMemo(() => {
+    const live = activeTurnId && Array.from(entries.values()).some(entry => entry.kind === 'design' && entry.turnId === activeTurnId);
+    const sent = live && thread?.messages.find(message => message.turnId === activeTurnId && message.role === 'user' && message.visibility !== 'model');
+    return { entries, turnId: activeTurnId, threadId, sentAt: sent ? Date.parse(sent.createdAt) : undefined };
+  }, [entries, activeTurnId, threadId, thread?.messages]);
   const seq = thread?.lastSeq ?? 0;
   const latestTurnId = thread?.turns?.at(-1)?.id;
   useEffect(() => {
@@ -69,7 +74,7 @@ export function ChatDesignCanvas({ owner, visible = true }: { owner: DesignConve
   const colorScheme = useResolvedThemeMode();
   const { t } = useI18n();
   const toast = useToast();
-  const { entries, turnId, threadId } = useContext(Activity);
+  const { entries, turnId, threadId, sentAt } = useContext(Activity);
   const selections = useContext(Selections);
   const connectSelection = useMemo(() => selections && ((canvas: DesignCanvasSelection) => selections.connect(owner, canvas)), [selections, owner]);
   const key = designEntryKey(owner);
@@ -95,5 +100,5 @@ export function ChatDesignCanvas({ owner, visible = true }: { owner: DesignConve
   return <DesignDocumentSurface client={client} documentRef={source.ref} colorScheme={colorScheme} expectedDocumentId={owner.documentId} visible={visible}
     watchDirectories={watchDesignDirectories} fileRevision={design?.revision} chatActivity={{ connectSelection: visible ? connectSelection ?? undefined : undefined, networkAccess: design?.networkAccess === true,
       request: threadId && turnId && entry?.kind === 'design' && entry.turnId === turnId && design?.canvasRequestId
-        ? { threadId, id: design.canvasRequestId } : undefined }} translate={t} />;
+        ? { threadId, id: design.canvasRequestId, sentAt } : undefined }} translate={t} />;
 }

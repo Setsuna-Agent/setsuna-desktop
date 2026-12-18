@@ -52,7 +52,7 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
     case 'alternatives': {
       if (!editor || !Array.isArray(args.ids) || args.ids.length !== ids.length) throw new Error('Specify [] for new alternatives or distinct existing artboard IDs.');
       const { planDesignAlternatives } = await import('../alternatives/plan-design-alternatives.js');
-      return planDesignAlternatives(view, ids, fields, editor.translate);
+      return planDesignAlternatives(view, ids, fields, editor.translate, signal);
     }
     case 'addNote': return planDesignNote(view, ids, fields);
     case 'bindTokens': {
@@ -85,7 +85,7 @@ export async function planEditorCommand(view: DesignCommandContext, editor: Desi
         const place = (layer: unknown) => designPlacement(view, parent, designTaskRecord(layer), args.coordinateSpace);
         const placed = args.coordinateSpace === undefined ? content : Array.isArray(content.layers)
           ? { ...content, layers: content.layers.map(place) } : place(content);
-        plan = planDesignLayerInsertion(placed, parent, editor.translate);
+        plan = await planDesignLayerInsertion(placed, parent, editor.translate, signal);
       } else plan = await planDesignSvgInsertion(view, parent, content, signal, args.coordinateSpace);
       // Each root moves to the same anchor in input order. Children keep their own order.
       if (beforeId != null) for (const nodeId of plan.ids) plan.edits.push({ kind: 'reorder', nodeId, beforeId });

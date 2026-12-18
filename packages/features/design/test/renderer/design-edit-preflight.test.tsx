@@ -51,8 +51,10 @@ it('predicts the committed card sizes and independent clipping causes without sa
         ],
       } };
       const trial = await call('design_edit', { ...insert, dryRun: true });
-      expect(trial).toMatchObject({ revision: original.revision, applied: false, validated: true, ids: [],
+      expect(trial).toMatchObject({ revision: original.revision, applied: false, validated: true, ids: [trial.feedback[0].id],
         layout: { checked: 12, summary: { clipped: 3, fillInHug: 1, textOverflow: 1 } } });
+      const staged = await call('design_inspect', { trialId: trial.trialId, ids: trial.ids, mode: 'index', maxDepth: 0 });
+      expect(staged.layers).toMatchObject([{ name: 'row' }]);
       const card = trial.layout.layers.find((entry: { name: string }) => entry.name === 'card.left');
       expect(card).toMatchObject({ width: 140, height: 160, temporary: true });
       expect(trial.layout.issues).toEqual(expect.arrayContaining([

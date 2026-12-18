@@ -135,7 +135,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
   const fontCatalog = useContext(DesignFontsContext);
   const shaderSources = useContext(DesignShaderAssetsContext)?.sources;
   const [fitRequest, setFitRequest] = useState<readonly string[] | null>(() => libraryPreview ? snapshot.document.rootIds : null);
-  const { running: agentRunning, focus: agentFocus, trial, setRunning: setAgentRunning, showFocus } =
+  const { running: agentRunning, focus: agentFocus, trial, sentAt, setRunning: setAgentRunning, showFocus } =
     useDesignAgentActivity(chatActivity ? setFitRequest : undefined, snapshot.savedRevision);
   const [agentNetworkAccess, setAgentNetworkAccess] = useState(false);
   const busy = documentBusy || agentRunning;
@@ -767,7 +767,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     canvasRequest={chatActivity?.request} renderChat={renderChat && ((binding) => renderChat(binding, linkedProjectId))}
     subscribeFeedback={chatPicks.subscribeFeedback} subscribePicks={chatPicks.subscribePicks} reveal={chatPicks.reveal}
     owner={{ ref: documentRef, documentId: document.documentId }} selection={selectedIds} synchronize={synchronize}
-    disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running) => { setAgentNetworkAccess(false); setAgentRunning(running); }}
+    disabled={documentBusy || importingAsset || Boolean(editing)} onRunning={(running, start) => { setAgentNetworkAccess(false); setAgentRunning(running, start); }}
     view={{ ...designView, showFocus, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
         translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
@@ -815,7 +815,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
           pageNavigation.select(id);
         } }}
         revision={revision} layerDrag={layerDrag} onLayerDrop={finishLayerDrop} componentDrag={componentDrag} onComponentDrop={finishComponentDrop}
-        selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
+        selectedIds={selectedIds} agentFocus={agentFocus} trial={trial} sentAt={visible ? sentAt : undefined} externalFocus={mcp.focus} scriptResults={renderedScripts} webHost={webHost} webSession={webSession}
         automaticWebAccess={!trial && !libraryPreview && visible && (agentRunning ? agentNetworkAccess : chatActivity?.networkAccess ?? true)}
         review={{ ref: documentRef, selection: boardSelection, canSend: Boolean(bridge), saving: !snapshot.savedRevision,
           canImplement: Boolean(bridge && (chatActivity || linkedProjectId)),

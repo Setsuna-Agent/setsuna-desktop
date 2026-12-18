@@ -8,7 +8,7 @@ const common = ['name', 'context', 'x', 'y', 'width', 'widthMode', 'minWidth', '
   'opacity', 'hidden', 'locked', 'absolute', 'strokes', 'shadow', 'interaction', 'variableIds'] satisfies (keyof DesignNode)[];
 const rounded = ['cornerRadius', 'cornerRadii'] as const;
 const specific = {
-  frame: [...rounded, 'clip', 'variableModeIds', 'variantName'],
+  frame: [...rounded, 'clip', 'role', 'variableModeIds', 'variantName'],
   rectangle: [...rounded], ellipse: [], vector: ['geometry'],
   text: ['text', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'lineHeight', 'letterSpacing', 'textAlign', 'runs', 'textStyleId'],
   image: ['assetPath', 'crop', 'fit'], web: [...rounded, 'url', 'zoom', 'deviceId'], script: ['scriptPath', 'scriptInputs'],

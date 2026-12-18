@@ -51,6 +51,7 @@ export function DesignConversationPanel({ binding, conversations, project, runti
   const review = useReviewFeatureService();
   const [submitting, setSubmitting] = useState(false);
   const owned = useRef(false);
+  const sentAt = useRef<number>();
   const lastStatus = currentThread?.turns?.at(-1)?.status;
   const nextInput = currentThread?.queuedTurnInputs?.[0];
   const pendingTarget = nextInput && resolveDesignInputSelection(nextInput.input, nextInput.editorSelection);
@@ -94,11 +95,12 @@ export function DesignConversationPanel({ binding, conversations, project, runti
         throw new Error(t('feature.design.selectionUnavailable'));
       }
       if (queued && target.status === 'missing') throw new Error(t('feature.design.queuedSelectionMissing'));
-      await binding.bind(id, target.selection?.ids, clientId ?? queued?.id);
+      await binding.bind(id, target.selection?.ids, clientId ?? queued?.id, sentAt.current);
       owned.current = true;
     },
   });
   async function submit<T>(operation: () => Promise<T>) {
+    sentAt.current = Date.now();
     setSubmitting(true);
     try { return await operation(); }
     finally { setSubmitting(false); }

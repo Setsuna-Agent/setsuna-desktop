@@ -14,7 +14,7 @@ export type DesignCanvasSelection = {
   reveal(reference: DesignSelectionReference): void;
 };
 export type DesignChatBinding = DesignConversationOwner & Partial<DesignCanvasSelection> & {
-  bind(threadId: string, ids?: readonly string[], clientId?: string): Promise<void>;
+  bind(threadId: string, ids?: readonly string[], clientId?: string, sentAt?: number): Promise<void>;
   release(): Promise<void>;
   onBusyChange?(busy: boolean): void;
 };
@@ -24,7 +24,7 @@ export function DesignChatBridge(props: {
   client: DesignTaskClient; owner: DesignConversationOwner; selection: readonly string[]; disabled: boolean;
   subscribeFeedback?: DesignChatBinding['subscribeFeedback']; subscribePicks?: DesignChatBinding['subscribePicks']; reveal?: DesignChatBinding['reveal'];
   view: DesignTaskView; synchronize(signal: AbortSignal): Promise<DesignSnapshot>;
-  onRunning(running: boolean): void; renderChat?: RenderDesignChat; canvasRequest?: { threadId: string; id: string };
+  onRunning(running: boolean, sentAt?: number): void; renderChat?: RenderDesignChat; canvasRequest?: { threadId: string; id: string; sentAt?: number };
 }) {
   const panel = useContext(DesignChatPanelContext);
   const toast = useToast();
@@ -43,7 +43,7 @@ export function DesignChatBridge(props: {
     await active?.finished;
   }, []);
   const bind = useCallback(async (threadId: string, requested: readonly string[], clientId?: string,
-    canvasRequestId?: string, signal?: AbortSignal) => {
+    sentAt?: number, canvasRequestId?: string, signal?: AbortSignal) => {
     const previous = session.current;
     if (previous?.controller.signal.aborted) await previous.finished;
     signal?.throwIfAborted();
@@ -65,7 +65,7 @@ export function DesignChatBridge(props: {
     let reject!: (error: unknown) => void;
     const ready = new Promise<void>((resolve, fail) => { accept = resolve; reject = fail; });
     let accepted = false;
-    onRunning(true);
+    onRunning(true, sentAt);
     const finished = import('./design-selection-task.js').then(({ runDesignSelectionTask }) =>
       runDesignSelectionTask({ sessionId, clientId, canvasRequestId, client, ref: owner.ref, threadId, selection: requested, signal: controller.signal,
         onReady: () => { accepted = true; accept(); }, synchronize, view: () => latest.current.view }))
@@ -93,7 +93,7 @@ export function DesignChatBridge(props: {
   useEffect(() => {
     if (!requestId || !threadId) return;
     const controller = new AbortController();
-    void bind(threadId, [], undefined, requestId, controller.signal).catch((error: unknown) => {
+    void bind(threadId, [], undefined, latest.current.canvasRequest?.sentAt, requestId, controller.signal).catch((error: unknown) => {
       if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : String(error));
     });
     return () => { controller.abort(); void release(); };
@@ -102,7 +102,7 @@ export function DesignChatBridge(props: {
   // Capture the selection for the send gesture, even if creating its first thread takes time.
   const selection = designTurnSelection(props.view.document, props.selection);
   const { subscribeFeedback } = props;
-  return props.renderChat?.({ ...props.owner, bind: (id, ids, clientId) => bind(id, ids ?? selection, clientId), release,
+  return props.renderChat?.({ ...props.owner, bind: (id, ids, clientId, sentAt) => bind(id, ids ?? selection, clientId, sentAt), release,
     subscribeFeedback: subscribeFeedback && ((send) => subscribeFeedback((input) => {
       panel.showChat?.();
       return send(input);

@@ -13,7 +13,7 @@ function editorConnection() {
   const snapshot: DesignSnapshot = { document: { schemaVersion: designDocumentVersion, documentId: 'canvas', rootIds: [], nodes: {} },
     revision: '1', canUndo: false, canRedo: false };
   const tasks = new DesignTasks({ cancel, resolveOwnedRoot: async () => process.cwd() },
-    { read: async () => snapshot, commit: vi.fn(), diff: vi.fn(), revisionPair: vi.fn() });
+    { read: async () => snapshot, withSnapshot: vi.fn(), commit: vi.fn(), diff: vi.fn(), revisionPair: vi.fn() });
   const sessionId = randomUUID();
   const signal = new AbortController().signal;
   const bind = async (canvasRequestId?: string) => {

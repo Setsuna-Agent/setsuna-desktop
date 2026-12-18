@@ -21,6 +21,7 @@ function mountDraftWorkspace() {
   const cancel = vi.fn(async () => undefined);
   const tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel }, {
     read,
+    withSnapshot: (ref, signal, use) => drafts.get(ref.path)!.service.withSnapshot(ref, signal, use),
     revisionPair: (ref, ...args) => drafts.get(ref.path)!.service.revisionPair(ref, ...args),
     diff: (ref, ...args) => drafts.get(ref.path)!.service.diff(ref, ...args),
     commit: (input, ...args) => drafts.get(input.ref.path)!.service.commit(input, ...args),

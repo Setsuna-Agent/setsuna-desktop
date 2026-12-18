@@ -57,7 +57,7 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
   const activity = new DesignLayoutActivity();
   let activeTrial: (EditorTrial & { preview: DesignTrialPreview }) | undefined;
   let pendingTrial: { trial: EditorTrial; preview: DesignTrialPreview; focus?: DesignAgentFocus; staged: boolean } | undefined;
-  let pendingEdit: { revision: string; before: Map<string, string>; feedbackIds?: string[]; selection: readonly string[]; deletion?: DesignAgentFocus; retargeted: boolean; insertedIds: string[]; reportUpdated: boolean; alternatives: boolean } | undefined;
+  let pendingEdit: { revision: string; before: Map<string, string>; feedbackIds?: string[]; selection: readonly string[]; deletion?: DesignAgentFocus; retargeted: boolean; insertedIds: string[]; compact: boolean; reportUpdated: boolean; alternatives: boolean } | undefined;
   const exportDesignTask = createDesignTaskExporter();
   let prototype: PrototypeState | undefined;
   let startBoard: string | undefined;
@@ -129,13 +129,32 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     const individual = (name === 'design_view' && args.action === 'select') || (name === 'design_preview' && args.layout === 'grid');
     const ids = name === 'design_edit' ? [] : targets(view, browse ? undefined : commandRoots,
       args.ids === undefined ? selection ?? view.document.rootIds : args.ids, individual);
+    function fitTargets(canvas = view.editor?.canvas()) {
+      if (!canvas) throw new Error('Canvas unavailable.');
+      // Trial navigation must share the canvas's bookmark with automatic framing.
+      if (prior) showTargets(view, ids, { ...trialPreview(view, snapshot.revision), fitIds: ids });
+      else {
+        canvas.fitLayers(ids);
+        showTargets(view, ids, previewScene);
+      }
+    }
     if (name === 'design_preview') {
       const { rect, grid, coordinateSpace } = designPreviewRegion(view.projected, view.scene, ids, args.rect, args.layout);
       const scale = args.scale;
       if (scale !== undefined && (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0)) throw new Error('Preview scale must be a positive number.');
-      showTargets(view, ids, previewScene);
+      if (args.fit !== undefined && typeof args.fit !== 'boolean') throw new Error('fit must be a boolean.');
+      let audit;
+      if (args.audit !== undefined) {
+        const { auditDesignBoard, designAuditPage } = await import('./design-board-audit.js');
+        const report = await auditDesignBoard({ ...view, signal, preset: args.audit }, ids, snapshot.revision);
+        audit = designAuditPage(report, 0, 16_000, 8);
+      }
+      signal.throwIfAborted();
+      if (!args.fit) showTargets(view, ids, previewScene);
       const { image, ...preview } = await view.preview(ids, signal, !prior && step.networkAccess === true, rect, scale, grid, prior ? view : undefined);
-      return { content: JSON.stringify({ revision: snapshot.revision, trialId: prior?.id, ids, ...preview, coordinateSpace }), image };
+      signal.throwIfAborted();
+      if (args.fit) fitTargets();
+      return { content: JSON.stringify({ revision: snapshot.revision, trialId: prior?.id, ids, ...preview, coordinateSpace, audit }), image };
     }
     if (name === 'design_edit') {
       if (args.revision !== snapshot.revision) throw new Error(JSON.stringify({ applied: false, code: 'REVISION_CONFLICT', revision: snapshot.revision, error: 'Design revision changed. Inspect before editing again.' }));
@@ -163,13 +182,17 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
       if (!step.networkAccess && !dryRun) {
         (await import('./design-edit-preflight.js')).checkInstanceWebLayers(view, plan.edits, batchDocument);
       }
-      let layout, feedback;
+      const compact = args.responseMode === 'compact';
+      let layout, feedback, insertedCount;
       if (dryRun) {
         const { designCandidate, inspectPlannedLayout } = await import('./design-edit-preflight.js');
         const trial = restored ?? extendEditorTrial(step.id, snapshot.revision, view, plan, current, prior);
         const candidate = designCandidate(live, trial.batchDocument);
-        layout = await inspectPlannedLayout(live, explicitRoots ?? roots, snapshot.revision, trial.plan, candidate, args.layoutScope === 'document', args.validation, signal);
+        layout = await inspectPlannedLayout(live, explicitRoots ?? roots, snapshot.revision, trial.plan, candidate, {
+          scope: args.layoutScope, validation: args.validation, signal, compact, step: prior && { before: view, plan },
+        });
         feedback = designEditFeedback(candidate, plan.ids, feedbackIds);
+        insertedCount = trial.plan.edits.filter(e => e.kind === 'insert' && Object.hasOwn(candidate.scene, e.nodeId)).length;
         // The runtime can still reject this request. Keep the projection private until trialReady.
         const targets = designAgentFocus(candidate.projected, candidate.scene, plan.ids);
         pendingTrial = { trial, staged: !!restored || stagesDesignTrial(args), preview: trialPreview(candidate, snapshot.revision),
@@ -184,16 +207,19 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
         const insertedIds = ['alternatives', 'insert', 'insertSvg', 'replaceSvg', 'detach', 'paste', 'replace', 'batch', 'commitTrial'].includes(String(args.action))
           ? plan.edits.flatMap((e) => e.kind === 'insert' ? [e.nodeId] : []) : [];
         pendingEdit = { revision: snapshot.revision, before: layoutSample(live.scene, plan.ids), feedbackIds,
-          retargeted: !!explicitRoots, selection: plan.ids, deletion: deleting ? focus : undefined, insertedIds,
-          alternatives: args.action === 'alternatives', reportUpdated: args.action === 'update' || args.action === 'replaceSvg' };
+          retargeted: !!explicitRoots, selection: plan.ids, deletion: deleting ? focus : undefined, insertedIds, compact,
+          alternatives: args.action === 'alternatives', reportUpdated: !compact && (args.action === 'update' || args.action === 'replaceSvg') };
       }
       const reportMatches = dryRun || deleting || args.action === 'update' || args.action === 'batch';
       const onlyDeletes = deleting || operations?.every(({ action }) => action === 'delete');
+      const result = pendingTrial?.trial.plan ?? plan;
+      // Public targets belong to this operation. Only the replay plan accumulates earlier roots.
       const content = JSON.stringify({ ids: plan.ids.slice(0, 64), count: onlyDeletes ? undefined : plan.ids.length, changes: plan.edits.length,
-        warnings: designEditWarnings(view.document, plan.edits, plan.warnings), removal, operations, matchedCount: reportMatches ? matched.length : undefined,
+        insertedCount, warnings: designEditWarnings(view.document, plan.edits, plan.warnings), removal,
+        operations: compact ? undefined : operations, matchedCount: reportMatches ? matched.length : undefined,
         matchedIds: filtered || (reportMatches && dryRun) ? matched.slice(0, 64) : undefined, layout, feedback });
       return { content, plan: { revision: snapshot.revision, edits: replay ? [] : [...plan.edits],
-        ids: pendingTrial?.staged ? [...pendingTrial.trial.plan.ids] : undefined, operationSizes: operations?.map(op => op.changes) } };
+        refs: result.refs, ids: pendingTrial?.staged ? [...result.ids] : undefined, operationSizes: operations?.map(op => op.changes) } };
     }
     if (name === 'design_prototype') {
       const boards = designPrototypeBoards(view.projected, view.scene);
@@ -240,10 +266,8 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
       case 'design_view': {
         const canvas = editor.canvas();
         if (!canvas) throw new Error('Canvas unavailable.');
-        if (args.action === 'fit') {
-          canvas.fitLayers(ids);
-          showTargets(view, ids);
-        } else if (args.action === 'zoom' && typeof args.scale === 'number' && Number.isFinite(args.scale) && args.scale > 0) canvas.zoomTo(args.scale);
+        if (args.action === 'fit') fitTargets(canvas);
+        else if (args.action === 'zoom' && typeof args.scale === 'number' && Number.isFinite(args.scale) && args.scale > 0) canvas.zoomTo(args.scale);
         else if (args.action === 'pan' && typeof args.x === 'number' && Number.isFinite(args.x) && typeof args.y === 'number' && Number.isFinite(args.y)) {
           canvas.panBy({ x: args.x, y: args.y });
         } else if (args.action === 'settings') {
@@ -286,7 +310,7 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     if (!matches) current.showFocus?.(undefined, false, agent);
     // Later operations in the same batch can remove an earlier insertion.
     const insertedIds = matches && applied?.insertedIds.filter((id) => Object.hasOwn(current.scene, id));
-    const inserted = insertedIds && insertedIds.length ? insertedIds.slice(0, 256).map((id) => designLayerEntry(current, id)) : undefined;
+    const inserted = !applied?.compact && insertedIds && insertedIds.length ? insertedIds.slice(0, 256).map((id) => designLayerEntry(current, id)) : undefined;
     const updated = matches && applied?.reportUpdated ? applied.selection.slice(0, 64).map((id) => designLayerEntry(current, id)) : undefined;
     const feedback = matches && applied ? designEditFeedback(current, applied.selection, applied.feedbackIds) : undefined;
     const advice = matches && applied ? activity.saved(applied.revision, next.revision, applied.before, current.scene) : undefined;

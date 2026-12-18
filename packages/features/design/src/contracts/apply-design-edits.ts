@@ -10,6 +10,22 @@ import { rebaseDesignTextRuns } from './design-text-runs.js';
 import { defaultVariableCollectionId, designVariableCollectionKey, validateDesignVariableCollections, withoutDesignModes } from './design-variable-collections.js';
 import { bindDesignVariable, clearChanged, clearDesignChangedBindings, resolveDesignVariableTarget, withDesignVariableValue } from './design-variables.js';
 
+// Keep the operation boundaries when replaying a trial. A later operation can edit
+// layers and resources created by an earlier one, including imported SVG children.
+export function applyDesignOperations(document: DesignDocument, edits: readonly DesignEdit[], sizes: readonly number[],
+  pageId?: string, before?: (document: DesignDocument, edits: readonly DesignEdit[], index: number) => void): DesignDocument {
+  let current = document;
+  let offset = 0;
+  for (const [index, size] of sizes.entries()) {
+    const changes = edits.slice(offset, offset + size);
+    before?.(current, changes, index);
+    if (changes.length) current = applyDesignEdits(current, changes, pageId);
+    offset += size;
+  }
+  if (offset !== edits.length) throw new Error('Invalid design operation sizes.');
+  return current;
+}
+
 export function applyDesignEdits(document: DesignDocument, edits: readonly DesignEdit[], pageId?: string): DesignDocument {
   const nodes: Record<string, DesignNode> = Object.assign(Object.create(null), document.nodes);
   const parents = new Map(indexDesignParents(document));

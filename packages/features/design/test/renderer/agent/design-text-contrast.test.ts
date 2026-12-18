@@ -57,6 +57,23 @@ it('separates poster and icon composition from colliding copy and partial inters
   ]));
 });
 
+it('ignores only the internal artwork of a marked icon and reports its collisions with text and controls', async () => {
+  const shape = { kind: 'rectangle', x: 0, y: 0, width: 24, height: 24, cornerRadius: 0, fills: [{ color: '#111111' }] } as const;
+  const projected: DesignDocument = { schemaVersion: designDocumentVersion, documentId: 'symbol', rootIds: ['board'], nodes: {
+    board: { kind: 'frame', x: 0, y: 0, width: 160, height: 80, childIds: ['symbol', 'label'] },
+    symbol: { kind: 'frame', role: 'icon', x: 0, y: 0, width: 48, height: 48, childIds: ['a', 'b', 'button'] },
+    a: shape, b: { ...shape, x: 12 }, button: { ...shape, y: 20, interaction: { kind: 'back' } },
+    label: { kind: 'text', text: 'Time', fontSize: 12, x: 30, y: 0, width: 42 },
+  } };
+  const scene = resolveDesignScene(await loadYoga(), projected, measureDesignText);
+  const report = await auditDesignBoard({ projected, scene }, ['board'], 'current', ['possibleOverlap'], true);
+  expect(report.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'expectedOverlap', id: 'b', peers: ['a'], relations: ['illustration'] }),
+    expect.objectContaining({ kind: 'possibleOverlap', id: 'button' }),
+    expect.objectContaining({ kind: 'possibleOverlap', id: 'label', peers: ['symbol'] }),
+  ]));
+});
+
 it('prioritizes conflicting controls and preserves foreground collisions on a composed poster', async () => {
   const poster = { x: 0, y: 0, width: 180, height: 210 };
   const panel = { kind: 'frame', ...poster, height: 32, childIds: [] } as const;

@@ -1,6 +1,8 @@
 export const designChatMessages = {
   'zh-CN': {
     'feature.design.chat.mainAgent': '主 Agent',
+    'feature.design.chat.drawing': '正在设计…',
+    'feature.design.chat.drawingBoard': '正在绘制{name}',
     'feature.design.chat.history': '设计对话记录',
     'feature.design.chat.maximize': '聊天全屏',
     'feature.design.chat.restore': '退出聊天全屏',
@@ -17,6 +19,8 @@ export const designChatMessages = {
   },
   'en-US': {
     'feature.design.chat.mainAgent': 'Main agent',
+    'feature.design.chat.drawing': 'Designing…',
+    'feature.design.chat.drawingBoard': 'Drawing {name}',
     'feature.design.chat.history': 'Design chat history',
     'feature.design.chat.maximize': 'Maximize design chat',
     'feature.design.chat.restore': 'Restore design chat',

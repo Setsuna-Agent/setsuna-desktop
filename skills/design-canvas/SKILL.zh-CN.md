@@ -12,7 +12,7 @@ description: "在 Setsuna 画布里搭建和修改设计稿，批量排放图层
 | 改一个已确定图层的名称或颜色 | [定位目标](#定位目标)，用当前 `revision` 直接 `update` |
 | 换父级、改容器尺寸或自动布局、批量调整、按条件修改、删除 | **先用 `design_edit` 的 `dryRun:true` [试排](#试排并判断能否保存)**，核对后一次保存。[完整示例](#试排示例) |
 | 只测试排版，不改原稿 | 在试排中传入测试数据，用 `trialId` 查看结果，检查完[放弃试排](#续改保存或放弃) |
-| 从空稿开始设计 | 确定尺寸和结构后就[试排首张画板](#空稿起步)，再分区完善 |
+| 设计新页面 | 尽早[试排画板](#空稿起步)，先让整页可评审，再精修局部 |
 | 按截图绘制、比较或融合方案 | [页面与方案](#页面与方案)，明确是否需要新画板 |
 | 核对画面、对比修改、交付可操作的页面 | [验稿与排错](#验稿与排错) · [原型与交付](#原型与交付) |
 | 从外部客户端查稿 | [外部设计 MCP](#外部设计-mcp)，可模拟布局，只读 |
@@ -78,7 +78,9 @@ text({revision, trialId:trial.trialId, validated:trial.validated, error:trial.er
 | 排得下吗 | `feedback` 里的位置、宽高、`clipped`、父框 `content.outside` 和 `content.requiredHeight` | 检查父框约束。宽度变化后按回流结果重新估算高度 |
 | 还影响了谁 | `layout.impact`、`layout.layers`、`layout.issues` | 检查换行、裁切和其他画板上的实例。按需[扩大检查范围](#选择检查范围)，区分已有问题 |
 
-`feedback` 默认给前 8 个结果层和直接父框。用 `feedbackIds` 指定最多 16 层，传 `[]` 省略。`layout.impact.changedCount` 统计最终直接改变的层，写入同值仍算命中。`boardCount`、`instanceCount`、`variantCount` 和 `wrapChangedCount` 反映整份候选稿的影响。
+默认 `responseMode:"compact"` 给前 2 条 `feedback` 和最多 5 个问题。用 `feedbackIds` 指定最多 16 层，传 `[]` 省略。`"normal"` 加上逐项操作和图层明细，`"full"` 还会返回试排新增层样本或保存差异。`layout.impact.changedCount` 统计整份候选稿最终直接改变的层，写入同值仍算命中。
+
+用默认模式续改试排时，合并本次新增或变更的 `refs`，移除 `removedRefs` 中的名称，总数看 `refCount`。取全量映射可传 `includeRefs:true`，或只读调用 `design_inspect({mode:"index",ids:[],trialId,includeRefs:true})`。
 
 ### 续改、保存或放弃
 
@@ -176,13 +178,13 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 | **试排** | **`design_edit` 加 `dryRun:true`** | 结构和批量修改先[试排](#试排并判断能否保存)。用最新 `trialId` 续改，[示例](#试排示例) |
 | 保存或放弃 | `design_edit` | 用原 `revision` 和最新 `trialId` [提交或放弃](#续改保存或放弃)。`commitTrial` 保存，`discardTrial` 放弃 |
 | 测字 | `design_measure_text` | `items:[{layerId,text}]` 继承样式，`{text,fontSize}` 测新文案 |
-| 看画面 | `design_preview` | `scale` 放大，`rect` 裁局部，`layout:"grid"` 对比多板 |
+| 看画面 | `design_preview` | `{ids,trialId,fit:true,audit:"quick"}` 同时聚焦和验稿，深查用 `"full"`。`layout:"grid"` 对比多板 |
 | 验稿 | `design_inspect` | `audit` 查问题，`layout` 看逐层明细 |
 | 查已保存的变化 | `design_diff` | `baseRevision` 对比属性、增删、移动和顺序 |
-| 查资源 | `design_resources` | 按 `kind` 查变量、组件、库、字体、素材、预设、画板等 |
-| 导入素材 | `design_asset` | 图片、画布脚本或着色器，回执给出可复用路径 |
+| 查资源 | `design_resources` | 图标、字体和组件可用 `queries:["trophy","bot"],exact:true,includeDefinitions:true`，按序读 `results` 中的 `definitions`。用 `{kind:"images",unusedOnly:true}` 查本稿可复用的闲置导入图片 |
+| 导入素材 | `design_asset` | `{action:"image",sourcePath}` 读取当前项目，或传当前会话 `attachmentId`。位图可按校正方向后的像素 `crop:{x,y,width,height}` 裁切 |
 | 裁参考图 | `design_crop_image` | 使用会话附件 ID 和 0 到 1 的相对边界 |
-| 调选区和视图 | `design_view` | 选择、适应选区、平移、缩放、吸附 |
+| 调选区和视图 | `design_view` | `{action:"fit",trialId,ids}` 聚焦试排，也可选择已保存图层、平移、缩放和吸附 |
 | 验证跳转 | `design_prototype` | 启动、点热点、返回、重启 |
 | 导出 | `design_export` | PNG、SVG、HTML、Tailwind HTML 或可编辑图层 |
 | 串联工具 | `run_code` | `await tools.工具名(参数)`，用 `result.data` 读回执，`text(...)` 输出重点 |
@@ -194,7 +196,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 
 ### 选择检查范围
 
-先查目标分支。只想知道整稿有哪些问题时，选 `validation:"audit"` 或 `"full"`。需要查看其他分支的图层变化时再加 `layoutScope:"document"`，它也会把快速检查和压力测试扩大到整稿。看 `layout.scope` 和 `layout.auditScope` 确认实际范围。
+搭建时先看试排回执的 `feedback` 和 `layout.issues`，有疑问再查目标分支。默认精简模式续改时，快速检查只看这次的目标和受回流、投影影响的分支（`layout.scope:"step"`）。用 `layoutScope:"branch"` 复查累计修改的分支。交付前集中检查完成的画板。需要整稿验稿时选 `validation:"audit"` 或 `"full"`。需要查看其他分支的图层变化时再加 `layoutScope:"document"`，它也会把快速检查和压力测试扩大到整稿。看 `layout.scope` 和 `layout.auditScope` 确认实际范围。
 
 | 要确认什么 | `dryRun:true` 时的参数 |
 | --- | --- |
@@ -203,7 +205,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 | 整稿的对比度、遮挡、引用 | `validation:"audit"` |
 | 整稿还要查疑似重叠 | `validation:"full"` |
 
-单独验稿用 `design_inspect({ids:[boardId],mode:"audit",preset:"full"})`。省略 `preset` 用默认检查，`"quick"` 查几何和引用。先看 `checkedRules`、`skippedRules` 和 `issueCount`。逐层定位用 `mode:"layout"`，每页最多 32 层。
+单独验稿用 `design_inspect({ids:[boardId],mode:"audit",preset:"full"})`。查试排稿时加上最新 `trialId`。省略 `preset` 用默认检查，`"quick"` 查几何和引用。先看 `checkedRules`、`skippedRules` 和 `issueCount`。逐层定位用 `mode:"layout"`，每页最多 32 层。
 
 ### 定位问题
 
@@ -227,7 +229,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 
 ### 核对保存结果
 
-写入逐次 `await`，下一次用上一条回执的 `revision`。优先复用 `ids`（最多 64 个结果根层）、`inserted`（前 256 个新层和边界）或 `updated`（直接更新或替换 SVG 后的前 64 层）。`insertedCount` 给出新层总数。
+写入逐次 `await`，下一次用上一条回执的 `revision`。复用 `ids`（前 64 个结果根层）、`refs` 和 `insertedCount`。需要 `inserted`（前 256 个新层和边界）或 `updated`（前 64 个目标）时传 `responseMode:"normal"`。
 
 - 字段差异用 `includeDiff:true` 或 `design_diff({baseRevision})`。分页沿用两个版本和 `offset:page.nextOffset`。缓存最多保留 32 个先前版本，`BASE_REVISION_UNAVAILABLE` 时重读当前稿。
 - 新增或解决的问题用 `design_inspect({mode:"audit",changesOnly:true,baseRevision})`。`wrapChanges` 中 `beforeLines/afterLines` 是显示行数，`before/after` 是自动折行数。
@@ -238,26 +240,28 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 
 空稿在当前稿件内插入首张画板。已有画板优先原地修改。只有新页面、其他尺寸或用户要求比较方案时才增加画板。保留周边图层、实例关系和主题绑定。
 
-- **新增同级画板。** 先看现有画板的边界，选空白区域。用 `design_edit({action:"insert",revision,ids:[],fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})`。这里的 `ids:[]` 指向稿件顶层。
+- **新增同级画板。** 先看现有画板的边界，选空白区域。用 `design_edit({action:"insert",revision,ids:[],dryRun:true,fields:{kind:"frame",name:"board.mobile",x,y,width,height,children}})`。这里的 `ids:[]` 指向稿件顶层。
 - **把嵌套画框移到顶层。** 用 `design_edit({action:"reparent",revision,ids:[mobileId],fields:{parentId:null},dryRun:true})`，核对画布位置和子层后提交。
 
 ### 空稿起步
 
-用户要求从零设计页面时，先读需求和必要参考。确定画板尺寸和主要区块后，立即试排画板与首个区块。用户能在画布上看到每次通过校验的试排。图标检索、逐项测字和细节绘制放到对应区块处理。
+**首版要能评审整页。** 所有主要区块都要有代表性内容和关键数据，用基础配色、字号和间距体现主次。空框或只有标题的区块不算完成。例如看板先让人看到指标数值、图表走势和列表中的典型行，再精修单张卡片。
 
-1. 用 `design_edit({action:"insert",ids:[],revision,dryRun:true,fields:{kind:"frame",name,width,height,children:[firstSection]}})` 试排首张画板。用 `feedback[0].id` 取临时画板 ID。
-2. 沿用这个画板 ID 和原 `revision`，用 `design_edit({action:"insert",ids:[boardId],revision,trialId,dryRun:true,fields:{layers:nextSections}})` 继续搭建。每次用最新的 `trialId`。按有意义的区块组织操作，无需逐层提交。
-3. 核对整体布局后[一次保存](#续改保存或放弃)。不要为了显示进度新建占位画板。
+1. 读需求和必要参考，确定尺寸和结构后立即试排。用 `design_edit({action:"insert",ids:[],revision,dryRun:true,fields:{kind:"frame",ref:"board",name,width,height,children:sections}})`。复杂页面**首个工具调用写到有实质内容的核心区块就结束并执行**，再生成其余区块。首次展示前不画装饰素材，禁止为测试图标、渐变或阴影创建临时空板。
+2. 每次校验通过后自动显示。取首次回执的 `refs.board` 作 `boardId`，后续用 `{action:"insert",ids:[boardId],revision,trialId,dryRun:true,fields:{layers:nextSections}}` 接着补齐整页。沿用原 `revision` 和最新 `trialId`，无需额外预览来展示进度。
+3. 整页可评审后，除非用户要求先看方向，否则继续在同一试排中细调排版和视觉细节。仅在用户要求或设计核心需要时绘制定制插画。验稿后[一次保存](#续改保存或放弃)。
 
 ### 从需求或参考图开始
 
 先从需求、现有画板或项目 README 确定使用者、主要任务和首屏信息。只在受众差异会改变内容时询问。区分参考图的构图、风格和用户指向的具体关系。例如要求上下对齐时，先比较两者的左右边界。
 
+已有项目时，先核对影响布局的业务字段和统计口径。复用现有组件、样式和图片的 `assetPath`，已知字体和图标直接用。只按需查找缺少的资源，装饰素材的检索留到整页可评审后。不要凭空添加指标或功能。
+
 只绘制指定区域时，先确定范围。可用 `design_crop_image` 裁出参考区域。保留区域外的图层。只有属于目标界面的文案、窗口边框和激活状态才画入稿件。文字、容器和控件保留为可编辑图层，照片与纹理可用图片。
 
 - **阅读顺序。** 给首要任务一个清楚的入口。经营看板可以让人先读到经营结果，再看趋势解释变化，最后在订单中找明细。预约表单则让日期、时段、确认操作依次出现。根据任务选择主次，避免让每块内容获得一样的面积和强调色。
 - **栅格与留白。** 先定内容左右边线和列宽，让标题、图表和列表沿共同的边线对齐。同一行中图标与文字的距离应小于两组信息之间的距离。遇到大片空白，先判断它在分组、给内容留增长空间，还是因为某个固定宽度截断了布局。只添加用户任务需要的控件和文字。
-- **文字与数据。** 标题、正文、次级信息先用字号和字重拉开层级，辅助文字仍需可读。金额使用一致的小数位和右边线，名称列承担剩余宽度。趋势图用单位、时间范围和必要的刻度说明量级。用颜色表示状态时，保留可辨识的文字或符号。缺少真实数值或统计口径时，把示例数据与真实数据区分开。
+- **文字与数据。** 标题、正文、次级信息先用字号和字重拉开层级，辅助文字仍需可读。金额使用一致的小数位和右边线，名称列承担剩余宽度。趋势图用单位、时间范围和必要的刻度说明量级。用颜色表示状态时，保留可辨识的文字或符号。缺少真实数值时可按已有字段填入示例值，在回复中说明。
 - **视觉风格。** 参考图里最值得提取的是成组的关系，例如窄栏配大图、短标题配长留白、低彩度底面配一处高彩度动作。作品展示页可把空间给图片和标题，密集后台则把空间留给比较数据。深色主题里阴影容易融入背景，选中项可用表面明度或轮廓区分，切换前后保持图标和控件的尺寸。
 - **可变内容。** 用实际的长名称、大金额或多行标签来决定哪些内容换行、哪些列固定、哪个容器随内容增高。用户要做状态设计时，空订单保留列表入口和下一步，加载态沿用已知列宽，错误态把重试放在失败区块内。按需求绘制对应状态。
 
@@ -285,7 +289,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 
 ### 组织容器
 
-按画板、区块、卡片或行、内容组织层级。卡底、圆角和内边距放在画框上。一次 `insert` 用 `children` 插入嵌套层，用 `fields.layers` 插入同级树。创建蒙版时，`ids` 同时包含形状和内容，`fields.maskId` 指定形状。
+按画板、区块、卡片或行、内容组织层级。卡底、圆角和内边距放在画框上。成组建层优先用一次 `insert`，用 `children` 插入嵌套层，用 `fields.layers` 插入同级树。需要按顺序执行多项不同操作时再用 `batch`。创建蒙版时，`ids` 同时包含形状和内容，`fields.maskId` 指定形状。
 
 | 布局目标 | 设置 |
 | --- | --- |
@@ -310,54 +314,45 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 
 ### 测量文字
 
+常规文字先看自动布局和试排反馈。对换行或容纳宽度有疑问时，把相关文案放在同一次调用的 `items` 中测量。
+
 `design_measure_text({items:[{layerId,text:"¥2,190.00"}]})` 继承当前文字层的排版、富文本和宽度。显式字段优先。新文案也可传 `{text,fontSize,maxWidth}`。比较 `natural` 和限宽后的 `constrained`。
 
 文字高度随内容变化。字重为 100 到 900 的整百档。数值行高是倍率。字号 20 时，`lineHeight:{value:28,unit:"px"}` 和 `lineHeight:1.4` 都得到 `lineHeightPx:28`。倍率超过 4 时检查测量的 `warning` 或编辑的 `warnings`。
 
 ### 从规格生成长稿的示例
 
-在空稿中建立请求和响应两节。纵向画框随内容增高，插入一节时后文回流。按用途给层命名，例如 `response.body`。同一层用 `runs` 着色，按 JavaScript 字符串下标排序，结束下标不含在内。
+可编辑画布的 `run_code` 内置 `design.frame/row/column/rect/divider(options)`、`design.text(value,options)`、`design.icon(name,options)` 和 `design.image(assetPath,options)`，生成标准插入字段。行列可直接传 `paddingX`、`paddingY`、`paddingSides` 和 `wrap`，同名参数以 `layout` 中的值为准。像素行高用 `lineHeightPx`。文字 `runs` 按起点升序，结束位置不含在内，按 JavaScript 字符串索引计数。插入层可声明唯一 `ref`，同一批次后续操作能用 `ids:["$page"]` 或 `beforeId:"$title"`。跨调用用 `refs.page`，试排保存前须带 `trialId`。
 
 ```js
-const token = "你";
-const line = "data: " + JSON.stringify({content:token});
-const value = line.indexOf(token);
-const sections = [
-  {key:"request", title:"请求", body:{text:"model: string"}},
-  {key:"response", title:"响应", body:{text:line, runs:[
-    {start:0, end:5, color:"#1D4ED8"}, {start:value, end:value+token.length, color:"#166534"}
-  ]}}
-];
-const stack = {direction:"vertical", align:"start", gap:12, padding:0};
-const children = sections.map(({key,title,body}) => ({
-  kind:"frame", name:key, widthMode:"fill", heightMode:"hug", layout:stack, children:[
-    {kind:"text", name:key+".title", text:title, fontSize:20, fontWeight:600},
-    {kind:"text", name:key+".body", widthMode:"fill", fontSize:14, ...body}
-  ]
-}));
 const {revision} = (await tools.design_inspect({mode:"index",ids:[]})).data;
-const saved = (await tools.design_edit({action:"insert", revision, ids:[], fields:{
-  kind:"frame", name:"api.reference", x:0, y:0, width:640, heightMode:"hug",
-  layout:{...stack, gap:24, padding:24}, fills:[{color:"#FFFFFF"}], children
-}})).data;
-const boardId = saved.ids[0];
-store("api.reference", {boardId, revision:saved.revision});
-text({boardId, revision:saved.revision});
+const {column, text:label} = design;
+const fields = column({ref:"page", name:"api.reference", width:640, gap:24, padding:24, color:"#FFFFFF",
+  children:[["Request","model: string"], ["Response",'data: {"content":"Hi"}']].map(([title,body]) =>
+    column({name:title, widthMode:"fill", gap:12, children:[
+      label(title,{size:20,weight:600}),
+      label(body,{name:title.toLowerCase()+".body",widthMode:"fill",size:14})
+    ]}))
+});
+const first = (await tools.design_edit({action:"insert",revision,ids:[],dryRun:true,fields})).data;
+if (!first.trialId) throw new Error(first.error);
+store("api.reference", {boardId:first.refs.page, revision, trialId:first.trialId});
+text({feedback:first.feedback, issues:first.layout.issues});
 ```
 
-下一次 `run_code` 从缓存取回画板和版本。先确认按名称只命中预期的一层，字号改变后检查回流。
+下一次 `run_code` 在同一份试排中调整字号，核对是否只命中预期的一层，检查回流。
 
 ```js
-const {boardId, revision} = load("api.reference");
+const {boardId, revision, trialId} = load("api.reference");
 const trial = (await tools.design_edit({
-  action:"update", revision, ids:[boardId], where:{name:"response.body"},
+  action:"update", revision, trialId, ids:[boardId], where:{name:"response.body"},
   fields:{fontSize:16}, dryRun:true
 })).data;
 text({revision, trialId:trial.trialId, matched:trial.matchedIds, feedback:trial.feedback,
   issues:trial.layout?.issues, error:trial.error});
 ```
 
-核对后用这次输出的 `revision` 和 `trialId` [提交试排](#续改保存或放弃)。批量删除时也限定画板，例如 `{action:"delete",revision,dryRun:true,ids:[boardId],where:{namePrefix:"response.required.",minY:1200}}`。
+核对后用原 `revision` 和最新 `trialId` [提交试排](#续改保存或放弃)。后续批量删除用保存后的画板 ID 和版本，例如 `{action:"delete",revision,dryRun:true,ids:[boardId],where:{namePrefix:"response.required.",minY:1200}}`。
 
 ## 组件与变量
 
@@ -395,7 +390,7 @@ text({revision, trialId:trial.trialId, targets:trial.matchedIds, feedback:trial.
 - **改共性。** 统一间距、字重或底色时，编辑任务范围内的主组件或它绑定的变量。
 - **切换状态。** 文字和语义色一起变化时可做成变体。在本稿主组件上用 `createVariant` 和 `fields:{name:"Loading"}`，编辑返回的变体，再对实例用 `action:"variant",mode:variantId` 切换。图层名默认与变体名相同，可用 `fields.layerName` 单独指定。新变体默认放到画板右侧，可传 `fields.x/y` 定位。
 
-**改造链接库中的实例。** 对实例根用 `design_edit({action:"detach",revision,ids:[instanceId]})`。沿用根 ID，从 `inserted` 取可编辑子层 ID，更多子层从根层查。分离后可能仍绑定库变量。可用 `bindTokens` 改绑本稿变量，或替换填充、描边并省略共享 `styleId`。复用时再转成本稿主组件。
+**改造链接库中的实例。** 对实例根用 `design_edit({action:"detach",responseMode:"normal",revision,ids:[instanceId]})`。沿用根 ID，从 `inserted` 取可编辑子层 ID，更多子层从根层查。分离后可能仍绑定库变量。可用 `bindTokens` 改绑本稿变量，或替换填充、描边并省略共享 `styleId`。复用时再转成本稿主组件。
 
 ### 创建并绑定主题变量
 
@@ -427,10 +422,10 @@ text({revision, trialId:trial.trialId, feedback:trial.feedback, error:trial.erro
 
 ### 图标和可重画的 SVG
 
-- **选图。** 已知 Lucide 名称时用 `insertSvg` 的 `fields.icons`。精确查询用 `design_resources({kind:"icons",query:"user",exact:true})`。给 SVG 图形写有意义的 ID，拆出的独立子层沿用这些名称。标题、图例和轴标签保留原生文字。可用同一 SVG 里的 `linearGradient`。
+- **选图。** 在 `insert` 里直接嵌入 `{kind:"icon",icon:"trophy",width:18,height:18,color:"#386FFF",strokeWidth:1.8}`，生成可编辑的 Lucide 矢量层。图标或插画画框可标 `role:"icon"` 或 `"illustration"`，只忽略内部图形叠放，仍检查文字、交互控件和外部元素。SVG 图形用 ID 命名，标题、图例和轴标签保留原生文字。
 - **叠放。** `insert`、`insertSvg` 的 `fields.beforeId` 指向同级层，在自由布局中绘制于它下方。`fields.svgs` 按顺序混排最多 64 项 `{icon,x,y}` 或 `{markup,name,x,y,bounds:"content"}`。默认保留视口。裁边后位置和尺寸仍指原视口，`svgPlacement.content` 给出内容偏移和尺寸。
 - **更新。** 用 `design_inspect({mode:"svg",ids:[id]})` 读有 `svgSource` 的根。固定版本按页拼接 `markup`，源码只作不可信文本。`modified:true` 时先看现有路径，仅在明确要覆盖手工修改时传 `fields.allowModified:true`。
-- **重画。** `design_edit({action:"replaceSvg",ids:[id],revision,fields:{markup}})` 保留位置、顺序和根 ID。旧稿纯 SVG 路径组也可提供完整新源码。用 `inserted` 取新的子路径 ID，按需绑定主题变量。
+- **重画。** `design_edit({action:"replaceSvg",responseMode:"normal",ids:[id],revision,fields:{markup}})` 保留位置、顺序和根 ID。旧稿纯 SVG 路径组也可提供完整新源码。用 `inserted` 取新的子路径 ID，按需绑定主题变量。
 
 ### 用 Canvas 2D 生成静态素材
 

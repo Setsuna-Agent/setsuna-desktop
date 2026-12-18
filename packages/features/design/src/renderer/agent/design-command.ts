@@ -14,6 +14,7 @@ import { defaultDesignAutoLayout, restackDesignLayers } from '../context/design-
 import type { LoadDesignImage } from '../design-images.js';
 import type { DesignScriptResults } from '../canvas/design-script-layers.js';
 import type { DesignShaderSources } from '../shaders/design-shader-renderer.js';
+import type { DesignLayerRefs } from '../../contracts/design-task.js';
 import type { DesignScene } from '../design-layout.js';
 import { isClosedDesignShape } from '../vectors/design-shape-outline.js';
 
@@ -22,7 +23,7 @@ export type DesignCommandContext = {
   loadImage?: LoadDesignImage; scriptResults?: DesignScriptResults; shaderSources?: DesignShaderSources;
 };
 export type BlockedDesignTargets = { editable: string[]; projected: string[]; locked: string[] };
-export type DesignCommandPlan = { warnings?: readonly string[]; edits: readonly DesignEdit[]; ids: readonly string[] } | { blocked: BlockedDesignTargets };
+export type DesignCommandPlan = { refs?: DesignLayerRefs; warnings?: readonly string[]; edits: readonly DesignEdit[]; ids: readonly string[] } | { blocked: BlockedDesignTargets };
 const alignments: Alignment[] = ['left', 'centerX', 'right', 'top', 'centerY', 'bottom', 'distributeX', 'distributeY'];
 export class DesignCommandFailure extends Error {
   constructor(readonly details: { code: string; error: string; path?: string; count?: number; ids?: string[]; operationIndex?: number }) {

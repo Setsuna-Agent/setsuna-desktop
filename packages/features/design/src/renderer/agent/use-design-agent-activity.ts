@@ -7,7 +7,8 @@ const deletionFocusMs = 650;
 type Activity = { id: string; targets?: DesignAgentFocus; preview?: DesignTrialPreview };
 
 export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => void, revision?: string) {
-  const [running, setActive] = useState(false);
+  const [request, setRequest] = useState<{ sentAt?: number; revision?: string }>();
+  const running = !!request;
   const [activities, setActivities] = useState<readonly Activity[]>([]);
   // Participants can stage incompatible edits to the same layer. Show the latest view, never merge drafts.
   const latest = activities[0]?.preview;
@@ -67,12 +68,14 @@ export function useDesignAgentActivity(fitBoard?: (ids: readonly string[]) => vo
     for (const hold of holds.current.values()) window.clearTimeout(hold.timer);
     holds.current.clear();
   }, []);
-  const setRunning = useCallback((active: boolean) => {
+  const setRunning = useCallback((active: boolean, sentAt?: number) => {
     reset();
     setActivities([]);
-    setActive(active);
-  }, [reset]);
+    setRequest(active ? { sentAt, revision } : undefined);
+  }, [reset, revision]);
 
   useEffect(() => reset, [reset]);
-  return { running, focus, trial, setRunning, showFocus };
+  // A read or automatic focus on the saved draft cannot be the first design result.
+  const sentAt = trial || request?.revision !== revision ? request?.sentAt : undefined;
+  return { running, focus, trial, sentAt, setRunning, showFocus };
 }

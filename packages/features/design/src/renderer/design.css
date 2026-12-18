@@ -740,6 +740,21 @@
   pointer-events: none;
 }
 
+.design-canvas__progress {
+  position: absolute;
+  inset-block-start: var(--design-panel-gap);
+  inset-inline-start: var(--design-panel-gap);
+  max-width: min(75%, 28em);
+  padding: 5px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  border-radius: var(--design-panel-radius);
+  background: var(--app-surface);
+  box-shadow: var(--design-float-shadow);
+}
+
 .design-editor__stage[data-tool='select'] {
   cursor: default;
 }

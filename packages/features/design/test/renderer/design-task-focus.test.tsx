@@ -225,7 +225,7 @@ it('recovers a checked plan after a restart only for its owner and scope, then c
     // Saving a sibling temporarily extends the tool's reach. The user still selected only A.
     const { revision } = await task.call('design_edit', { revision: task.snapshot().revision, action: 'duplicate', ids: ['a'] });
     const insert = await task.call('design_edit', { revision, dryRun: true, action: 'insert', ids: ['a'],
-      fields: { name: 'Original', kind: 'rectangle', width: 22, height: 16 } });
+      fields: { name: 'Original', ref: 'mark', kind: 'rectangle', width: 22, height: 16 } });
     const layerId = insert.feedback[0].id;
     const latest = await task.call('design_edit', { revision, dryRun: true, trialId: insert.trialId,
       action: 'update', ids: [layerId], fields: { name: 'Checked' } });
@@ -250,14 +250,15 @@ it('recovers a checked plan after a restart only for its owner and scope, then c
     } });
     expect(task.result.current.trial).toBeUndefined();
     await expect(task.call('design_edit', { ...restore, action: 'commitTrial' })).rejects.toThrow('expired');
-    const recovered = await task.call('design_edit', restore);
-    expect(recovered).toMatchObject({ applied: false, validated: true, trialOperations: 2 });
+    const recovered = await task.call('design_edit', { ...restore, responseMode: 'compact' });
+    expect(recovered).toMatchObject({ applied: false, validated: true, trialOperations: 2, refs: { mark: layerId } });
     expect(task.result.current.trial?.projected.nodes[layerId].name).toBe('Checked');
     expect(task.snapshot().document.nodes[layerId]).toBeUndefined();
     const continued = await task.call('design_edit', { revision, action: 'update', ids: [layerId], dryRun: true,
       trialId: recovered.trialId, fields: { name: 'Final' } });
     expect(continued.trialOperations).toBe(3);
     const saved = await task.call('design_edit', { revision, action: 'commitTrial', trialId: continued.trialId });
+    expect(saved.refs).toEqual({ mark: layerId });
     expect(task.snapshot().document.nodes[layerId].name).toBe('Final');
     const undo = await task.documents.navigate({ ref: task.ref, expectedRevision: saved.revision, direction: 'undo' }, task.signal);
     expect(undo.document.nodes[layerId]).toBeUndefined();
