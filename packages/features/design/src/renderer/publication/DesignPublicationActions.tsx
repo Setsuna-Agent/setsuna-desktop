@@ -20,7 +20,7 @@ export function DesignPublicationActions({ source, bridge, disabled, translate: 
     {sharing ? <DesignShareDialog bridge={bridge} draft={source.document} designKey={designPreviewKey(source.documentRef, source.pageId)}
       savedRevision={source.savedRevision} disabled={disabled} publishing={job === 'preview'} packaging={job === 'package'}
       publish={publish} copy={source.client.assets.output.copyText}
-      exportPackage={() => { void exportPackage(); }} exportDocument={source.exportDocument} exportSketch={source.exportSketch}
+      exportPackage={() => { void exportPackage(); }} exports={source.exports}
       onClose={() => { cancel('preview'); setSharing(false); }} translate={t} /> : null}
   </>;
 }

@@ -6,7 +6,7 @@ import type { DesignDocument } from '../../contracts/document.js';
 import { isDesignPreviewPassword, type DesignPreviewAccess,
   type DesignPublicationBridge, type DesignPublishedPreview } from '../../contracts/design-publication.js';
 import { DesignUiHostContext } from '../context/design-ui-host.js';
-import type { DesignExportRequest } from '../export/use-design-exports.js';
+import type { DesignDocumentExports } from './use-design-publication.js';
 import { DesignShareExports } from './DesignShareExports.js';
 import { hasIndependentPreviewInputs } from './design-preview-revision.js';
 import { DesignShareAccessForm, DesignShareAccessRow, DesignShareAddresses } from './DesignSharePreview.js';
@@ -19,7 +19,7 @@ const sections = [
 ] as const;
 
 export function DesignShareDialog({ bridge, designKey, draft, savedRevision, disabled, publishing, packaging, publish, copy,
-  exportPackage, exportDocument, exportSketch, onClose, translate: t }: Readonly<{
+  exportPackage, exports, onClose, translate: t }: Readonly<{
   bridge: Pick<DesignPublicationBridge, 'previewStatus' | 'stopPreview'>;
   designKey: string;
   draft: DesignDocument;
@@ -30,8 +30,7 @@ export function DesignShareDialog({ bridge, designKey, draft, savedRevision, dis
   publish(access: DesignPreviewAccess, publishedRevision?: string): Promise<DesignPublishedPreview | undefined>;
   copy(text: string): Promise<void>;
   exportPackage(): void;
-  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
-  exportSketch?(): void;
+  exports?: DesignDocumentExports;
   onClose(): void;
   translate: RendererTranslate;
 }>) {
@@ -212,8 +211,7 @@ export function DesignShareDialog({ bridge, designKey, draft, savedRevision, dis
         onPassword={setPassword} onSubmit={submitAccess} translate={t} />}
     </section>
     <section className="design-share-panel" id={`${id}-export-panel`} role="tabpanel" aria-labelledby={`${id}-export-tab`} hidden={preview}>
-      <DesignShareExports disabled={disabled || busy} packaging={packaging} exportPackage={exportPackage} exportDocument={exportDocument}
-        exportSketch={exportSketch} translate={t} />
+      <DesignShareExports disabled={disabled || busy} packaging={packaging} exportPackage={exportPackage} {...exports} translate={t} />
     </section>
   </Dialog>;
 }

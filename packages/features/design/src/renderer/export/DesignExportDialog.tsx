@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { ExportPreviewDialog, ImagePreview, useToast, type ExportPreviewAction } from '@setsuna-desktop/renderer-ui';
 import type { DesignExportInput, DesignPreparedExport } from '../../contracts/design-export.js';
 import type { DesignPublicationBridge } from '../../contracts/design-publication.js';
 import type { DesignAssets } from '../client.js';
+import { DesignUiHostContext } from '../context/design-ui-host.js';
 import { copyDesignLayerExport } from './design-layer-export-actions.js';
 import { designHtmlPreviewDismiss, designHtmlPreviewDocument } from './design-html-viewer.js';
 import './design-export-preview.css';
@@ -55,7 +56,7 @@ function useDesignExportActions({ prepared, requestId, bridge, output, translate
     setBusy(action);
     try {
       if (action === 'copy') {
-        if (prepared.input.kind === 'zip' || prepared.input.kind === 'sketch'
+        if (!('content' in prepared.input)
           || !await copyDesignLayerExport(output, prepared.input) || !mounted.current) return;
         setCopied(true);
         clearTimeout(copiedTimer.current);
@@ -80,15 +81,23 @@ function useDesignExportActions({ prepared, requestId, bridge, output, translate
 function DesignExportContent({ prepared: { input, file }, translate: t, onClose }: Readonly<{
   prepared: Prepared; translate: RendererTranslate; onClose(): void;
 }>) {
+  if (file.archive) return <ul className="sd-export-preview-document design-export-archive" aria-label={file.name}>
+    {file.archive.entries.map((entry) => <li key={entry}>{entry}</li>)}
+    {file.archive.remaining ? <li>{t('feature.design.exportPreview.remaining', { count: file.archive.remaining })}</li> : null}
+  </ul>;
   switch (input.kind) {
     case 'png': return <ImagePreview src={input.content} alt={file.name} draggable={false} />;
     case 'svg': return <DesignSvgExportPreview svg={input.content} name={file.name} />;
     case 'html': return <DesignHtmlExportPreview html={input.content} name={file.name} onClose={onClose} />;
-    case 'zip': case 'sketch': return file.archive ? <ul className="sd-export-preview-document design-export-archive" aria-label={file.name}>
-      {file.archive.entries.map((entry) => <li key={entry}>{entry}</li>)}
-      {file.archive.remaining ? <li>{t('feature.design.exportPreview.remaining', { count: file.archive.remaining })}</li> : null}
-    </ul> : null;
+    case 'pptx': return <PowerPointPreview name={file.name} bytes={input.bytes} />;
+    case 'zip': case 'sketch': return null;
   }
+}
+
+function PowerPointPreview({ name, bytes }: { name: string; bytes: Uint8Array }) {
+  const DocumentPreview = useContext(DesignUiHostContext)?.DocumentPreview;
+  const load = useCallback(async () => bytes, [bytes]);
+  return DocumentPreview ? <DocumentPreview filePath={name} load={load} /> : null;
 }
 
 function DesignHtmlExportPreview({ html, name, onClose }: { html: string; name: string; onClose(): void }) {

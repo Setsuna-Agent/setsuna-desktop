@@ -34,6 +34,7 @@
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@setsuna-desktop/contracts": "workspace:*",
     "@setsuna-desktop/feature-core": "workspace:*",
+    "@setsuna-desktop/renderer-contracts": "workspace:*",
     "@setsuna-desktop/renderer-ui": "workspace:*",
     "fflate": "^0.8.3",
     "fontkit": "2.0.4",

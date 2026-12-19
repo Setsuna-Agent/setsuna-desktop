@@ -2,6 +2,7 @@ import type paper from 'paper';
 import type { DesignNode, DesignVector } from '../../contracts/document.js';
 import { maxDesignPreviewOutlinePoints, type DesignPreviewLayer } from '../../contracts/design-preview-layers.js';
 import { designFills, layerCornerRadius, visibleDesignStrokes } from '../design-paint.js';
+import type { Bounds } from '../design-geometry.js';
 import type { DesignLayerBox } from '../design-layout.js';
 import { designShapeOutline, designTransformMatrix, isClosedDesignShape } from '../vectors/design-shape-outline.js';
 import { designVectorShape } from '../vectors/design-vector.js';
@@ -18,7 +19,7 @@ export async function createDesignPreviewGeometry() {
 export type DesignPreviewGeometry = Awaited<ReturnType<typeof createDesignPreviewGeometry>>;
 type Region = paper.PathItem | undefined;
 
-function artboardGeometry(scope: paper.PaperScope, board: DesignLayerBox) {
+export function artboardGeometry(scope: paper.PaperScope, board: DesignLayerBox) {
   scope.activate();
   const width = board.width || 1;
   const height = board.height || 1;
@@ -77,6 +78,18 @@ function artboardGeometry(scope: paper.PaperScope, board: DesignLayerBox) {
     return intersect(layer, clip);
   }
 
+  function contains(clip: paper.PathItem, ink: Bounds, box: DesignLayerBox) {
+    const bounds = new scope.Rectangle(ink.x, ink.y, ink.width, ink.height);
+    if (!clip.bounds.expand(1e-5).contains(bounds)) return false;
+    if (rectangles.has(clip)) return true;
+    // A rotated text box may fit even when its axis-aligned bounds cross the clip. Compare areas to account for mask holes.
+    const rotated = box.angle && ink === box.paintBounds;
+    const region = new scope.Path.Rectangle(rotated ? new scope.Rectangle(0, 0, box.width, box.height) : bounds);
+    if (rotated) region.transform(new scope.Matrix([...designTransformMatrix(box)]));
+    const visible = intersect(region, clip);
+    return (visible instanceof scope.Path || visible instanceof scope.CompoundPath) && Math.abs(visible.area) >= Math.abs(region.area) - 1e-5;
+  }
+
   function outline(region: Region): Pick<DesignPreviewLayer, 'outline' | 'outlinePath'> {
     if (!region) return { outline: [] };
     const coordinate = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 1_000_000) / 1_000_000;
@@ -93,7 +106,7 @@ function artboardGeometry(scope: paper.PaperScope, board: DesignLayerBox) {
   }
 
   return {
-    crop, intersect, outline, clippedLayer,
+    crop, intersect, outline, clippedLayer, contains,
     mask: (node: DesignNode, box: DesignLayerBox) => shape(node, box, 'mask'),
   };
 }

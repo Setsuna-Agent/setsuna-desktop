@@ -38,7 +38,7 @@ export function renderDesignPng(
 }
 
 // Children render relative to their parent. Normalizing only the root preserves their transforms.
-function boardLocalSelection(selection: DesignExportSelection, id: string): DesignExportSelection {
+export function boardLocalSelection(selection: DesignExportSelection, id: string): DesignExportSelection {
   const box = selection.scene[id];
   return { ...selection, ids: [id], scene: { ...selection.scene, [id]: { ...box, absoluteX: 0, absoluteY: 0, angle: 0, scaleX: 1, scaleY: 1 } } };
 }
@@ -53,7 +53,9 @@ export async function renderDesignInspectionPng(selection: DesignExportSelection
   const png = await renderBoundedPng(bounds, scale, signal, { pixels, bytes: maxInspectionPngBytes },
     (raster) => renderDesignBitmap(target, bounds, images, { raster, shaders: sources && { sources } }));
   const limitedBy = png.limitedBy ?? (scale < (requestedScale ?? 1) ? 'edge' : undefined);
-  return { image: png.dataUrl, bounds, requestedScale, scale: png.scale, pixelWidth: png.width, pixelHeight: png.height, limitedBy };
+  const image = await pngDataUrl(png.blob);
+  signal.throwIfAborted();
+  return { image, bounds, requestedScale, scale: png.scale, pixelWidth: png.width, pixelHeight: png.height, limitedBy };
 }
 
 function designPngDataUrl(output: HTMLCanvasElement) {
@@ -65,13 +67,47 @@ function designPngDataUrl(output: HTMLCanvasElement) {
 export async function renderDesignExportPng(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages,
   requestedScale: number, signal: AbortSignal, sources?: DesignShaderSources,
 ) {
+  const { blob, ...raster } = await renderDesignExportPngBlob(selection, bounds, images, requestedScale, signal, { sources });
+  const dataUrl = await pngDataUrl(blob);
+  signal.throwIfAborted();
+  return { ...raster, dataUrl };
+}
+
+export async function renderDesignExportPngBlob(selection: DesignExportSelection, bounds: Bounds, images: DesignPaintImages,
+  requestedScale: number, signal: AbortSignal, { sources, before }: { sources?: DesignShaderSources; before?: DesignExportSelection } = {},
+) {
   const width = Math.max(1, Math.ceil(bounds.width));
   const height = Math.max(1, Math.ceil(bounds.height));
   if (![bounds.x, bounds.y, width, height].every(Number.isFinite)) throw new Error('The design has invalid PNG export bounds.');
   return renderBoundedPng({ width, height }, requestedScale, signal, { pixels: maxPngPixels, bytes: MAX_DESKTOP_IMAGE_BYTES },
-    (raster) => renderDesignBitmap(selection, bounds, images, {
-      pixelRatio: requestedScale, raster: raster.scale < requestedScale ? raster : undefined, shaders: sources && { sources },
-    }));
+    (raster) => {
+      const options = { pixelRatio: requestedScale, raster: raster.scale < requestedScale ? raster : undefined, shaders: sources && { sources } };
+      const bitmap = renderDesignBitmap(selection, bounds, images, options);
+      if (before) removeUnchangedPixels(bitmap, renderDesignBitmap(before, bounds, images, options));
+      return bitmap;
+    });
+}
+
+// A blend needs its backdrop to render, but unchanged pixels must not cover editable layers underneath it.
+function removeUnchangedPixels(bitmap: HTMLCanvasElement, before: HTMLCanvasElement) {
+  try {
+    const output = bitmap.getContext('2d');
+    const backdrop = before.getContext('2d');
+    if (!output || !backdrop) throw new Error('The design pixels could not be read.');
+    // Compare packed RGBA values in strips instead of allocating two full-size copies.
+    for (let y = 0; y < bitmap.height; y += 64) {
+      const height = Math.min(64, bitmap.height - y);
+      const strip = output.getImageData(0, y, bitmap.width, height);
+      const pixels = new Uint32Array(strip.data.buffer);
+      const original = new Uint32Array(backdrop.getImageData(0, y, bitmap.width, height).data.buffer);
+      for (let i = 0; i < pixels.length; i++) {
+        if (pixels[i] === original[i]) pixels[i] = 0;
+      }
+      output.putImageData(strip, 0, y);
+    }
+  } finally {
+    before.width = before.height = 0;
+  }
 }
 
 async function renderBoundedPng({ width, height }: Pick<Bounds, 'width' | 'height'>, requestedScale: number, signal: AbortSignal,
@@ -85,10 +121,8 @@ async function renderBoundedPng({ width, height }: Pick<Bounds, 'width' | 'heigh
     const blob = await encodeDesignPng(render(raster));
     signal.throwIfAborted();
     if (blob?.size && blob.size <= limits.bytes) {
-      const dataUrl = await pngDataUrl(blob);
-      signal.throwIfAborted();
       const limitedBy = attempt > 0 ? 'bytes' : raster.scale < requestedScale ? 'pixels' : undefined;
-      return { ...raster, dataUrl, limitedBy };
+      return { ...raster, blob, limitedBy };
     }
     scale = raster.scale * (blob?.size ? Math.sqrt(limits.bytes / blob.size) * 0.98 : 0.5);
   }

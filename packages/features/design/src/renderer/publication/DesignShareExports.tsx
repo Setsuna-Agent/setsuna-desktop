@@ -1,8 +1,9 @@
-import { ChevronRight, CodeXml, FileArchive, Gem, Image as ImageIcon, Spline, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CodeXml, FileArchive, Gem, Image as ImageIcon, Presentation, Spline, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { Button, SelectField } from '@setsuna-desktop/renderer-ui';
-import type { DesignExportRequest, DesignPngScale } from '../export/use-design-exports.js';
+import type { DesignPngScale } from '../export/use-design-exports.js';
+import type { DesignDocumentExports } from './use-design-publication.js';
 
 const scales = [1, 2, 3] as const;
 const codeFormats = [
@@ -10,12 +11,11 @@ const codeFormats = [
   { format: 'html-tailwind', label: 'HTML + Tailwind' },
 ] as const;
 
-export function DesignShareExports({ disabled, packaging, exportPackage, exportDocument, exportSketch, translate: t }: Readonly<{
+export function DesignShareExports({ disabled, packaging, exportPackage, exportDocument, exportSketch, exportPowerPoint,
+  translate: t }: DesignDocumentExports & Readonly<{
   disabled: boolean;
   packaging: boolean;
   exportPackage(): void;
-  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
-  exportSketch?(): void;
   translate: RendererTranslate;
 }>) {
   const [scale, setScale] = useState<DesignPngScale>(1);
@@ -24,6 +24,7 @@ export function DesignShareExports({ disabled, packaging, exportPackage, exportD
     <ExportCard title={t('feature.design.publication.sourcePackage')} icon={FileArchive}
       disabled={disabled} loading={packaging} onOpen={exportPackage} />
     <ExportCard title="Sketch" icon={Gem} disabled={disabled || !exportSketch} onOpen={() => exportSketch?.()} />
+    <ExportCard title="PowerPoint" icon={Presentation} disabled={disabled || !exportPowerPoint} onOpen={() => exportPowerPoint?.()} />
     {codeFormats.map(({ format, label }) => <ExportCard key={format} title={label} icon={CodeXml} disabled={renderDisabled}
       onOpen={() => exportDocument?.({ kind: 'code', action: 'save', format })} />)}
     <div className="design-share-png">

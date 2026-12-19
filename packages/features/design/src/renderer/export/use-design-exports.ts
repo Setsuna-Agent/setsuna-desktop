@@ -12,18 +12,18 @@ import type { Bounds } from '../design-geometry.js';
 import type { LoadDesignImage } from '../design-images.js';
 import { DesignShaderAssetsContext } from '../shaders/use-design-shader-assets.js';
 import { DesignFontsContext } from '../text/use-design-fonts.js';
-import { designExportBounds, designExportFontRequests, designExportShaderPaths, designPreviewGrid,
+import { designArtboardPaintLayerIds, designExportBounds, designExportFontRequests, designExportShaderPaths, designPreviewGrid,
   loadExportImages, loadExportWebImages, type DesignExportSelection } from './design-export-scene.js';
 import type { DesignCodeFormat } from './export-design-html.js';
 import { DesignExportPreviewContext } from './DesignExportPreviewProvider.js';
 import { copyDesignLayerExport, saveDesignLayerExport } from './design-layer-export-actions.js';
 
 export type DesignPngScale = 1 | 2 | 3;
-export type DesignExportRequest =
+export type DesignLayerExportRequest =
   | { kind: 'code'; format: DesignCodeFormat; action: 'copy' | 'save' | 'return' }
   | { kind: 'svg'; action: 'save' }
-  | { kind: 'sketch'; action: 'save' }
   | { kind: 'image'; scale: DesignPngScale; action: 'copy' | 'save' };
+export type DesignExportRequest = DesignLayerExportRequest | { kind: 'sketch'; action: 'save' } | { kind: 'pptx'; action: 'save' };
 
 export function useDesignExports(output: DesignAssets['output'], loadImage: LoadDesignImage, t: RendererTranslate,
   captureWebImages: CaptureDesignWebImages, layout: Yoga, scheme: DesignAnnotationScheme,
@@ -62,7 +62,7 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
     return { ...preview, tiles: montage?.tiles };
   }
 
-  async function generate(selection: DesignExportSelection, name: string, request: Exclude<DesignExportRequest, { kind: 'sketch' }>,
+  async function generate(selection: DesignExportSelection, name: string, request: DesignLayerExportRequest,
     signal: AbortSignal): Promise<DesignLayerExport> {
     signal.throwIfAborted();
     if (fonts?.loading) throw new Error('Fonts are loading.');
@@ -89,6 +89,16 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
 
   async function deliver(source: DesignExportSelection, name: string, request: DesignExportRequest, signal: AbortSignal,
     scope: 'selection' | 'document' = 'selection') {
+    // Slides follow prototype playback. Canvas annotations and loose layers stay outside the deck.
+    if (request.kind === 'pptx') {
+      if (!present) throw new Error(t('feature.design.exportPreview.unavailable'));
+      return present(async (previewSignal) => {
+        const { renderPowerPoint } = await import('./pptx/render-powerpoint.js');
+        previewSignal.throwIfAborted();
+        const { captured, images, sources } = await prepare({ ...source, paintedLayerIds: designArtboardPaintLayerIds(source) }, previewSignal, false);
+        return renderPowerPoint(captured, exportFileName(name, '.pptx'), images, sources, previewSignal);
+      }, signal);
+    }
     let selection = source;
     if (source.document.annotations?.length) {
       const { projectDesignAnnotationOutput } = await import('../annotations/design-annotation-output.js');

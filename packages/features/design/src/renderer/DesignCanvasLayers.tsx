@@ -19,7 +19,7 @@ import type { DesignScene } from './design-layout.js';
 import { designStrokeNeedsSeparateLayer, layerCornerRadius, layerPaint, visibleDesignStrokes, type DesignPaintPreview } from './design-paint.js';
 import { designTextFont } from './design-text.js';
 import { DesignCanvasText } from './text/DesignCanvasText.js';
-import { designCanvasFillProps, designCanvasFills, designPaintAt, emptyDesignPaintImages, hasLayeredDesignPaint, type DesignPaintImages } from './styles/design-gradients.js';
+import { designCanvasFillProps, designCanvasFills, designPaintAt, designStrokeLayers, emptyDesignPaintImages, type DesignPaintImages } from './styles/design-gradients.js';
 import { DesignCanvasPaintImages } from './styles/DesignCanvasPaintImages.js';
 import { designPrototypeBoardFor } from './prototype/design-prototype.js';
 import type { LayerPlacements } from './use-design-canvas-gestures.js';
@@ -117,14 +117,11 @@ const DesignCanvasLayerTree = memo(function DesignCanvasLayerTree({ document, sc
     const paintNode = painted.kind === 'text' && node.kind === 'text' && painted.text !== node.text
       ? { ...painted, text: node.text, runs: node.runs } : painted;
     const strokes = paintsLayer ? visibleDesignStrokes(paintNode) : [];
-    const [firstStroke] = strokes;
     const glyph = node.kind === 'text' || node.kind === 'vector';
     const liveWeb = canvas?.inlineWebId === id;
     const webImage = node.kind === 'web' && !liveWeb ? webImages?.get(id) : undefined;
-    const centered = !webImage && !hasLayeredDesignPaint(paintNode) && !designStrokeNeedsSeparateLayer(firstStroke)
-      && (glyph || !firstStroke?.alignment || firstStroke.alignment === 'center');
-    const paint = layerPaint(paintNode, centered ? firstStroke : undefined);
-    const outlines = centered ? (strokes.length > 1 ? strokes.slice(1) : []) : strokes;
+    const { stroke, outlines } = designStrokeLayers(paintNode, strokes, !!webImage);
+    const paint = layerPaint(paintNode, stroke);
     const radius = layerCornerRadius(node, width, height);
     const mask = node.kind === 'frame' ? designFrameMask(document, node) : undefined;
     const maskBox = mask && { ...scene[mask.id], ...placements?.[mask.id] };

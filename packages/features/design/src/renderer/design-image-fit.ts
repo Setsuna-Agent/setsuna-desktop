@@ -4,7 +4,7 @@ import { roundDesignValue, type Bounds, type Point } from './design-geometry.js'
 
 export { defaultDesignImageCrop as defaultImageCrop } from '../contracts/design-variables.js';
 
-export function designImageFit(node: DesignImage, width: number, height: number, imageWidth: number, imageHeight: number):
+export function designImageFit(node: Pick<DesignImage, 'fit' | 'crop'>, width: number, height: number, imageWidth: number, imageHeight: number):
   Readonly<{ bounds: Bounds; crop?: Bounds; overhang?: Point }> {
   if (node.fit === 'contain') {
     const scale = Math.min(width / imageWidth, height / imageHeight);
