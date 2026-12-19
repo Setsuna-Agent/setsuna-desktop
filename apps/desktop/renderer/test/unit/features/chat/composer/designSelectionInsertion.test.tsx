@@ -23,10 +23,10 @@ it('updates only a trailing pick, appends after text, and inserts at the capture
   } }}><Composer /><button>Canvas</button></DesignSelectionProvider>);
   const input = ui.getByRole('textbox');
   const canvas = ui.getByRole('button', { name: 'Canvas' });
-  const pick = (id: string) => {
+  const pick = (id: string, intent?: 'append') => {
     const reference: DesignSelectionReference = { documentId: 'design', boards: ['board'], ids: [id], label: id };
     act(() => {
-      const finish = beginPick!();
+      const finish = beginPick!(intent);
       canvas.focus();
       finish!(reference);
     });
@@ -70,12 +70,23 @@ it('updates only a trailing pick, appends after text, and inserts at the capture
   expect(refs().map(({ reference }) => reference.ids)).toEqual([['B'], ['C'], ['D'], ['F']]);
   expect(value.slice(0, refs()[3].start)).toBe(beforeTrailingPick);
   expect(document.activeElement).toBe(canvas);
-  act(() => beginPick!(true)!(null));
+  act(() => beginPick!('toggle')!(null));
   expect(refs().map(({ reference }) => reference.ids)).toEqual([['B'], ['C'], ['D']]);
   expect(value).toContain(' this');
+  const draft = value;
+  pick('E', 'append');
+  expect(document.activeElement).toBe(input);
+  canvas.focus();
+  pick('F');
+  pick('F', 'append');
+  canvas.focus();
+  pick('G');
+  act(() => beginPick!('toggle')!(null));
+  expect(value.slice(0, refs()[3].start)).toBe(draft);
+  expect(refs().map(({ reference }) => reference.ids)).toEqual([['B'], ['C'], ['D'], ['E'], ['F']]);
   input.replaceChildren();
   fireEvent.input(input);
   pick('A');
-  act(() => beginPick!(true)!(null));
+  act(() => beginPick!('toggle')!(null));
   expect(value).toBe('');
 });

@@ -4,6 +4,7 @@ import { DesignDocumentSurface, type DesignCanvasSelection } from '@setsuna-desk
 import { useToast } from '@setsuna-desktop/renderer-ui';
 import { isFeatureOperationCancelled } from '@setsuna-desktop/feature-core/operation';
 import type { DesignConversationOwner, DesignDocumentRef } from '@setsuna-desktop/feature-design/contracts';
+import { parseDesignSelectionMentions, type DesignSelectionReference } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import { conversationArtifacts, designEntryKey } from '../../features/chat/artifacts/conversationArtifacts.js';
 import { ChatDesignNavigation } from '../../features/chat/mentions/ChatDesignReference.js';
 import { DesignSelectionProvider } from '../../features/chat/mentions/DesignSelectionReference.js';
@@ -14,7 +15,13 @@ import { useDesignClient } from './DesignClientContext.js';
 import { watchDesignDirectories } from './design-assets.js';
 import { createChatCanvasSelections } from './chatCanvasSelections.js';
 
-const Activity = createContext<{ entries: ReturnType<typeof conversationArtifacts>; turnId: string | null; threadId?: string; sentAt?: number }>({ entries: new Map(), turnId: null });
+const Activity = createContext<{
+  entries: ReturnType<typeof conversationArtifacts>;
+  turnId: string | null;
+  threadId?: string;
+  sentAt?: number;
+  refinement?: DesignSelectionReference;
+}>({ entries: new Map(), turnId: null });
 const Selections = createContext<ReturnType<typeof createChatCanvasSelections> | null>(null);
 
 export function MainChatDesignSelection({ children }: { children: ReactNode }) {
@@ -43,8 +50,15 @@ export function ChatDesignPanels({ thread, activeTurnId, open, children }: {
   // Opening the canvas may be several tool calls into the turn. Include that wait.
   const activity = useMemo(() => {
     const live = activeTurnId && Array.from(entries.values()).some(entry => entry.kind === 'design' && entry.turnId === activeTurnId);
-    const sent = live && thread?.messages.find(message => message.turnId === activeTurnId && message.role === 'user' && message.visibility !== 'model');
-    return { entries, turnId: activeTurnId, threadId, sentAt: sent ? Date.parse(sent.createdAt) : undefined };
+    const sent = activeTurnId ? thread?.messages.find(message =>
+      message.turnId === activeTurnId && message.role === 'user' && message.visibility !== 'model') : undefined;
+    // A separate conversation may mount its canvas after the refinement was submitted.
+    const editor = sent?.editorContext;
+    const selection = editor && parseDesignSelectionMentions(editor.reference)[0]?.reference;
+    // Variations include the source board before the selected layers. Only those layers need a progress border.
+    const refinement = editor?.variantCount && selection && selection.ids.length > 1 && selection.boards.includes(selection.ids[0])
+      ? { ...selection, ids: selection.ids.slice(1) } : selection;
+    return { entries, turnId: activeTurnId, threadId, refinement, sentAt: live && sent ? Date.parse(sent.createdAt) : undefined };
   }, [entries, activeTurnId, threadId, thread?.messages]);
   const seq = thread?.lastSeq ?? 0;
   const latestTurnId = thread?.turns?.at(-1)?.id;
@@ -74,7 +88,7 @@ export function ChatDesignCanvas({ owner, visible = true }: { owner: DesignConve
   const colorScheme = useResolvedThemeMode();
   const { t } = useI18n();
   const toast = useToast();
-  const { entries, turnId, threadId, sentAt } = useContext(Activity);
+  const { entries, turnId, threadId, sentAt, refinement } = useContext(Activity);
   const selections = useContext(Selections);
   const connectSelection = useMemo(() => selections && ((canvas: DesignCanvasSelection) => selections.connect(owner, canvas)), [selections, owner]);
   const key = designEntryKey(owner);
@@ -97,8 +111,11 @@ export function ChatDesignCanvas({ owner, visible = true }: { owner: DesignConve
   }, [client, key, owner.ref, t, toast]);
   if (!client) return <FeatureRecoveryShell candidateFeatureIds={['design']} reason="view-missing" />;
   if (source?.key !== key) return null;
+  const refining = refinement?.ref && designEntryKey({ documentId: refinement.documentId, ref: refinement.ref })
+    === designEntryKey({ documentId: owner.documentId, ref: source.ref }) ? refinement.ids : undefined;
   return <DesignDocumentSurface client={client} documentRef={source.ref} colorScheme={colorScheme} expectedDocumentId={owner.documentId} visible={visible}
-    watchDirectories={watchDesignDirectories} fileRevision={design?.revision} chatActivity={{ connectSelection: visible ? connectSelection ?? undefined : undefined, networkAccess: design?.networkAccess === true,
+    watchDirectories={watchDesignDirectories} fileRevision={design?.revision} chatActivity={{ refining,
+      connectSelection: visible ? connectSelection ?? undefined : undefined, networkAccess: design?.networkAccess === true,
       request: threadId && turnId && entry?.kind === 'design' && entry.turnId === turnId && design?.canvasRequestId
         ? { threadId, id: design.canvasRequestId, sentAt } : undefined }} translate={t} />;
 }

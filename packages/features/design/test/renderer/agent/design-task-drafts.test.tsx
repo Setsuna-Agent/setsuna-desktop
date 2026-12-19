@@ -56,10 +56,12 @@ function mountDraftWorkspace() {
 it('keeps each draft bound to its own running task when opening another draft', async () => {
   const { tasks, original, other, openDraft, startChat, cancel, onBusyChange, view } = mountDraftWorkspace();
   try {
+    fireEvent.click(await screen.findByRole('button', { name: 'feature.design.expandSidebar' }));
     const overviewChat = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Chat overview' });
     fireEvent.change(overviewChat, { target: { value: 'Outline the next step' } });
     const overviewTask = await startChat('overview', 'overview-thread');
     await openDraft(other.documentRef.path);
+    fireEvent.click(await screen.findByRole('button', { name: 'feature.design.expandSidebar' }));
     await screen.findByRole('textbox', { name: 'Chat details' });
     const detailsTask = await startChat('details', 'details-thread');
     const signal = new AbortController().signal;

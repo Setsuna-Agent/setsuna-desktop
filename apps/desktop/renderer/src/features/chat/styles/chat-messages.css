@@ -434,6 +434,15 @@
   line-height: inherit;
 }
 
+:is(.chat-user-message-content__body, .chat-send-queue__text) .chat-design-selection {
+  max-width: 100%;
+}
+
+:is(.chat-user-message-content__body, .chat-send-queue__text) .chat-design-selection .chat-inline-reference__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chat-user-bubble--with-attachments .chat-user-message-content {
   justify-items: end;
 }

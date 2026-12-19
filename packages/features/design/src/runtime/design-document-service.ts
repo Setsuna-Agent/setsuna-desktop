@@ -5,29 +5,22 @@ import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation
 import {
   designDocumentCodec, designDocumentVersion, indexDesignParents, type DesignEdit, type CommitDesignEditsInput, type CreateDesignDocumentInput, type DesignDocument,
   type DesignDocumentRef, type DesignSnapshot, type DesignWorkspaceDocument, type DesignWorkspaceFiles,
-  type NavigateDesignHistoryInput,
+  type DesignChatTurn, type NavigateDesignHistoryInput,
 } from '../contracts/index.js';
 import { applyDesignOperations } from '../contracts/apply-design-edits.js';
 import { designPageDocument } from '../contracts/document/pages.js';
 import { designLibraryPresetIdPrefix, designLibraryPresets, findBundledDesignLibrary,
   isDesignLibraryPresetDocumentId, type DesignLibraryPresetId } from '../contracts/design-library-presets.js';
+import { designTurnHistory, historyDepth, navigateHistory, recordDesignEdit, type DesignHistory } from './design-history.js';
 
-const historyDepth = 32;
 const historyDocuments = 12;
 
 type CommitOptions = {
   dryRun?: boolean;
+  turn?: DesignChatTurn;
   authorize?(document: DesignDocument, file: DesignWorkspaceDocument): Promise<void>;
   operationSizes?: readonly number[];
   checkOperation?(document: DesignDocument, edits: readonly DesignEdit[], index: number): void;
-};
-
-type DesignHistory = {
-  revision: string;
-  document: DesignDocument;
-  recent: readonly Pick<DesignSnapshot, 'revision' | 'document'>[];
-  undo: readonly DesignDocument[];
-  redo: readonly DesignDocument[];
 };
 
 export class DesignDocumentService {
@@ -179,9 +172,7 @@ export class DesignDocumentService {
       const document = lastEditedLayerId === edited.lastEditedLayerId ? edited : { ...edited, lastEditedLayerId };
       const savedContent = document === edited ? content : serializeDocument(document);
       if (options.dryRun) return toSnapshot(state);
-      return this.replace(file, state, savedContent, {
-        document, undo: [...state.undo, state.document].slice(-historyDepth), redo: [],
-      });
+      return this.replace(file, state, savedContent, recordDesignEdit(state, document, options.turn));
     });
   }
 
@@ -190,13 +181,8 @@ export class DesignDocumentService {
       const state = await this.readHistory(file);
       assertEditableDocument(state.document);
       assertRevision(state, input.expectedRevision);
-      const from = state[input.direction];
-      const document = from.at(-1);
-      if (!document) return toSnapshot(state);
-      const next = input.direction === 'undo'
-        ? { undo: from.slice(0, -1), redo: [...state.redo, state.document] }
-        : { undo: [...state.undo, state.document], redo: from.slice(0, -1) };
-      return this.replace(file, state, serializeDocument(document), { document, ...next });
+      const next = navigateHistory(state, input);
+      return next ? this.replace(file, state, serializeDocument(next.document), next) : toSnapshot(state);
     });
   }
 
@@ -259,7 +245,9 @@ function assertEditableDocument(document: DesignDocument) {
 }
 
 function toSnapshot(state: DesignHistory): DesignSnapshot {
-  return { document: state.document, revision: state.revision, canUndo: state.undo.length > 0, canRedo: state.redo.length > 0 };
+  const turnHistory = designTurnHistory(state);
+  return { document: state.document, revision: state.revision, canUndo: state.undo.length > 0, canRedo: state.redo.length > 0,
+    ...(turnHistory.length ? { turnHistory } : {}) };
 }
 
 function serializeDocument(document: DesignDocument): string {

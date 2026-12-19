@@ -130,3 +130,45 @@
 .chat-summary-card__more[aria-expanded='true'] .chat-summary-card__more-chevron {
   transform: rotate(180deg);
 }
+
+.chat-summary-card__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  white-space: nowrap;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-sm);
+  color: var(--app-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--app-ui-font-size, 13px);
+  font-weight: var(--app-font-weight, 500);
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.chat-summary-card__action:hover:not(:disabled) {
+  color: var(--app-text);
+  background: color-mix(in srgb, var(--app-text) 5%, transparent);
+}
+
+.chat-summary-card__action--review {
+  padding: 0 10px;
+  border-color: var(--app-border);
+  background: var(--app-surface);
+}
+
+.chat-summary-card__action--danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--app-danger) 26%, var(--app-border));
+  color: var(--app-danger);
+  background: color-mix(in srgb, var(--app-danger) 6%, var(--app-surface));
+}
+
+.chat-summary-card__action:disabled {
+  cursor: default;
+  opacity: var(--app-disabled-opacity);
+}

@@ -2,6 +2,7 @@
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Util } from 'konva/lib/Util.js';
+import { useLayoutEffect } from 'react';
 import { expect, it, vi } from 'vitest';
 import { chatDesignResult, designDocumentVersion, type DesignDocument } from '../../src/contracts/index.js';
 import { designSelectionMentionText, type DesignSelectionReference } from '../../src/contracts/design-selection-mention.js';
@@ -164,6 +165,12 @@ it('edits only the board picked in main chat and hands the saved edit back for m
 it('binds a canvas reference after the user selects a different board with a similarly named layer', async () => {
   let chat!: DesignChatBinding;
   let tasks!: DesignTasks;
+  const picked = vi.fn();
+  const begin = vi.fn(() => picked);
+  function Composer({ subscribePicks }: DesignChatBinding) {
+    useLayoutEffect(() => subscribePicks?.(begin), [subscribePicks]);
+    return null;
+  }
   const frame = { kind: 'frame', x: 0, y: 0, width: 100, height: 100 } as const;
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
@@ -172,16 +179,14 @@ it('binds a canvas reference after the user selects a different board with a sim
     a: { ...frame, name: 'Left', childIds: ['a-rail'] }, b: { ...frame, name: 'Right', x: 160, childIds: ['b-rail'] },
     'a-rail': rail, 'b-rail': rail,
   } }, undefined, {
-    renderChat: (binding) => { chat = binding; return null; },
+    renderChat: (binding) => { chat = binding; return <Composer {...binding} />; },
     tasks(service) { return tasks = new DesignTasks({ resolveOwnedRoot: async () => '/project', cancel: async () => undefined }, service); },
   });
   const canvas = await screen.findByRole<HTMLDivElement>('region', { name: 'feature.design.canvas' });
   canvas.setPointerCapture = () => undefined;
-  const picked = vi.fn();
   const draftFocus = screen.getByRole('button', { name: 'feature.design.chat.tab' });
   draftFocus.focus();
-  const begin = vi.fn(() => picked).mockImplementationOnce(() => { expect(document.activeElement).toBe(draftFocus); return picked; });
-  const unsubscribe = chat.subscribePicks!(begin);
+  begin.mockImplementationOnce(() => { expect(document.activeElement).toBe(draftFocus); return picked; });
   drawing.hit = 'a-rail';
   const click = { button: 0, pointerId: 1, clientX: 40, clientY: 40 };
   fireEvent.pointerDown(canvas, click);
@@ -198,10 +203,15 @@ it('binds a canvas reference after the user selects a different board with a sim
   expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ ids: ['b-rail'] }));
   shiftClick('b-rail');
   expect(picked).toHaveBeenLastCalledWith(null);
-  unsubscribe();
   fireEvent.click(screen.getByRole('button', { name: 'feature.design.layers' }));
   expect(chat.subscribePicks).toBeUndefined();
-  fireEvent.click(screen.getByRole('button', { name: 'Right' }));
+  const right = screen.getByRole('button', { name: 'Right' });
+  fireEvent.click(screen.getByRole('button', { name: 'Left' }));
+  fireEvent.click(right, { shiftKey: true });
+  fireEvent.contextMenu(right);
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'feature.design.chat.addToChat' }));
+  expect(begin).toHaveBeenLastCalledWith('append');
+  expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ ref: documentRef, ids: ['a', 'b'], boards: ['a', 'b'] }));
   await act(() => chat.bind('pick-thread', picked.mock.calls[0][0].ids));
   try {
     await act(() => chat.bind('pick-thread', ['b-rail'], 'queued'));

@@ -7,7 +7,7 @@ import { defineFeatureOperation } from '@setsuna-desktop/feature-core/operation'
 import type { DesignConversationOwner, DesignConversation } from './design-conversations.js';
 import { designDocumentCodec, parseDesignEdit, type DesignEdit, type DesignDocument } from './document.js';
 import { parseDesignId } from './design-resource-id.js';
-import { readDesignDocument, type DesignDocumentRef } from './operations.js';
+import { readDesignDocument, type DesignDocumentRef, type DesignTurnSummary } from './operations.js';
 
 export { designLayoutChecks } from './inspection/layout-checks.js';
 export const maxDesignTaskResultChars = 200_000;
@@ -59,6 +59,7 @@ export type DesignTaskResult = { content: string; image?: string; failed?: boole
 export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; activeTrialId?: string; restore?: DesignTrialReplay; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
   | { kind: 'trialReady'; id: string; trialId: string; agent?: DesignAgent }
   | { kind: 'applied'; id: string; revision: string; agent?: DesignAgent }
+  | { kind: 'agentJoined'; id: string; agent: DesignAgent }
   | { kind: 'agentDone'; id: string; agent: DesignAgent }
   | { kind: 'ready'; id: string }
   | { kind: 'heartbeat'; id: string }
@@ -129,7 +130,9 @@ export function readTrialReplay(input: unknown): DesignTrialReplay {
 const step = defineRuntimeCodec<DesignTaskStep>((input) => {
   const value = designTaskRecord(input);
   if (value.kind === 'done') return { kind: 'done' };
-  if (value.kind === 'agentDone') return { kind: 'agentDone', id: token(value.id), agent: readAgent(value.agent) };
+  if (value.kind === 'agentJoined' || value.kind === 'agentDone') {
+    return { kind: value.kind, id: token(value.id), agent: readAgent(value.agent) };
+  }
   const identity = value.agent === undefined ? {} : { agent: readAgent(value.agent) };
   if (value.kind === 'trialReady') return { kind: 'trialReady', ...identity, id: token(value.id), trialId: token(value.trialId) };
   if (value.kind === 'applied') return { kind: 'applied', ...identity, id: token(value.id), revision: string(value.revision, 256) };
@@ -274,7 +277,7 @@ export interface DesignToolService {
   leave(threadId: string, turnId: string): Promise<void>;
   scope(threadId: string, turnId?: string, inputClientId?: string): { kind: 'document' | 'selection'; root: string; path: string } | undefined;
   execute(threadId: string, name: DesignToolName, args: unknown, signal: AbortSignal, turnId?: string, policy?: DesignToolPolicy): Promise<{
-    content: string; attachments?: RuntimeMessage['attachments']; containsExternalContext: true;
+    content: string; data?: { designSummary: DesignTurnSummary }; attachments?: RuntimeMessage['attachments']; containsExternalContext: true;
   }>;
 }
 export const designTurnHostCapability = defineCapability<DesignTurnHost>({

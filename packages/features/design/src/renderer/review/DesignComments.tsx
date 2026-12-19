@@ -19,6 +19,10 @@ type CommentsProps = {
   onClose(): void;
 };
 
+function appendComment(items: DesignComment[], comment: DesignComment) {
+  return [...items, { ...comment, number: (items.at(-1)?.number ?? 0) + 1 }];
+}
+
 export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function DesignComments({
   context, viewport, translate: t, onClose, disabled,
 }, ref) {
@@ -55,7 +59,7 @@ export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function 
       const updated: DesignComment = { ...editing, text, state: 'draft' };
       write(current => editing.text
         ? current.map(item => item.id === editing.id ? updated : item)
-        : [...current, { ...updated, number: (current.at(-1)?.number ?? 0) + 1 }]);
+        : appendComment(current, updated));
     }
     setEditing(undefined);
   }
@@ -82,6 +86,8 @@ export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function 
 
   const anchor = editing && position(editing);
   const existing = editing?.text ? editing : undefined;
+  // Preview the next pin without queuing an empty comment. Saving assigns its number under the storage lock.
+  const pins = editing && !existing ? appendComment(items, editing) : items;
   const resolved = existing?.state === 'resolved';
   return <div ref={panel} tabIndex={-1} className="design-comments" onKeyDown={(event) => {
     if (event.nativeEvent.isComposing || (!editing && event.key !== 'Escape')) return;
@@ -92,14 +98,16 @@ export const DesignComments = forwardRef<CommentHandle, CommentsProps>(function 
       else onClose();
     }
   }}>
-    {items.map((item) => {
-      const point = position(item);
+    {pins.map((item) => {
+      const active = editing?.id === item.id;
+      const point = active ? anchor : position(item);
       if (!point) return null;
-      const label = '#' + item.number + ' · ' + t(`feature.design.review.${item.state}`) + ' · ' + item.text;
+      const label = '#' + item.number + ' · ' + (item.text
+        ? t(`feature.design.review.${item.state}`) + ' · ' + item.text : t('feature.design.tool.comment'));
       return <button type="button" key={item.id} className="design-comment-pin" style={point}
-        title={label} aria-label={label} aria-pressed={editing?.id === item.id} disabled={busy || disabled}
+        title={label} aria-label={label} aria-pressed={active} disabled={busy || disabled}
         data-state={item.state} onClick={() => {
-          if (editing?.id === item.id) { editor.current?.focus(); return; }
+          if (active) { editor.current?.focus(); return; }
           save();
           setDraft(item.text);
           setEditing(item);

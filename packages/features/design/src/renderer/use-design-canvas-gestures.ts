@@ -9,6 +9,7 @@ import { designDrawnVector, isSegmentDrawingTool, type VectorDrawingTool } from 
 import { applyDesignSnap, designDrawingBounds, designSnapGuides, designSnapTargets, resizeSnapAnchors, snapDesignBounds,
   type DesignGuide, type DesignSnapTargets } from './canvas/design-snapping.js';
 import { defaultDesignCanvasSettings, type DesignCanvasSettings } from './context/design-canvas-settings.js';
+import { designShortcutPlatform } from './settings/design-shortcuts.js';
 import { constrainDesignWidth, isFlowChild, movePositions, planDesignCanvasDrop, selectedBranches,
   type DesignCanvasDropPreview, type LayerPlacement } from './design-canvas-edits.js';
 import {
@@ -78,7 +79,7 @@ type Preview = Readonly<{
 
 export function useDesignCanvasGestures({
   hitTest, document, projected = document, scene, revision, tool, selectedIds, croppingId, layoutAdjustmentId, interaction, viewport, setViewport, onSelect, beginPick, onEditText, onAction,
-  onComment, onPlaceAnnotation, settings = defaultDesignCanvasSettings,
+  onComment, onPlaceAnnotation, isRefining, settings = defaultDesignCanvasSettings,
 }: Readonly<{
   hitTest(point: Point): DesignCanvasHit | null;
   document: DesignDocument;
@@ -94,7 +95,8 @@ export function useDesignCanvasGestures({
   settings?: DesignCanvasSettings;
   setViewport: Dispatch<SetStateAction<CanvasViewport>>;
   beginPick?: BeginCanvasPick;
-  onSelect(ids: readonly string[]): void;
+  isRefining?(): boolean;
+  onSelect(ids: readonly string[], source?: 'toggle'): void;
   onEditText(id: string, node: DesignText): void;
   onComment?(id: string | null, point: Point): void;
   onPlaceAnnotation?(tool: DesignAnnotationTool, point: Point, start?: Point): void;
@@ -128,7 +130,10 @@ export function useDesignCanvasGestures({
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLElement>, handle?: Readonly<{ id: string; surface: HTMLDivElement }>) {
-    if (interaction === 'disabled' || finishing.current || gesture.current || (event.button !== 0 && event.button !== 1)) return;
+    if (interaction === 'disabled' || finishing.current || gesture.current) return;
+    // A macOS Control-click can arrive as a secondary press followed by a context menu.
+    const controlClick = tool === 'select' && event.ctrlKey && event.button === 2 && designShortcutPlatform() === 'darwin';
+    if (event.button !== 0 && event.button !== 1 && !controlClick) return;
     const surface = handle?.surface ?? event.currentTarget;
     const wantsPan = space || tool === 'hand' || event.button === 1;
     if (!canEdit && !wantsPan && tool !== 'select') {
@@ -137,8 +142,11 @@ export function useDesignCanvasGestures({
     }
     const screen = pointer(surface, event);
     const world = toCanvasWorld(viewport, screen);
-    // Capture the draft caret before focusing the canvas. Only a completed pick consumes it.
-    const pick = !handle && !wantsPan && tool === 'select' ? beginPick?.(event.shiftKey) : undefined;
+    const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+    const picking = !handle && !wantsPan && tool === 'select';
+    // Keep the inline caret and the sidebar draft untouched when extending a refinement.
+    const refining = picking && additive && isRefining?.();
+    const pick = picking && !refining ? beginPick?.(additive) : undefined;
     const start: Start = { surface, events: new AbortController(), revision, screen, world, viewport, pick };
     const hit = handle || wantsPan ? null : hitTest(screen);
     const hitId = handle?.id ?? hit?.id;
@@ -146,7 +154,7 @@ export function useDesignCanvasGestures({
     if (handle && (!canEdit || wantsPan || tool !== 'select' || layerId === null)) return;
     const selected = selectedBranches(selectedIds, scene);
     const primary = selected.length === 1 ? selected[0] : null;
-    const isFrameInterior = hit?.frameInterior && (layerId !== primary || event.shiftKey);
+    const isFrameInterior = hit?.frameInterior && (layerId !== primary || additive);
     const anchorIndex = hit?.anchor ?? -1;
     const layoutGesture = layoutAdjustmentId && layoutAdjustmentId === primary && tool === 'select' && !wantsPan
       ? startLayoutGesture(layoutAdjustmentId, hit?.layout, start) : undefined;
@@ -156,7 +164,7 @@ export function useDesignCanvasGestures({
       surface.style.cursor = '';
       setPanning(true);
     } else if (!canEdit) {
-      gesture.current = { ...start, kind: 'marquee', additive: event.shiftKey, clickedId: layerId };
+      gesture.current = { ...start, kind: 'marquee', additive, clickedId: layerId };
     } else if (tool === 'pen' || isFreehandTool(tool)) {
       return;
     } else if (tool === 'comment') {
@@ -196,10 +204,10 @@ export function useDesignCanvasGestures({
       } : undefined;
       gesture.current = { ...start, kind: 'resize', id: primary, anchor, snap };
     } else if (!layerId || isFrameInterior) {
-      gesture.current = { ...start, kind: 'marquee', additive: event.shiftKey, clickedId: layerId };
+      gesture.current = { ...start, kind: 'marquee', additive, clickedId: layerId };
     } else {
       const keepSelection = selectedIds.includes(layerId) && (!handle || selectedIds.length === 1);
-      const selection = keepSelection ? selectedIds : !handle && event.shiftKey ? [...selectedIds, layerId] : [layerId];
+      const selection = keepSelection ? selectedIds : !handle && additive ? [...selectedIds, layerId] : [layerId];
       const branches = selectedBranches(selection, scene);
       const ids = branches.filter((id) => !scene[id].locked);
       const hasFlow = ids.some((id) => isFlowChild(projected, scene, id));
@@ -210,14 +218,14 @@ export function useDesignCanvasGestures({
         ? parentId === null ? snapBounds : unionBounds(ids.map((id) => layerOutline(scene[id], projected.nodes[id]))) : undefined;
       const snap = outline ? { outline, targets: designSnapTargets(projected, scene, parentId, ids, designCanvasSnapRange(surface, viewport)) } : undefined;
       gesture.current = { ...start, kind: 'move', id: layerId, ids: hasFlow && ids.length > 1 ? [] : ids,
-        selection, additive: event.shiftKey, fromHandle: Boolean(handle), snapBounds, snap };
+        selection, additive, fromHandle: Boolean(handle), snapBounds, snap };
       if (handle) {
         if (selection !== selectedIds) onSelect(selection);
         surface.style.cursor = 'grabbing';
       }
     }
     event.preventDefault();
-    surface.focus({ preventScroll: true });
+    if (!refining) surface.focus({ preventScroll: true });
     const active = gesture.current;
     if (!active) return;
     trackPointerDrag(surface, event.nativeEvent, active.events, {
@@ -412,11 +420,11 @@ export function useDesignCanvasGestures({
           return canSelectLayer(box) && box.visibleBounds && containsBounds(area, box.visibleBounds);
         }), scene);
         const selection = active.additive ? [...new Set([...selectedIds, ...matching])] : matching;
-        onSelect(selection);
+        onSelect(selection, active.additive ? 'toggle' : undefined);
         active.pick?.(selection);
       } else if (active.additive && active.clickedId) {
         const selection = toggleSelection(selectedIds, active.clickedId);
-        onSelect(selection);
+        onSelect(selection, 'toggle');
         active.pick?.(selection);
       } else if (!active.additive) {
         onSelect(matching);
@@ -435,7 +443,7 @@ export function useDesignCanvasGestures({
       }
       if (active.fromHandle) return;
       const selection = active.additive ? toggleSelection(selectedIds, active.id) : [active.id];
-      onSelect(selection);
+      onSelect(selection, active.additive ? 'toggle' : undefined);
       if (Math.hypot(screen.x - active.screen.x, screen.y - active.screen.y) >= 4) return;
       active.pick?.(selection);
       const node = document.nodes[active.id];

@@ -1,5 +1,6 @@
-import { Check, Settings } from 'lucide-react';
-import { PointMenu, type MenuItem } from '@setsuna-desktop/renderer-ui';
+import { useRef } from 'react';
+import { Check, MessageCircle, Settings } from 'lucide-react';
+import { PointMenu, useToast, type MenuItem } from '@setsuna-desktop/renderer-ui';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { ComponentActions } from '../components/DesignComponentActions.js';
 import type { Point } from '../design-geometry.js';
@@ -18,16 +19,26 @@ type SettingsControls = Readonly<{
   translate: RendererTranslate;
 }>;
 
-export function DesignLayerMenu({ point, actions, hasSelection, components, onCopyPng, onCopyHtml, onClose, settings, shortcuts, onToggle, translate: t }: SettingsControls & Readonly<{
+export function DesignLayerMenu({ point, actions, hasSelection, components, onAddToChat, onCopyPng, onCopyHtml, onClose, settings, shortcuts, onToggle, translate: t }: SettingsControls & Readonly<{
   point: Point;
   actions: DesignLayerActions;
   hasSelection: boolean;
   components: Pick<ComponentActions, 'library' | 'onInsert'>;
+  onAddToChat?: () => boolean;
   onCopyPng?: () => void;
   onCopyHtml?: () => void;
   shortcuts: DesignShortcuts;
   onClose(): void;
 }>) {
+  const toast = useToast();
+  const focusedChat = useRef(false);
+  const addToChat: MenuItem | null = onAddToChat ? {
+    key: 'addToChat', label: t('feature.design.chat.addToChat'), icon: <MessageCircle size={14} />,
+    onClick() {
+      focusedChat.current = onAddToChat();
+      if (!focusedChat.current) toast.error(t('feature.design.chat.addUnavailable'));
+    },
+  } : null;
   const command = (key: DesignLayerCommand): MenuItem => {
     const shortcut = key === 'copy' || key === 'paste' ? designClipboardLabel(key, shortcuts.platform) : shortcuts.label(`layer.${key}`);
     return { key, label: t(`feature.design.${designLayerLabels[key]}`), disabled: !actions[key], danger: key === 'delete',
@@ -45,7 +56,9 @@ export function DesignLayerMenu({ point, actions, hasSelection, components, onCo
     key: 'insertComponent', label: t('feature.design.insertComponent'),
     children: components.library.map(({ id, name }) => ({ key: id, label: name, onClick: () => { void components.onInsert(id); } })),
   } : null;
-  return <PointMenu {...point} onClose={onClose} menu={{ items: hasSelection ? [
+  return <PointMenu {...point} onClose={onClose} onCloseAutoFocus={(event) => { if (focusedChat.current) event.preventDefault(); }}
+    menu={{ items: hasSelection ? [
+    ...(addToChat ? [addToChat, divider] : []),
     command('copy'),
     { key: 'copyAs', label: t('feature.design.copyAs'), disabled: !onCopyPng && !onCopyHtml, children: [
       { key: 'png', label: 'PNG', disabled: !onCopyPng, onClick: onCopyPng },

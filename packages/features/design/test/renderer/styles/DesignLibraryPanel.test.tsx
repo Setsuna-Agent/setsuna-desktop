@@ -70,6 +70,7 @@ it('opens, links and unlinks the chosen preset without preparing it on browse', 
     return panel;
   }
 
+  await user.click(await screen.findByRole('button', { name: 'feature.design.expandSidebar' }));
   await screen.findByRole('textbox', { name: 'Draft chat' });
   const panel = await openPresets();
   const card = within(panel.getByRole('article', { name: 'beUI' }));

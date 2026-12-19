@@ -372,7 +372,7 @@ export class AgentLoop {
         const queued = await this.queuedTurns.enqueue(threadId, {
           attachments: input.attachments,
           clientId: input.clientId,
-          input: input.input,
+          input: input.input, editorContext: input.editorContext,
           kind: 'message',
           modelSelection: input.modelSelection,
           skillIds: input.skillIds,

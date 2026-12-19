@@ -5,7 +5,8 @@ import type {
   RuntimeToolRun,
 } from '@setsuna-desktop/contracts';
 import { Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { Button } from '../../../shared/ui/primitives.js';
 import {
@@ -13,6 +14,8 @@ import {
   RuntimeStructuredInputField,
   structuredInputDefaults,
 } from './RuntimeStructuredInputField.js';
+
+export const ChatUserInputTarget = createContext<HTMLElement | null>(null);
 
 export function RuntimeUserInputActions({
   approvalId,
@@ -24,6 +27,7 @@ export function RuntimeUserInputActions({
   onAnswerApproval: (approvalId: string, input: AnswerRuntimeApprovalInput) => void | Promise<void>;
 }) {
   const { t } = useI18n();
+  const target = useContext(ChatUserInputTarget);
   const request = run.userInput;
   const expiresAt = request?.expiresAt;
   const [values, setValues] = useState<Record<string, RuntimeStructuredInputValue>>(() =>
@@ -61,7 +65,7 @@ export function RuntimeUserInputActions({
     }
   };
 
-  return (
+  const form = (
     <form
       className="chat-tool-run__elicitation chat-tool-run__user-input"
       onSubmit={(event) => {
@@ -115,6 +119,8 @@ export function RuntimeUserInputActions({
       {error ? <ToastNotice message={error} /> : null}
     </form>
   );
+  // Move only the live form. Its answers, timeout and submission lock stay with this request.
+  return target && !run.interruptedUserInput ? createPortal(form, target) : form;
 }
 
 function remainingSecondsUntil(expiresAt: string | undefined): number | null {

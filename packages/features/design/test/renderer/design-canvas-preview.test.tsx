@@ -96,9 +96,9 @@ it('commits a closed pen path once and saves a node drag without moving its othe
 });
 
 it('persists a drawn polygon and edits its side count', async () => {
-  const { commit, read } = await act(() => mountEditor({
+  const { commit, read } = await mountEditor({
     schemaVersion: designDocumentVersion, documentId: 'vectors', rootIds: [], nodes: {},
-  }));
+  });
   const canvas = screen.getByRole<HTMLDivElement>('region', { name: 'feature.design.canvas' });
   canvas.setPointerCapture = () => undefined;
   const user = userEvent.setup();

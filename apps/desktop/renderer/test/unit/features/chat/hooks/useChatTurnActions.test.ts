@@ -162,6 +162,24 @@ describe('composer turn routing', () => {
 });
 
 describe('new thread refresh ordering', () => {
+  it('keeps an independent canvas request in the source worktree without consuming its draft', async () => {
+    const source = thread({ projectId: 'project', workspaceId: 'worktree_feature' });
+    const createThread = vi.fn(async () => thread({ ...source, id: 'canvas' }));
+    const sendTurn = vi.fn(async () => ({ accepted: true, turnId: 'design' }));
+    const setDraft = vi.fn();
+    const { result } = renderHook(() => useChatTurnActions({
+      activeProjectId: 'project', activeTurnId: null, currentThread: source,
+      client: { createThread, sendTurn } as unknown as DesktopRuntimeClient,
+      composerKey: source.id, draft: 'Unsent notes', claimComposerForThread: vi.fn(), reloadThreads: async () => undefined,
+      setDraft, setActiveTurnId: vi.fn(), setCurrentThread: vi.fn(), setError: vi.fn(), terminalTurnIdsRef: { current: new Set() },
+    }));
+
+    await expect(result.current.sendInput('Implement this board', { newThread: true, preserveDraft: true })).resolves.toBe(true);
+    expect(createThread).toHaveBeenCalledExactlyOnceWith({ projectId: source.projectId, existingWorktreeId: source.workspaceId });
+    expect(sendTurn).toHaveBeenCalledExactlyOnceWith('canvas', expect.objectContaining({ input: 'Implement this board' }));
+    expect(setDraft).not.toHaveBeenCalled();
+  });
+
   it('keeps newer input when the first thread finishes creating after navigation', async () => {
     const created = deferred<RuntimeThread>();
     const client = {

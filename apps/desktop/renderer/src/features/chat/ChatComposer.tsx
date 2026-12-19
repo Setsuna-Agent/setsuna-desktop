@@ -25,6 +25,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -48,7 +49,7 @@ import { ChatSendQueue } from './composer/ChatSendQueue.js';
 import type { SlashCommandMenuItem } from './composer/ChatSlashCommandMenu.js';
 import { parseMentionCommand, parseSkillCommand, parseSlashCommand } from './composer/chatCommandUtils.js';
 import { createComposerDraftSyncPlan, sameComposerDraftReferences } from './composer/chatComposerDraftSync.js';
-import type { ChatComposerSendOptions } from './composer/chatComposerSendOptions.js';
+import type { ChatComposerSendOptions, ChatComposerSubmission } from './composer/chatComposerSendOptions.js';
 import { startChatComposerCapabilitySelection, type ChatComposerCapabilitySelection } from './composer/chatComposerCapabilitySelection.js';
 import { parsePluginMentions, type RuntimePluginSummary } from '@setsuna-desktop/contracts';
 import {
@@ -156,6 +157,7 @@ export function ChatComposer({
   onSelectModel,
   onSearchProjectEntries,
   onOpenSideChat,
+  onDesignFeedbackOptions,
   onSend,
   queuedTurnActions,
   onStartThreadReview,
@@ -203,6 +205,7 @@ export function ChatComposer({
   onSelectModel: ChatModelSelectionHandler;
   onSearchProjectEntries: (query?: string, parent?: string | null) => Promise<WorkspaceEntrySearchResponse>;
   onOpenSideChat?: () => void;
+  onDesignFeedbackOptions?: (options: ChatComposerSendOptions) => void;
   onSend: (value?: string, options?: ChatComposerSendOptions) => Promise<boolean>;
   queuedTurnActions: ChatQueuedTurnActions;
   onStartThreadReview: (
@@ -263,6 +266,13 @@ export function ChatComposer({
     provider: selectedThreadModel.provider,
     sendIntentControl: draftSendIntent === undefined ? undefined : { value: draftSendIntent, onChange: setDraftSendIntent },
   });
+  const createSendOptions = useCallback((submission: ChatComposerSubmission) => ({
+    ...modeController.createSendOptions(submission),
+    modelSelection: turnModelSelection,
+  }), [modeController.createSendOptions, turnModelSelection]);
+  useLayoutEffect(() => {
+    onDesignFeedbackOptions?.(createSendOptions({ preserveDraft: true }));
+  }, [createSendOptions, onDesignFeedbackOptions]);
   const {
     addExistingImage,
     addFiles: addAttachmentFiles,
@@ -696,14 +706,13 @@ export function ChatComposer({
       return;
     }
     const skillReferences = createSelectedSkillReferences(senderRef.current?.getValue().slotConfig);
-    const sendOptions = modeController.createSendOptions({
+    const sendOptions = createSendOptions({
       attachments: sendableAttachments,
       selectedSkillIds: skillReferences.length
         ? [...new Set(skillReferences.map((reference) => reference.skillId))]
         : selectedSkills.map((skill) => skill.id),
       selectedSkillReferences: skillReferences,
     });
-    sendOptions.modelSelection = turnModelSelection;
     const submittedAttachments = sendOptions.attachments ?? [];
     beginAttachmentSend(submittedAttachments);
     setSubmitting(true);

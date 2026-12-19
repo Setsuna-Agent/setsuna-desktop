@@ -1,5 +1,5 @@
 import type { RuntimeEditorSelection } from '@setsuna-desktop/contracts';
-import { designFileKey, type DesignConversationOwner, type DesignSnapshot, type DesignDocumentRef, type DesignWorkspaceDocument } from '../contracts/index.js';
+import { designFileKey, parseDesignTurnSummary, type DesignConversationOwner, type DesignSnapshot, type DesignDocumentRef, type DesignTurnSummary, type DesignWorkspaceDocument } from '../contracts/index.js';
 import type { DesignCommandKey } from '../contracts/design-command-key.js';
 import { randomUUID } from 'node:crypto';
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
@@ -96,7 +96,9 @@ export class DesignTasks implements DesignToolService {
   readonly definitions = designToolDefinitions;
   private readonly sessions = new Map<string, Session>();
   private readonly threads = new Map<string, Session>();
-  private readonly workers = new Map<string, { session: Session; agent: DesignAgent; participant: Participant; controller: AbortController }>();
+  private readonly workers = new Map<string, {
+    session: Session; agent: DesignAgent; parentTurnId?: string; participant: Participant; controller: AbortController; announced: boolean;
+  }>();
 
   constructor(private readonly host: Pick<DesignTurnHost, 'resolveOwnedRoot' | 'cancel'>,
     private readonly documents: Pick<DesignDocumentService, 'read' | 'commit' | 'diff' | 'revisionPair' | 'withSnapshot'>,
@@ -137,7 +139,17 @@ export class DesignTasks implements DesignToolService {
       || (session.canvas ? session.canvas.turnId !== parentTurnId : !session.workspaceRoot)) {
       throw new Error('Open the design in the parent conversation for this turn before dispatching a canvas agent.');
     }
-    this.workers.set(agent.threadId, { session, agent, participant: participant(session.sampledSelection ?? session.main.selection, true, agent), controller: new AbortController() });
+    const worker = { session, agent, parentTurnId, participant: participant(session.sampledSelection ?? session.main.selection, true, agent),
+      controller: new AbortController(), announced: false };
+    this.workers.set(agent.threadId, worker);
+    // Dispatch can precede the editor's ready acknowledgement. Order presence before the
+    // first tool without making the child wait to start sampling.
+    void this.enqueue(session, async () => {
+      await session.ready;
+      if (worker.controller.signal.aborted || session.controller.signal.aborted) return;
+      worker.announced = true;
+      await this.request(session, { kind: 'agentJoined', agent, id: randomUUID() }, session.controller.signal);
+    });
   }
 
   async leave(threadId: string, turnId: string) {
@@ -150,9 +162,10 @@ export class DesignTasks implements DesignToolService {
     if (!worker || worker.agent.turnId !== turnId) return;
     worker.controller.abort();
     this.workers.delete(threadId);
+    if (!worker.announced) return;
     const { session, agent } = worker;
     await this.enqueue(session, async () => {
-      if (!session.controller.signal.aborted && !worker.participant.reset) {
+      if (!session.controller.signal.aborted) {
         await this.request(session, { kind: 'agentDone', agent, id: randomUUID() }, session.controller.signal);
       }
     });
@@ -325,12 +338,12 @@ export class DesignTasks implements DesignToolService {
     const worker = this.worker(threadId, turnId);
     const session = worker?.session ?? this.threads.get(threadId);
     if (!session || (!worker && session.canvas && session.canvas.turnId !== turnId)) throw new Error('The design editor is unavailable.');
-    return this.enqueue(session, async () => {
+    try {
       turnSignal.throwIfAborted();
       session.controller.signal.throwIfAborted();
-      if (worker && this.workers.get(threadId) !== worker) throw new Error('The design agent has finished.');
       const commandSignal = worker ? AbortSignal.any([turnSignal, worker.controller.signal]) : turnSignal;
-      // A worker can be interrupted while the shared editor is still mounting.
+      // The join notification can be waiting for the editor in the queue. Observe cancellation
+      // before entering that queue so an interrupted worker never has to wait for mounting.
       const cancelled = deferred<never>();
       const stop = () => {
         if (session.canvas && !worker) void this.close(session);
@@ -339,19 +352,25 @@ export class DesignTasks implements DesignToolService {
       commandSignal.addEventListener('abort', stop, { once: true });
       try { await Promise.race([session.ready, cancelled.promise]); }
       finally { commandSignal.removeEventListener('abort', stop); }
-      commandSignal.throwIfAborted();
-      const snapshot = await session.canvas?.verify(AbortSignal.any([commandSignal, session.controller.signal]));
-      const bound = worker?.participant ?? this.mainParticipant(session, policy?.inputClientId);
-      return this.executeBound(session, bound, name, input, commandSignal, policy, snapshot);
-    }).catch((error: unknown) => {
+      return await this.enqueue(session, async () => {
+        commandSignal.throwIfAborted();
+        session.controller.signal.throwIfAborted();
+        if (worker && this.workers.get(threadId) !== worker) throw new Error('The design agent has finished.');
+        const snapshot = await session.canvas?.verify(AbortSignal.any([commandSignal, session.controller.signal]));
+        const bound = worker?.participant ?? this.mainParticipant(session, policy?.inputClientId);
+        // The session may outlive a queued turn. Use the dispatching turn for all its canvas participants.
+        const ownerTurnId = worker ? worker.parentTurnId : turnId;
+        return this.executeBound(session, bound, name, input, commandSignal, policy, snapshot, ownerTurnId);
+      });
+    } catch (error) {
       turnSignal.throwIfAborted();
       // An ordinary chat can continue after its attached editor and in-flight file reads close.
       if (session.canvas && session.controller.signal.aborted) throw new Error('The design editor is unavailable.', { cause: error });
       throw error;
-    });
+    }
   }
 
-  private async executeBound(session: Session, bound: Participant, name: DesignToolName, input: unknown, turnSignal: AbortSignal, policy?: DesignToolPolicy, snapshot?: DesignSnapshot) {
+  private async executeBound(session: Session, bound: Participant, name: DesignToolName, input: unknown, turnSignal: AbortSignal, policy?: DesignToolPolicy, snapshot?: DesignSnapshot, ownerTurnId?: string) {
     const networkAccess = policy?.networkAccess === true;
     const { agent, roots } = bound;
     const signal = AbortSignal.any([session.controller.signal, turnSignal]);
@@ -445,6 +464,7 @@ export class DesignTasks implements DesignToolService {
       }
     }
     let content = result.content;
+    let designSummary: DesignTurnSummary | undefined;
     if (name === 'design_inspect' && args.includeRefs && prior) {
       content = JSON.stringify({ ...designTaskRecord(JSON.parse(content)), ...trialRefReceipt(prior.refs) });
     }
@@ -482,8 +502,9 @@ export class DesignTasks implements DesignToolService {
       if (edits.length || dryRun || prior || args.where !== undefined || includeDiff) {
         let base: DesignSnapshot['document'] | undefined;
         const allowed = new Set(roots);
+        const turn = !session.canvas && ownerTurnId ? { threadId: session.start.threadId, turnId: ownerTurnId } : undefined;
         session.saving = this.documents.commit({ ref: session.start.ref, expectedRevision: revision, edits, pageId: session.start.pageId }, signal, {
-          dryRun, operationSizes,
+          dryRun, operationSizes, turn,
           async authorize(document, file) {
             await session.canvas?.authorize(document.documentId, file);
             if (document.documentId !== session.start.documentId) throw new Error('Design document changed.');
@@ -506,6 +527,11 @@ export class DesignTasks implements DesignToolService {
         try {
           const saved = await session.saving;
           savedRevision = saved.revision;
+          if (turn && savedRevision !== revision) {
+            const change = saved.turnHistory?.find((item) => item.threadId === turn.threadId && item.turnId === turn.turnId);
+            // The transcript may retain counts, but only live document history grants undo/redo.
+            if (change) designSummary = parseDesignTurnSummary(change);
+          }
           if (base && includeDiff) diff = designDocumentDiff(base, saved.document, revision, savedRevision);
           if (base && onlyDeletes) removedCount = Object.keys(base.nodes).length - Object.keys(saved.document.nodes).length;
           if (!dryRun) for (const id of allowed) roots.add(id);
@@ -558,7 +584,7 @@ export class DesignTasks implements DesignToolService {
         refreshed: refresh.refreshed, insertedCount, inserted, updated: refresh.updated, removedCount, annotationId });
     }
     const image = name === 'design_preview' ? result.image : undefined;
-    return { content, containsExternalContext: true as const,
+    return { content, containsExternalContext: true as const, ...(designSummary ? { data: { designSummary } } : {}),
       ...(image ? { attachments: [{ id, name: 'selection.png', type: 'image/png', url: image,
         size: Buffer.from(image.slice('data:image/png;base64,'.length), 'base64').length }] } : {}) };
   }

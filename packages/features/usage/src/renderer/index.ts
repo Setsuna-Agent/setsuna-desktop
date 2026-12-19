@@ -10,4 +10,4 @@ export {
 } from './context.js';
 export { usageRendererFeature } from './feature.js';
 export { RendererUsageStateService } from './service.js';
-export { UsageConversationSummary } from './UsageConversationSummary.js';
+export { UsageConversationSummary, UsageTurnTooltip } from './UsageConversationSummary.js';

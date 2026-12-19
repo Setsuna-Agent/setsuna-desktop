@@ -1,4 +1,5 @@
 .desktop-subagent-panel {
+  --collaboration-directory-width: 760px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -135,13 +136,17 @@
   white-space: nowrap;
 }
 
-.subagent-panel-header {
-  flex-wrap: wrap;
+.subagent-panel-header.sd-panel-toolbar {
+  container: subagent-header / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  place-items: start;
+  row-gap: 6px;
 }
 
 .subagent-panel-header__context {
   display: flex;
-  flex: 1 1 280px;
+  justify-self: stretch;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -173,6 +178,18 @@
   flex: 0 1 auto;
   max-width: 100%;
   padding-inline: 8px;
+}
+
+/* On narrow panels only the first row needs to reserve space for task controls. */
+@container subagent-header (width <= 400px) {
+  .subagent-panel-header__context {
+    display: contents;
+  }
+
+  .subagent-panel-header__agent {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .collaboration-agent-info {
@@ -369,6 +386,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.collaboration-task-directory__header.sd-panel-toolbar {
+  padding-inline: 12px;
+}
+
+.collaboration-task-directory__title {
+  min-width: 0;
+  margin: 0;
+  /* Follow the centered task groups when the conversation fills the canvas. */
+  margin-inline-start: max(0px, (100% - var(--collaboration-directory-width)) / 2);
+  padding-inline-start: 10px;
+  overflow: hidden;
+  font: inherit;
+  font-weight: var(--app-font-weight-semibold, 600);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .collaboration-task-directory__list {
   display: flex;
   flex: 1;
@@ -386,7 +420,7 @@
   flex-shrink: 0;
   flex-direction: column;
   gap: 12px;
-  width: min(760px, 100%);
+  width: min(var(--collaboration-directory-width), 100%);
   min-width: 0;
   margin-inline: auto;
 }

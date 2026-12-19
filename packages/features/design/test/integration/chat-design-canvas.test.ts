@@ -35,6 +35,7 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
   let ownImage = '';
   let alternateImage = '';
   let reference = '';
+  let initialMessages = '';
   let board = '';
   const provider = createServer(async (request, response) => {
     const body = JSON.parse(await readRequestText(request));
@@ -43,7 +44,10 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
       catalogs.push(body.tools.map((tool: { function: { name: string } }) => tool.function.name));
       const result = () => JSON.parse(body.messages.findLast((message: { role: string }) => message.role === 'tool').content);
       switch (catalogs.length) {
-        case 1: call = { name: 'chat_design', args: { action: 'open', reference } }; break;
+        case 1:
+          initialMessages = JSON.stringify(body.messages);
+          call = { name: 'chat_design', args: { action: 'open', reference } };
+          break;
         case 2: call = { name: 'design_edit', args: { revision: result().revision, action: 'insert', ids: [],
           fields: { kind: 'frame', name: 'Screen', width: 400, height: 600, fills: [{ color: '#FFFFFF', image: { assetPath: originalImage } }],
             children: [{ kind: 'text', name: 'Title', text: 'Hello' }] } } }; break;
@@ -141,10 +145,13 @@ it('waits for the main chat canvas, edits and inspects real layers, and rejects 
     await harness.server.close();
     await harness.startRuntimeServer(harness.runtimeDataDir);
     const { id: threadId } = await post('/v1/threads', { projectId: project.id, title: 'Design' });
-    const { turnId } = await post('/v1/threads/' + threadId + '/turns', { input: 'Design a screen on the canvas' });
+    const input = 'Design a screen on the canvas';
+    const { turnId } = await post('/v1/threads/' + threadId + '/turns', { input, editorContext: { reference } });
     const thread = await harness.waitForThread(threadId, (thread) => thread.messages.some((message) =>
       message.toolRuns?.some((run) => run.name === 'design_edit' && run.status === 'running')));
     const receipt = thread.messages.flatMap((m) => m.toolRuns ?? []).find((run) => run.name === 'chat_design');
+    expect(thread.messages.find(message => message.role === 'user')?.content).toBe(input);
+    expect(initialMessages).toContain(reference);
     const draft = chatDesignResult(receipt?.data)!;
     const read = (): Promise<DesignSnapshot> => harness.runtimeFetch(base + '/documents?' + new URLSearchParams({ storageId: 'local', path: draft.ref.path }));
     let snapshot = await read();

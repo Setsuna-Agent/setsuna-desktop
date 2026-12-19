@@ -2,12 +2,13 @@ import { MessageBubble } from '@setsuna-desktop/renderer-ui';
 
 import {
   type RuntimeMessage,
+  type RuntimeThreadTurn,
   type WorkspaceFileChangeAction,
   type ThreadFileChangesResult,
   type RuntimeToolRun,
 } from '@setsuna-desktop/contracts';
 import { BookOpen } from 'lucide-react';
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useContext, useMemo, type ReactNode } from 'react';
 import { useI18n, type Translate } from '../../../shared/i18n/I18nProvider.js';
 import { Checkbox } from '../../../shared/ui/primitives.js';
 import type { DesktopReviewOpenHandler } from '../../workspace/model.js';
@@ -15,7 +16,7 @@ import type { RuntimePluginUse } from '../plugin-usage/runtimePluginUsage.js';
 import { RuntimePluginUses } from '../plugin-usage/RuntimePluginUses.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { fileChangeRunsForMessages, fileChangeSummaryFromRuns, fileChangeToolCallIds } from '../tool-runs/runtimeFileChanges.js';
-import { useChatDetails, useChatThreadFileChangeGroups } from './ChatThreadProvider.js';
+import { ChatTurnDetailsContext, useChatDetails, useChatThreadFileChangeGroups } from './ChatThreadProvider.js';
 import {
   resolveRuntimeFeatureToolResult,
   useRuntimeFeatureToolResultResolver,
@@ -77,6 +78,7 @@ export const MessageItem = memo(function MessageItem({
   selectionMode,
   selectionDisabled = false,
   editor,
+  completedTurn,
   item,
   pending = false,
   onAnswerApproval,
@@ -100,6 +102,7 @@ export const MessageItem = memo(function MessageItem({
   selectionMode: boolean;
   selectionDisabled?: boolean;
   editor?: ReactNode;
+  completedTurn?: RuntimeThreadTurn;
   item: ChatDisplayItem;
   pending?: boolean;
   onAnswerApproval: AnswerApprovalHandler;
@@ -131,6 +134,7 @@ export const MessageItem = memo(function MessageItem({
         selectionMode={selectionMode}
         selectionDisabled={selectionDisabled}
         item={item}
+        completedTurn={completedTurn}
         onAnswerApproval={onAnswerApproval}
         onFileChangesAction={onFileChangesAction}
         onOpenFileReview={onOpenFileReview}
@@ -198,6 +202,7 @@ export const MessageItem = memo(function MessageItem({
 
 function AssistantRunItem({
   presentation,
+  completedTurn,
   activeAssistantItemId,
   activeTurnId,
   contextCompactionActive,
@@ -217,6 +222,7 @@ function AssistantRunItem({
   showThinkingInTranscript,
 }: {
   presentation: ChatPresentation;
+  completedTurn?: RuntimeThreadTurn;
   activeAssistantItemId: string | null;
   activeTurnId: string | null;
   contextCompactionActive: boolean;
@@ -241,6 +247,8 @@ function AssistantRunItem({
   const belongsToActiveTurn = assistantRunIsActive(item, activeTurnId);
   const active = belongsToActiveTurn && item.id === activeAssistantItemId;
   const streaming = status === 'streaming' || active;
+  const details = useContext(ChatTurnDetailsContext);
+  const turn = !streaming && completedTurn?.status !== 'in_progress' ? completedTurn : undefined;
   const lastSegment = item.segments[item.segments.length - 1];
   const footerMessage = {
     ...(lastSegment ?? item.segments[0]),
@@ -251,8 +259,14 @@ function AssistantRunItem({
       {selectionMode && onToggleSelection ? <MessageSelectionControl disabled={selectionDisabled} checked={selected} label={t('chat.selection.selectReply')} onChange={(checked) => onToggleSelection(item.id, checked)} /> : null}
       <MessageBubble
         className="chat-ai-bubble"
-        content={messenger ? <ChatMessengerReply item={item} /> : <AssistantRunContent active={active} contextCompactionActive={contextCompactionActive} item={item} onAnswerApproval={onAnswerApproval} onFileChangesAction={onFileChangesAction} onOpenFileReview={onOpenFileReview} onWorkHistoryExpandedChange={onWorkHistoryExpandedChange} hookUses={hookUses} pluginUses={pluginUses} showThinkingInTranscript={showThinkingInTranscript} />}
-        footer={belongsToActiveTurn ? undefined : <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode} message={footerMessage} forkMessageId={messenger ? null : item.messageIds.at(-1)} onDelete={onStartDelete ? () => onStartDelete(item.id) : undefined} onExport={onStartExport ? () => onStartExport(item.id) : undefined} timePosition={messenger ? 'none' : 'after-actions'} />}
+        content={messenger ? <ChatMessengerReply item={item} /> : <>
+          <AssistantRunContent active={active} contextCompactionActive={contextCompactionActive} item={item} onAnswerApproval={onAnswerApproval} onFileChangesAction={onFileChangesAction} onOpenFileReview={onOpenFileReview} onWorkHistoryExpandedChange={onWorkHistoryExpandedChange} hookUses={hookUses} pluginUses={pluginUses} showThinkingInTranscript={showThinkingInTranscript} />
+          {details && turn && <details.Summary turnId={turn.id} segments={item.segments} disabled={Boolean(activeTurnId) || selectionMode} />}
+        </>}
+        footer={belongsToActiveTurn ? undefined : <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode}
+          turnActions={details && turn && <details.Footer turn={turn} segments={item.segments} />} message={footerMessage}
+          forkMessageId={messenger ? null : item.messageIds.at(-1)} onDelete={onStartDelete ? () => onStartDelete(item.id) : undefined}
+          onExport={onStartExport ? () => onStartExport(item.id) : undefined} timePosition={messenger ? 'none' : 'after-actions'} />}
         align="start"
         variant="ghost"
       />

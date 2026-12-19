@@ -10,7 +10,7 @@ import { watchDesignDirectories } from './design-assets.js';
 
 export {
   designHomeFilterForLocation, designHomeFilterForProjects, resolveDesignCanvasLocation,
-  type DesignChatBinding, type DesignHomeFilter, type DesignWorkspaceLocation,
+  type DesignChatBinding, type DesignRefinementInputProps, type DesignHomeFilter, type DesignWorkspaceLocation,
 } from '@setsuna-desktop/feature-design/renderer';
 
 export { DesignFeatureServiceBoundary, useDesignClient } from './DesignClientContext.js';

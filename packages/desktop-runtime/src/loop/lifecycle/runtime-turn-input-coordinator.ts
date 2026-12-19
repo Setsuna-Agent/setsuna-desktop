@@ -83,17 +83,18 @@ export class RuntimeTurnInputCoordinator {
       skillReferences: input.skillReferences,
       thinking: input.thinking,
       thinkingEffort: input.thinkingEffort,
-    }, input.id);
+    }, input.id, input.editorContext);
   }
 
   private async writeSteer(
     threadId: string,
     input: SteerTurnInput,
     queuedInputId?: string,
+    editorContext?: RuntimeMessage['editorContext'],
   ): Promise<SendTurnResponse> {
-    const text = input.input.trim();
+    const text = editorContext ? input.input : input.input.trim();
     const attachments = this.options.normalizeAttachments(input.attachments);
-    if (!text && !attachments.length) throw new Error('input must not be empty');
+    if (!text.trim() && !attachments.length) throw new Error('input must not be empty');
     const active = this.options.turnTasks.activeForThread(threadId);
     if (!active || active.controller.signal.aborted) throw new Error('no active turn to steer');
     if (!runtimeTaskSupportsSteering(active.taskKind)) throw new Error(`cannot steer a ${active.taskKind} turn`);
@@ -120,6 +121,7 @@ export class RuntimeTurnInputCoordinator {
         turnId: active.turnId,
         role: 'user',
         content: text,
+        ...(editorContext && { editorContext }),
         skillIds: skillIds.length ? skillIds : undefined,
         skillReferences: skillReferences.length ? skillReferences : undefined,
         attachments: claimedAttachments,

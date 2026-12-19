@@ -10,6 +10,8 @@ import { readComments, sendComments, updateComments, type DesignComment } from '
 import { DesignTasks } from '../../../src/runtime/design-tasks.js';
 import { drawing, mountEditor } from '../support/mount-design-editor.js';
 
+type Feedback = Parameters<NonNullable<DesignChatBinding['subscribeFeedback']>>[0];
+
 async function start(documentId: string, grouped = false, saveGate?: Promise<void>) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
@@ -42,10 +44,14 @@ async function start(documentId: string, grouped = false, saveGate?: Promise<voi
 
 const button = (name: string) => screen.getByRole('button', { name: 'feature.design.' + name });
 
-function comment(surface: HTMLElement, layerId: string, text: string) {
+function placeComment(surface: HTMLElement, layerId: string) {
   drawing.hit = layerId;
   fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: layerId === 'a' ? 200 : 700, clientY: 110 });
-  const field = screen.getByRole('textbox', { name: 'feature.design.tool.comment' });
+  return screen.getByRole('textbox', { name: 'feature.design.tool.comment' });
+}
+
+function comment(surface: HTMLElement, layerId: string, text: string) {
+  const field = placeComment(surface, layerId);
   fireEvent.change(field, { target: { value: text } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
@@ -205,6 +211,11 @@ it('keeps unsent pins across tool switches, retries one batch with the original 
   const disconnect = editor.binding().subscribeFeedback!(send);
   try {
     fireEvent.click(button('tool.comment'));
+    const draft = placeComment(editor.surface, 'b');
+    fireEvent.change(draft, { target: { value: 'Discard this note' } });
+    // Clicking a provisional pin resumes its draft without saving it or consuming its number.
+    fireEvent.click(screen.getByRole('button', { name: /^#1 /, pressed: true }));
+    fireEvent.keyDown(draft, { key: 'Escape' });
     comment(editor.surface, 'a', 'Larger title');
     comment(editor.surface, 'b', 'Shorter subtitle');
     await act(async () => { fireEvent.click(button('review.send')); });
@@ -218,6 +229,8 @@ it('keeps unsent pins across tool switches, retries one batch with the original 
     const batch = send.mock.calls[1][0];
     expect(batch).toBe(send.mock.calls[0][0]);
     expect(parseDesignSelectionMentions(batch).map(({ reference }) => reference.ids)).toEqual([['a'], ['b']]);
+    expect(batch).toContain('#1 ');
+    expect(batch).not.toContain('Discard this note');
     expect(batch).toContain('Shorter subtitle');
     comment(editor.surface, 'a', 'Left align');
     await act(async () => { fireEvent.click(button('review.send')); });
@@ -292,22 +305,24 @@ it('mixes sources picked from other boards without changing adoption, then appen
 
 it('retargets refinement and variations within the group, preserving the draft and restoring the original local target', async () => {
   const editor = await start('switch', true);
-  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const send = vi.fn<Feedback>().mockResolvedValue(true).mockResolvedValueOnce(false);
   const disconnect = editor.binding().subscribeFeedback!(send);
   const pickNavigation = () => act(() => editor.binding().reveal!({
     documentId: 'switch', boards: ['c'], ids: ['nav'], label: 'Navigation',
   }));
   try {
     pickNavigation();
+    fireEvent.click(button('collapseSidebar'));
     fireEvent.click(button('review.refine'));
     const field = screen.getByRole('textbox', { name: 'feature.design.review.instruction' });
     fireEvent.change(field, { target: { value: 'Make it quieter' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Second' }));
-    await act(async () => { fireEvent.click(button('review.apply')); });
+    await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
     const next = button('review.next');
     fireEvent.pointerDown(next, { button: 0, pointerType: 'mouse' });
     fireEvent.click(next);
     await act(async () => { fireEvent.click(button('review.apply')); });
+    expect(editor.binding().subscribePicks).toBeUndefined();
 
     pickNavigation();
     fireEvent.click(button('review.refine'));
@@ -317,19 +332,57 @@ it('retargets refinement and variations within the group, preserving the draft a
     fireEvent.keyDown(button('review.next'), { key: 'Escape' });
     fireEvent.click(button('review.refine'));
     await act(async () => { fireEvent.click(button('review.variants')); });
-    const requests = send.mock.calls.map(([input]) => input);
-    expect(requests.map((input) => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids)))
-      .toEqual([['b'], ['nav'], ['b']]);
-    expect(requests[0]).toContain('Make it quieter');
-    expect(requests[1]).toContain('Make it quieter');
-    expect(requests[2]).not.toContain('Make it quieter');
+    expect(send.mock.calls.map(([input, request]) => [input,
+      resolveDesignInputSelection(request!.editorContext.reference).selection?.ids])).toEqual([
+      ['Make it quieter', ['b']], ['Make it quieter', ['nav']], ['feature.design.review.variants', ['b']],
+    ]);
     expect(editor.commit).not.toHaveBeenCalled();
   } finally { disconnect(); await editor.tasks.dispose(); }
 });
 
+it('sends only the layers left in a refinement after modifier picks, without changing either composer draft', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  const editor = await start('refinement-multi', true);
+  const send = vi.fn<Feedback>().mockResolvedValue(true).mockResolvedValueOnce(false);
+  const disconnect = editor.binding().subscribeFeedback!(send);
+  const chatPick = vi.fn();
+  const unsubscribe = editor.binding().subscribePicks!(() => chatPick);
+  function pick(id: string, clientX: number, modifiers: { ctrlKey?: boolean; metaKey?: boolean; button?: number } = {}) {
+    drawing.hit = id;
+    const point = { pointerId: 1, pointerType: 'mouse', button: 0, clientX, clientY: 140, ...modifiers };
+    fireEvent.pointerDown(editor.surface, { ...point, buttons: point.button === 2 ? 2 : 1 });
+    fireEvent.pointerUp(editor.surface, point);
+    if (point.button === 2) fireEvent.contextMenu(editor.surface, point);
+  }
+  try {
+    pick('home', 780);
+    pick('profile', 860, { ctrlKey: true });
+    fireEvent.click(button('review.refine'));
+    chatPick.mockClear();
+    const field = screen.getByRole('textbox', { name: 'feature.design.review.instruction' });
+    const instruction = '  Emphasize the links  ';
+    fireEvent.change(field, { target: { value: instruction } });
+    pick('home', 780, { ctrlKey: true });
+    pick('b', 400, { ctrlKey: true });
+    expect(document.activeElement).toBe(field);
+    await act(async () => { fireEvent.click(button('review.apply')); });
+    pick('b', 400, { ctrlKey: true, button: 2 });
+    pick('home', 780, { metaKey: true });
+    await act(async () => { fireEvent.click(button('review.variants')); });
+    expect(chatPick).not.toHaveBeenCalled();
+    expect(send.mock.calls.map(([text, request]) => {
+      const { ids, boards } = parseDesignSelectionMentions(request!.editorContext.reference)[0].reference;
+      return { text, targets: request!.targets, ids, boards };
+    })).toEqual([
+      { text: instruction, targets: ['profile', 'b'], ids: ['profile', 'b'], boards: ['c', 'b'] },
+      { text: instruction, targets: ['profile', 'home'], ids: ['c', 'profile', 'home'], boards: ['c'] },
+    ]);
+  } finally { unsubscribe(); disconnect(); await editor.tasks.dispose(); }
+});
+
 it('keeps a refinement attached while panning but never applies it to a new canvas pick', async () => {
   const editor = await start('refinement-pick', true);
-  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const send = vi.fn<Feedback>().mockResolvedValue(true).mockResolvedValueOnce(false);
   const disconnect = editor.binding().subscribeFeedback!(send);
   const point = { pointerId: 1, pointerType: 'mouse', clientX: 720, clientY: 140 };
   function pick(id: string, clientX: number) {
@@ -352,11 +405,8 @@ it('keeps a refinement attached while panning but never applies it to a new canv
     pick('b', 400);
     fireEvent.click(button('review.refine'));
     await act(async () => { fireEvent.click(button('review.variants')); });
-    const requests = send.mock.calls.map(([input]) => input);
-    expect(requests.map(input => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids)))
-      .toEqual([['nav'], ['b']]);
-    expect(requests[0]).toContain('Collapse the navigation');
-    expect(requests[1]).not.toContain('Collapse the navigation');
+    expect(send.mock.calls.map(([input, request]) => [input, request?.targets]))
+      .toEqual([['Collapse the navigation', ['nav']], ['feature.design.review.variants', ['b']]]);
   } finally { disconnect(); await editor.tasks.dispose(); }
 });
 
@@ -386,7 +436,7 @@ it('keeps the chosen layer among identically named links across mix filters and 
 
 it('distinguishes a source section, a direct local change and two non-destructive variations of that section', async () => {
   const editor = await start('parts', true);
-  const send = vi.fn(async (_input: string) => true).mockResolvedValueOnce(false);
+  const send = vi.fn<Feedback>().mockResolvedValue(true).mockResolvedValueOnce(false);
   const disconnect = editor.binding().subscribeFeedback!(send);
   function pick(id: string) {
     act(() => editor.binding().reveal!({ documentId: 'parts', boards: [id === 'nav' ? 'c' : id], ids: [id], label: id }));
@@ -407,11 +457,14 @@ it('distinguishes a source section, a direct local change and two non-destructiv
     fireEvent.change(field, { target: { value: '  Simplify the links  ' } });
     await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
     fireEvent.click(button('review.refine'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'feature.design.review.instruction' }), { target: { value: 'Try larger labels' } });
     await act(async () => { fireEvent.click(button('review.variants')); });
-    const targets = send.mock.calls.map(([input]) => parseDesignSelectionMentions(input).flatMap(({ reference }) => reference.ids));
+    const targets = send.mock.calls.map(([input, request]) => parseDesignSelectionMentions(request?.editorContext.reference ?? input)
+      .flatMap(({ reference }) => reference.ids));
     expect(targets).toEqual([['a', 'b', 'nav'], ['b', 'nav'], ['nav'], ['c', 'nav']]);
-    expect(send.mock.calls[2][0]).toContain('Simplify the links');
-    expect(send.mock.calls[3][0]).not.toContain('Simplify the links');
+    expect(send.mock.calls[2][0]).toBe('  Simplify the links  ');
+    expect(send.mock.calls[3][0]).toBe('Try larger labels');
+    expect(send.mock.calls[3][1]?.editorContext.variantCount).toBe(2);
     await editor.bind(targets[2]);
     await act(async () => { await editor.edit({ action: 'update', fields: { height: 48 } }); });
     await editor.release();

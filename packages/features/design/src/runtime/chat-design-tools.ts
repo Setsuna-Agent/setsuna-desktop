@@ -1,11 +1,10 @@
 import type { RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { designTurnSelection } from '../contracts/document.js';
-import { canAccessChatDesign, chatDesignTool, designMentionText, parseDesignMentions,
+import { canAccessChatDesign, chatDesignTool, designMentionText, readChatDesignReference,
   type ChatDesignTools, type DesignConversationOwner, type DesignWorkspaceDocument,
   type DesignWorkspaceFiles } from '../contracts/index.js';
 import { bundledDesignLibraryDocumentId, findBundledDesignLibrary } from '../contracts/design-library-presets.js';
-import { parseDesignSelectionMentions } from '../contracts/design-selection-mention.js';
-import { designTaskRecord, readDesignSelection } from '../contracts/design-task.js';
+import { designTaskRecord } from '../contracts/design-task.js';
 import type { DesignDocumentService } from './design-document-service.js';
 import { ChatDesignAssets } from './chat-design-assets.js';
 import type { DesignTasks } from './design-tasks.js';
@@ -34,7 +33,7 @@ export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'project
       return { content: JSON.stringify(owners.map((owner) => ({ reference: designMentionText(owner), directory: owner.directory }))), containsExternalContext: true };
     }
     if (action !== 'open') throw new Error('Choose an existing design. Only the user can create a draft.');
-    const { owner, selection } = referencedDesign(reference);
+    const { owner, selection } = readChatDesignReference(reference);
     const allowed = async (ref: DesignConversationOwner['ref'], id: string, file: DesignWorkspaceDocument) => {
       const association = await file.linkedProject?.(id);
       return canAccessChatDesign(scope, association === undefined ? ref.projectId : association, async () => file.chatOrigin?.(id));
@@ -70,16 +69,4 @@ export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'project
     return { content: JSON.stringify({ reference: designMentionText(owner), revision, selection: targets, next: 'Use design_inspect, design_view and design_edit in the live canvas.' }),
       data: { resultKind: 'design.draft', resultMajor: 1, payload: { ...owner, action, revision, networkAccess, canvasRequestId } }, containsExternalContext: true };
   } };
-}
-
-function referencedDesign(input: unknown): { owner: DesignConversationOwner; selection: string[] } {
-  const reference = typeof input === 'string' ? input.trim() : '';
-  const [mention] = parseDesignMentions(reference);
-  if (mention?.start === 0 && mention.end === reference.length) return { owner: mention.owner, selection: [] };
-  const [pick] = parseDesignSelectionMentions(reference);
-  if (pick?.start === 0 && pick.end === reference.length && pick.reference.ref) {
-    const { ref, documentId, ids } = pick.reference;
-    return { owner: { ref, documentId }, selection: readDesignSelection(ids) };
-  }
-  throw new Error('Use a design reference from the current project or chat.');
 }

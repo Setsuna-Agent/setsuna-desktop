@@ -43,6 +43,7 @@ export type InlineChatInputOptions = InlineChatInputSources & {
   message?: RuntimeMessage;
   disabled?: boolean;
   submitting?: boolean;
+  preserveWhitespace?: boolean;
   onSubmit(input: MessagePatch): Promise<boolean>;
 };
 
@@ -53,6 +54,7 @@ export function useInlineChatInput({
   activeProject, allowAgentMentions, designProjectId,
   disabled,
   submitting,
+  preserveWhitespace = false,
   skills,
   plugins,
   onSearchProjectEntries,
@@ -133,19 +135,20 @@ export function useInlineChatInput({
     if (commands.slashMenuOpen) return commands.handleSlashKeyDown(event, slashEntries, selectSlash);
     if (commands.mentionMenuOpen) return commands.handleMentionKeyDown(event, selectMention);
   };
-  const submit = async () => {
+  const submit = async (alternate?: InlineChatInputOptions['onSubmit']) => {
     if (locked || attachments.busy || attachments.getSnapshot().sending) return;
     const current = editorRef.current?.getValue();
-    const content = (current?.value ?? draft).trim();
+    const raw = current?.value ?? draft;
+    const content = preserveWhitespace ? raw : raw.trim();
     const submittedAttachments = attachments.sendableAttachments.filter(isRuntimeInputMessageAttachment);
-    if (!content && !submittedAttachments.length) return;
-    const skillReferences = createSelectedSkillReferences(current?.slotConfig ?? slots);
+    if (!alternate && !content.trim() && !submittedAttachments.length) return;
+    const skillReferences = createSelectedSkillReferences(current?.slotConfig ?? slots, { trim: !preserveWhitespace });
     const originalReferenceIds = new Set(createSelectedSkillReferences(initialSlots).map((reference) => reference.skillId));
     // Older messages may select Skills without visible ranges; editing text must retain those selections.
     const unreferencedSkillIds = (initialMessage?.skillIds ?? []).filter((id) => !originalReferenceIds.has(id));
     // Protect pending uploads if navigation unmounts the editor during regeneration.
     attachments.beginSend(submittedAttachments);
-    const sent = await onSubmit({
+    const sent = await (alternate ?? onSubmit)({
       content,
       attachments: submittedAttachments,
       skillReferences,

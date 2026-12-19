@@ -1,5 +1,11 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react';
-import type { RuntimeThread } from '@setsuna-desktop/contracts';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type SyntheticEvent } from 'react';
+import type { RuntimeMessage, RuntimeThread, RuntimeThreadTurn } from '@setsuna-desktop/contracts';
+
+/** Host-specific details belong only to the last visible reply of a turn. */
+export const ChatTurnDetailsContext = createContext<{
+  Summary: ComponentType<{ turnId: string; segments: readonly RuntimeMessage[]; disabled: boolean }>;
+  Footer: ComponentType<{ turn: RuntimeThreadTurn; segments: readonly RuntimeMessage[] }>;
+} | null>(null);
 
 const ChatDisclosureContext = createContext<Map<string, boolean> | null>(null);
 const ChatThreadIdContext = createContext<string | null>(null);

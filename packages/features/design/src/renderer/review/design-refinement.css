@@ -56,6 +56,10 @@
   font-size: 13px;
 }
 
+.design-option-refine--chat {
+  width: 416px;
+}
+
 .design-refine-heading,
 .design-refine-actions {
   display: flex;

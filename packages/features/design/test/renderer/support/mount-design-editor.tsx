@@ -219,6 +219,8 @@ export async function mountEditor(source: FixtureDocument, saveGate = Promise.re
     </DesignExportPreviewProvider>
   </ToastProvider></UiProvider>;
   const mounted = render(view());
+  // Editor interactions in this fixture start with the layer list or design chat available.
+  fireEvent.click(await mounted.findByRole('button', { name: translate('feature.design.expandSidebar') }));
   return { showChatCanvas: (chatActivity: DesignDocumentSurfaceProps['chatActivity']) => mounted.rerender(view(chatActivity)),
     documentRef, commit, replace, revision, read };
 }

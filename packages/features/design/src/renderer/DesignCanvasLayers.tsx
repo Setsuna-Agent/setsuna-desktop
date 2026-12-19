@@ -1,4 +1,5 @@
-import { createContext, memo, useContext } from 'react';
+import { createContext, memo, useContext, useMemo } from 'react';
+import { getDummyContext } from 'konva/lib/shapes/Text.js';
 import { Ellipse, Group, Image, Label, Rect, Tag, Text } from 'react-konva';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import { resolveDesignNodeStyles, type DesignDocument, type DesignPathGeometry } from '../contracts/index.js';
@@ -233,12 +234,29 @@ function ArtboardDecoration({ title, width, height, radius, outline, scaleX, sca
   </>;
 }
 
+const labelFontSize = 11;
+const labelPadding = 5;
+
 function ArtboardLabel({ title, width, scale }: Readonly<{ title: string; width: number; scale: number }>) {
   const label = title.trim().split('\n', 1)[0] || title;
+  // Measure in screen pixels once per title. Zoom only changes the available width.
+  const naturalWidth = useMemo(() => {
+    const context = getDummyContext();
+    if (!context) return 0;
+    const { font, fontKerning } = context;
+    try {
+      context.font = `${labelFontSize}px ${designTextFont}`;
+      context.fontKerning = 'auto';
+      return context.measureText(label).width + 2 * labelPadding;
+    } finally {
+      context.font = font;
+      context.fontKerning = fontKerning;
+    }
+  }, [label]);
   const maxWidth = Math.max(80, Math.min(240, width * scale));
-  return <Label y={-27 / scale}>
-    <Tag fill="#4a4255" cornerRadius={5 / scale} />
-    <Text text={label} width={label.length * 11 + 12 > maxWidth ? maxWidth / scale : undefined}
-      padding={5 / scale} fontSize={11 / scale} fontFamily={designTextFont} fill="#faf6ff" wrap="none" ellipsis />
+  return <Label y={-27 / scale} scaleX={1 / scale} scaleY={1 / scale}>
+    <Tag fill="#4a4255" cornerRadius={5} />
+    <Text text={label} width={naturalWidth > maxWidth ? maxWidth : undefined}
+      padding={labelPadding} fontSize={labelFontSize} fontFamily={designTextFont} fill="#faf6ff" wrap="none" ellipsis />
   </Label>;
 }

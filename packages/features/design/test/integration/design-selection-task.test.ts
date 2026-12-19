@@ -1,4 +1,4 @@
-import type { RuntimeApprovalRequest } from '@setsuna-desktop/contracts';
+import type { RuntimeApprovalRequest, RuntimeThread } from '@setsuna-desktop/contracts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -156,7 +156,9 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
 
     await harness.server.close();
     await harness.startRuntimeServer(harness.runtimeDataDir);
-    const reopened = await harness.runtimeFetch('/v1/threads/' + threadId);
+    const reopened = await harness.runtimeFetch('/v1/threads/' + threadId) as RuntimeThread;
+    const edits = reopened.messages.flatMap((message) => message.toolRuns ?? []).filter((run) => run.name === 'design_edit');
+    expect(edits.at(-1)?.data).toMatchObject({ designSummary: { threadId, turnId: first.turnId, added: 1 } });
     expect(reopened.messages.filter((message: { role: string }) => message.role === 'user')).toMatchObject([
       { content: prompt }, { attachments: [{ name: 'reference.png' }] },
     ]);
@@ -218,7 +220,8 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
     await client.bindInput({ sessionId: stopped.key, clientId, selection: ['b'] }, session.signal);
     const queueUrl = '/v1/threads/' + threadId + '/queued-turn-inputs';
     const selected = designSelectionMentionText({ ref, documentId: 'cards', boards: [], ids: ['b'], label: 'Original B' });
-    const queued = await post(queueUrl, { clientId, input: 'Inspect ' + selected });
+    const refinement = '  看下这个名称\n改成张三  ';
+    const queued = await post(queueUrl, { clientId, input: refinement, editorContext: { reference: selected } });
     expect(queued.disposition).toBe('queued');
     // Old clients only stored mentions in the text; some stored no target at all.
     const mention = designSelectionMentionText({ documentId: 'cards', boards: [], ids: ['c'], label: 'Card C' });
@@ -239,7 +242,8 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
     await harness.startRuntimeServer(harness.runtimeDataDir);
     const paused = await harness.runtimeFetch('/v1/threads/' + threadId);
     expect(paused.queuedTurnInputs).toMatchObject([
-      { clientId, editorSelection: { documentId: 'cards', ids: ['b'] } }, { id: referenced.queuedInputId }, { id: copied.queuedInputId }, { id: unscoped.queuedInputId },
+      { clientId, input: refinement, editorContext: { reference: selected }, editorSelection: { documentId: 'cards', ids: ['b'] } },
+      { id: referenced.queuedInputId }, { id: copied.queuedInputId }, { id: unscoped.queuedInputId },
     ]);
 
     // A fresh editor may be showing C when the user resumes the saved input for B.
@@ -254,7 +258,10 @@ it('runs a scoped canvas turn through the tool harness, returns pixels to the mo
     try {
       await Promise.race([bound.promise, running]);
       const resumed = await sendNow();
-      await harness.waitForCompletedTurn(threadId, resumed.turnId);
+      const completed = await harness.waitForCompletedTurn(threadId, resumed.turnId);
+      expect(completed.messages.find(message => message.clientId === clientId)).toMatchObject({
+        content: refinement, editorContext: { reference: selected },
+      });
       const dispatched = await harness.waitForThread(threadId, (thread) => thread.messages.some((message) => message.clientId === referenced.queuedInputId));
       const legacyTurn = dispatched.messages.find((message) => message.clientId === referenced.queuedInputId)!;
       await harness.waitForCompletedTurn(threadId, legacyTurn.turnId!);
