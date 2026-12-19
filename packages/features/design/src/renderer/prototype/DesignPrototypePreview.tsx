@@ -32,10 +32,12 @@ function updateEdgeNavigation(event: PointerEvent<HTMLDivElement>) {
     delete player.dataset.edge;
     return;
   }
-  const { left, right, width } = player.getBoundingClientRect();
-  const band = Math.min(80, width / 4);
+  const { left, right, top, bottom, width, height } = player.getBoundingClientRect();
+  const horizontal = Math.min(80, width / 4);
+  const vertical = Math.min(80, height / 4);
   // The edge has no hit layer of its own, so links and scrollbars stay interactive.
-  const edge = event.clientX - left < band ? 'left' : right - event.clientX < band ? 'right' : undefined;
+  const edge = event.clientY - top < vertical ? 'top' : bottom - event.clientY < vertical ? 'bottom'
+    : event.clientX - left < horizontal ? 'left' : right - event.clientX < horizontal ? 'right' : undefined;
   if (edge === player.dataset.edge) return;
   if (edge) player.dataset.edge = edge;
   else delete player.dataset.edge;
@@ -46,7 +48,7 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
   loadImage: LoadDesignImage; captureWebImages: CaptureDesignWebImages; onClose(): void; translate: RendererTranslate;
 }>) {
   const [playback, setPlayback] = useState(() => startPlayback(start));
-  const [zoom, setZoom] = useState<DesignPrototypeZoom>('window');
+  const [zoom, setZoom] = useState<DesignPrototypeZoom>('cover');
   const [fittedScale, setFittedScale] = useState(1);
   const [showHotspots, setShowHotspots] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -57,6 +59,8 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
   const board = boards[boardIndex];
   const previousBoard = boardIndex > 0 ? boards[boardIndex - 1] : undefined;
   const nextBoard = boards[boardIndex + 1];
+  const goToPreviousBoard = previousBoard ? () => activate({ kind: 'navigate', targetId: previousBoard }) : undefined;
+  const goToNextBoard = nextBoard ? () => activate({ kind: 'navigate', targetId: nextBoard }) : undefined;
   const overlays = route.overlays.filter((id) => boards.includes(id));
   const topOverlay = overlays.at(-1);
   const referenceSize = board ? scene[board]?.paintBounds : undefined;
@@ -70,9 +74,12 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
     }
   }, [board, scrollTo]);
 
-  useLayoutEffect(() => {
-    (topOverlay ? activeOverlay.current : page.current)?.focus({ preventScroll: true });
-  }, [board, topOverlay]);
+  // Pointer selection closes a menu without refocusing its trigger. Keep the next key press in the presentation.
+  function focusScreen() {
+    (activeOverlay.current ?? page.current)?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(focusScreen, [board, topOverlay]);
 
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
@@ -140,6 +147,16 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
 
   return <Dialog className="design-prototype-presentation" width="var(--app-scaled-viewport-width, 100dvw)"
     aria-label={t('feature.design.prototype.preview')} showClose={false} dismissible={false} onClose={onClose}
+    onKeyDown={(event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (topOverlay || event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // Portalled menus bubble through React but own their arrow keys.
+      if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'ArrowLeft') goToPreviousBoard?.();
+      else goToNextBoard?.();
+    }}
     onEscapeKeyDown={(event) => {
       event.preventDefault();
       if (topOverlay) activate({ kind: 'close' });
@@ -150,7 +167,8 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
       style={typeof zoom === 'number' ? { '--design-prototype-scale': zoom } as CSSProperties : undefined}>
       <div className="design-prototype-viewport">
         {board ? <div className="design-prototype-screen" data-board-slide={slide} ref={page} role="region" aria-label={boardName(board)}
-          tabIndex={0} aria-hidden={topOverlay ? true : undefined} {...{ inert: topOverlay ? '' : undefined }}>
+          onClick={topOverlay ? undefined : goToNextBoard} tabIndex={0} aria-hidden={topOverlay ? true : undefined}
+          {...{ inert: topOverlay ? '' : undefined }}>
           {renderBoard(board, !topOverlay)}
         </div> : null}
         {overlays.map((id) => <div key={id} className="design-prototype-screen design-prototype-overlay"
@@ -159,11 +177,11 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
           {renderBoard(id, id === topOverlay)}
         </div>)}
       </div>
-      {previousBoard ? <IconButton className="design-prototype-edge" data-side="left" label={t('feature.design.prototype.previousBoard')}
-        onClick={() => activate({ kind: 'navigate', targetId: previousBoard })}><ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" /></IconButton> : null}
-      {nextBoard ? <IconButton className="design-prototype-edge" data-side="right" label={t('feature.design.prototype.nextBoard')}
-        onClick={() => activate({ kind: 'navigate', targetId: nextBoard })}><ChevronRight size={22} strokeWidth={1.8} aria-hidden="true" /></IconButton> : null}
-      {board ? <Dropdown modal placement="bottomLeft" menu={{
+      {goToPreviousBoard ? <IconButton className="design-prototype-edge" data-side="left" label={t('feature.design.prototype.previousBoard')}
+        aria-keyshortcuts="ArrowLeft" onClick={goToPreviousBoard}><ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" /></IconButton> : null}
+      {goToNextBoard ? <IconButton className="design-prototype-edge" data-side="right" label={t('feature.design.prototype.nextBoard')}
+        aria-keyshortcuts="ArrowRight" onClick={goToNextBoard}><ChevronRight size={22} strokeWidth={1.8} aria-hidden="true" /></IconButton> : null}
+      {board ? <Dropdown modal placement="bottomLeft" onCloseAutoFocus={focusScreen} menu={{
         selectedKeys: [`board:${board}`, ...(showHotspots ? ['hotspots'] : [])],
         items: [...boards.map((id): MenuItem => ({
           key: `board:${id}`, label: boardName(id), onClick: () => activate({ kind: 'navigate', targetId: id }),
@@ -177,7 +195,7 @@ export function DesignPrototypePreview({ document, scene, boards, start, loadIma
       <IconButton className="design-prototype-corner design-prototype-exit" size="small"
         label={t('feature.design.prototype.exit')} onClick={onClose}><Minimize size={15} /></IconButton>
       {board ? <DesignPrototypeZoomControls zoom={zoom} scale={typeof zoom === 'number' ? zoom : fittedScale}
-        onChange={changeZoom} translate={t} /> : null}
+        onChange={changeZoom} onMenuClose={focusScreen} translate={t} /> : null}
     </div>
   </Dialog>;
 }

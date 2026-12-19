@@ -22,6 +22,7 @@ export const designPrototypeMessages = {
     'feature.design.prototype.hotspots': '显示热点',
     'feature.design.prototype.scale': '演示缩放',
     'feature.design.prototype.scale.window': '适应窗口',
+    'feature.design.prototype.scale.cover': '铺满屏幕',
     'feature.design.prototype.scale.width': '适合宽度',
   },
   'en-US': {
@@ -47,6 +48,7 @@ export const designPrototypeMessages = {
     'feature.design.prototype.hotspots': 'Show hotspots',
     'feature.design.prototype.scale': 'Presentation zoom',
     'feature.design.prototype.scale.window': 'Fit to window',
+    'feature.design.prototype.scale.cover': 'Fill screen',
     'feature.design.prototype.scale.width': 'Fit to width',
   },
 } as const;

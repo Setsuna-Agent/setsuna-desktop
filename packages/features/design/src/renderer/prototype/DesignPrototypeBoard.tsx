@@ -93,7 +93,10 @@ export default function DesignPrototypeBoard({ id, document, scene, boards, refe
         const target = <rect width={hit.width} height={hit.height} fill="transparent" role="button" tabIndex={0}
           aria-label={node.name || (node.kind === 'text' && node.text) || t(`feature.design.prototype.${interaction.kind}`)}
           transform={`matrix(${designTransformMatrix(hit).join(' ')})`}
-          onClick={() => onAction(interaction)} onKeyDown={(event) => {
+          onClick={(event) => {
+            event.stopPropagation();
+            onAction(interaction);
+          }} onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
             event.stopPropagation();

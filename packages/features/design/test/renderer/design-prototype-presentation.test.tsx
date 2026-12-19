@@ -48,6 +48,10 @@ it('restores the edit selection and drawing coordinates after fullscreen navigat
     const dialog = within(await presentation());
     expect(requestFullscreen).toHaveBeenCalledOnce();
 
+    // The first key press must work without clicking the board to focus it.
+    await user.keyboard('{ArrowRight}');
+    await dialog.findByRole('region', { name: 'Detail' });
+
     async function choosePresentationOption(name: string) {
       await user.click(dialog.getByRole('button', { name: 'feature.design.prototype.currentBoard' }));
       (await screen.findByRole('menuitem', { name: 'feature.design.prototype.options' })).focus();
@@ -68,11 +72,13 @@ it('restores the edit selection and drawing coordinates after fullscreen navigat
     await user.click(zoom.getByRole('button', { name: 'feature.design.zoomOut' }));
     await user.click(zoom.getByRole('button', { name: 'feature.design.prototype.scale 100%' }));
     await user.click(await screen.findByRole('menuitem', { name: 'feature.design.prototype.scale.width' }));
+    await user.keyboard('{ArrowLeft}');
     const intro = () => dialog.getByRole('region', { name: 'Intro' });
     intro().scrollTop = 240;
     await user.click(await dialog.findByRole('button', { name: 'Open overlay' }));
-    await dialog.findByRole('region', { name: 'Overlay' });
-    await user.keyboard('{Escape}');
+    const overlay = await dialog.findByRole('region', { name: 'Overlay' });
+    await user.click(overlay);
+    await user.keyboard('{ArrowRight}{Escape}');
     expect(intro().scrollTop).toBe(240);
     await user.click(await dialog.findByRole('button', { name: 'Open detail' }));
     expect((await dialog.findByRole('region', { name: 'Detail' })).scrollTop).toBe(0);
@@ -84,10 +90,13 @@ it('restores the edit selection and drawing coordinates after fullscreen navigat
     const previousBoard = 'feature.design.prototype.previousBoard';
     const nextBoard = 'feature.design.prototype.nextBoard';
     expect(dialog.queryByRole('button', { name: previousBoard })).toBeNull();
-    await turnPage(nextBoard);
+    await user.click(zoom.getByRole('button', { name: /^feature\.design\.prototype\.scale / }));
+    await user.click(await screen.findByRole('menuitem', { name: 'feature.design.prototype.scale.cover' }));
+    await user.click(await dialog.findByRole('img', { name: 'Intro' }));
     await dialog.findByRole('img', { name: 'Detail' });
     await turnPage(nextBoard);
-    await dialog.findByRole('img', { name: 'Overlay' });
+    await user.click(await dialog.findByRole('img', { name: 'Overlay' }));
+    await user.keyboard('{ArrowRight}');
     expect(dialog.queryByRole('button', { name: nextBoard })).toBeNull();
     await turnPage(previousBoard);
     await dialog.findByRole('img', { name: 'Detail' });

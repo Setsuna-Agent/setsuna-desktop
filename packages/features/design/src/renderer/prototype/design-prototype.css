@@ -88,6 +88,15 @@
   block-size: 32px;
 }
 
+/* Let the artwork reach the screen edges without keeping controls over its corners. */
+@media (hover: hover) {
+  .design-prototype-player:not([data-edge='top']) > .design-prototype-corner.sd-button:not(:focus-visible, [data-overlay-open]),
+  .design-prototype-player:not([data-edge='bottom']) > .design-prototype-zoom:not(:has(:focus-visible, [data-overlay-open])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .design-prototype-edge.sd-icon-button {
   position: absolute;
   z-index: 1;
@@ -157,7 +166,6 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: 52px clamp(16px, 3vw, 48px);
   overflow: hidden;
   overscroll-behavior: contain;
   container-type: size;
@@ -165,7 +173,6 @@
 
 .design-prototype-player[data-zoom='width'] .design-prototype-screen {
   overflow-y: auto;
-  scrollbar-gutter: stable both-edges;
 }
 
 .design-prototype-player[data-zoom='manual'] .design-prototype-screen {
@@ -185,6 +192,22 @@
   flex: none;
   margin: auto;
   inline-size: min(100cqw, var(--design-prototype-fit-width), var(--design-prototype-fit-height), var(--design-prototype-height-limit));
+}
+
+/* Center and crop the board and its hotspot map together. A previous zoom's scroll offset must not move the crop. */
+.design-prototype-player[data-zoom='cover'] .design-prototype-screen {
+  align-items: center;
+  justify-content: center;
+  overflow: clip;
+}
+
+.design-prototype-player[data-zoom='cover'] .design-prototype-board {
+  margin: 0;
+  inline-size: max(var(--design-prototype-fit-width), var(--design-prototype-fit-height));
+}
+
+.design-prototype-player[data-zoom='cover'] .design-prototype-overlay > .design-prototype-board {
+  max-inline-size: min(100cqw, var(--design-prototype-height-limit));
 }
 
 .design-prototype-screen[data-board-slide='forward'] {
