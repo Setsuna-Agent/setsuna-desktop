@@ -1003,24 +1003,8 @@
   width: 480px;
   height: 360px;
 }
-.sd-popover.design-tool-popover--audit { width: 370px; }
+.sd-popover.design-tool-popover--audit { width: 336px; }
 .sd-popover.design-tool-popover--variables { width: 576px; }
-.design-board-audit { display: grid; gap: 4px; padding: 10px; }
-.design-board-audit__issue {
-  display: grid;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--app-text);
-  font: inherit;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.design-board-audit__issue:is(:hover, :focus-visible) { background: var(--app-surface-subtle); }
-.design-board-audit__issue small { color: var(--app-text-muted); }
 .design-tool-popover__content {
   width: 100%;
   min-width: 0;
