@@ -18,6 +18,7 @@ type MenuSearch = Readonly<{
   label: string;
   value: string;
   onChange(value: string): void;
+  activateFirstOnEnter?: boolean;
   navigation?: Readonly<{
     label: string;
     sections: readonly Readonly<{ key: string; label: string; icon: ReactNode }>[];
@@ -215,7 +216,7 @@ function MenuSearchContent({ search, children }: { search: MenuSearch; children:
     <div className="sd-searchable-menu__search">
       <TextField ref={search.inputRef} appearance="search" leadingIcon={<Search size={14} />}
         aria-label={search.label} placeholder={search.label} value={search.value}
-        onChange={(event) => changeQuery(event.currentTarget.value)} onKeyDown={navigateSearch} />
+        onChange={(event) => changeQuery(event.currentTarget.value)} onKeyDown={(event) => navigateSearch(event, search.activateFirstOnEnter)} />
       {search.value ? (
         <button type="button" className="sd-searchable-menu__clear" aria-label={clearSearch} title={clearSearch} tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
@@ -235,12 +236,13 @@ function scrollToMenuGroup(list: HTMLDivElement | null, key: string) {
   if (group) list.scrollTop = group.offsetTop;
 }
 
-function navigateSearch(event: KeyboardEvent<HTMLInputElement>) {
+function navigateSearch(event: KeyboardEvent<HTMLInputElement>, activateFirstOnEnter = true) {
   // The input handles text and IME, while Radix handles dismissal and roving row focus.
   if (event.key === 'Escape' && !event.nativeEvent.isComposing) return;
   event.stopPropagation();
   if (event.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key)) return;
   event.preventDefault();
+  if (event.key === 'Enter' && !activateFirstOnEnter) return;
   const menu = event.currentTarget.closest('[role="menu"]');
   const reverseTab = event.key === 'Tab' && event.shiftKey;
   if (reverseTab) {

@@ -285,6 +285,24 @@
   background-color: var(--design-control-hover);
 }
 
+.design-draft-menu .sd-searchable-menu__list:has(> .design-draft-menu__actions) {
+  scroll-padding-block-start: var(--app-menu-item-height);
+}
+
+.design-draft-menu__actions {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--app-menu-bg);
+}
+
+.design-draft-menu__name {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .design-workspace__editor {
   display: grid;
   min-width: 0;
