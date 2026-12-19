@@ -55,6 +55,11 @@ export function designStrokeBounds(bounds: Bounds, width: number, alignment?: De
 
 // Solid fills share the same geometry. Composite the stack once to keep edge and shadow opacity consistent.
 export function compositeDesignFill(node: DesignNode): string {
+  const { red, green, blue, alpha } = compositeDesignColor(node);
+  return alpha ? `rgba(${red}, ${green}, ${blue}, ${alpha})` : 'transparent';
+}
+
+export function compositeDesignColor(node: DesignNode) {
   let alpha = 0;
   let red = 0;
   let green = 0;
@@ -70,8 +75,8 @@ export function compositeDesignFill(node: DesignNode): string {
     blue = (rgb & 255) * opacity + blue * remaining;
     alpha = opacity + alpha * remaining;
   }
-  if (!alpha) return 'transparent';
-  return `rgba(${Math.round(red / alpha)}, ${Math.round(green / alpha)}, ${Math.round(blue / alpha)}, ${alpha})`;
+  const channel = (value: number) => alpha ? Math.round(value / alpha) : 0;
+  return { red: channel(red), green: channel(green), blue: channel(blue), alpha };
 }
 
 export function hasDesignCorners(node: DesignNode): node is Extract<DesignNode, { kind: 'frame' | 'rectangle' | 'web' }> {

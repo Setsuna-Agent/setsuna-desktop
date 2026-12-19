@@ -1,7 +1,7 @@
 import type * as Sketch from '@sketch-hq/sketch-file-format-ts/dist/cjs/types.js';
-import { strToU8, zip, type AsyncZippable } from 'fflate';
-import { MAX_WORKSPACE_IMAGE_BYTES } from '@setsuna-desktop/contracts';
-import { maxDesignSketchExportBytes, type DesignSketchExport } from '../../../contracts/design-export.js';
+import { strToU8 } from 'fflate';
+import { archiveImageBytes, createDesignArchive, createExportVectorScope } from '../design-archive.js';
+import type { DesignSketchExport } from '../../../contracts/design-export.js';
 import { maxDesignPackagePreviewEntries } from '../../../contracts/design-package.js';
 import type { LoadDesignImage } from '../../design-images.js';
 import type { DesignExportSelection } from '../design-export-scene.js';
@@ -14,29 +14,18 @@ const fileVersion = { version: 123, compatibilityVersion: 99, appVersion: '63.1'
 
 export async function renderSketchArchive(selection: DesignExportSelection, title: string, name: string,
   loadImage: LoadDesignImage, signal: AbortSignal): Promise<DesignSketchExport> {
-  const files: AsyncZippable = {};
-  let total = 0;
-  function add(name: string, data: Uint8Array, bitmap = false) {
-    total += data.byteLength;
-    if (total > maxDesignSketchExportBytes) throw new Error('The Sketch export is too large.');
-    files[name] = bitmap ? [data, { level: 0 }] : data;
-  }
+  const { add, finish } = createDesignArchive(signal);
   const images = new Map<string, SketchImageAsset>();
   for (const asset of sketchImagePaths(selection)) {
     signal.throwIfAborted();
     const image = await loadImage(asset, { fresh: true });
-    const { extension, data } = await imageBytes(image);
+    const { extension, data } = await archiveImageBytes(image);
     const path = `images/${sketchId()}.${extension}`;
     add(path, data, true);
     images.set(asset, { width: image.naturalWidth, height: image.naturalHeight,
       ref: { _class: 'MSJSONFileReference', _ref_class: 'MSImageData', _ref: path } });
   }
-  const { default: paper } = await import('paper');
-  signal.throwIfAborted();
-  const scope = new paper.PaperScope();
-  scope.setup(new scope.Size(1, 1));
-  scope.settings.insertItems = false;
-  scope.view.autoUpdate = false;
+  const scope = await createExportVectorScope(signal);
   let page: Sketch.Page;
   try { page = buildSketchPage(scope, selection, title, images); }
   finally { scope.remove(); }
@@ -61,8 +50,7 @@ export async function renderSketchArchive(selection: DesignExportSelection, titl
   json('user.json', user);
   json(`${pagePath}.json`, page);
   const entries = ['document.json', 'meta.json', 'user.json', `${pagePath}.json`, ...imageRefs.map((image) => image._ref)];
-  const bytes = await zipSketch(files, signal);
-  if (bytes.byteLength > maxDesignSketchExportBytes) throw new Error('The Sketch export is too large.');
+  const bytes = await finish();
   return { kind: 'sketch', name, bytes,
     archive: { entries: entries.slice(0, maxDesignPackagePreviewEntries), remaining: Math.max(0, entries.length - maxDesignPackagePreviewEntries) } };
 }
@@ -77,35 +65,4 @@ function sketchImagePaths({ document, ids }: DesignExportSelection) {
   }
   ids.forEach(visit);
   return paths;
-}
-
-async function imageBytes(image: HTMLImageElement) {
-  const original = /^data:image\/(png|jpeg);base64,([a-z0-9+/=]+)$/iu.exec(image.src);
-  if (original) return { extension: original[1].toLowerCase() === 'jpeg' ? 'jpg' : 'png', data: Uint8Array.from(atob(original[2]), (char) => char.charCodeAt(0)) };
-
-  // Sketch stores bitmap fills. Convert other decodable image formats to a bounded PNG.
-  const { naturalWidth, naturalHeight } = image;
-  const scale = Math.min(1, Math.sqrt((MAX_WORKSPACE_IMAGE_BYTES / 5) / (naturalWidth * naturalHeight)));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.floor(naturalWidth * scale));
-  canvas.height = Math.max(1, Math.floor(naturalHeight * scale));
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('A Sketch image could not be encoded.');
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!png || png.size > MAX_WORKSPACE_IMAGE_BYTES) throw new Error('A Sketch image could not be encoded.');
-  return { extension: 'png', data: new Uint8Array(await png.arrayBuffer()) };
-}
-
-function zipSketch(files: AsyncZippable, signal: AbortSignal): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const abort = () => { terminate(); reject(signal.reason); };
-    const terminate = zip(files, (error, bytes) => {
-      signal.removeEventListener('abort', abort);
-      if (error) reject(error);
-      else resolve(bytes);
-    });
-    signal.addEventListener('abort', abort, { once: true });
-  });
 }

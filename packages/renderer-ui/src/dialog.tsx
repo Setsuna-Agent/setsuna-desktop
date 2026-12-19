@@ -22,9 +22,9 @@ export type DialogProps = {
   onClose(): void;
   'aria-label'?: string;
   onPaste?: ClipboardEventHandler<HTMLElement>;
-} & Pick<ComponentPropsWithoutRef<typeof Primitive.Content>, 'onCloseAutoFocus' | 'onEscapeKeyDown'>;
+} & Pick<ComponentPropsWithoutRef<typeof Primitive.Content>, 'onCloseAutoFocus' | 'onEscapeKeyDown' | 'onKeyDown'>;
 export function Dialog({ open = true, title, description, headerActions, children, footer, className, width = 640, closeLabel, dismissible = true, showClose = true,
-  onClose, onCloseAutoFocus, onEscapeKeyDown, onPaste, 'aria-label': label }: DialogProps) {
+  onClose, onCloseAutoFocus, onEscapeKeyDown, onKeyDown, onPaste, 'aria-label': label }: DialogProps) {
   const labels = useUiLabels();
   const theme = useUiTheme();
   const closeText = closeLabel ?? labels.close;
@@ -39,6 +39,7 @@ export function Dialog({ open = true, title, description, headerActions, childre
     <Primitive.Portal container={overlayContainer()}>
       <Primitive.Overlay className="sd-dialog-overlay" data-ui-theme={theme} />
       <Primitive.Content asChild aria-modal="true" aria-label={label} {...(!description ? { 'aria-describedby': undefined } : {})}
+        onKeyDown={onKeyDown}
         onOpenAutoFocus={(event) => {
           // Explicit field autoFocus is already respected by Radix; otherwise focus the surface.
           event.preventDefault();

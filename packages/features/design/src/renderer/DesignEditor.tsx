@@ -341,12 +341,9 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     setLayerMenu({ ...target, revision });
   }
 
-  function exportSelection(request: DesignExportRequest, scope: 'selection' | 'document' = 'selection') {
-    const sketch = request.kind === 'sketch';
-    if (scope === 'selection' ? exportDisabled : controlsDisabled || exportActions.busy || !(sketch ? canExportSketch : canExportDocument)) return;
-    const ids = scope === 'selection' ? branches : sketch ? projected.rootIds : documentExportIds;
-    void exportActions.run(() => projectExport(ids),
-      documentRef.path, scope === 'selection' ? node : undefined, request, scope);
+  function exportSelection(request: DesignExportRequest, roots?: readonly string[]) {
+    if (roots ? controlsDisabled || exportActions.busy : exportDisabled) return;
+    void exportActions.run(() => projectExport(roots ?? branches), documentRef.path, roots ? undefined : node, request, roots ? 'document' : 'selection');
   }
 
   async function commitInsertion(nodeId: string, edits: readonly DesignEdit[], base: string, keepTool = false) {
@@ -788,9 +785,11 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     history={history} translate={t}
     publication={libraryPreview ? undefined : { client, documentRef, document, pageId: snapshot.page?.id, savedRevision: snapshot.savedRevision,
       layout: layoutEngine, synchronize, annotationScheme: editorScheme,
-      exportDocument: !exportActions.busy && canExportDocument ? (request) => exportSelection(request, 'document') : undefined,
-      exportSketch: !exportActions.busy && canExportSketch
-        ? () => exportSelection({ kind: 'sketch', action: 'save' }, 'document') : undefined }}
+      exports: exportActions.busy ? undefined : {
+        exportDocument: canExportDocument ? (request) => exportSelection(request, documentExportIds) : undefined,
+        exportSketch: canExportSketch ? () => exportSelection({ kind: 'sketch', action: 'save' }, projected.rootIds) : undefined,
+        exportPowerPoint: boards.length ? () => exportSelection({ kind: 'pptx', action: 'save' }, boards) : undefined,
+      } }}
     prototype={{ interactive: prototypeInteractive, play: startBoard ? () => playPrototype(startBoard) : undefined }} />;
   const closeInspector = () => { collapseInspector(); canvas.current?.focus(); };
   return <DesignStyleContext.Provider value={styleCatalog}><DesignGradientSessionProvider>

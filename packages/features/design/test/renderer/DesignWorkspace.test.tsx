@@ -279,6 +279,26 @@ it('switches projects inside the canvas, including an empty project and a late p
   expect(client.move).not.toHaveBeenCalled();
 });
 
+it('opens an exact draft from the full project search without creating a file on Enter', async () => {
+  const current = { projectId: 'project', rootId: 'primary', path: '旧版/PPT.design.json' };
+  const target = { projectId: 'project', rootId: 'secondary', path: '归档/PPT.design.json' };
+  const entries = Array.from({ length: 1000 }, (_, index) => ({ ref: { ...current, path: `归档/PPT ${index}.design.json` }, documentId: String(index) }));
+  const client = testClient({ projectDesigns: async () => [...entries, { ref: target, documentId: 'ppt' }] });
+  const navigate = vi.fn<DesignWorkspaceProps['onLocationChange']>();
+  const homeFilter = { projectId: 'project' };
+  const view = render(<ToastProvider><DesignWorkspace client={client} projects={projects} watchDirectories={() => () => undefined}
+    location={{ ...current, homeFilter, projectCanvas: true }} onLocationChange={navigate} translate={(key) => key} /></ToastProvider>);
+  fireEvent.keyDown(view.getByRole('button', { name: 'feature.design.documents' }), { key: 'Enter' });
+  const search = await view.findByRole('textbox', { name: 'feature.design.catalog.searchDrafts' });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  fireEvent.change(search, { target: { value: 'missing' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  fireEvent.change(search, { target: { value: '归档/ppt' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith({ ...target, homeFilter, projectCanvas: true }));
+  expect(client.create).not.toHaveBeenCalled();
+});
+
 it('offers newly added drafts when restoring a project canvas without an open draft', async () => {
   const ref = { projectId: 'project', rootId: 'primary', path: 'new-board.design.json' };
   const pending = Promise.withResolvers<ProjectDesignEntry[]>();

@@ -1,7 +1,7 @@
 import type { Shape, ShapeConfig } from 'konva/lib/Shape.js';
 import type { RefCallback } from 'react';
 import type { DesignFillImage, DesignNode, DesignPaint, DesignStroke } from '../../contracts/index.js';
-import { colorWithOpacity, compositeDesignFill, designFills, designStrokeBounds, designStrokePaint, type LayerPaint } from '../design-paint.js';
+import { colorWithOpacity, compositeDesignFill, designFills, designStrokeBounds, designStrokeNeedsSeparateLayer, designStrokePaint, type LayerPaint } from '../design-paint.js';
 import type { Bounds } from '../design-geometry.js';
 import { designCanvasShaderRef, type DesignShaderRender } from '../shaders/design-canvas-shader.js';
 import { designGradientAngle, designGradientGeometry } from './design-gradient-geometry.js';
@@ -26,6 +26,14 @@ export function visibleDesignFills(node: DesignNode) {
 export function hasLayeredDesignPaint(node: DesignNode) {
   return node.kind !== 'image' && Boolean(node.fills?.some((fill) => !fill.hidden && fill.opacity !== 0
     && (fill.image || fill.shader || fill.blendMode && fill.blendMode !== 'normal')));
+}
+
+// Only the first simple stroke can share the fill's draw call. Remaining strokes sit above the children.
+export function designStrokeLayers(node: DesignNode, strokes: readonly DesignStroke[], webImage = false) {
+  const [first] = strokes;
+  const inline = first && !webImage && !hasLayeredDesignPaint(node) && !designStrokeNeedsSeparateLayer(first)
+    && (node.kind === 'text' || node.kind === 'vector' || !first.alignment || first.alignment === 'center');
+  return inline ? { stroke: first, outlines: strokes.slice(1) } : { stroke: undefined, outlines: strokes };
 }
 
 export function designGradientStops(paint: DesignPaint) {

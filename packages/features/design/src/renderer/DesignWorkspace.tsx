@@ -379,16 +379,24 @@ function DesignWorkspaceContent(props: DesignWorkspaceProps & { canvas: ReturnTy
     }
   }
 
-  const paths = current ? (lists.get(designListingKey(current)) ?? emptyEntries).filter((entry) => !entry.libraryPreset).map(({ path }) => path) : [];
-  const visiblePaths = path && !paths.includes(path) ? orderPaths([...paths, path]) : paths;
-  function draftKey(ref: DesignDocumentRef) {
-    const root = scopeFor(ref)?.root.path;
-    return root ? workspaceFilePathKey(root, ref.path) : designFileKey(ref);
-  }
-  const drafts = projectDrafts?.map(({ ref }) => ref) ?? (documentRef ? visiblePaths.map((path) => ({ ...documentRef, path })) : []);
-  const draftChoices = new Map(drafts.map((ref) => [draftKey(ref), ref]));
-  const selectedDraft = documentRef ? draftKey(documentRef) : '';
-  if (documentRef && !draftChoices.has(selectedDraft)) draftChoices.set(selectedDraft, documentRef);
+  const { draftChoices, selectedDraft } = useMemo(() => {
+    const draftChoices = new Map<string, DesignDocumentRef>();
+    function add(ref: DesignDocumentRef, root = scopeFor(ref)?.root.path) {
+      const key = root ? workspaceFilePathKey(root, ref.path) : designFileKey(ref);
+      draftChoices.set(key, ref);
+      return key;
+    }
+    // Keep the current file first, including while its directory listing is refreshing.
+    const selectedDraft = documentRef ? add(documentRef) : '';
+    if (projectDrafts) {
+      for (const { ref } of projectDrafts) add(ref);
+    } else if (current && documentRef) {
+      for (const entry of lists.get(designListingKey(current)) ?? emptyEntries) {
+        if (!entry.libraryPreset) add({ ...documentRef, path: entry.path }, current.root.path);
+      }
+    }
+    return { draftChoices, selectedDraft };
+  }, [current, documentRef, lists, projectDrafts, scopeFor]);
   function openFile(item: string) {
     if (documentRef && item !== documentRef.path) openListedDocument({ ...documentRef, path: item });
   }
@@ -470,8 +478,4 @@ function DesignWorkspaceContent(props: DesignWorkspaceProps & { canvas: ReturnTy
 
 function documentLocation(ref: DesignDocumentRef, homeFilter: DesignHomeFilter | null, projectCanvas?: true): DesignWorkspaceLocation {
   return { ...ref, ...(homeFilter ? { homeFilter } : {}), ...(projectCanvas ? { projectCanvas } : {}) };
-}
-
-function orderPaths(paths: readonly string[]): string[] {
-  return [...new Set(paths)].sort((left, right) => left.localeCompare(right));
 }

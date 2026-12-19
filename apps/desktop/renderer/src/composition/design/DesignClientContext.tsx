@@ -1,5 +1,6 @@
 import { lazy, useMemo, type ReactNode } from 'react';
 import { DesignUiHostContext, type DesignClient } from '@setsuna-desktop/feature-design/renderer';
+import { DocumentPreview } from '../../features/workspace/documents/DocumentPreview.js';
 import { BrandIconMark } from '../../shared/branding/BrandIconMark.js';
 import { resolveBrandIcon } from '../../shared/branding/providerBranding.js';
 import { copyTextToClipboard } from '../../shared/lib/clipboard.js';
@@ -17,7 +18,7 @@ export function DesignFeatureServiceBoundary({ client, children }: Readonly<{ cl
   const mcp = window.setsunaDesktop?.designMcp;
   const openExternal = window.setsunaDesktop?.links?.openExternal;
   const designUiHost = useMemo(() => ({
-    ShortcutSettings: DesignShortcutsSettings, ScrollOverlay, ProjectIcon, copyText: copyTextToClipboard,
+    ShortcutSettings: DesignShortcutsSettings, ScrollOverlay, ProjectIcon, DocumentPreview, copyText: copyTextToClipboard,
     openExternal, mcp, mcpPromptModelIcon,
   }), [mcp, openExternal]);
   return <DesignClientContext.Provider value={client}>

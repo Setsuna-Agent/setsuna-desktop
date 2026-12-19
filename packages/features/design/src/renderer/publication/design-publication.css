@@ -157,6 +157,7 @@
 }
 
 .design-share-format-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.design-share-format-grid > :first-child { grid-column: 1 / -1; }
 
 .design-share-format.sd-button, .design-share-png {
   min-inline-size: 0;

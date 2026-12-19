@@ -509,6 +509,7 @@ importers:
       '@modelcontextprotocol/sdk': ^1.32.0
       '@setsuna-desktop/contracts': workspace:*
       '@setsuna-desktop/feature-core': workspace:*
+      '@setsuna-desktop/renderer-contracts': workspace:*
       '@setsuna-desktop/renderer-ui': workspace:*
       '@sketch-hq/sketch-file-format-ts': 6.5.0
       '@types/fontkit': '2'
@@ -530,6 +531,7 @@ importers:
       '@modelcontextprotocol/sdk': 1.32.1_zod@4.6.7
       '@setsuna-desktop/contracts': link:../../contracts
       '@setsuna-desktop/feature-core': link:../../feature-core
+      '@setsuna-desktop/renderer-contracts': link:../../renderer-contracts
       '@setsuna-desktop/renderer-ui': link:../../renderer-ui
       electron: 43.8.3
       fflate: 0.8.3

@@ -15,7 +15,7 @@ export function designTextSegments(text: string, runs: readonly DesignTextRun[] 
 }
 
 type TextStyle = ReturnType<typeof designTextStyle>;
-type Piece = { text: string; style: TextStyle; width: number; color?: string };
+type Piece = { text: string; style: TextStyle; width: number; run?: DesignTextRun };
 type Line = { pieces: Piece[]; width: number; height: number; ended: boolean };
 let context: CanvasRenderingContext2D | undefined;
 let graphemes: Intl.Segmenter | undefined;
@@ -35,7 +35,7 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
     lines.push({ ...line, ended });
     line = newLine();
   }
-  function piece(text: string, style: TextStyle, color?: string): Piece {
+  function piece(text: string, style: TextStyle, run?: DesignTextRun): Piece {
     const font = `${designFontStyleWeight(style)} ${style.fontSize}px ${style.fontFamily}`;
     const key = JSON.stringify([font, style.letterSpacing, text]);
     let width = widths.get(key);
@@ -44,7 +44,7 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
       width = Math.max(0, (measure?.measureText(text).width ?? text.length * style.fontSize * 0.6) + text.length * style.letterSpacing);
       widths.set(key, width);
     }
-    return { text, style, color, width };
+    return { text, style, run, width };
   }
   function append(next: Piece) {
     line.pieces.push(next);
@@ -57,7 +57,7 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
       fontFamily: run.fontFamily ?? node.fontFamily, fontWeight: run.fontWeight ?? node.fontWeight }) : base;
     for (const token of segment.text.match(/\r\n|[\r\n]|[^\S\r\n]+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu) ?? []) {
       if (/^[\r\n]/u.test(token)) { finish(true); continue; }
-      const next = piece(token, style, run?.color);
+      const next = piece(token, style, run);
       if (next.width <= capacity) {
         if (line.pieces.length && line.width + next.width > capacity) finish();
         append(next);
@@ -67,13 +67,13 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
       let fragment = '';
       for (const { segment: character } of graphemes.segment(token)) {
         if ((line.pieces.length || fragment) && line.width + piece(fragment + character, style).width > capacity) {
-          if (fragment) append(piece(fragment, style, run?.color));
+          if (fragment) append(piece(fragment, style, run));
           finish();
           fragment = '';
         }
         fragment += character;
       }
-      if (fragment) append(piece(fragment, style, run?.color));
+      if (fragment) append(piece(fragment, style, run));
     }
   }
   finish(true);
@@ -87,12 +87,12 @@ export function layoutRichDesignText(node: DesignText, maxWidth?: number) {
     let x = base.textAlign === 'right' ? spare : base.textAlign === 'center' ? spare / 2 : 0;
     const positioned = line.pieces.map((piece) => {
       const y = height + (line.height - piece.style.fontSize * piece.style.lineHeight) / 2;
-      const result = { ...piece, x, y };
+      const result = { ...piece, color: piece.run?.color, x, y };
       x += piece.width + (gaps && /^\s+$/u.test(piece.text) ? spare / gaps : 0);
       return result;
     });
     height += line.height;
     return positioned;
   });
-  return { width, height, pieces, lineCount: lines.length };
+  return { width, height, pieces, lines, lineCount: lines.length };
 }

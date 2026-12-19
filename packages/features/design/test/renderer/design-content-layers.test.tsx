@@ -171,6 +171,14 @@ it('previews every design export before saving, using the same captured web page
   await startDocumentExport('PNG');
   expect(await savePreview()).toMatchObject({ kind: 'png', name: 'test@2x.png' });
   expect(drawing.exportedImages.get('browser')?.src).toBe(snapshot);
+  await startDocumentExport('PowerPoint');
+  const deck = await savePreview();
+  if (deck.kind !== 'pptx') throw new Error('Expected an exported PowerPoint presentation.');
+  const slides = unzipSync(deck.bytes);
+  expect(strFromU8(slides['ppt/slides/slide1.xml'])).toContain('<p:pic>');
+  expect(strFromU8(slides['ppt/slides/slide2.xml'])).toContain('Secondary board');
+  expect(slides['ppt/slides/slide3.xml']).toBeUndefined();
+  expect(drawing.exportedImages.get('browser')?.src).toBe(snapshot);
   expect(publication.beginPreview).not.toHaveBeenCalled();
   expect(directSave).not.toHaveBeenCalled();
   expect(capture).toHaveBeenCalledExactlyOnceWith(1);

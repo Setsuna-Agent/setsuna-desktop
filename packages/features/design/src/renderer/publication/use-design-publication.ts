@@ -9,8 +9,14 @@ import type { DesignPreviewAccess, DesignPublicationBridge } from '../../contrac
 import type { DesignAnnotationScheme } from '../annotations/design-annotation-output-shapes.js';
 import type { DesignClient } from '../client.js';
 import { DesignExportPreviewContext } from '../export/DesignExportPreviewProvider.js';
-import type { DesignExportRequest } from '../export/use-design-exports.js';
+import type { DesignLayerExportRequest } from '../export/use-design-exports.js';
 import { hasIndependentPreviewInputs } from './design-preview-revision.js';
+
+export type DesignDocumentExports = Readonly<{
+  exportDocument?(request: DesignLayerExportRequest): void;
+  exportSketch?(): void;
+  exportPowerPoint?(): void;
+}>;
 
 export type DesignPublicationSource = Readonly<{
   client: DesignClient;
@@ -21,8 +27,7 @@ export type DesignPublicationSource = Readonly<{
   layout: Yoga;
   annotationScheme: DesignAnnotationScheme;
   synchronize(signal: AbortSignal): Promise<DesignSnapshot>;
-  exportDocument?(request: Exclude<DesignExportRequest, { kind: 'sketch' }>): void;
-  exportSketch?(): void;
+  exports?: DesignDocumentExports;
 }>;
 
 type JobKind = 'package' | 'preview';

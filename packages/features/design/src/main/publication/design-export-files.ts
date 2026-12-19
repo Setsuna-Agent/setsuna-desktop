@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { dialog, type BrowserWindow } from 'electron';
 import { detectWorkspacePreviewImageMimeType, isValidWorkspaceEntryName, MAX_DESKTOP_IMAGE_BYTES } from '@setsuna-desktop/contracts';
-import { maxDesignSketchExportBytes, type DesignExportInput, type DesignPreparedExport } from '../../contracts/design-export.js';
+import { maxDesignArchiveExportBytes, type DesignExportInput, type DesignPreparedExport } from '../../contracts/design-export.js';
 import { designPackageStagingFile, designPackageStagingPrefix, parseDesignSavedVersion,
   maxDesignPackagePreviewEntries, type DesignPackageReceipt, type DesignSavedVersion, type PrepareDesignPackageInput } from '../../contracts/design-package.js';
 import { designDocumentFileExtension } from '../../contracts/design-resource-id.js';
@@ -26,7 +26,7 @@ export async function prepareDesignExport(value: unknown, host: DesignPackageMai
     const target = path.join(directory, input.name);
     const archive = input.kind === 'zip'
       ? await preparePackage(input.version, host, target, signal)
-      : input.kind === 'sketch' ? input.archive : undefined;
+      : 'archive' in input ? input.archive : undefined;
     if (input.kind !== 'zip') await writeFile(target, input.bytes, { flag: 'wx', mode: 0o600, signal });
     signal.throwIfAborted();
     return { directory, path: target, name: input.name, extension: input.kind, archive };
@@ -43,13 +43,17 @@ function parseExport(value: unknown) {
     const filename = version.ref.path.split('/').at(-1)!;
     return { kind: input.kind, version, name: filename.slice(0, -designDocumentFileExtension.length) + 'zip' };
   }
-  if (input?.kind === 'sketch') {
-    const { name, bytes, archive } = input;
-    if (!isValidWorkspaceEntryName(name) || !name.toLowerCase().endsWith('.sketch') || !(bytes instanceof Uint8Array)
-      || bytes.byteLength > maxDesignSketchExportBytes || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4
-      || !archive || !Array.isArray(archive.entries) || archive.entries.length > maxDesignPackagePreviewEntries
+  if (input?.kind === 'sketch' || input?.kind === 'pptx') {
+    const { kind, name, bytes } = input;
+    if (!isValidWorkspaceEntryName(name) || !name.toLowerCase().endsWith('.' + kind) || !(bytes instanceof Uint8Array)
+      || bytes.byteLength > maxDesignArchiveExportBytes || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4) {
+      throw new Error('Invalid design archive.');
+    }
+    const { archive } = input;
+    if (kind === 'pptx' && archive === undefined) return { kind, name, bytes };
+    if (!archive || !Array.isArray(archive.entries) || archive.entries.length > maxDesignPackagePreviewEntries
       || !archive.entries.every((entry) => typeof entry === 'string' && entry.length <= 256)
-      || !Number.isSafeInteger(archive.remaining) || archive.remaining < 0) throw new Error('Invalid Sketch export.');
+      || !Number.isSafeInteger(archive.remaining) || archive.remaining < 0) throw new Error('Invalid design archive preview.');
     return { kind: input.kind, name, bytes, archive };
   }
   if (!input || (input.kind !== 'png' && input.kind !== 'html' && input.kind !== 'svg')
