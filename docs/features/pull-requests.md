@@ -38,6 +38,8 @@
 
 ## 对话中的 PR
 
+`read_pull_requests` 只校验当前项目的 Git 远端，按仓库和可选编号读取一条 PR，省略编号时列出最多 20 条打开的 PR。结果使用与文件卡片相同的[原生工具结果注册](../../packages/features/pull-requests/src/renderer/feature.tsx)，回答完成后显示标题、编号和状态。点击整张卡片打开所属对话的右侧详情。查询不会把已有 PR 关联成当前对话创建的 PR。
+
 - 创建 PR 后，模型为每个成功创建的 PR 调用 `attach_pull_request`；工具只记录当前对话与 GitHub URL 的关联，不创建或修改远端 PR。模型提示要求关联每个创建结果，排除仅引用的 PR。Runtime 同时兼容常见 `gh pr create` 与 MCP `create_pull_request` 成功结果；后台 shell 创建要等所属进程成功结束。复杂脚本或被截断的命令依赖显式关联工具，不猜测聊天正文中的链接。
 - `runtime/thread-attachments.ts` 从已持久化的 `tool.completed` 记录构建 Feature projection，并使用 Core 的版本化 checkpoint 加速恢复。按大小写归一化的仓库名与 PR 编号去重，同一个对话可关联多个仓库、多个 PR；不同对话独立保存关联。首次读取按需分页重放，不在启动时扫描全部历史。
 - 打开对话后，环境信息面板逐项列出关联的 PR。每项显示独立的状态点，绿色表示进行中，灰色表示草稿，紫色表示已合并，红色表示已关闭。尚未取得状态时显示为未知。

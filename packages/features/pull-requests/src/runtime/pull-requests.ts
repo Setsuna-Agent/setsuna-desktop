@@ -1,3 +1,6 @@
+import { pullRequestCards } from '../contracts/index.js';
+import { object, positiveInteger, repositoryId } from '../contracts/schema.js';
+import type { PullRequestRepositories } from './repositories.js';
 import { reactionFields, reactions, type ReactionNode } from './reactions.js';
 import type { PullRequestDetail, PullRequestListInput, PullRequestListResult, PullRequestReference, PullRequestSummary, MergeMethod } from '../contracts/index.js';
 import { actor, actorFields, GitHubApi, nextCursor, pageFields, repoVariables, type Actor, type Page } from './github-api.js';
@@ -51,6 +54,22 @@ export async function listRequests(api: GitHubApi, input: PullRequestListInput, 
     if (items.length || !cursor) break;
   }
   return { items, cursor };
+}
+
+const readCardQuery = object({ repository: repositoryId, number: value => value === undefined ? undefined : positiveInteger(value) });
+
+export async function readPullRequestCards(api: GitHubApi, repositories: Pick<PullRequestRepositories, 'belongsToProject'>,
+  input: unknown, projectId: string, signal?: AbortSignal) {
+  const { repository, number } = readCardQuery(input);
+  if (!await repositories.belongsToProject(repository, projectId, signal)) throw Error('Repository outside the current project.');
+  const items = number !== undefined
+    ? [await readRequestSummary(api, { repository, number }, signal)]
+    : (await listRequests(api, { repository, filters: { state: 'open', author: '', search: '' }, cursor: null }, signal)).items;
+  return pullRequestCards.parse({ repository, rows: items.slice(0, 20).map(pr => ({
+    number: pr.number, title: pr.title.slice(0, 512), state: pr.draft && pr.state === 'OPEN' ? 'DRAFT' : pr.state,
+    checks: pr.checksState === 'SUCCESS' ? 'passed' : ['FAILURE', 'ERROR'].includes(pr.checksState ?? '') ?
+      'failed' : pr.checksState ? 'pending' : 'unknown',
+  })) });
 }
 
 // Team avatars are nullable, unlike Actor avatars, so use a distinct GraphQL response field.

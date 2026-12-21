@@ -1,0 +1,54 @@
+.pr-result { display: grid; min-width: 0; gap: 8px; margin: 4px 0; }
+.pr-result-card > svg { flex: none; color: var(--app-text-muted); }
+.pr-result-card, .pr-result-card.sd-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 62px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--app-border) 72%, transparent);
+  box-shadow: var(--app-shadow-card);
+  border-radius: var(--app-radius-container);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: var(--app-font-weight) var(--app-ui-font-size, 13px)/20px var(--app-font-family);
+  text-align: start;
+}
+
+.pr-result-card.sd-button { cursor: pointer; }
+.pr-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--app-radius-control);
+  background: var(--app-mono-chip-bg);
+}
+
+.pr-card-body { flex: 1; min-width: 0; user-select: text; }
+.pr-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: var(--app-font-weight-semibold);
+  line-height: 1.4;
+}
+
+.pr-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-top: 3px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: var(--app-font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}

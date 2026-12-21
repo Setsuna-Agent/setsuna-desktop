@@ -387,6 +387,8 @@ HTML 对话导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 
 
 `RuntimeToolRuns` 通过 renderer Feature catalog 解析持久 tool data，并把工具名作为来源上下文传入 catalog。Artifact 的 `artifact.file@1` codec、旧数据 decoder、来源约束、稳定文件 identity、文案、样式和卡片由 `packages/features/artifact/src/renderer` 拥有，并声明为 `assistant-tail`：轮次完成前只保留普通工具历史，完成后把成品卡片放到最终回答之后；同一工作区路径重复发布时只保留最新卡片。Chat 只提供通用 result slot、去重编排、错误边界和布局，不解释 Artifact payload。
 
+[PR 卡片](../../../packages/features/pull-requests/src/renderer/threads/PullRequestCard.tsx)同样使用 `assistant-tail`。PR Feature 校验 `read_pull_requests` 的查询结果，点击卡片后在[当前对话的右侧栏](../../features/pull-requests.md#对话中的-pr)打开详情。旧消息沿用已保存的工具结果。JSX 只提供通用交互，不读取 PR 记录或调用 PR 操作。
+
 [UI Card](../../../packages/features/ui-card/src/renderer/) 在助手消息时间线上注册 `plugin.ui-card@1` 结果视图，要求 `RuntimeToolRun.plugin` 带有经 runtime 确认的来源，普通工具数据无法触发。Chat 从持久化的助手消息片段和工具调用重建 `正文 → 卡片 → 正文` 的顺序。卡片占据实际调用位置，先前输出的正文保持可见，后续消息片段排在卡片之后。
 
 SSE 重连和历史加载都从持久记录还原顺序。HTML、CSS 和 JavaScript 只进入独立 origin 的页面，外层标题与插件来源由宿主显示。Chat 不执行卡片源码。[卡片清单与返回值](../../extensions/plugins/bundles.md#对话-htmlcssjs-卡片)

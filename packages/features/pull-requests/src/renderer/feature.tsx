@@ -1,8 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { declareCapabilityProvider, requiredCapability } from '@setsuna-desktop/feature-core/capability';
 import { defineRendererDependencies, defineRendererFeature, rendererFeatureOperationTransportCapability } from '@setsuna-desktop/feature-core/renderer';
+import { registerChatToolResult } from '@setsuna-desktop/renderer-contracts/chat';
+import { PullRequestCard } from './threads/PullRequestCard.js';
 import { shellRouteSlot, shellSidebarAvatarSlot } from '@setsuna-desktop/renderer-contracts/shell';
-import { pullRequestsFeature, pullRequestFromPanelId, threadPullRequestsStateCapability } from '../contracts/index.js';
+import { PULL_REQUEST_CARDS_RESULT, READ_PULL_REQUESTS_TOOL, pullRequestCards, pullRequestsFeature,
+  pullRequestFromPanelId, threadPullRequestsStateCapability } from '../contracts/index.js';
 import { workspacePanelSlot } from '@setsuna-desktop/renderer-contracts/workspace';
 import { ThreadPullRequestsState } from './threads/state.js';
 import { pullRequestsRendererHostCapability } from './host.js';
@@ -31,6 +34,12 @@ export const pullRequestsRendererFeature = defineRendererFeature({
     context.scope.add(connectionState.dispose);
     const session = createPullRequestSession();
     const Host = context.dependencies.Host;
+    registerChatToolResult(context.ui, {
+      id: 'pull-requests.cards', resultKind: PULL_REQUEST_CARDS_RESULT, major: 1, payload: pullRequestCards,
+      sourceToolNames: [READ_PULL_REQUESTS_TOOL], presentation: 'replace', placement: 'assistant-tail',
+      identity: ({ repository, rows }) => repository.toLowerCase() + '#' + rows.map(row => row.number).join(','),
+      render: PullRequestCard,
+    });
     context.ui.keyed(workspacePanelSlot, {
       id: 'pull-requests.detail', key: 'pull-request', priority: 10,
       render: ({ panelId, threadId }) => {

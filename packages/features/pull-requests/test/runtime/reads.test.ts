@@ -2,10 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { actionInputCodec, commentInputCodec, detailCodec, patchInputCodec, referenceCodec } from '../../src/contracts/index.js';
 import { readChecks } from '../../src/runtime/checks.js';
 import { readDiscussions, readThread } from '../../src/runtime/discussions.js';
-import { listRequests, readRequest } from '../../src/runtime/pull-requests.js';
+import { listRequests, readPullRequestCards, readRequest } from '../../src/runtime/pull-requests.js';
 import { base, checkNode, commentNode, githubFixture, head, page, reference, repositoryNode, summaryNode } from '../support/github-fixture.js';
 
 describe('GitHub PR projections', () => {
+  it('limits card reads to the project and returns presentation fields without exposing the raw PR', async () => {
+    const repository = reference.repository;
+    const inventory = { belongsToProject: async (name: string, id: string) => name === repository && id === 'mine' };
+    const { api, request } = githubFixture(() => ({
+      repository: { pullRequest: { ...summaryNode(12), isDraft: true } },
+    }));
+    await expect(readPullRequestCards(api, inventory, reference, 'another')).rejects.toThrow('outside the current project');
+    expect(request).not.toHaveBeenCalled();
+    expect(await readPullRequestCards(api, inventory, reference, 'mine')).toEqual({
+      repository, rows: [{ number: 12, title: 'Change 12', state: 'DRAFT', checks: 'pending' }],
+    });
+  });
+
   it('keeps emoji text and reaction counts on PR descriptions and paginated discussion comments', async () => {
     const groups = [{ content: 'HEART', users: { totalCount: 2 } }, { content: 'EYES', users: { totalCount: 0 } }];
     const { api } = githubFixture(({ query }) => {

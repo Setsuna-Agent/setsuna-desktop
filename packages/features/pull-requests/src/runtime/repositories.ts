@@ -25,6 +25,22 @@ export class PullRequestRepositories {
     const projects = (await this.projects.listProjects()).projects;
     const key = JSON.stringify(projects.map(({ id, path, name }) => [id, path, name]));
     if (!force && this.cached?.key === key && this.cached.expiresAt > Date.now()) return this.cached.value;
+    const { value, roots } = await this.scan(projects, signal);
+    this.roots = roots;
+    this.cached = { key, expiresAt: Date.now() + 30_000, value };
+    return value;
+  }
+
+  async belongsToProject(repository: string, projectId: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const project = (await this.projects.listProjects()).projects.find(p => p.id === projectId);
+    if (!project) return false;
+    // Check current remotes without replacing the workbench's full inventory with a partial one.
+    const { roots } = await this.scan([project], signal);
+    return roots.has(repository.toLowerCase());
+  }
+
+  private async scan(projects: WorkspaceProjectList['projects'], signal?: AbortSignal) {
     const repositories = new Map<string, PullRequestRepository>();
     const roots = new Map<string, string>();
     const issues: RepositoryInventory['issues'] = [];
@@ -60,10 +76,8 @@ export class PullRequestRepositories {
         issues.push({ project: project.name, message: 'Could not read this project directory or its Git remotes.' });
       }
     }
-    this.roots = roots;
     const value = { repositories: [...repositories.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)), issues };
-    this.cached = { key, expiresAt: Date.now() + 30_000, value };
-    return value;
+    return { value, roots };
   }
 
   async root(repository: string, signal?: AbortSignal, force = false): Promise<string> {

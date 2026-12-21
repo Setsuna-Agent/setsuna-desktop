@@ -7,7 +7,7 @@ import { GitHubCli } from './github-cli.js';
 import { GitHubCliInstaller, managedGitHubCliPath } from './github-cli-installation.js';
 import { PullRequestRepositories } from './repositories.js';
 import { createRepositoryUserAvatarReader } from './account/repository-avatar.js';
-import { listRequests, readRequest, readRequestSummary } from './pull-requests.js';
+import { listRequests, readPullRequestCards, readRequest, readRequestSummary } from './pull-requests.js';
 import { attachmentProjectionCodec, emptyAttachments, reduceThreadAttachments } from './thread-attachments.js';
 import { ThreadPullRequests } from './thread-pull-requests.js';
 import { pullRequestAttachmentTool } from './attachment-tool.js';
@@ -49,7 +49,10 @@ export const pullRequestsRuntimeFeature = defineRuntimeFeature({
     const threadRequests = new ThreadPullRequests(projection, (reference, signal) => readRequestSummary(api, reference, signal));
     context.scope.track(projection, (store) => store.dispose());
     context.scope.add(() => threadRequests.dispose());
-    context.provide(declareCapabilityProvider(pullRequestToolServiceCapability), pullRequestAttachmentTool);
+    context.provide(declareCapabilityProvider(pullRequestToolServiceCapability), {
+      ...pullRequestAttachmentTool,
+      read: (input, projectId, signal) => readPullRequestCards(api, repositories, input, projectId, signal),
+    });
     context.scope.add(() => files.clear());
     context.scope.add(() => installer.dispose());
     routes.register(context.scope, operations.readGitHubCliInstallation, () => installer.read());

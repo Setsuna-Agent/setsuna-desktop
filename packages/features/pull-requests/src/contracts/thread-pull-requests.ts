@@ -1,7 +1,19 @@
 import { defineCapability } from '@setsuna-desktop/feature-core/capability';
 import type { RuntimeInterfaceLanguage, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { reference, summary, type PullRequestReference } from './models.js';
-import { array, codec, nullable, object, positiveInteger, repositoryId, text } from './schema.js';
+import { array, choice, codec, nullable, object, positiveInteger, repositoryId, text } from './schema.js';
+
+export const READ_PULL_REQUESTS_TOOL = 'read_pull_requests';
+// The persisted result kind also covers older replies, whose rows included opaque action IDs.
+export const PULL_REQUEST_CARDS_RESULT = 'pull-requests.interactive-list';
+export const pullRequestCards = codec(object({
+  repository: repositoryId,
+  rows: array(object({
+    number: positiveInteger, title: text(512), state: choice(['OPEN', 'DRAFT', 'MERGED', 'CLOSED']),
+    checks: choice(['passed', 'failed', 'pending', 'unknown']),
+  })),
+}));
+export type PullRequestCards = ReturnType<typeof pullRequestCards.parse>;
 
 export const ATTACH_PULL_REQUEST_TOOL = 'attach_pull_request';
 export const attachedPullRequest = object({ repository: repositoryId, number: positiveInteger, url: text(8192), attachedAt: text(50) });
@@ -37,12 +49,13 @@ export function pullRequestFromPanelId(id: string): PullRequestReference | null 
 
 export type PullRequestToolContext = { interfaceLanguage?: RuntimeInterfaceLanguage; readOnly?: boolean };
 export type PullRequestToolService = {
+  read?(input: unknown, projectId: string, signal?: AbortSignal): Promise<PullRequestCards>;
   listTools(context: PullRequestToolContext): RuntimeToolDefinition[];
   systemPrompt(context: PullRequestToolContext): string | null;
   attach(input: unknown): { content: string; data: { resultKind: 'pull-requests.attachment'; reference: PullRequestReference } };
 };
 export const pullRequestToolServiceCapability = defineCapability<PullRequestToolService>({
-  id: 'pull-requests.tools', description: 'Attach created pull requests to the source conversation',
+  id: 'pull-requests.tools', description: 'Read project PRs and attach created pull requests to the source conversation',
 });
 
 export type ThreadPullRequestsStateService = {
