@@ -5,7 +5,9 @@ import type {
   RuntimeToolDefinition,
 } from '@setsuna-desktop/contracts';
 import { projectFileDiff } from '@setsuna-desktop/contracts';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { createWorkspaceToolFile } from '../workspace-tool-context.js';
 import type { BackgroundShellProcessManager } from '../../../ports/background-shell-process-manager.js';
 import type { PolicyAmendmentStore } from '../../../ports/policy-amendment-store.js';
 import {
@@ -119,7 +121,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
   private shellSandboxProvider?: ShellSandboxProvider;
 
   constructor(
-    projects: WorkspaceProjectStore,
+    private readonly projects: WorkspaceProjectStore,
     private readonly policyAmendmentStore?: PolicyAmendmentStore,
     workspaceDependencies?: WorkspaceDependenciesControl,
     private readonly workspaceSearchEngine: WorkspaceSearchEngine = new JavaScriptWorkspaceSearchEngine(),
@@ -266,6 +268,10 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const projectState = await this.projectStateFor(context);
     const toolState = this.toolStateForContext(projectState, context);
     assertLocalFileMutationPolicy(normalized.name, normalized.args, toolState);
+    if (context.programBytes) {
+      const integrityToken = binaryFileToken(normalized.name, normalized.args, context.programBytes());
+      return { argumentsPreview: previewArguments(normalized.args), integrityToken };
+    }
     const preview = FILE_MUTATION_TOOL_NAMES.has(normalized.name)
       ? await pcTools.previewFileMutation(normalized.name, normalized.args, toolState)
       : null;
@@ -324,6 +330,15 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       toolState.permissionProfile = 'danger-full-access';
     }
     assertLocalFileMutationPolicy(normalized.name, normalized.args, toolState);
+    if (context.programBytes) {
+      const bytes = context.programBytes();
+      if (context.expectedPreviewIntegrityToken !== binaryFileToken(normalized.name, normalized.args, bytes)) {
+        throw new Error('Binary file changed after preview.');
+      }
+      const file = await createWorkspaceToolFile(this.projects, context, normalized.args.file_path, bytes);
+      return { content: JSON.stringify({ path: file.path, size: bytes.byteLength }) };
+    }
+    if (normalized.name === 'write_file' && normalized.args.byte_length !== undefined) throw new Error('Missing binary file payload.');
     const shellToolchain = normalized.name === 'run_shell_command' && this.workspaceDependencies
       ? await this.workspaceDependencies.prepareShellToolchain({
           command: stringArg(normalized.args.command),
@@ -674,6 +689,13 @@ function toRuntimeToolDefinition(tool: unknown): RuntimeToolDefinition | null {
     description: typeof fn.description === 'string' ? fn.description : '',
     inputSchema: recordInput(fn.parameters),
   };
+}
+
+function binaryFileToken(name: string, args: Record<string, unknown>, bytes: Uint8Array): string {
+  if (name !== 'write_file' || typeof args.file_path !== 'string' || args.byte_length !== bytes.byteLength || args.content !== undefined) {
+    throw new Error('Invalid binary file destination.');
+  }
+  return createHash('sha256').update(args.file_path).update('\0').update(bytes).digest('hex');
 }
 
 function assertLocalFileMutationPolicy(name: string, args: Record<string, unknown>, state: PcToolState): void {

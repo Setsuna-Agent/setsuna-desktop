@@ -161,9 +161,9 @@ export class DesignToolHost implements ToolHost {
     if (tool === 'design_asset' && (input.attachmentId !== undefined || input.sourcePath !== undefined || input.crop !== undefined)) {
       args = await resolveDesignImageSource(input, context, this.referenceImages, this.projects);
       context.signal.throwIfAborted();
-    } else if (context.programImage) {
+    } else if (context.programBytes) {
       if (tool !== 'design_asset' || input.action !== 'image' || input.base64 !== undefined) throw new Error('Invalid canvas image destination.');
-      const bytes = context.programImage();
+      const bytes = context.programBytes();
       args = { ...input, base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') };
     }
     if (tool === 'design_asset' && input.action === 'linkedImage'

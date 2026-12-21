@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { unzipSync } from 'fflate';
 import { DesignToolHost } from '../../../src/adapters/tool/design-tool-host.js';
 import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
 import { QuickJsToolProgramRuntime } from '../../../src/adapters/tool-program/quickjs-tool-program-runtime.js';
@@ -11,7 +12,7 @@ import { InMemoryApprovalGate } from '../../../src/adapters/approval/in-memory-a
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
 import { systemClock } from '../../../src/ports/clock.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
-import { mkDataDir, TestConfigStore } from '../../support/agent-loop/shared.js';
+import { HooksConfigStore, mkDataDir, nodeEvalHook, TestConfigStore } from '../../support/agent-loop/shared.js';
 import { createHost } from '../adapters/tool/pc-local-tool-host.support.js';
 
 describe('programmatic tools in the agent loop', () => {
@@ -165,6 +166,57 @@ describe('programmatic tools in the agent loop', () => {
     } finally {
       runtime.shutdown();
       await threadStore.close();
+    }
+  });
+
+  it('creates a ZIP through the checked file route without overwrites, path escapes or binary transcript content', async () => {
+    const { host, fixtureRoot, projectDir, projectId } = await createHost();
+    const ids = new RandomIdGenerator();
+    const threadStore = createTestThreadStore(path.join(fixtureRoot, 'loop-data'), systemClock, ids);
+    const thread = await threadStore.createThread({ title: 'Export', projectId });
+    const requests: ModelRequest[] = [];
+    const code = `
+      const zip = createZip();
+      const title = new TextDecoder().decode(new TextEncoder().encode("报告📦"));
+      zip.add("docs/report.txt", title);
+      zip.add("data.bin", new Uint8Array([1,0,255,4]).subarray(1,3));
+      const saved = await zip.save("report.zip");
+      print(btoa(atob("AP8B")), saved.path, saved.content.includes("verify archive"));
+      for (const name of ["report.zip", "../escape.zip"]) {
+        try { await files.writeBytes(name, new Uint8Array([1])); }
+        catch { print("blocked"); }
+      }
+    `;
+    const loop = new AgentLoop({ ids, threadStore, eventBus: new InMemoryEventBus(), clock: systemClock,
+      toolHost: host, toolProgramRuntime: new QuickJsToolProgramRuntime(),
+      configStore: new HooksConfigStore({ PostToolUse: [{
+        matcher: 'write_file',
+        hooks: [{ type: 'command', timeoutSec: 5,
+          command: nodeEvalHook("console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'verify archive' } }))") }],
+      }] }),
+      modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
+        requests.push(request);
+        if (requests.length === 1) {
+          yield { type: 'tool_calls', toolCalls: [{ id: 'zip', name: 'run_code', arguments: JSON.stringify({ code }) }] };
+          yield { type: 'done', finishReason: 'tool_calls' };
+        } else { yield { type: 'text_delta', text: 'Done.' }; yield { type: 'done', finishReason: 'stop' }; }
+      } },
+    });
+    try {
+      await loop.sendTurn(thread.id, { input: 'Export the report.' });
+      expect(requests[1].messages.at(-1)?.content).toBe('AP8B report.zip true\nblocked\nblocked');
+      const bytes = await readFile(path.join(projectDir, 'report.zip'));
+      const files = unzipSync(bytes);
+      expect(new TextDecoder().decode(files['docs/report.txt'])).toBe('报告📦');
+      expect([...files['data.bin']]).toEqual([0, 255]);
+      const events = await threadStore.listEvents(thread.id);
+      expect(JSON.stringify(events)).not.toContain(bytes.toString('base64', 0, 36));
+      expect(events.filter(e => e.type === 'tool.completed' && e.payload.toolName === 'write_file')).toHaveLength(3);
+    } finally {
+      await loop.shutdown();
+      await host.shutdown();
+      await threadStore.close();
+      await rm(fixtureRoot, { recursive: true, force: true });
     }
   });
 

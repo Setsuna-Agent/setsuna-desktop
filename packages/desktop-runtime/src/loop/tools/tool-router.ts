@@ -183,7 +183,7 @@ export class RuntimeToolRouter {
         .map(({ source: _source, ...definition }) => definition),
       ...this.deferredTools.definition(this.promptTools),
       readToolResultDefinition(this.options.context.interfaceLanguage),
-      ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'))] : []),
+      ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'), this.catalogToolNames.has('write_file'))] : []),
       // New integrations follow the stable core definitions in discovery order.
       ...this.deferredTools.visibleIntegrations().map(({ source: _source, ...definition }) => definition),
     ];
@@ -267,7 +267,7 @@ export class RuntimeToolRouter {
     toolCall: RuntimeToolCall,
     parsedArguments: unknown,
     options: ToolOrchestratorRunOptions = {},
-    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'advertisedToolNames' | 'programImage' | 'assertCurrentInput' | 'steerSignal'> = this.options.context,
+    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'advertisedToolNames' | 'programBytes' | 'assertCurrentInput' | 'steerSignal'> = this.options.context,
   ): Promise<ToolOrchestratorRunResult> {
     if (!this.catalogToolNames.has(toolCall.name)) {
       throw new Error(`Tool ${toolCall.name} is not registered in the allowed tool catalog.`);
@@ -278,7 +278,7 @@ export class RuntimeToolRouter {
       toolCall,
       parsedArguments,
       { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId,
-        advertisedToolNames: invocation.advertisedToolNames, programImage: invocation.programImage,
+        advertisedToolNames: invocation.advertisedToolNames, programBytes: invocation.programBytes,
         assertCurrentInput: invocation.assertCurrentInput, steerSignal: invocation.steerSignal },
       this.options.approvalPolicy,
       {

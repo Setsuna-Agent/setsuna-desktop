@@ -3,6 +3,7 @@ import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
 import { newQuickJSWASMModuleFromVariant, type QuickJSDeferredPromise } from 'quickjs-emscripten-core';
 import { TOOL_PROGRAM_MAX_CALLS, TOOL_PROGRAM_OUTPUT_BYTES, TOOL_PROGRAM_TIMEOUT_MS } from '../../ports/tool-program-runtime.js';
 import { designBuilders } from './program-design.js';
+import { installProgramBinary } from './program-binary.js';
 import { installProgramCanvas } from './program-canvas.js';
 import { ToolProgramState } from './program-state.js';
 
@@ -41,7 +42,8 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
   // NodeNext sees the CommonJS namespace; bundled and tsx imports may unwrap it.
   const engine = await newQuickJSWASMModuleFromVariant(variant.default ?? variant);
   const runtime = engine.newRuntime();
-  runtime.setMemoryLimit(64 * 1024 * 1024);
+  const heapLimit = 64 * 1024 * 1024;
+  runtime.setMemoryLimit(heapLimit);
   runtime.setMaxStackSize(1024 * 1024);
   const deadline = Date.now() + TOOL_PROGRAM_TIMEOUT_MS;
   runtime.setInterruptHandler(() => Date.now() > deadline);
@@ -50,19 +52,25 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
   const state = new ToolProgramState(snapshot);
   const lines: string[] = [];
   let bytes = 0;
+  let pendingBytes = 0;
   let callCount = 0;
   let observationStep = 0;
   let alive = true;
   let pump = () => {};
-  function submit(name: string, serialized: string, png?: Uint8Array) {
+  function submit(name: string, serialized: string, binary?: Uint8Array) {
     if (++callCount > TOOL_PROGRAM_MAX_CALLS) throw new Error('Tool program call limit exceeded.');
     if (Buffer.byteLength(serialized) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB.');
+    // Reusing one view in a synchronous batch must not queue hundreds of MiB
+    // of copies outside the guest heap while earlier writes wait for approval.
+    const size = binary?.byteLength ?? 0;
+    if (pendingBytes + size > heapLimit) throw new Error('Await outstanding binary writes before submitting more data.');
     const promise = vm.newPromise();
+    pendingBytes += size;
     deferred.add(promise);
     const id = callCount;
     new Promise<string>((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      port!.postMessage({ type: 'call', id, name, arguments: serialized, observationStep, png });
+      port!.postMessage({ type: 'call', id, name, arguments: serialized, observationStep, binary });
     }).then(value => {
       if (alive) {
         // Host completion may race ahead of messages from this synchronous batch.
@@ -72,7 +80,10 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       }
     }, error => {
       if (alive) { const handle = vm.newError(String(error)); promise.reject(handle); handle.dispose(); }
-    }).finally(() => { if (alive) pump(); });
+    }).finally(() => {
+      pendingBytes -= size;
+      if (alive) pump();
+    });
     return promise.handle;
   }
   const call = vm.newFunction('__call', (name, args) => submit(vm.getString(name), vm.getString(args)));
@@ -102,8 +113,12 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       for (const name of ${JSON.stringify(toolNames)}) {
         tools[name] = async (args = {}) => {
           const result = JSON.parse(await __call(name, JSON.stringify(args)));
-          const content = result.content?.trimStart();
-          if (content?.startsWith('{') || content?.startsWith('[') || content?.startsWith('"')) {
+          // Preserve the original envelope for existing scripts, but parse the file body alone.
+          if (name === 'read_file' && result.content?.startsWith('File: ')) {
+            Object.defineProperty(result, 'text', { value: result.content.slice(result.content.indexOf('\\n') + 1) });
+          }
+          const content = (result.text ?? result.content)?.trimStart();
+          if (content) {
             try {
               // Keep printing the original envelope from duplicating the payload.
               Object.defineProperty(result, 'data', { value: JSON.parse(content) });
@@ -121,9 +136,13 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       const ALL_TOOLS = Object.freeze(${JSON.stringify(catalog)}.map(tool => Object.freeze(tool)));
     `;
     vm.unwrapResult(vm.evalCode(bootstrap)).dispose();
+    if (!returnValue) {
+      installProgramBinary(vm, toolNames.includes('write_file') ? (file_path, bytes) =>
+        submit('write_file', JSON.stringify({ file_path, byte_length: bytes.byteLength }), bytes) : undefined);
+    }
     if (!returnValue && toolNames.includes('design_edit')) vm.unwrapResult(vm.evalCode(designBuilders)).dispose();
     if (!returnValue && toolNames.includes('design_asset') && maxImageBytes > 0) {
-      installProgramCanvas(vm, maxImageBytes, (name, png) => submit('design_asset', JSON.stringify({ action: 'image', name }), png));
+      installProgramCanvas(vm, maxImageBytes, (name, binary) => submit('design_asset', JSON.stringify({ action: 'image', name }), binary));
     }
     const evaluated = vm.evalCode(`(async () => {\n${code}\n})()`, 'tool-program.js');
     if (evaluated.error) {
