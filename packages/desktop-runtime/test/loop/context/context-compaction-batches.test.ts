@@ -8,6 +8,27 @@ import { nativeCompactionCandidate } from '../../../src/loop/context/context-com
 const now = '2026-10-30T00:00:00Z';
 
 describe('complete compaction source coverage', () => {
+  it('keeps filtered program data private and sends each visible result once when compacting a restored thread', () => {
+    const messages: RuntimeMessage[] = [
+      { id: 'task', role: 'user', content: 'Count the orders.', createdAt: now },
+      { id: 'program', role: 'assistant', content: '', createdAt: now,
+        toolCalls: [{ id: 'outer', name: 'run_code', arguments: '{"code":"print(count)"}' }],
+        toolRuns: [
+          { id: 'inner', name: 'read_file', status: 'success', resultPreview: 'private order records' },
+          { id: 'outer', name: 'run_code', status: 'success', resultPreview: '1800 orders' },
+        ] },
+      { id: 'raw', role: 'tool', toolCallId: 'inner', visibility: 'transcript', content: 'private order records', createdAt: now },
+      { id: 'filtered', role: 'tool', toolCallId: 'outer', content: '1800 orders', createdAt: now },
+      { id: 'answer', role: 'assistant', content: 'x'.repeat(12_000), createdAt: now },
+      { id: 'next', role: 'user', content: 'Check the total.', createdAt: now },
+    ];
+    const candidate = createRuntimeContextCompactionCandidate({ messages, force: true })!;
+    const source = compactionSummarySource(candidate);
+    const prompt = compactionSummaryPrompt(source, now, 1024, false).map(message => message.content).join(' ');
+    expect(prompt).not.toContain('private order records');
+    expect(prompt.match(/1800 orders/g)).toHaveLength(1);
+  });
+
   it('carries long-message middle evidence, full tool arguments and all images through bounded batches', () => {
     const evidence = `${'前面的证据。'.repeat(3000)}\nMIDDLE_EVIDENCE_42\n${'后面的证据。'.repeat(3000)}`;
     const messages: RuntimeMessage[] = [{
