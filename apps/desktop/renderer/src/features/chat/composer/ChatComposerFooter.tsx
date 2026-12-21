@@ -194,7 +194,7 @@ export function ChatComposerPrimaryAction({
         disabled={primaryAction.attachmentsBusy || primaryAction.submitting}
         onClick={primaryAction.onSubmit}
       >
-        <ChatSubmitIcon action="queue" />
+        <ChatSubmitIcon action="send" />
       </UiButton>
     );
   } else if (stopping) {
