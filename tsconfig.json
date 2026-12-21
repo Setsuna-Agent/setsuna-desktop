@@ -18,6 +18,7 @@
     { "path": "./packages/features/diagnostics/tsconfig.build.json" },
     { "path": "./packages/features/image-generation/tsconfig.build.json" },
     { "path": "./packages/features/goal/tsconfig.build.json" },
+    { "path": "./packages/features/interactive-answer/tsconfig.build.json" },
     { "path": "./packages/features/mcp/tsconfig.build.json" },
     { "path": "./packages/features/memory/tsconfig.build.json" },
     { "path": "./packages/features/model-provider/tsconfig.build.json" },

@@ -19,6 +19,7 @@ export type ThreadMessagingScope = {
 };
 
 export type ToolExecutionContext = {
+  responseFormats?: string[];
   threadId: string;
   /** Persisted collaboration parent whose workspace displays this agent's pages. */
   parentThreadId?: string;

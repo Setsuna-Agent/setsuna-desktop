@@ -1,3 +1,4 @@
+import type { RuntimeMessage } from '@setsuna-desktop/contracts';
 import { memo, useMemo, useRef } from 'react';
 import { OpenUiMarkdownDocument } from '../generative-ui/OpenUiMarkdownDocument.js';
 import { splitOpenUiContent } from '../generative-ui/openUiContent.js';
@@ -16,11 +17,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   legacyThinkingTags = true,
   allowOpenUi = false,
+  sourceMessage,
   streaming,
 }: {
   content: string;
   legacyThinkingTags?: boolean;
   allowOpenUi?: boolean;
+  sourceMessage?: RuntimeMessage;
   streaming: boolean;
 }) {
   const visibleSegments = useMemo(() => {
@@ -50,6 +53,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       {visibleSegments.map((segment) => (
         <MarkdownSegment
           allowOpenUi={allowOpenUi}
+          message={sourceMessage?.role === 'assistant' && sourceMessage.visibility !== 'model' ? sourceMessage : undefined}
           content={segment.content}
           key={segment.key}
           segmentKey={segment.key}
@@ -61,22 +65,24 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 });
 
 function MarkdownSegment({
+  message,
   allowOpenUi,
   content,
   segmentKey,
   streaming,
 }: {
   allowOpenUi: boolean;
+  message?: RuntimeMessage;
   content: string;
   segmentKey: string;
   streaming: boolean;
 }) {
-  const parts = useMemo(() => allowOpenUi ? splitOpenUiContent(content) : [
+  const parts = useMemo(() => allowOpenUi ? splitOpenUiContent(content, !!message) : [
     { kind: 'markdown' as const, key: 'markdown-0', content },
-  ], [allowOpenUi, content]);
+  ], [allowOpenUi, content, message]);
 
-  if (parts.some((part) => part.kind === 'openui')) {
-    return <OpenUiMarkdownDocument content={content} parts={parts} streaming={streaming} />;
+  if (parts.some((part) => part.kind !== 'markdown')) {
+    return <OpenUiMarkdownDocument message={message} content={content} parts={parts} streaming={streaming} />;
   }
   return <MarkdownTextSegment content={content} segmentKey={segmentKey} streaming={streaming} />;
 }

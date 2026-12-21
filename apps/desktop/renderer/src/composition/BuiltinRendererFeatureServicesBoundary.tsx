@@ -12,6 +12,8 @@ import type { SideConversationRendererService } from '@setsuna-desktop/feature-s
 import type { SkillsRendererService } from '@setsuna-desktop/feature-skills/contracts';
 import type { UsageRendererStateService } from '@setsuna-desktop/feature-usage/contracts';
 import type { CapabilitiesRefreshCoordinator } from '@setsuna-desktop/renderer-contracts/capabilities';
+import { AnswerServiceContext } from '../features/chat/generative-ui/answerService.js';
+import type { ChatAnswerService } from '@setsuna-desktop/renderer-contracts/chat';
 import type { ReactNode } from 'react';
 import { CollaborationFeatureServiceBoundary } from './CollaborationFeatureBoundary.js';
 import { ConversationDebugFeatureServiceBoundary } from './ConversationDebugFeatureBoundary.js';
@@ -31,6 +33,7 @@ import type { AssistantsRendererService } from '@setsuna-desktop/feature-assista
 import { AssistantsFeatureServiceBoundary } from './assistants/AssistantsFeatureBoundary.js';
 
 export type BuiltinRendererFeatureServices = Readonly<{
+  answers?: ChatAnswerService | null;
   pullRequests?: ThreadPullRequestsStateService | null;
   automation?: AutomationClient | null;
   assistants?: AssistantsRendererService | null;
@@ -74,7 +77,9 @@ export function BuiltinRendererFeatureServicesBoundary({
                           <PullRequestsFeatureServiceBoundary service={services.pullRequests ?? null}>
                             <AutomationFeatureServiceBoundary client={services.automation ?? null}>
                               <AssistantsFeatureServiceBoundary service={services.assistants ?? null}>
-                                <DesignFeatureServiceBoundary client={services.design ?? null}>{children}</DesignFeatureServiceBoundary>
+                                <DesignFeatureServiceBoundary client={services.design ?? null}>
+                                  <AnswerServiceContext.Provider value={services.answers ?? null}>{children}</AnswerServiceContext.Provider>
+                                </DesignFeatureServiceBoundary>
                               </AssistantsFeatureServiceBoundary>
                             </AutomationFeatureServiceBoundary>
                           </PullRequestsFeatureServiceBoundary>

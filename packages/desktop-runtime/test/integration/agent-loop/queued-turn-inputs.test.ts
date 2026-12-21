@@ -50,6 +50,19 @@ describe('agent loop queued turn inputs', () => {
     await waitForQueueDrain(threadStore, threadId, 2);
   });
 
+  it('negotiates interactive answers only for the opted-in queued request and records the same decision in history', async () => {
+    const { loop, modelClient, threadStore, threadId } = await createBlockedLoop();
+    await loop.startTurn(threadId, { input: 'Plain' });
+    await waitForModelRequestCount(modelClient, 1);
+    await loop.startTurn(threadId, { input: 'Calculator', acceptedResponseFormats: ['setsuna-ui@1'] });
+    modelClient.releaseFirstResponse();
+    await waitForQueueDrain(threadStore, threadId, 2);
+    const answers = (await threadStore.getThread(threadId))!.messages.filter(m => m.role === 'assistant');
+    expect(answers.map(m => m.responseFormats)).toEqual([undefined, ['setsuna-ui@1']]);
+    expect(modelClient.requests.map(r => r.messages.some(m => m.content.includes('```setsuna-ui v1'))))
+      .toEqual([false, true]);
+  });
+
   it('validates and snapshots queued attachments against the next turn model', async () => {
     const ids = new RandomIdGenerator();
     const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);

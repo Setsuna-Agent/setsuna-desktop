@@ -1,591 +1,297 @@
 ---
 name: "Display in Chat"
-description: "Present charts, comparison cards, tables and locally searchable, filterable or switchable content in Setsuna chat using OpenUI. Use to explain and present information, not to build websites, submit forms or perform business operations."
+description: "When JSX is enabled, summarize weather, trips, orders or project status in native cards. Use tables for comparisons and charts for trends. Support steps, local search, calculators, simulations and follow-ups."
 ---
 
 # Display in Chat
 
-Use when a chart, structured card or local interaction communicates more clearly than prose. Keep simple answers as text. Output appears directly in the current conversation; no file creation or deployment is needed.
-
-1. Identify the relationship to explain and the available data. Retrieve external data with ordinary tools first; do not invent data or sources.
-2. Use the examples and component catalog below to confirm syntax; no filesystem access outside the workspace is needed. When loading with `read_skill`, read all chunks.
-3. Emit a top-level `openui` fenced code block in a user-facing response, with explanatory prose outside it. Each block is an independent, complete OpenUI Lang program. Do not nest it in a quote, list, another fence or reasoning.
-
-## Protocol
-
-- Start with `root = Stack([...])`. Declare parent containers and references before their children so the view appears progressively. Write each subsequent statement on its own line. Calls use positional arguments, not JSX, JavaScript, HTML, CSS or a Markdown wrapper object.
-- Follow the catalog's argument order; use `null` to skip an optional argument. Use double-quoted strings and `\n` for line breaks. Arrays, objects, references, property projections, arithmetic, comparisons, ternaries and pure built-in functions are supported.
-- Declare local state such as `$query = ""` inside each program. Bind an `Input` or `Select` through its `value` argument. `@Set($variable, value)` changes state, `@Reset($variable)` restores its default, and `Action([...])` combines local operations.
-- Search: `filtered = @Filter(rows, "name", "contains", $query)`. Sort: `sorted = @Sort(filtered, "value", "desc")`. Project columns with `filtered.name` or `filtered.value`.
-- `Tabs`, `Accordion`, `Carousel` and table pagination have built-in local interaction. `FormControl` and `Label` only organize filter controls; `Form` and `EditableTable` are unavailable.
-- Every button needs an explicit local action. Never use `Query`, `Mutation`, `@Run`, `@ToAssistant`, `@OpenUrl`, custom actions, remote scripts or form submission. The view cannot call the Agent. Fetch data first, then embed it as literals.
-- Filters and switches do not write business data or start another conversation. Reopening a message restores defaults. Controls may be disabled while their block is streaming; close the fence to enable interaction.
-- Cite sources with ordinary Markdown. Images must use valid URLs provided by the user or obtained from sources. Do not add unrelated explanations, status summaries, onboarding copy or decorative actions.
-- Keep each program below 100,000 characters. Aggregate large datasets or select useful portions. Invalid or incomplete programs fall back to source code.
-
-When the user wants to see protocol source instead of a rendered view, use a `text` fence or wrap the example in four backticks.
-
-<!-- Generated OpenUI reference: pnpm generate:openui-catalog -->
-
-# OpenUI presentation examples
-
-These programs use embedded data and local state only. Replace example data with the user's actual data. Emit the program in a top-level `openui` fence.
-
-## Search and switch between chart and table
-
-```text
-root = Stack([heading, controls, search, view])
-$mode = "chart"
-$query = ""
-heading = CardHeader("Project comparison")
-controls = Buttons([Button("Chart", @Set($mode, "chart")), Button("Table", @Set($mode, "table"), "secondary")])
-search = Input("query", "Search projects", "text", null, $query)
-rows = [{name: "Project A", value: 12}, {name: "Project B", value: 25}, {name: "Project C", value: 18}]
-filtered = @Filter(rows, "name", "contains", $query)
-chart = BarChart(filtered.name, [Series("Count", filtered.value)])
-table = Table([Col("Project", filtered.name), Col("Count", filtered.value, "number")])
-view = $mode == "chart" ? chart : table
+Honor explicit formatting requests. Use prose for simple answers and JSX when visualization or interaction helps. Fetch real data with available tools and preserve units and sources. Only emit the top-level fences below when developer instructions explicitly enable `setsuna-ui v1` for this turn. Keep explanations outside the fence. Use ordinary `jsx` fences for source examples. When using `read_skill`, read all chunks.
+
+## When to use a card
+
+Use Card when requested. For an in-chat visualization, choose native JSX components by task. When the format is open, proactively use one Card if several facts about one subject are useful together at a glance.
+
+| User intent | Presentation |
+| --- | --- |
+| “How’s the weather today?” | Feature current temperature and conditions, then the high, low and chance of rain when available. |
+| Flight or parcel status | Group the status with times and terminals or the latest scan and ETA. |
+| Restaurant recommendations | Use Grid for a few cards when each option has its own rationale and useful details. |
+| “How warm is it?” or “Do I need an umbrella?” | Give the number or conclusion directly, with a brief reason if helpful. |
+| Compare cities or show hourly temperatures | Use Table for shared fields or LineChart for a time trend. Either can stand alone. |
+
+Keep one subject per card. Name it in CardHeader, lead with the result and include only known details that inform the decision. Avoid nested cards, a card per field and repeating the whole card in prose.
+
+## When to add controls
+
+- Default to a static summary. Use Tabs for related views such as trends and details. Add inputs only for choices the user needs to change.
+- Use Select for discrete choices such as departures, time slots or categories. Show the actual options. Use Toggle for a binary switch and TextInput for search or free text.
+- Use NumberInput for precise amounts, rates and counts. Use Slider only when requested or when continuous dragging helps reveal a change, such as rotating an object. Avoid mapping option indices, dates or time slots to sliders.
+- Label the field and its unit. Omit redundant values in labels and extra directions such as “drag the slider”.
+
+## Syntax
+
+- Up to four blocks per answer, each at most 64 KiB, with unique IDs matching `[a-z][a-z0-9-]{0,47}`. Use only the final answer body. Avoid indentation, lists, quotes and outer code fences.
+- End each top-level `view("region", JSX);` with a semicolon and newline. Use up to 16 regions. State and region keys use 1 to 64 ASCII letters, digits, underscores or hyphens, unique within their kind.
+- **Display** uses JSX directly. Pass literal data inline or through a `const`. Tabs, accordions and chart tooltips work without state, callbacks or functions.
+- **Computation and interaction** allow synchronous const, let and function declarations. Declare `const [n,setN] = state("n", 1);` and a working control view before dependent calculations. Initial values must be finite JSON literals. Invoke setters only inside events, directly or via `setN(v => v + 1)`. One top-level `const t = clock(20);` returns visible seconds at 1 to 30 Hz.
+- Use only JSX tags and named props in the catalog below. No HTML, styling, imports, prop spreads, async, DOM, network, system time, randomness, dynamic evaluation or sensitive inputs. Limit each frame to 600 nodes and 4000 points. Give mapped children stable `key` props.
+
+## Components
+
+- Nest elements in Stack, Row, Grid and Card. Gap ranges from 0 to 32, Grid allows up to six columns. CardHeader needs a title. Use plain text children for Text, Badge and Callout. Badge and Callout accept neutral, info, success, warning or danger as variant. Steps contains only StepsItem children with titles. Accordion contains only AccordionItem children with titles.
+- Table and charts take an array of records as data. Use column names for x and y. Supply finite numbers for y and numeric x for Scatter. For line, bar, area and radar charts, you can omit y and pass series with one to eight numeric column names. onSelect receives the zero-based index in the original data. Use BarChart for selectable bars and HorizontalBarChart for display-only rankings. HorizontalBarChart switches to vertical bars when given onSelect. Progress needs value, max defaults to 100.
+- Tabs and Select take an array of strings for options. Set value to an option or its zero-based index. Use one child per tab. Omit value and onChange for local tab switching. Inputs take label, value and onChange. Toggle uses checked. Slider requires min and max. Align the initial value to a step starting at min. The default step is 1. NumberInput uses step for the spinner and accepts any initial or typed value within range. Button takes onClick.
+- Place Group, Line, Circle, Path and Label inside Diagram. Use six-digit hex colors. When registered images are available, use a top-level `const images = resource("images");` and pass `images[i].ref` as the Image target.
+- Use `<SendMessage label="Analyze this plan" text={question} />` when the user should be able to send their selections to the current agent in one click. Label the request accurately. Build the complete plain text from current values, up to 4096 UTF-8 bytes. Omit onClick, children, hidden instructions, sensitive data and structured mentions. A click sends the text or queues it if busy. Use `<Compose text={question} />` for an editable draft.
+
+## Examples
+
+Each fence stands alone. Pick only the parts that fit the task and replace the sample data and resource references.
+
+<!-- Generated JSX reference: pnpm generate:openui-catalog -->
+
+### Weather overview card
+
+```setsuna-ui v1 weather
+view("weather", <Card>
+  <CardHeader title="Hangzhou · Today" subtitle="Updated at 14:00" />
+  <MetricIndicatorInline value="18°C" subtext="Cloudy" />
+  <Text>Today 13–21°C · 20% chance of rain</Text>
+</Card>);
+```
+
+### Switch between trends and details in one card
+
+```setsuna-ui v1 traffic
+const rows = [{"Month":"01","Visits":120},{"Month":"02","Visits":180},{"Month":"03","Visits":240}];
+view("report", <Card>
+  <CardHeader title="Monthly visits" />
+  <Tabs options={["Trend", "Details"]}>
+    <LineChart data={rows} x="Month" y="Visits" />
+    <Table data={rows} />
+  </Tabs>
+</Card>);
+```
+
+### Look up arrivals by departure time
+
+```setsuna-ui v1 departures
+const [slot, setSlot] = state("slot", 0);
+view("departure", <Select label="Departure time" options={["08:10","08:40","09:10"]} value={slot} onChange={setSlot} />);
+const arrivals = ["08:45","09:20","09:50"];
+view("arrival", <Text>{"Estimated arrival " + arrivals[slot]}</Text>);
+```
+
+### Enter exact loan terms and send a follow-up
+
+```setsuna-ui v1 mortgage
+const [amount, setAmount] = state("amount", 1000000);
+const [years, setYears] = state("years", 30);
+const [apr, setApr] = state("apr", 3.5);
+const [method, setMethod] = state("method", 0);
+view("inputs", <Stack>
+  <NumberInput label="Principal" min={1} max={1e9} value={amount} onChange={setAmount} />
+  <NumberInput label="Years" min={1} max={40} step={1} value={years} onChange={setYears} />
+  <NumberInput label="Annual interest (%)" min={0} max={15} step={0.01} value={apr} onChange={setApr} />
+  <Select label="Repayment method" options={["Fixed payment","Fixed principal"]} value={method} onChange={setMethod} />
+</Stack>);
+const n = Math.round(years * 12);
+const fixed = method === 0;
+const r = apr / 1200;
+const annuity = r === 0 ? amount / n : amount * r / -Math.expm1(-n * Math.log1p(r));
+function schedule() {
+  let balance = amount;
+  return Array.from({ length: n }, (_, i) => {
+    const interest = balance * r;
+    const principal = i === n - 1 ? balance : fixed ? annuity - interest : amount / n;
+    balance -= principal;
+    return { month: i + 1, payment: principal + interest, balance };
+  });
+}
+const rows = schedule();
+view("result", <Stack>
+  <Text>{(fixed ? "Monthly payment " : "First payment ") + rows[0].payment.toFixed(2)}</Text>
+  <LineChart data={rows} x="month" y="balance" label="Remaining balance" />
+</Stack>);
+view("followUp", <SendMessage label="Ask the agent to analyze this loan"
+  text={`Analyze this loan of ${amount} at ${apr}% annually over ${n} months with ${fixed ? "fixed payments" : "fixed principal repayments"}.`} />);
 ```
 
-## Trends, composition and local tabs
-
-```text
-root = Stack([tabs, details])
-tabs = Tabs([TabItem("trend", "Trend", [trend]), TabItem("share", "Share", [share]), TabItem("data", "Data", [table])])
-months = ["January", "February", "March"]
-trend = LineChart(months, [Series("Visits", [120, 180, 240]), Series("Completed", [60, 95, 150])])
-share = PieChart(["Direct", "Search", "Referral"], [35, 45, 20], "donut")
-table = Table([Col("Month", months), Col("Visits", [120, 180, 240], "number"), Col("Completed", [60, 95, 150], "number")])
-details = Accordion([AccordionItem("method", "Methodology", [TextContent("Aggregated by calendar month.")])])
-```
-
-## Local category filtering and ordering
-
-```text
-root = Stack([filters, table])
-$category = "all"
-$order = "desc"
-filters = Stack([category, order], "row", "m", "center", "start", true)
-category = Select("category", [SelectItem("all", "All"), SelectItem("a", "Category A"), SelectItem("b", "Category B")], "Category", null, $category)
-order = Buttons([Button("Ascending", @Set($order, "asc"), "secondary"), Button("Descending", @Set($order, "desc"), "secondary")])
-rows = [{name: "Alpha", category: "a", value: 10}, {name: "Beta", category: "b", value: 30}, {name: "Gamma", category: "a", value: 20}]
-filtered = $category == "all" ? rows : @Filter(rows, "category", "==", $category)
-sorted = @Sort(filtered, "value", $order)
-table = Table([Col("Name", sorted.name), Col("Value", sorted.value, "number")])
-```
-
-## Cards and details
-
-```text
-root = Stack([cards, steps])
-cards = Stack([first, second], "row", "m", "stretch", "start", true)
-first = Card([CardHeader("Option A", "Lower cost"), TextContent("Fits stable demand.")])
-second = Card([CardHeader("Option B", "More flexibility"), TextContent("Fits variable workloads.")])
-steps = Steps([StepsItem("Define scope", "Identify the question to explain."), StepsItem("Compare options", "Use comparable data."), StepsItem("Draw a conclusion", "Explain the factors affecting the choice.")])
-```
-
-# Display component catalog
-
-Generated by `pnpm generate:openui-catalog` from the installed presentation library. Do not edit signatures by hand.
-
-Arguments are positional; use `null` to skip an optional argument. `$binding<T>` means a reactive `$variable`, not a literal. Component names and enum values are case-sensitive. Only `@Set`, `@Reset`, and `Action([...])` are supported as button actions. Ignore upstream references to forms or submission; every control is local to this block.
-
-## Layout
-
-### Stack
-
-```text
-Stack(children: any[], direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
-```
-
-### Tabs
-
-```text
-Tabs(items: TabItem[])
-```
-
-### TabItem
-
-```text
-TabItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[])
-```
-
-### Accordion
-
-```text
-Accordion(items: AccordionItem[])
-```
-
-### AccordionItem
-
-```text
-AccordionItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[])
-```
-
-### Steps
-
-```text
-Steps(items: StepsItem[])
-```
-
-### StepsItem
-
-```text
-StepsItem(title: string, details: string)
-```
-
-### Carousel
-
-```text
-Carousel(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[][], variant?: "card" | "sunk")
-```
-
-### Separator
-
-```text
-Separator(orientation?: "horizontal" | "vertical", decorative?: boolean)
-```
-
-### Modal
-
-```text
-Modal(title: string, open?: $binding<boolean>, children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[], size?: "sm" | "md" | "lg")
-```
-
-## Content
-
-### Card
-
-```text
-Card(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock | Tabs | Carousel | Stack)[], variant?: "card" | "sunk" | "clear", direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
-```
-
-### CardHeader
-
-```text
-CardHeader(title?: string, subtitle?: string)
-```
-
-### TextContent
-
-```text
-TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" | "large-heavy")
-```
-
-### MarkDownRenderer
-
-```text
-MarkDownRenderer(textMarkdown: string, variant?: "clear" | "card" | "sunk")
-```
-
-### Callout
-
-```text
-Callout(variant: "info" | "warning" | "error" | "success" | "neutral", title: string, description: string, visible?: $binding<boolean>)
-```
-
-### TextCallout
-
-```text
-TextCallout(variant?: "neutral" | "info" | "warning" | "success" | "danger", title?: string, description?: string)
-```
-
-### Image
-
-```text
-Image(alt: string, src?: string)
-```
-
-### ImageBlock
-
-```text
-ImageBlock(src: string, alt?: string)
-```
-
-### ImageGallery
-
-```text
-ImageGallery(images: {src: string, alt?: string, details?: string}[])
-```
-
-### CodeBlock
-
-```text
-CodeBlock(language: string, codeString: string)
-```
-
-### InlineHeader
-
-```text
-InlineHeader(heading: string, description?: string)
-```
-
-## Tables
-
-### Table
-
-```text
-Table(columns: Col[])
-```
-
-### Col
-
-```text
-Col(label: string, data: any, type?: "string" | "number" | "action")
-```
-
-## Charts (2D)
-
-### BarChart
-
-```text
-BarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### LineChart
-
-```text
-LineChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### AreaChart
-
-```text
-AreaChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### RadarChart
-
-```text
-RadarChart(labels: string[], series: Series[])
-```
-
-### HorizontalBarChart
-
-```text
-HorizontalBarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string)
-```
-
-### Series
-
-```text
-Series(category: string, values: number[])
-```
-
-## Charts (1D)
-
-### PieChart
-
-```text
-PieChart(labels: string[], values: number[], variant?: "pie" | "donut", appearance?: "circular" | "semiCircular")
-```
-
-### RadialChart
-
-```text
-RadialChart(labels: string[], values: number[])
-```
-
-### SingleStackedBarChart
-
-```text
-SingleStackedBarChart(labels: string[], values: number[])
-```
-
-### Slice
-
-```text
-Slice(category: string, value: number)
-```
-
-## Charts (Scatter)
-
-### ScatterChart
-
-```text
-ScatterChart(datasets: ScatterSeries[], xLabel?: string, yLabel?: string)
-```
-
-### ScatterSeries
-
-```text
-ScatterSeries(name: string, points: Point[])
-```
-
-### Point
-
-```text
-Point(x: number, y: number, z?: number)
-```
-
-## Local controls
-
-### FormControl
-
-```text
-FormControl(label: string, input: Input | TextArea | Select | DatePicker | Slider | CheckBoxGroup | RadioGroup | Chips | OptionCards, hint?: string)
-```
-
-### Label
-
-```text
-Label(text: string)
-```
-
-### Input
-
-```text
-Input(name: string, placeholder?: string, type?: "text" | "email" | "password" | "number" | "url", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### TextArea
-
-```text
-TextArea(name: string, placeholder?: string, rows?: number, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### Select
-
-```text
-Select(name: string, items: SelectItem[], placeholder?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>, size?: "small" | "medium" | "large")
-```
-
-### SelectItem
-
-```text
-SelectItem(value: string, label: string)
-```
-
-### DatePicker
-
-```text
-DatePicker(name: string, mode?: "single" | "range", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<any>)
-```
-
-### Slider
-
-```text
-Slider(name: string, variant: "continuous" | "discrete", min: number, max: number, step?: number, defaultValue?: number[], label?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<number[]>)
-```
-
-### CheckBoxGroup
-
-```text
-CheckBoxGroup(name: string, items: CheckBoxItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<Record<string, boolean>>)
-```
-
-### CheckBoxItem
-
-```text
-CheckBoxItem(label: string, description: string, name: string, defaultChecked?: boolean)
-```
-
-### RadioGroup
-
-```text
-RadioGroup(name: string, items: RadioItem[], defaultValue?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### RadioItem
-
-```text
-RadioItem(label: string, description: string, value: string)
-```
-
-### SwitchGroup
-
-```text
-SwitchGroup(name: string, items: SwitchItem[], variant?: "clear" | "card" | "sunk", value?: $binding<Record<string, boolean>>)
-```
-
-### SwitchItem
-
-```text
-SwitchItem(label?: string, description?: string, name: string, defaultChecked?: boolean)
-```
-
-### Chips
-
-```text
-Chips(name: string, type?: "single" | "multiple", items?: ChipItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
-```
-
-### ChipItem
-
-```text
-ChipItem(value: string, label: string, icon?: Icon, disabled?: boolean)
-```
-
-### OptionCards
-
-```text
-OptionCards(name: string, type?: "single" | "multiple", items?: OptionCard[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
-```
-
-### OptionCard
-
-```text
-OptionCard(value: string, title: string, subtitle?: string, topContent?: Icon | Image, disabled?: boolean)
-```
-
-## Buttons
-
-### Button
-
-```text
-Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", type?: "normal" | "destructive", size?: "extra-small" | "small" | "medium" | "large")
-```
-
-### Buttons
-
-```text
-Buttons(buttons: Button[], direction?: "row" | "column")
-```
-
-### IconButton
-
-```text
-IconButton(name: string, icon: Icon, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", size?: "extra-small" | "small" | "medium" | "large", shape?: "square" | "circle")
-```
-
-## Data Display
-
-### TagBlock
-
-```text
-TagBlock(tags: string[], size?: "sm" | "md" | "lg")
-```
-
-### Tag
-
-```text
-Tag(text: string, icon?: Icon, size?: "sm" | "md" | "lg", variant?: "neutral" | "info" | "success" | "warning" | "danger")
-```
-
-### Icon
-
-```text
-Icon(name: string, category?: string)
-```
-
-### EntityList
-
-```text
-EntityList(rows?: {left: string, right: string, rightVariant?: "text" | "number"}[], size?: "small" | "default", header?: {left: string, right: string, rightVariant?: "text" | "number"}, footer?: {left: string, right: string, rightVariant?: "text" | "number"})
-```
-
-### ListBlock
-
-```text
-ListBlock(items: ListItem[], variant?: "number" | "image", size?: "default" | "small")
-```
-
-### ListItem
-
-```text
-ListItem(title: string, subtitle?: string, image?: {src: string, alt: string}, actionLabel?: string, action?: ActionExpression)
-```
-
-## Cards
-
-### SnippetCardBlock
-
-```text
-SnippetCardBlock(items: SnippetCardItem[], layout?: "grid", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### SnippetCardItem
-
-```text
-SnippetCardItem(id?: string, lhs: IconText | ImageText, rhs?: Text | BoldText)
-```
-
-### OverviewCardBlock
-
-```text
-OverviewCardBlock(items: OverviewCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### OverviewCardItem
-
-```text
-OverviewCardItem(id?: string, top: IconText | ImageText | Text, bottom?: MetricIndicatorInline)
-```
-
-### ContextCardBlock
-
-```text
-ContextCardBlock(items: ContextCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### ContextCardItem
-
-```text
-ContextCardItem(id?: string, title: string | Tag, body?: string, bgColor?: "gray", bgImageSrc?: string, bgImageAlt?: string)
-```
-
-### CompositeCardBlock
-
-```text
-CompositeCardBlock(items: CompositeCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### CompositeCardItem
-
-```text
-CompositeCardItem(id?: string, header?: IconText | ImageText | ImageTextLarge | Text | Image, body?: (Text | BoldText | MetricIndicatorInline | IconText | Image | AreaChart | BarChart | LineChart | ListBlock | TagBlock | EntityList)[], footer?: {price?: BoldText | MetricIndicatorWithStrikethrough, button?: Button})
-```
-
-### VisualCardBlock
-
-```text
-VisualCardBlock(items: VisualCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### VisualCardItem
-
-```text
-VisualCardItem(body: BoldText, id?: string, bgImageSrc?: string, tag?: Tag, bgImageAlt?: string)
-```
-
-### Text
-
-```text
-Text(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
-```
-
-### BoldText
-
-```text
-BoldText(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
-```
-
-### IconText
+### Filter a packing list
 
-```text
-IconText(icon: Icon, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical")
+```setsuna-ui v1 packing
+const [unpacked, setUnpacked] = state("unpacked", false);
+const [query, setQuery] = state("query", "");
+const items = [{name: "Passport", packed: true}, {name: "Charger", packed: false}];
+const matches = items.filter(item => (!unpacked || !item.packed) && item.name.toLowerCase().includes(query.trim().toLowerCase()));
+view("packing", <Stack>
+  <TextInput label="Search items" value={query} onChange={setQuery} />
+  <Toggle label="Unpacked only" checked={unpacked} onChange={setUnpacked} />
+  {matches.map(item => <Text key={item.name}>{item.name}</Text>)}
+</Stack>);
 ```
 
-### ImageText
+### Key metrics and progress
 
-```text
-ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number)
+```setsuna-ui v1 batch
+view("batch", <Stack>
+  <Row><Text>Batch import</Text><Badge variant="info">In progress</Badge></Row>
+  <Grid columns={2}>
+    <MetricIndicatorInline value="4" subtext="parallel jobs" />
+    <MetricIndicatorWithStrikethrough value="12 s" previousValue="18 s" subtext="time per batch" />
+  </Grid>
+  <Progress label="75 of 100 files imported" value={75} max={100} />
+</Stack>);
 ```
 
-### ImageTextLarge
+### Ordered steps and optional details
 
-```text
-ImageTextLarge(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean)
+```setsuna-ui v1 import-guide
+view("guide", <Stack>
+  <Steps>
+    <StepsItem title="Prepare the CSV">Put column names in the first row.</StepsItem>
+    <StepsItem title="Review the preview">Check the delimiter and column order.</StepsItem>
+  </Steps>
+  <Separator />
+  <Accordion>
+    <AccordionItem title="Missing leading zeros in IDs?">
+      <Callout variant="warning" title="Format IDs as text">Numeric formatting removes leading zeros.</Callout>
+    </AccordionItem>
+  </Accordion>
+</Stack>);
 ```
 
-### MetricIndicatorInline
+### Compare multiple series side by side
 
-```text
-MetricIndicatorInline(value: string, subtext?: string, trend?: {direction: "up" | "down", value: number})
+```setsuna-ui v1 columns
+const rows = [{"Week":"W1","Opened":18,"Closed":11},{"Week":"W2","Opened":14,"Closed":19}];
+view("issues", <BarChart data={rows} x="Week" series={["Opened","Closed"]} />);
 ```
 
-### MetricIndicatorWithStrikethrough
+### Rank categories with long names
 
-```text
-MetricIndicatorWithStrikethrough(value: string, subtext?: string, previousValue?: string, trend?: {direction: "up" | "down", value: number})
+```setsuna-ui v1 ranking
+const rows = [{"Task":"Install dependencies","Seconds":86},{"Task":"Compile and package","Seconds":54},{"Task":"Run tests","Seconds":30}];
+view("rank", <HorizontalBarChart label="Duration (s)" data={rows} x="Task" y="Seconds" />);
 ```
+
+### Show a total over time
+
+```setsuna-ui v1 volume
+const rows = [{"Month":"01","GB":8},{"Month":"02","GB":13},{"Month":"03","GB":17}];
+view("volume", <AreaChart label="Storage used (GB)" data={rows} x="Month" y="GB" />);
+```
+
+### Compare profiles on the same scale
+
+```setsuna-ui v1 profiles
+const rows = [{"Attribute":"Battery life","A":8,"B":6},{"Attribute":"Performance","A":6,"B":9},{"Attribute":"Portability","A":9,"B":7}];
+view("profiles", <RadarChart label="Ratings out of 10" data={rows} x="Attribute" series={["A","B"]} />);
+```
+
+### Show shares across a few categories
+
+```setsuna-ui v1 shares
+const rows = [{"Source":"Search","Visits":52},{"Source":"Direct","Visits":33},{"Source":"Referral","Visits":15}];
+view("shares", <PieChart label="Traffic sources" data={rows} x="Source" y="Visits" />);
+```
+
+### Compare counts with concentric arcs
+
+```setsuna-ui v1 rings
+const rows = [{"Team":"A","Completed":23},{"Team":"B","Completed":18},{"Team":"C","Completed":12}];
+view("groups", <RadialChart label="Completions by team" data={rows} x="Team" y="Completed" />);
+```
+
+### Explore two numeric variables
+
+```setsuna-ui v1 correlation
+const rows = [{"Concurrency":2,"Duration":95},{"Concurrency":4,"Duration":55},{"Concurrency":6,"Duration":43},{"Concurrency":8,"Duration":48}];
+view("samples", <Scatter label="Concurrency and duration (s)" data={rows} x="Concurrency" y="Duration" />);
+```
+
+### Show a compact breakdown
+
+```setsuna-ui v1 storage
+const rows = [{"Type":"Docs","GB":5},{"Type":"Photos","GB":12},{"Type":"Video","GB":25}];
+view("storage", <SegmentedBar label="Storage breakdown (GB)" data={rows} x="Type" y="GB" />);
+```
+
+### Rotate a radius to trace its endpoint
+
+```setsuna-ui v1 rotation
+const [angle, setAngle] = state("angle", 45);
+view("controls", <Row>
+  <Slider label="Angle (°)" min={0} max={180} value={angle} onChange={setAngle} />
+  <Button label="Reset" onClick={() => setAngle(45)} />
+</Row>);
+const a = angle * Math.PI / 180;
+const x = 160 + 90 * Math.cos(a);
+const y = 110 - 90 * Math.sin(a);
+view("rotation", <Diagram width={320} height={132} label="Endpoint on a semicircle">
+  <Path d="M70 110 A90 90 0 0 1 250 110" />
+  <Line x1={70} y1={110} x2={250} y2={110} />
+  <Label x={256} y={115}>0°</Label>
+  <Group>
+    <Line x1={160} y1={110} x2={x} y2={y} />
+    <Circle x={x} y={y} r={4} />
+  </Group>
+</Diagram>);
+```
+
+### Use an existing image from this turn and prepare an editable follow-up
+
+```setsuna-ui v1 image-draft
+const images = resource("images");
+view("draft", <Stack>
+  <Image target={images[0].ref} />
+  <Compose text="Keep the composition of this image and give it a light grey background." />
+</Stack>);
+```
+
+## Component reference
+
+| JSX component | Allowed props |
+| --- | --- |
+| Stack | gap |
+| Row | gap |
+| Card | gap |
+| Grid | gap, columns |
+| CardHeader | title, subtitle |
+| Callout | title, variant |
+| Separator | — |
+| Steps | — |
+| StepsItem | title |
+| Accordion | — |
+| AccordionItem | title |
+| MetricIndicatorInline | value, subtext |
+| MetricIndicatorWithStrikethrough | value, subtext, previousValue |
+| Tabs | label, value, options, onChange |
+| Text | — |
+| Badge | variant |
+| Table | data, onSelect |
+| Progress | value, max, label |
+| Button | label, onClick |
+| Slider | label, value, min, max, step, onChange |
+| NumberInput | label, value, min, max, step, onChange |
+| TextInput | label, value, onChange |
+| Toggle | label, checked, onChange |
+| Select | label, value, options, onChange |
+| BarChart | label, data, x, y, onSelect, series |
+| HorizontalBarChart | label, data, x, y, onSelect, series |
+| LineChart | label, data, x, y, onSelect, series |
+| AreaChart | label, data, x, y, onSelect, series |
+| RadarChart | label, data, x, y, onSelect, series |
+| PieChart | label, data, x, y, onSelect |
+| RadialChart | label, data, x, y, onSelect |
+| Scatter | label, data, x, y, onSelect |
+| SegmentedBar | label, data, x, y |
+| Diagram | width, height, label |
+| Group | — |
+| Line | x1, y1, x2, y2, color, fill, onClick |
+| Path | d, color, fill, onClick |
+| Circle | x, y, r, color, fill, onClick |
+| Label | x, y, color, fill, onClick |
+| Image | target, label |
+| Compose | text |
+| SendMessage | label, text |

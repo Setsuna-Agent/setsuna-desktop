@@ -335,6 +335,7 @@ export function applyRuntimeEventToThread(thread: RuntimeThread, event: StoredTh
   if (event.type === 'message.updated') {
     const message = draft.mutableMessageById(event.payload.messageId);
     if (message) {
+      delete message.responseFormats;
       if (event.payload.userInputReply) {
         // A prepared compaction may still contain the previous prompt hook decision.
         next.contextBudgetInvalidatedAtSeq = event.seq;

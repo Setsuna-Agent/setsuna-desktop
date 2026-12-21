@@ -1,3 +1,5 @@
+import type { RuntimeMessage } from '@setsuna-desktop/contracts';
+import { ProgramBlock, ProgramUnavailable } from './ProgramBlock.js';
 import { createContext, useContext, useMemo, type HTMLAttributes } from 'react';
 import ReactMarkdown, { type ExtraProps } from 'react-markdown';
 import { markdownComponents, rehypePlugins, remarkPlugins } from '../markdown/MarkdownContentBlock.js';
@@ -8,20 +10,21 @@ import { OpenUiBlock } from './OpenUiBlock.js';
 import type { OpenUiContentPart } from './openUiContent.js';
 import { separateOpenUiDisplayScopes, type OpenUiMarkdownRoot } from './openUiMarkdownScopes.js';
 
-type UiPart = Extract<OpenUiContentPart, { kind: 'openui' }>;
-type DocumentState = { blocks: UiPart[]; streaming: boolean };
+type UiPart = Exclude<OpenUiContentPart, { kind: 'markdown' }>;
+type DocumentState = { message?: RuntimeMessage; blocks: UiPart[]; streaming: boolean };
 
 const DocumentContext = createContext<DocumentState>({ blocks: [], streaming: false });
 const components = { ...markdownComponents, div: DocumentBlock };
 
 /** Resolve references and footnotes in one tree, then separate the display scopes. */
-export function OpenUiMarkdownDocument({ content, parts, streaming }: {
+export function OpenUiMarkdownDocument({ content, parts, streaming, message }: {
+  message?: RuntimeMessage;
   content: string;
   parts: OpenUiContentPart[];
   streaming: boolean;
 }) {
-  const blocks = useMemo(() => parts.filter((part): part is UiPart => part.kind === 'openui'), [parts]);
-  const state = useMemo(() => ({ blocks, streaming }), [blocks, streaming]);
+  const blocks = useMemo(() => parts.filter((part): part is UiPart => part.kind !== 'markdown'), [parts]);
+  const state = useMemo(() => ({ blocks, streaming, message }), [blocks, streaming, message]);
   const tail = parts.at(-1)?.content ?? '';
   const visibleTail = useSmoothedStreamingContent(tail, streaming);
   const source = content.replace(/\r\n?/g, '\n');
@@ -45,9 +48,12 @@ export function OpenUiMarkdownDocument({ content, parts, streaming }: {
 }
 
 function DocumentBlock({ node, children, ...props }: HTMLAttributes<HTMLDivElement> & ExtraProps) {
-  const { blocks, streaming } = useContext(DocumentContext);
+  const { blocks, streaming, message } = useContext(DocumentContext);
   const index = node?.properties.dataOpenuiBlock;
   const block = typeof index === 'number' ? blocks[index] : undefined;
+  if (block?.kind === 'unavailable') return streaming ? null : <ProgramUnavailable />;
+  if (block?.programId && message) return <ProgramBlock key={block.programId} message={message}
+    id={block.programId} code={block.content} closed={block.closed} />;
   if (block) return <OpenUiBlock code={block.content} streaming={streaming && !block.closed} />;
   return <div {...props}>{children}</div>;
 }

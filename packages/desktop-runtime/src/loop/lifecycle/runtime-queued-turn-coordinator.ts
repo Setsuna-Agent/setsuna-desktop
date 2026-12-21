@@ -136,6 +136,7 @@ export class RuntimeQueuedTurnCoordinator {
         id: this.options.ids.id('queued_input'),
         kind,
         input: text,
+        acceptedResponseFormats: input.acceptedResponseFormats,
         clientId: input.clientId,
         ...(input.editorContext && { editorContext: input.editorContext }),
         ...(editorSelection ? { editorSelection } : {}),
@@ -439,6 +440,7 @@ function queuedInputAsTurnInput(input: RuntimeQueuedTurnInput): SendTurnInput {
   return {
     input: input.input,
     editorContext: input.editorContext,
+    acceptedResponseFormats: input.acceptedResponseFormats,
     clientId: input.clientId,
     attachments: input.attachments,
     modelSelection: input.modelSelection ? { ...input.modelSelection } : undefined,

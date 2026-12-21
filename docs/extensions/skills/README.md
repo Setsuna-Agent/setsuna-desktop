@@ -14,7 +14,7 @@
 
 [仓库的内置 Skill 目录](../../../skills/)按工作流组织。要判断一个 Skill 是否适合当前任务，打开其 `SKILL.md`，先读开头的 `description`。
 
-`display-in-chat` 的组件签名来自 renderer 实际注册的 OpenUI library；升级依赖或调整组件范围后运行 `pnpm generate:openui-catalog`。示例和签名生成到两种语言的 Skill 正文中，Agent 可通过现有 `read_skill` 分块加载，不需要扩大工作区外的文件读取权限。普通回合只注入 Skill 目录元信息。
+`display-in-chat` 统一说明对话内 JSX 展示和交互。修改 [JSX 组件目录](../../../packages/features/interactive-answer/src/renderer/jsx/protocol.ts)或双语示例后运行 `pnpm generate:openui-catalog`。示例和签名生成到两种语言的 Skill 正文中，Agent 可通过现有 `read_skill` 分块加载，不需要扩大工作区外的文件读取权限。普通回合只注入 Skill 目录元信息。
 
 应用创建与插件创建由两个内置构建器分别提供：`app-builder` 负责内置应用的创建与修改，`plugin-builder` 负责 Skill、MCP、Hook、工具与插件配置。两者随应用提供，无需用户安装，源码分别位于 `plugins/{app-builder,plugin-builder}/skills/create-plugin-in-chat/`。应用 Skill 保留 `app-builder.create-plugin-in-chat` 这一既有 ID，以保留用户的编辑和启用设置；插件 Skill 使用独立的 `plugin-builder.create-plugin-in-chat`。
 

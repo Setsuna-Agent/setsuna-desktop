@@ -24,6 +24,15 @@ import { PluginAppReferenceLabel } from '../references/PluginAppReferenceLabel.j
 import { entryLabel, skillDisplayText } from './chatCommandUtils.js';
 import { normalizeWorkspaceDraftReferences, type WorkspaceDraftReference } from '../session/chatDraftReferences.js';
 
+// A generated follow-up is plain text. Structured mentions can grant context or
+// select a recipient and must come from the user's own composer selections.
+export function hasChatMentions(text: string): boolean {
+  return Boolean(parseThreadMentions(text).length || parsePluginMentions(text).length
+    || parseCollaborationAgentMentions(text).length || parseBrowserTabMentions(text).length
+    || parseDesignMentions(text).length || parseDesignSelectionMentions(text).length
+    || parseWorkspaceMentionText(text).some(part => part.type === 'mention' && part.position));
+}
+
 const workspaceMentionSlotKeyPrefix = 'workspace:';
 const selectedSkillSlotKeyPrefix = 'skill:';
 

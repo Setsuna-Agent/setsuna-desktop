@@ -255,9 +255,7 @@ export class SqliteThreadStore implements ThreadStore {
       .flatMap((thread) => threadSearchResult(thread, search, messagePreviews.get(thread.id)));
   }
 
-  async getThread(threadId: string): Promise<RuntimeThread | null> {
-    return this.reader.getThread(threadId);
-  }
+  getThread(threadId: string) { return this.reader.getThread(threadId); }
 
   getThreadMetadata(threadId: string) { return this.reader.getThreadMetadata(threadId); }
 
@@ -277,6 +275,10 @@ export class SqliteThreadStore implements ThreadStore {
     const metadata = await this.reader.getThreadMetadata(threadId);
     if (!metadata) throw new Error(`Thread not found: ${threadId}`);
     return metadata.lastSeq;
+  }
+
+  projectThread<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T) {
+    return this.reader.projectThread(threadId, select);
   }
 
   async getTurnActivity(threadId: string, turnId: string) {

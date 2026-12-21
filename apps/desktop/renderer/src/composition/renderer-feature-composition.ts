@@ -1,3 +1,4 @@
+import { answerRendererService, interactiveAnswerRendererFeature } from '@setsuna-desktop/feature-interactive-answer/renderer';
 import { pullRequestsRendererFeature, pullRequestsRendererHostCapability } from '@setsuna-desktop/feature-pull-requests/renderer';
 import { threadPullRequestsStateCapability } from '@setsuna-desktop/feature-pull-requests/contracts';
 import { automationClientCapability, automationRendererFeature, automationRendererHostCapability } from '@setsuna-desktop/feature-automation/renderer';
@@ -142,6 +143,7 @@ const rendererFeatures = defineRendererFeatureHost({
     automationRendererFeature,
     assistantsRendererFeature,
     pullRequestsRendererFeature,
+    interactiveAnswerRendererFeature,
     approvalReviewRendererFeature,
     collaborationRendererFeature,
     conversationDebugRendererFeature,
@@ -334,6 +336,7 @@ export async function activateBuiltinRendererFeatures(): Promise<ActiveRendererF
       automation: optionalCapability(automationClientCapability, () => null),
       assistants: optionalCapability(assistantsRendererServiceCapability, () => null),
       design: optionalCapability(designClientCapability, () => null),
+      answers: optionalCapability(answerRendererService, () => null),
       pullRequests: optionalCapability(threadPullRequestsStateCapability, () => null),
       collaboration: optionalCapability(
         collaborationRendererStateCapability,

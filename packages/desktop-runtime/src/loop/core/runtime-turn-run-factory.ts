@@ -42,6 +42,7 @@ export type RuntimeTurnExecutionOptions = {
   unattended?: boolean;
   automationTask?: RuntimeMessage['automationTask'];
   clientId?: string;
+  acceptedResponseFormats?: string[];
   includeUserMessageInModel?: boolean;
   inputKind?: RuntimeMessage['inputKind'];
   modelInput?: string;
@@ -144,6 +145,7 @@ export class RuntimeTurnRunFactory {
       threadId,
       turnId,
       options: {
+        acceptedResponseFormats: input.acceptedResponseFormats,
         clientId: input.clientId,
         editorContext: input.editorContext,
         queuedInputId: execution.queuedInputId,
@@ -453,6 +455,7 @@ export class RuntimeTurnRunFactory {
       turnId,
       options: {
         ...(reviewRequest ? reviewTurnOptions(reviewRequest, turnId, this.options.clock.now().toISOString()) : {}),
+        acceptedResponseFormats: input.acceptedResponseFormats,
         userMessage: userInputReply ? { ...userMessage, userInputReply, visibility: undefined } : userMessage,
         publishUserMessage: false,
         taskKind,

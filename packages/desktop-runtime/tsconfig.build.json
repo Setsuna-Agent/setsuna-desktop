@@ -29,6 +29,7 @@
     { "path": "../features/design/tsconfig.build.json" },
     { "path": "../features/image-generation/tsconfig.build.json" },
     { "path": "../features/goal/tsconfig.build.json" },
+    { "path": "../features/interactive-answer/tsconfig.build.json" },
     { "path": "../features/mcp/tsconfig.build.json" },
     { "path": "../features/memory/tsconfig.build.json" },
     { "path": "../features/model-provider/tsconfig.build.json" },

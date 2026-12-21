@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { splitOpenUiContent } from '../../../../../src/features/chat/generative-ui/openUiContent.js';
 
 describe('OpenUI message framing', () => {
+  it('activates only unique negotiated top-level programs, independently of adjacent OpenUI', () => {
+    const fence = '```setsuna-ui v1 live\r\nview("n",<Text>OK</Text>);\r\n```';
+    const example = '````markdown\n' + fence + '\n````\n\n> ' + fence.replaceAll('\n', '\n> ');
+    const source = example + '\n\n```openui\nroot = Stack([])\n```\n\n' + fence;
+    const active = (raw: string, enabled: boolean) => splitOpenUiContent(raw, enabled)
+      .filter(p => p.kind === 'openui').map(p => p.programId ?? 'legacy');
+    expect(active(source, false)).toEqual(['legacy']);
+    expect(active(source, true)).toEqual(['legacy', 'live']);
+    expect(active(source + '\n\n' + fence, true)).toEqual(['legacy']);
+    expect(active(fence.replace('v1 ', 'v2 '), true)).toEqual([]);
+  });
+
   it('keeps the original incomplete program separate from Markdown repair', () => {
     const source = 'Before\n\n```openui\nroot = Stack([TextContent("partial';
     expect(splitOpenUiContent(source)).toEqual([

@@ -74,7 +74,7 @@ Windows 手动截图使用单独的 C# 程序。它随 `build:electron` 编译�
 | 命令 | 影响 |
 | --- | --- |
 | `pnpm generate:app-icons` | [生成](../../scripts/generate-app-builder-icons.mjs) App Builder 的离线 Lucide 图标。只检查是否过期可运行 `pnpm generate:app-icons --check`。 |
-| `pnpm generate:openui-catalog` | [生成器](../../scripts/generate-openui-catalog.mjs)将示例和组件签名写入 [display-in-chat](../../skills/display-in-chat/) 的中英文 Skill 正文。 |
+| `pnpm generate:openui-catalog` | [生成器](../../scripts/generate-openui-catalog.mjs)将 JSX 示例和允许的组件属性写入 [display-in-chat](../../skills/display-in-chat/) 的中英文 Skill 正文。 |
 | `pnpm sync:brand-icons` | [同步脚本](../../scripts/sync-brand-icon-catalog.mjs)访问 npm 注册表和 GitHub，按已安装版本更新[品牌目录](../../apps/desktop/renderer/src/shared/assets/provider-logos/README.md)。 |
 
 ### Windows 上图标检查报告过期

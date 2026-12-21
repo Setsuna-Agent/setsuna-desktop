@@ -1,56 +1,198 @@
-# OpenUI 展示示例
+### 天气概况卡片
 
-示例使用内嵌数据和局部状态。将数据替换为用户的实际数据，再把完整程序放进顶层 `openui` 代码块。
-
-## 搜索并切换图表和表格
-
-```text
-root = Stack([heading, controls, search, view])
-$mode = "chart"
-$query = ""
-heading = CardHeader("项目对比")
-controls = Buttons([Button("图表", @Set($mode, "chart")), Button("表格", @Set($mode, "table"), "secondary")])
-search = Input("query", "搜索项目", "text", null, $query)
-rows = [{name: "项目 A", value: 12}, {name: "项目 B", value: 25}, {name: "项目 C", value: 18}]
-filtered = @Filter(rows, "name", "contains", $query)
-chart = BarChart(filtered.name, [Series("数量", filtered.value)])
-table = Table([Col("项目", filtered.name), Col("数量", filtered.value, "number")])
-view = $mode == "chart" ? chart : table
+```setsuna-ui v1 weather
+view("weather", <Card>
+  <CardHeader title="杭州 · 今天" subtitle="14:00 更新" />
+  <MetricIndicatorInline value="18°C" subtext="多云" />
+  <Text>今日 13–21°C · 降水概率 20%</Text>
+</Card>);
 ```
 
-## 用标签页切换趋势、占比和明细
+### 在同一张卡片里切换趋势和明细
 
-```text
-root = Stack([tabs, details])
-tabs = Tabs([TabItem("trend", "趋势", [trend]), TabItem("share", "占比", [share]), TabItem("data", "数据", [table])])
-months = ["一月", "二月", "三月"]
-trend = LineChart(months, [Series("访问", [120, 180, 240]), Series("完成", [60, 95, 150])])
-share = PieChart(["直接", "搜索", "推荐"], [35, 45, 20], "donut")
-table = Table([Col("月份", months), Col("访问", [120, 180, 240], "number"), Col("完成", [60, 95, 150], "number")])
-details = Accordion([AccordionItem("method", "统计口径", [TextContent("按自然月汇总。")])])
+```setsuna-ui v1 traffic
+const rows = [{"月份":"01","访问量":120},{"月份":"02","访问量":180},{"月份":"03","访问量":240}];
+view("report", <Card>
+  <CardHeader title="每月访问量" />
+  <Tabs options={["趋势", "明细"]}>
+    <LineChart data={rows} x="月份" y="访问量" />
+    <Table data={rows} />
+  </Tabs>
+</Card>);
 ```
 
-## 按类别筛选并排序
+### 按出发时刻查询到达时间
 
-```text
-root = Stack([filters, table])
-$category = "all"
-$order = "desc"
-filters = Stack([category, order], "row", "m", "center", "start", true)
-category = Select("category", [SelectItem("all", "全部"), SelectItem("a", "A 类"), SelectItem("b", "B 类")], "类别", null, $category)
-order = Buttons([Button("升序", @Set($order, "asc"), "secondary"), Button("降序", @Set($order, "desc"), "secondary")])
-rows = [{name: "Alpha", category: "a", value: 10}, {name: "Beta", category: "b", value: 30}, {name: "Gamma", category: "a", value: 20}]
-filtered = $category == "all" ? rows : @Filter(rows, "category", "==", $category)
-sorted = @Sort(filtered, "value", $order)
-table = Table([Col("名称", sorted.name), Col("数值", sorted.value, "number")])
+```setsuna-ui v1 departures
+const [slot, setSlot] = state("slot", 0);
+view("departure", <Select label="出发时间" options={["08:10","08:40","09:10"]} value={slot} onChange={setSlot} />);
+const arrivals = ["08:45","09:20","09:50"];
+view("arrival", <Text>{"预计到达 " + arrivals[slot]}</Text>);
 ```
 
-## 比较卡片并展示决策步骤
+### 精确输入贷款参数并发起追问
 
-```text
-root = Stack([cards, steps])
-cards = Stack([first, second], "row", "m", "stretch", "start", true)
-first = Card([CardHeader("方案 A", "较低成本"), TextContent("适合需求稳定的场景。")])
-second = Card([CardHeader("方案 B", "较高弹性"), TextContent("适合负载波动明显的场景。")])
-steps = Steps([StepsItem("确认范围", "先明确要解释的问题。"), StepsItem("比较方案", "展示相同口径的数据。"), StepsItem("得出结论", "说明影响选择的关键因素。")])
+```setsuna-ui v1 mortgage
+const [amount, setAmount] = state("amount", 1000000);
+const [years, setYears] = state("years", 30);
+const [apr, setApr] = state("apr", 3.5);
+const [method, setMethod] = state("method", 0);
+view("inputs", <Stack>
+  <NumberInput label="本金（元）" min={1} max={1e9} value={amount} onChange={setAmount} />
+  <NumberInput label="期限（年）" min={1} max={40} step={1} value={years} onChange={setYears} />
+  <NumberInput label="年利率（%）" min={0} max={15} step={0.01} value={apr} onChange={setApr} />
+  <Select label="还款方式" options={["等额本息","等额本金"]} value={method} onChange={setMethod} />
+</Stack>);
+const n = Math.round(years * 12);
+const fixed = method === 0;
+const r = apr / 1200;
+const annuity = r === 0 ? amount / n : amount * r / -Math.expm1(-n * Math.log1p(r));
+function schedule() {
+  let balance = amount;
+  return Array.from({ length: n }, (_, i) => {
+    const interest = balance * r;
+    const principal = i === n - 1 ? balance : fixed ? annuity - interest : amount / n;
+    balance -= principal;
+    return { month: i + 1, payment: principal + interest, balance };
+  });
+}
+const rows = schedule();
+view("result", <Stack>
+  <Text>{(fixed ? "月供 " : "等额本金首月 ") + rows[0].payment.toFixed(2) + " 元"}</Text>
+  <LineChart data={rows} x="month" y="balance" label="剩余本金（元）" />
+</Stack>);
+view("followUp", <SendMessage label="请 Agent 分析还款方案"
+  text={`请分析这笔贷款的还款方案。本金 ${amount} 元，年利率 ${apr}%，期限 ${n} 个月，还款方式为${fixed ? "等额本息" : "等额本金"}。`} />);
+```
+
+### 筛选行李清单
+
+```setsuna-ui v1 packing
+const [unpacked, setUnpacked] = state("unpacked", false);
+const [query, setQuery] = state("query", "");
+const items = [{name: "身份证", packed: true}, {name: "充电器", packed: false}];
+const matches = items.filter(item => (!unpacked || !item.packed) && item.name.toLowerCase().includes(query.trim().toLowerCase()));
+view("packing", <Stack>
+  <TextInput label="搜索物品" value={query} onChange={setQuery} />
+  <Toggle label="只看未打包" checked={unpacked} onChange={setUnpacked} />
+  {matches.map(item => <Text key={item.name}>{item.name}</Text>)}
+</Stack>);
+```
+
+### 关键指标与进度
+
+```setsuna-ui v1 batch
+view("batch", <Stack>
+  <Row><Text>批量导入</Text><Badge variant="info">进行中</Badge></Row>
+  <Grid columns={2}>
+    <MetricIndicatorInline value="4" subtext="并行任务" />
+    <MetricIndicatorWithStrikethrough value="12 s" previousValue="18 s" subtext="单批耗时" />
+  </Grid>
+  <Progress label="已导入 75 / 100 个文件" value={75} max={100} />
+</Stack>);
+```
+
+### 有序步骤与可选详情
+
+```setsuna-ui v1 import-guide
+view("guide", <Stack>
+  <Steps>
+    <StepsItem title="准备 CSV">第一行填写列名。</StepsItem>
+    <StepsItem title="核对预览">确认分隔符和列顺序。</StepsItem>
+  </Steps>
+  <Separator />
+  <Accordion>
+    <AccordionItem title="编号开头的零消失了？">
+      <Callout variant="warning" title="编号列请用文本格式">数字格式会去掉前导零。</Callout>
+    </AccordionItem>
+  </Accordion>
+</Stack>);
+```
+
+### 并列比较多组数据
+
+```setsuna-ui v1 columns
+const rows = [{"周":"W1","新增":18,"解决":11},{"周":"W2","新增":14,"解决":19}];
+view("issues", <BarChart data={rows} x="周" series={["新增","解决"]} />);
+```
+
+### 长标签的排名
+
+```setsuna-ui v1 ranking
+const rows = [{"任务":"依赖安装","秒":86},{"任务":"编译打包","秒":54},{"任务":"测试","秒":30}];
+view("rank", <HorizontalBarChart label="耗时（秒）" data={rows} x="任务" y="秒" />);
+```
+
+### 总量随时间变化
+
+```setsuna-ui v1 volume
+const rows = [{"月":"01","GB":8},{"月":"02","GB":13},{"月":"03","GB":17}];
+view("volume", <AreaChart label="存储用量（GB）" data={rows} x="月" y="GB" />);
+```
+
+### 同一量表的多维比较
+
+```setsuna-ui v1 profiles
+const rows = [{"指标":"续航","A":8,"B":6},{"指标":"性能","A":6,"B":9},{"指标":"便携","A":9,"B":7}];
+view("profiles", <RadarChart label="评分（满分 10）" data={rows} x="指标" series={["A","B"]} />);
+```
+
+### 少量类别的占比
+
+```setsuna-ui v1 shares
+const rows = [{"来源":"搜索","访问":52},{"来源":"直接","访问":33},{"来源":"推荐","访问":15}];
+view("shares", <PieChart label="访问来源" data={rows} x="来源" y="访问" />);
+```
+
+### 用同心圆弧比较数量
+
+```setsuna-ui v1 rings
+const rows = [{"组":"A","完成":23},{"组":"B","完成":18},{"组":"C","完成":12}];
+view("groups", <RadialChart label="各组完成数" data={rows} x="组" y="完成" />);
+```
+
+### 两个数值变量的关系
+
+```setsuna-ui v1 correlation
+const rows = [{"并发":2,"耗时":95},{"并发":4,"耗时":55},{"并发":6,"耗时":43},{"并发":8,"耗时":48}];
+view("samples", <Scatter label="并发数与耗时（秒）" data={rows} x="并发" y="耗时" />);
+```
+
+### 紧凑展示构成
+
+```setsuna-ui v1 storage
+const rows = [{"类型":"文档","GB":5},{"类型":"图片","GB":12},{"类型":"视频","GB":25}];
+view("storage", <SegmentedBar label="存储构成（GB）" data={rows} x="类型" y="GB" />);
+```
+
+### 连续转动半径观察端点轨迹
+
+```setsuna-ui v1 rotation
+const [angle, setAngle] = state("angle", 45);
+view("controls", <Row>
+  <Slider label="旋转角度（°）" min={0} max={180} value={angle} onChange={setAngle} />
+  <Button label="复位" onClick={() => setAngle(45)} />
+</Row>);
+const a = angle * Math.PI / 180;
+const x = 160 + 90 * Math.cos(a);
+const y = 110 - 90 * Math.sin(a);
+view("rotation", <Diagram width={320} height={132} label="半圆上的端点">
+  <Path d="M70 110 A90 90 0 0 1 250 110" />
+  <Line x1={70} y1={110} x2={250} y2={110} />
+  <Label x={256} y={115}>0°</Label>
+  <Group>
+    <Line x1={160} y1={110} x2={x} y2={y} />
+    <Circle x={x} y={y} r={4} />
+  </Group>
+</Diagram>);
+```
+
+### 引用本轮已有图片并准备可编辑的追问
+
+```setsuna-ui v1 image-draft
+const images = resource("images");
+view("draft", <Stack>
+  <Image target={images[0].ref} />
+  <Compose text="保留这张图的构图，把背景换成浅灰色。" />
+</Stack>);
 ```

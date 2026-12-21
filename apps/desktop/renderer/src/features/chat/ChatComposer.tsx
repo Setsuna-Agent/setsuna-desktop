@@ -157,7 +157,7 @@ export function ChatComposer({
   onSelectModel,
   onSearchProjectEntries,
   onOpenSideChat,
-  onDesignFeedbackOptions,
+  onExternalSendOptions,
   onSend,
   queuedTurnActions,
   onStartThreadReview,
@@ -205,7 +205,7 @@ export function ChatComposer({
   onSelectModel: ChatModelSelectionHandler;
   onSearchProjectEntries: (query?: string, parent?: string | null) => Promise<WorkspaceEntrySearchResponse>;
   onOpenSideChat?: () => void;
-  onDesignFeedbackOptions?: (options: ChatComposerSendOptions) => void;
+  onExternalSendOptions?: (options: ChatComposerSendOptions) => void;
   onSend: (value?: string, options?: ChatComposerSendOptions) => Promise<boolean>;
   queuedTurnActions: ChatQueuedTurnActions;
   onStartThreadReview: (
@@ -271,8 +271,8 @@ export function ChatComposer({
     modelSelection: turnModelSelection,
   }), [modeController.createSendOptions, turnModelSelection]);
   useLayoutEffect(() => {
-    onDesignFeedbackOptions?.(createSendOptions({ preserveDraft: true }));
-  }, [createSendOptions, onDesignFeedbackOptions]);
+    onExternalSendOptions?.(createSendOptions({ preserveDraft: true }));
+  }, [createSendOptions, onExternalSendOptions]);
   const {
     addExistingImage,
     addFiles: addAttachmentFiles,

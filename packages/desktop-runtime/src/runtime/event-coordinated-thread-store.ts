@@ -3,6 +3,7 @@ import {
   type MessagePatch,
   type RuntimeMessagePageQuery,
   type PendingStoredThreadEvent,
+  type RuntimeThread,
   type RuntimeThreadMemoryMode,
   type RuntimeFileChangePreviewInput,
   projectFileChangePreview,
@@ -50,6 +51,12 @@ export class EventCoordinatedThreadStore implements ThreadStore {
 
   getThread(threadId: string) {
     return this.inner.getThread(threadId);
+  }
+
+  async projectThread<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T) {
+    if (this.inner.projectThread) return this.inner.projectThread(threadId, select);
+    const thread = await this.inner.getThread(threadId);
+    return thread ? select(thread) : null;
   }
 
   getThreadMetadata(threadId: string) {

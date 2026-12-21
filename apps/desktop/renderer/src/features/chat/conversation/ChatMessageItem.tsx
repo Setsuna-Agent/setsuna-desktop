@@ -511,7 +511,7 @@ function PlanCard({ message }: { message: RuntimeMessage }) {
       ? t('chat.plan.accepted')
       : t('chat.plan.dismissed');
   const body = message.content.trim()
-    ? <MarkdownRenderer allowOpenUi content={message.content} streaming={streaming} />
+    ? <MarkdownRenderer allowOpenUi sourceMessage={message} content={message.content} streaming={streaming} />
     : streaming
       ? <AssistantLoadingIndicator label={t('chat.plan.drafting')} />
       : null;
@@ -755,6 +755,7 @@ function assistantTimelineNode(
     return (
       <div className="chat-assistant-run__segment" key={block.id} data-segment-id={block.segment.id}>
         <MarkdownRenderer allowOpenUi
+          sourceMessage={block.segment}
           content={block.content}
           legacyThinkingTags={block.segment.streamParts === undefined}
           streaming={block.segment.status === 'streaming'}
@@ -835,6 +836,7 @@ function assistantWorkItemNodes(
   if (item.type === 'content') {
     return [
       <MarkdownRenderer allowOpenUi
+        sourceMessage={item.segment.segment}
         key={item.segment.id}
         content={item.segment.content}
         legacyThinkingTags={item.segment.segment.streamParts === undefined}
