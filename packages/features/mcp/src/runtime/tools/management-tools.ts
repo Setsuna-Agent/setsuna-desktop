@@ -65,16 +65,7 @@ function configureMcpDefinition(language?: RuntimeInterfaceLanguage): RuntimeToo
           additionalProperties: { type: 'string' },
           description: text('Optional HTTP header names mapped to environment variable names for streamable HTTP servers.', "可选流式 HTTP 服务的请求头名称到环境变量名称的映射。"),
         },
-        envHttpHeaders: {
-          type: 'object',
-          additionalProperties: { type: 'string' },
-          description: text('Optional HTTP header names mapped to environment variable names for streamable HTTP servers.', "可选流式 HTTP 服务的请求头名称到环境变量名称的映射。"),
-        },
         bearer_token_env_var: {
-          type: 'string',
-          description: text('Optional environment variable that contains the bearer token for streamable HTTP servers.', "可选包含流式 HTTP 服务 bearer token 的环境变量名。"),
-        },
-        bearerTokenEnvVar: {
           type: 'string',
           description: text('Optional environment variable that contains the bearer token for streamable HTTP servers.', "可选包含流式 HTTP 服务 bearer token 的环境变量名。"),
         },
@@ -82,15 +73,7 @@ function configureMcpDefinition(language?: RuntimeInterfaceLanguage): RuntimeToo
           type: 'string',
           description: text('Optional OAuth client ID for streamable HTTP MCP login.', "可选流式 HTTP MCP 登录所用的 OAuth client ID。"),
         },
-        oauthClientId: {
-          type: 'string',
-          description: text('Optional OAuth client ID for streamable HTTP MCP login.', "可选流式 HTTP MCP 登录所用的 OAuth client ID。"),
-        },
         oauth_resource: {
-          type: 'string',
-          description: text('Optional OAuth resource parameter for streamable HTTP MCP login.', "可选流式 HTTP MCP 登录所用的 OAuth resource 参数。"),
-        },
-        oauthResource: {
           type: 'string',
           description: text('Optional OAuth resource parameter for streamable HTTP MCP login.', "可选流式 HTTP MCP 登录所用的 OAuth resource 参数。"),
         },
@@ -105,31 +88,13 @@ function configureMcpDefinition(language?: RuntimeInterfaceLanguage): RuntimeToo
           minimum: 1000,
           maximum: MAX_TIMEOUT_MS,
         },
-        timeoutMs: {
-          type: 'integer',
-          description: text('Optional request timeout in milliseconds.', "可选请求超时（毫秒）。"),
-          minimum: 1000,
-          maximum: MAX_TIMEOUT_MS,
-        },
         startup_timeout_ms: {
           type: 'integer',
           description: text('Optional stdio startup timeout in milliseconds.', "可选 stdio 启动超时（毫秒）。"),
           minimum: 1000,
           maximum: MAX_TIMEOUT_MS,
         },
-        startupTimeoutMs: {
-          type: 'integer',
-          description: text('Optional stdio startup timeout in milliseconds.', "可选 stdio 启动超时（毫秒）。"),
-          minimum: 1000,
-          maximum: MAX_TIMEOUT_MS,
-        },
         tool_timeout_ms: {
-          type: 'integer',
-          description: text('Optional per-tool timeout in milliseconds.', "可选每个工具调用的超时（毫秒）。"),
-          minimum: 1000,
-          maximum: MAX_TIMEOUT_MS,
-        },
-        toolTimeoutMs: {
           type: 'integer',
           description: text('Optional per-tool timeout in milliseconds.', "可选每个工具调用的超时（毫秒）。"),
           minimum: 1000,
@@ -144,17 +109,7 @@ function configureMcpDefinition(language?: RuntimeInterfaceLanguage): RuntimeToo
           items: { type: 'string' },
           description: text('Optional allow-list of tool names exposed from this server.', "可选该服务公开的工具名称白名单。"),
         },
-        allowedTools: {
-          type: 'array',
-          items: { type: 'string' },
-          description: text('Optional allow-list of tool names exposed from this server.', "可选该服务公开的工具名称白名单。"),
-        },
         disabled_tools: {
-          type: 'array',
-          items: { type: 'string' },
-          description: text('Optional block-list of tool names hidden from this server.', "可选该服务隐藏的工具名称黑名单。"),
-        },
-        disabledTools: {
           type: 'array',
           items: { type: 'string' },
           description: text('Optional block-list of tool names hidden from this server.', "可选该服务隐藏的工具名称黑名单。"),

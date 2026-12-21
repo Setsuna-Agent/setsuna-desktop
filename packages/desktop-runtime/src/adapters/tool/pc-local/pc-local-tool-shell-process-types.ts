@@ -27,6 +27,7 @@ export type ShellProcessState = ShellPolicyState & {
 };
 
 export type ShellCommandExecutionOptions = {
+  advertisedToolNames?: readonly string[];
   interfaceLanguage?: RuntimeInterfaceLanguage;
   signal?: AbortSignal;
   onProgress?: ShellProgressHandler;

@@ -1,5 +1,6 @@
 import type { RuntimePluginSummary, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { TurnDiscovery } from '../../../src/loop/tools/deferred-tools.js';
 import type { ToolOrchestrator } from '../../../src/loop/tools/tool-orchestrator.js';
 import {
   READ_TOOL_RESULT_PAGE_BYTES,
@@ -97,13 +98,25 @@ describe('RuntimeToolRouter', () => {
       inputSchema: { type: 'object', properties: { branchRef: { type: 'string' } } },
       source: { kind: 'mcp', id: 'service-42', name: 'Repository service' },
     };
+    const catalog: RuntimeToolDefinition[] = [{ name: 'configure_skill', description: 'Skills', inputSchema: { type: 'object' } }];
     const options = {
       approvalPolicy: 'on-request' as const, context: runtimeToolContext(), orchestrator: null,
       pluginStore: { listPlugins: vi.fn(async () => ({ plugins: [plugin] })) },
-      toolHost: { listTools: async () => [lookup], runTool: async () => ({ content: 'unused' }) },
+      toolHost: { listTools: async () => catalog, runTool: async () => ({ content: 'unused' }) },
     };
+    const discovery = new TurnDiscovery();
+    const initial = await RuntimeToolRouter.create({ ...options, discovery });
+    catalog.push(lookup);
+    const started = await RuntimeToolRouter.create({ ...options, discovery });
+    expect(started.tools).toEqual(initial.tools);
+    expect(JSON.parse(started.searchTools({ query: 'GitHub' })).tools).toMatchObject([{ name: lookup.name }]);
+    const active = await RuntimeToolRouter.create({ ...options, discovery });
+    expect(active.tools).toContainEqual(expect.objectContaining({ name: lookup.name }));
+    catalog.reverse();
     const router = await RuntimeToolRouter.create(options);
-    expect(router.tools.find((tool) => tool.name === 'search_tools')?.description).toContain('Repository pull requests');
+    const search = router.tools.find((tool) => tool.name === 'search_tools');
+    expect(search?.description).toContain('Repository pull requests');
+    expect(active.tools.find((tool) => tool.name === 'search_tools')).toEqual(search);
     expect(router.tools.find((tool) => tool.name === lookup.name)).toBeUndefined();
     const found = JSON.parse(router.searchTools({ query: 'GitHub' }));
     expect(found.tools).toMatchObject([{ name: lookup.name, source: { plugins: [{ id: 'github', name: 'GitHub' }] } }]);
@@ -123,7 +136,7 @@ describe('RuntimeToolRouter', () => {
     ['configure_plugin', 'remove_plugin_bundle'],
     ['extension__docs__search', 'extension__docs__delete'],
   ])('loads %s on demand across router rebuilds while preserving permissions and approval', async (searchTool, deleteTool) => {
-    const loadedToolNames = new Set<string>();
+    const discovery = new TurnDiscovery();
     const runToolCall = vi.fn(async () => ({ content: 'done', processed: true, status: 'success' as const }));
     const tools: RuntimeToolDefinition[] = [
       { name: 'read_file', description: 'Read files', inputSchema: { type: 'object' } },
@@ -131,11 +144,14 @@ describe('RuntimeToolRouter', () => {
       { name: deleteTool, description: 'Delete documents', inputSchema: { type: 'object' } },
     ];
     const options = {
-      approvalPolicy: 'on-request' as const, context: runtimeToolContext(), loadedToolNames,
+      approvalPolicy: 'on-request' as const, context: runtimeToolContext(), discovery,
       orchestrator: { runToolCall } as unknown as ToolOrchestrator,
       toolHost: { listTools: async () => tools, runTool: async () => ({ content: 'unused' }) },
       allowTool: (tool: RuntimeToolDefinition) => tool.name !== deleteTool,
     };
+    const unrestricted = await RuntimeToolRouter.create({ ...options, allowTool: undefined, discovery: new TurnDiscovery() });
+    expect(JSON.parse(unrestricted.searchTools({ query: searchTool })).tools.map((tool: RuntimeToolDefinition) => tool.name)).toEqual([searchTool]);
+    expect(unrestricted.tools.map(tool => tool.name)).not.toContain(deleteTool);
     const router = await RuntimeToolRouter.create(options);
     expect(router.tools.map((tool) => tool.name)).toEqual(['read_file', 'search_tools', READ_TOOL_RESULT_TOOL_NAME]);
     expect(JSON.stringify(router.tools).length).toBeLessThan(JSON.stringify(tools).length / 5);
@@ -271,7 +287,7 @@ describe('RuntimeToolRouter', () => {
       toolHost: directToolHost(),
     });
     await expect(router.runReadToolResult({ result_id: 'tool_result_1' }, 'thread_1'))
-      .resolves.toContain('storage is unavailable');
+      .rejects.toThrow('storage is unavailable');
 
     const routerWithStore = await RuntimeToolRouter.create({
       approvalPolicy: 'on-request',
@@ -281,7 +297,9 @@ describe('RuntimeToolRouter', () => {
       toolResultStore: { read: async () => null } as unknown as ToolResultStore,
     });
     await expect(routerWithStore.runReadToolResult({ result_id: 'tool_result_1' }, 'thread_1'))
-      .resolves.toContain('not found or is not authorized');
+      .rejects.toThrow('not found or is not authorized');
+    await expect(routerWithStore.runReadToolResult({ result_id: 'tool_result_1', offset: -1 }, 'thread_1'))
+      .rejects.toThrow('non-negative byte offset');
   });
 
   it('applies output token limits from profiles and generic name fallbacks', async () => {

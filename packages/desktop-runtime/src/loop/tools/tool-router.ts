@@ -18,7 +18,7 @@ import type {
 import type { ToolResultStore } from '../../ports/tool-result-store.js';
 import type { PluginBundleStore } from '../../ports/plugin-bundle-store.js';
 import { assertSafeRuntimeId } from '../../security/runtime-id.js';
-import { DeferredTools, SEARCH_TOOLS_TOOL_NAME } from './deferred-tools.js';
+import { DeferredTools, isDeferred, SEARCH_TOOLS_TOOL_NAME, type TurnDiscovery } from './deferred-tools.js';
 import { withToolDiscoverySource } from './tool-discovery-source.js';
 import { CliPluginAttribution, isCliCommandTool } from './cli-plugin-attribution.js';
 import type {
@@ -99,7 +99,7 @@ export type RuntimeToolRouterOptions = {
   toolResultStore?: ToolResultStore;
   programsEnabled?: boolean;
   /** Turn-owned state survives router rebuilds and context compaction, but not permission filtering. */
-  loadedToolNames?: Set<string>;
+  discovery?: TurnDiscovery;
   /** Explicit mentions load owned schemas from the already permission-filtered catalog. */
   selectedPluginIds?: readonly string[];
   pluginStore?: Pick<PluginBundleStore, 'listPlugins'>;
@@ -114,6 +114,7 @@ export class RuntimeToolRouter {
   private readonly catalogToolNames: ReadonlySet<string>;
   private readonly profiles: Map<string, ToolRuntimeProfile>;
   private readonly deferredTools: DeferredTools;
+  private readonly promptTools: RuntimeToolDefinition[];
   private readonly cliPlugins: CliPluginAttribution;
 
   private constructor(
@@ -125,8 +126,9 @@ export class RuntimeToolRouter {
     this.catalogTools = catalogTools;
     this.catalogToolNames = new Set(catalogTools.map((tool) => tool.name));
     this.profiles = profiles;
-    this.deferredTools = new DeferredTools(catalogTools, options.loadedToolNames ?? new Set(),
+    this.deferredTools = new DeferredTools(catalogTools, options.discovery?.loaded ?? new Set(),
       new Set(options.context.features?.plugins === false ? [] : options.selectedPluginIds));
+    this.promptTools = options.discovery?.promptTools(catalogTools, this.deferredTools.visibleIntegrations()) ?? catalogTools;
     this.cliPlugins = new CliPluginAttribution(plugins);
   }
 
@@ -171,18 +173,27 @@ export class RuntimeToolRouter {
   }
 
   get programToolDefinitions(): RuntimeToolDefinition[] {
-    return [...this.catalogTools, ...this.advertisedTools().filter(tool =>
+    return [...this.catalogTools.filter(tool => !this.shellReplacement(tool.name)), ...this.advertisedTools().filter(tool =>
       !this.catalogToolNames.has(tool.name) && tool.name !== RUN_CODE_TOOL_NAME)];
   }
 
   private advertisedTools(): RuntimeToolDefinition[] {
     return [
-      ...this.catalogTools.filter((tool) => this.deferredTools.isVisible(tool))
+      ...this.catalogTools.filter((tool) => !isDeferred(tool) && !this.shellReplacement(tool.name))
         .map(({ source: _source, ...definition }) => definition),
-      ...this.deferredTools.definition(),
+      ...this.deferredTools.definition(this.promptTools),
       readToolResultDefinition(this.options.context.interfaceLanguage),
       ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'))] : []),
+      // New integrations follow the stable core definitions in discovery order.
+      ...this.deferredTools.visibleIntegrations().map(({ source: _source, ...definition }) => definition),
     ];
+  }
+
+  // Preserve legacy routes for existing clients. Read-only turns need the separate
+  // poll tool because they cannot use write_stdin.
+  private shellReplacement(name: string): string | undefined {
+    if (name === 'run_shell_command' && this.catalogToolNames.has('exec_command')) return 'exec_command';
+    if ((name === 'read_shell_process' || name === 'write_shell_process') && this.catalogToolNames.has('write_stdin')) return 'write_stdin';
   }
 
   /**
@@ -211,7 +222,7 @@ export class RuntimeToolRouter {
   }
 
   async systemPrompt(): Promise<string | null> {
-    const hostPrompt = await this.options.toolHost.systemPrompt?.(this.options.context, { tools: this.catalogTools });
+    const hostPrompt = await this.options.toolHost.systemPrompt?.(this.options.context, { tools: this.promptTools });
     return [hostPrompt, this.deferredTools.systemPrompt(this.options.context.interfaceLanguage)].filter(Boolean).join('\n\n') || null;
   }
 
@@ -256,7 +267,7 @@ export class RuntimeToolRouter {
     toolCall: RuntimeToolCall,
     parsedArguments: unknown,
     options: ToolOrchestratorRunOptions = {},
-    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'programImage' | 'assertCurrentInput' | 'steerSignal'> = this.options.context,
+    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'advertisedToolNames' | 'programImage' | 'assertCurrentInput' | 'steerSignal'> = this.options.context,
   ): Promise<ToolOrchestratorRunResult> {
     if (!this.catalogToolNames.has(toolCall.name)) {
       throw new Error(`Tool ${toolCall.name} is not registered in the allowed tool catalog.`);
@@ -266,7 +277,8 @@ export class RuntimeToolRouter {
     return this.options.orchestrator.runToolCall(
       toolCall,
       parsedArguments,
-      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId, programImage: invocation.programImage,
+      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId,
+        advertisedToolNames: invocation.advertisedToolNames, programImage: invocation.programImage,
         assertCurrentInput: invocation.assertCurrentInput, steerSignal: invocation.steerSignal },
       this.options.approvalPolicy,
       {
@@ -280,18 +292,18 @@ export class RuntimeToolRouter {
     );
   }
 
-  /** 分页读取已存储的工具原文，线程无权访问时返回提示文本。 */
+  /** Use the same failure channel for native and programmatic reads without disclosing ownership. */
   async runReadToolResult(input: unknown, threadId: string): Promise<string> {
     if (!this.options.toolResultStore) {
-      return 'Tool result storage is unavailable in this runtime.';
+      throw new Error('Tool result storage is unavailable in this runtime.');
     }
     const args = normalizeReadToolResultArgs(input);
     if (!args) {
-      return 'Invalid read_tool_result arguments: provide a non-empty result_id string and non-negative offsets.';
+      throw new Error('Invalid read_tool_result arguments: provide a result_id, non-negative byte offset and positive byte limit.');
     }
     const page = await this.options.toolResultStore.read(threadId, args.resultId, args.offset, args.limit);
     if (!page) {
-      return `Tool result ${args.resultId} is not found or is not authorized for this thread.`;
+      throw new Error(`Tool result ${args.resultId} is not found or is not authorized for this thread.`);
     }
     return [
       `result_id: ${args.resultId}`,
@@ -303,7 +315,14 @@ export class RuntimeToolRouter {
     ].join('\n');
   }
 
-  searchTools(input: unknown): string {
+  searchTools(input: unknown, advertisedNames?: readonly string[]): string {
+    const query = isPlainRecord(input) && typeof input.query === 'string' ? input.query.trim() : '';
+    const current = this.shellReplacement(query) ?? query;
+    // Feature and dynamic tools join after the host catalog. Finding one should
+    // never expand unrelated management schemas or grant nested access to it.
+    if (advertisedNames?.includes(current) ?? this.advertisedTools().some(tool => tool.name === current)) {
+      return JSON.stringify({ tools: [{ name: current }], message: 'Already available.' });
+    }
     return this.deferredTools.search(input);
   }
 

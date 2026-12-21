@@ -29,11 +29,13 @@ describe('pc local shell execution', () => {
       const first = await host.runTool('write_stdin', { session_id: sessionId, chars: '', yield_time_ms: 500 }, context);
       expect(first.content).toContain('stdout-segment');
       expect(first.content).toContain('stderr-segment');
-      const empty = await host.runTool('read_shell_process', { process_id: sessionId }, context);
+      // Full-access review can execute the command but only offers read_shell_process to poll it.
+      const empty = await host.runTool('read_shell_process', { process_id: sessionId },
+        { ...context, toolAccess: 'read-only', advertisedToolNames: ['exec_command', 'read_shell_process'] });
+      expect(empty.content).toContain(`read_shell_process({process_id:"${sessionId}"`);
       expect(empty.content).not.toContain('stdout-segment');
       expect(empty.content).not.toContain('stderr-segment');
-      await host.runTool('write_stdin', { session_id: sessionId, chars: 'done\n' }, context);
-      const completed = await host.runTool('write_stdin', { session_id: sessionId, chars: '', yield_time_ms: 500 }, context);
+      const completed = await host.runTool('write_stdin', { session_id: sessionId, chars: 'done\n', yield_time_ms: 1000 }, context);
       expect(completed.content).toContain('Status: completed');
       expect(completed.content).toContain('final-segment');
       expect(completed.content).not.toContain('stdout-segment');

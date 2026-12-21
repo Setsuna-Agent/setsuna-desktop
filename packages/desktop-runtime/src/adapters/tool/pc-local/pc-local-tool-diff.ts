@@ -42,19 +42,23 @@ export type PatchDiff = {
 export type LocalToolDiff = FileDiff | PatchDiff;
 
 /** Keep the model's receipt independent of UI previews, with bounded source excerpts. */
-export function formatFileMutationReceipt(diffs: readonly FileDiff[]): string {
+export function formatFileMutationReceipt(diffs: readonly FileDiff[], includeExcerpt = true): string {
   const summaries = diffs.map((diff) => {
     const added = diff.lines.filter((line) => line.type === 'add');
     const deleted = diff.lines.filter((line) => line.type === 'del');
-    const ranges = [
+    // The UI diff can contain only the first few hundred lines of a much larger edit.
+    const complete = !diff.partial && added.length === diff.additions && deleted.length === diff.deletions;
+    const ranges = !complete ? '' : [
       added.length ? `new lines ${added[0].newLine}-${added[added.length - 1].newLine}` : '',
       deleted.length ? `old lines ${deleted[0].oldLine}-${deleted[deleted.length - 1].oldLine}` : '',
     ].filter(Boolean).join('; ');
     return `${diff.action} ${JSON.stringify(diff.path)} (+${diff.additions}/-${diff.deletions})${ranges ? `; ${ranges}` : ''}`;
   });
+  if (!includeExcerpt) return summaries.join('\n');
   const excerpts: string[] = [];
-  let remainingChars = 6_000;
-  let remainingLines = 60;
+  // Full deltas remain in the tool event for Review. Only send a short verification sample.
+  let remainingChars = 1_200;
+  let remainingLines = 16;
   let omitted = false;
   // Whole-file deletions are fully described by the summary. Spend the bounded
   // excerpts on surviving code, sharing the budget so a large file cannot hide

@@ -77,6 +77,15 @@ turnId、stepSeq 和 requestId 关联生命周期、图片准备、供应商准�
 HTTP 尝试开始计时，在 `model.*` / `provider.*` 中从模型调用开始计时；不记录正文、图片、URL、
 请求头或供应商错误正文。修改 runtime 代码后需重启应用才能记录新的请求。
 
+`model.prefix` 比较同一线程相邻两次供应商请求的模型设置、工具定义、系统指令和输入项。
+`prefixChange` 记录首个变化类别，`changedPromptSources` 列出内容变化的上下文来源。
+`sharedInputItems` 与 `previousInputItems` 只描述输入项的公共前缀长度和上次总数。
+实际命中量以 `model.usage` 为准，`cacheHitRate` 是缓存读取量占总输入量的比例，范围为 0 到 1。
+供应商报告的正数缓存写入量单独记入 `cacheWriteTokens`，已包含在总输入量内。
+
+用户角色的临时上下文随首次使用它的用户消息注入。内容不变时沿用原位置，撤销或失效的片段随即移除。
+运行时仅在内存中保留最近 64 个线程的定位信息。权限变化、切换模型和历史压缩仍可能改变前缀。
+
 ## 图片传输
 
 设置页的「图片传输 → 图片压缩」保存为全局配置 `imageCompression`：原图（`original`）不编码；
@@ -219,6 +228,8 @@ Review 不是另一个绕过 thread event 的执行器。
 ## Context compaction
 
 工具结果首次返回时按工具的可见上限处理，后续采样沿用当时可见的正文。`RuntimeSamplingContextBuilder` 按当前对话历史、指令、工具定义和预留输出计算请求预算，并应用已有的用量校准值。超过自动压缩阈值时，直接进入上下文压缩流程。[工具结果与原文回读](../../designs/current/harness-execution.md#工具结果与原文回读) · [采样上下文构建](../../../packages/desktop-runtime/src/loop/core/runtime-sampling-context-builder.ts)
+
+压缩时，[任务检查点](../../../packages/desktop-runtime/src/loop/context/task-checkpoint.ts)从可见的成功回执提取最近计划、交付物和工具原文引用，并关联保留的用户输入。连续压缩时沿用有效回执。计划仅代表模型上报的进度。可移植摘要在预算允许时附带这些数据，供应商原生压缩内容保持原样。删除来源消息时，运行时会递归移除依赖它的压缩摘要，恢复其余可见历史，避免旧文件回执被下一次压缩继承。
 
 手动压缩和自动压缩都需要当前指令、工具、模型设置和实际历史。检查时要区分两项预算：
 

@@ -26,6 +26,7 @@ import {
 } from './pc-local-tool-paths.js';
 import { shellSandboxProfile } from './pc-local-tool-shell-policy.js';
 import type {
+  ShellCommandExecutionOptions,
   ShellFailureSession,
   ShellProcessState,
   ShellSession,
@@ -86,14 +87,18 @@ export function waitForShellSession(
   ]);
 }
 
-export function runningShellResult(session: ShellSession, root: string, language?: RuntimeInterfaceLanguage) {
-  const text = runtimeText(language);
+export function runningShellResult(session: ShellSession, root: string, options: ShellCommandExecutionOptions) {
+  const text = runtimeText(options.interfaceLanguage);
+  const tools = options.advertisedToolNames;
+  const poll = !tools || tools.includes('write_stdin')
+    ? `write_stdin({session_id:"${session.id}",chars:"",yield_time_ms:1000})`
+    : tools.includes('read_shell_process') ? `read_shell_process({process_id:"${session.id}",wait_ms:1000})` : '';
   return {
     ok: true,
     content: [
       takeShellSessionOutput(session, root),
       '',
-      text(`Process is still running. Use read_shell_process with process_id ${session.id} to read more output or completion status.`, `进程仍在运行。使用 read_shell_process 并传入 process_id ${session.id}，读取后续输出或完成状态。`),
+      poll,
       session.persist
         ? text('This background process has no automatic timeout and remains available across turns. Stop it from the Run Center or with terminate_shell_process when it is no longer needed.', '此后台进程没有自动超时，可跨轮次继续运行。不再需要时，在运行中心或通过 terminate_shell_process 终止。')
         : '',
@@ -364,12 +369,16 @@ export function shellProcessSnapshot(session: ShellSession, root: string) {
 
 export function takeShellSessionOutput(session: ShellSession, root: string): string {
   const output = session.unreadOutput.take();
+  if (session.closed && session.exitCode === 0 && !session.signal && !session.timedOut && !session.aborted
+    && !session.persist && !output.omittedBytes && !output.stderr && formatPath(session.cwd, root) === '.') {
+    // Process metadata stays on the structured event. Avoid repeating empty streams and defaults.
+    return `Status: completed\nSandbox: ${session.sandboxProvider}\nExit Code: 0${output.stdout ? '\nStdout:\n' + output.stdout : ''}`;
+  }
   return [
     ...(output.omittedBytes ? [
       `Warning: shell output collection exceeded its local limit; ${output.omittedBytes} earlier UTF-8 bytes were discarded and cannot be recovered with read_tool_result.`,
     ] : []),
     `Process Id: ${session.id}`,
-    `Command: ${session.command}`,
     `Directory: ${formatPath(session.cwd, root)}`,
     `Status: ${session.closed ? 'completed' : 'running'}`,
     `Sandbox: ${session.sandboxProvider}`,

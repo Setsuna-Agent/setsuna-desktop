@@ -17,6 +17,7 @@ import type {
   ToolExternalContext,
   ToolHost,
 } from '../../ports/tool-host.js';
+import type { TurnDiscovery } from '../tools/deferred-tools.js';
 import type { RuntimeToolRouter } from '../tools/tool-router.js';
 import type { RuntimePromptFragment } from './prompt-compiler.js';
 import {
@@ -66,6 +67,7 @@ export class RuntimePromptContextAssembler {
 
   async build({
     config,
+    discovery,
     hookContextMessages,
     responseLanguage,
     skillCatalogContextWindowTokens,
@@ -81,6 +83,7 @@ export class RuntimePromptContextAssembler {
     catalogTools,
   }: {
     config: RuntimeConfigState | null | undefined;
+    discovery?: TurnDiscovery;
     hookContextMessages: RuntimeMessage[];
     responseLanguage?: RuntimeInterfaceLanguage;
     skillCatalogContextWindowTokens?: number;
@@ -110,6 +113,7 @@ export class RuntimePromptContextAssembler {
         { defaultSkillIds: thread.defaultSkillIds, builtinSkillIds },
         skillCatalogContextWindowTokens,
         tools,
+        discovery,
       ), toolContext.signal),
       this.options.memoryControl().contextMessages(thread.projectId),
       this.options.projectInstructions?.load({
@@ -166,13 +170,14 @@ export class RuntimePromptContextAssembler {
     activation: SkillActivationContext,
     skillCatalogContextWindowTokens: number | undefined,
     tools: RuntimeToolDefinition[],
+    discovery?: TurnDiscovery,
   ): Promise<RuntimePromptContext> {
     const text = runtimeText(language);
     const snapshot = await this.options.skillRegistry?.resolvePromptContext(skillIds, { ...activation, interfaceLanguage: language });
     if (!snapshot) return { fragments: [], selectedSkills: [] };
     const injections = snapshot.selectedInjections;
     const readSkillAvailable = tools.some((tool) => tool.name === 'read_skill');
-    const catalog = runtimeSkillCatalogPrompt(snapshot.availableSkills, {
+    const catalog = runtimeSkillCatalogPrompt(discovery?.promptSkills(snapshot.availableSkills) ?? snapshot.availableSkills, {
       contextWindowTokens: skillCatalogContextWindowTokens,
       readSkillAvailable,
       listSkillsAvailable: tools.some((tool) => tool.name === 'list_skills'),

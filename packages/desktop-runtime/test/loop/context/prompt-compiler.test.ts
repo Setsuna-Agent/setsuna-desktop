@@ -1,6 +1,6 @@
 import type { RuntimeMessage } from '@setsuna-desktop/contracts';
 import { describe, expect, it } from 'vitest';
-import { compileRuntimePrompt } from '../../../src/loop/context/prompt-compiler.js';
+import { compileRuntimePrompt, PromptPlacements, type RuntimePromptFragment } from '../../../src/loop/context/prompt-compiler.js';
 
 describe('compileRuntimePrompt', () => {
   it('orders fragments by authority and keeps conversation history last', () => {
@@ -32,6 +32,30 @@ describe('compileRuntimePrompt', () => {
       expect.objectContaining({ id: 'memory', role: 'user', source: 'memory', trust: 'external' }),
     ]);
     expect(result.manifest[0].contentHash).toMatch(/^sha256:/);
+  });
+
+  it('appends new context at the requesting user turn, keeps earlier anchors and drops revoked context', () => {
+    const placements = new PromptPlacements();
+    const history: RuntimeMessage[] = [];
+    const compile = (fragments: RuntimePromptFragment[]) => compileRuntimePrompt({
+      createdAt: 'now', fragments, conversationMessages: history,
+      placements: placements.resolve('thread', fragments, history),
+    }).messages.map(message => message.id);
+    const memory: RuntimePromptFragment = {
+      id: 'memory', role: 'user', source: 'memory', trust: 'external', lifecycle: 'turn', content: 'Use metric units.',
+    };
+    history.push({ role: 'user', id: 'one', content: 'Find the measurements', createdAt: 'now' });
+    const first = compile([memory]);
+    history.push(
+      { role: 'assistant', id: 'answer', content: 'Found them', createdAt: 'now' },
+      { role: 'user', id: 'two', content: 'Include the reference', createdAt: 'now' },
+    );
+    const reference = { ...memory, id: 'ref', content: 'Reference measurements' };
+    const second = compile([memory, reference]);
+    expect(second).toEqual([...first, 'answer', 'ref', 'two']);
+    history.push({ role: 'user', id: 'three', content: 'Compare them', createdAt: 'now' });
+    expect(compile([memory, reference])).toEqual([...second, 'three']);
+    expect(compile([reference])).toEqual(['one', 'answer', 'ref', 'two', 'three']);
   });
 
   it('drops empty transient fragments without changing conversation messages', () => {

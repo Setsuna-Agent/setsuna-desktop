@@ -188,23 +188,28 @@ async function readLockedFile(filePath: string, args: ToolArguments, state: PcLo
     if (!info.isFile()) return errorResult(`Path is not a file: ${formatAccessiblePath(filePath, state)}`);
 
     const range = normalizeReadRange(args);
-    let prefix = `File: ${formatAccessiblePath(filePath, state)}`;
+    let prefix = `File: ${formatAccessiblePath(filePath, state).replaceAll('\n', '\\n')}`;
     let body = '';
     if (range) {
       const streamed = await streamFileRange(opened.handle, range);
       body = streamed.body;
-      prefix += streamed.reachedEof
-        ? ` (lines ${streamed.startLine}-${streamed.endLine} of ${streamed.totalLines})`
-        : ` (lines ${streamed.startLine}-${streamed.endLine}; file continues)`;
+      if (streamed.reachedEof && streamed.startLine > streamed.totalLines) {
+        prefix += ` (EOF: ${streamed.totalLines} lines)`;
+      } else {
+        const suffix = streamed.reachedEof ? ` of ${streamed.totalLines}` : '; file continues';
+        prefix += ` (lines ${streamed.startLine}-${streamed.endLine}${suffix})`;
+      }
     } else {
       body = await streamFilePrefix(opened.handle, MAX_TEXT_BYTES);
     }
 
-    const content = `${prefix}\n${truncateText(body, MAX_TEXT_BYTES)}`;
+    const text = truncateText(body, MAX_TEXT_BYTES);
     // read_file uses the default runtime output budget; a locally complete read
     // can still be clipped before sampling, so it cannot authorize an overwrite.
     const complete = !range && body.length <= MAX_TEXT_BYTES
-      && estimateUtf8Tokens(content) <= TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS;
+      && estimateUtf8Tokens(`${prefix}\n${text}`) <= TOOL_OUTPUT_BUDGET_DEFAULT_TOKENS;
+    if (!complete && !range) prefix += ' (too large for write_file overwrite, use edit or apply_patch)';
+    const content = `${prefix}\n${text}`;
     const key = workspaceFileKey(filePath);
     const prior = observationKey(state, key, true);
     if (prior !== key) state.reads.delete(prior);

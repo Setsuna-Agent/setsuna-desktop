@@ -1,9 +1,10 @@
-import { runtimeText, type RuntimeInterfaceLanguage, type RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import { runtimeText, type RuntimeInterfaceLanguage, type RuntimeMessage, type RuntimeSkillSummary, type RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import { RUN_CODE_TOOL_NAME } from './programmatic-tool.js';
 
 export const SEARCH_TOOLS_TOOL_NAME = 'search_tools';
 
-// 日常读写、执行工具常驻；安装和配置能力在实际需要时才发送完整 schema。
-const MANAGEMENT_TOOLS = new Set([
+// 日常读写、执行工具常驻，专用能力在实际需要时才发送完整 schema。
+const DEFERRED_NATIVE_TOOLS = new Set([
   'configure_mcp_server',
   'list_plugin_resources', 'read_plugin_resource', 'configure_plugin',
   'install_plugin_bundle', 'remove_plugin_bundle', 'verify_plugin',
@@ -11,8 +12,57 @@ const MANAGEMENT_TOOLS = new Set([
   'configure_skill', 'install_skill_mcp_dependencies', 'authenticate_skill_mcp_dependency',
 ]);
 
-function isDeferred(tool: RuntimeToolDefinition): boolean {
-  return tool.name.startsWith('mcp__') || tool.name.startsWith('extension__') || MANAGEMENT_TOOLS.has(tool.name);
+export function isDeferred(tool: RuntimeToolDefinition): boolean {
+  return tool.name.startsWith('mcp__') || tool.name.startsWith('extension__') || DEFERRED_NATIVE_TOOLS.has(tool.name);
+}
+
+/** Restore discovery from the active history only. The current catalog still enforces permissions. */
+function discoveredToolNames(history: RuntimeMessage[]): Set<string> {
+  const names = new Set<string>();
+  let program: RuntimeMessage | undefined;
+  for (const message of history) {
+    if (message.contextCompaction) program = undefined;
+    if (message.role === 'assistant') {
+      program = message.visibility !== 'transcript' && message.toolCalls?.some(call => call.name === RUN_CODE_TOOL_NAME)
+        ? message : undefined;
+      continue;
+    }
+    if (message.role !== 'tool' || message.status !== 'complete' || message.toolName !== SEARCH_TOOLS_TOOL_NAME) continue;
+    // Nested receipts stay out of model input. Recover only the names while their
+    // parent program is still in the active window, never from compacted exchanges.
+    if (message.visibility === 'transcript' && (!program || program.turnId !== message.turnId)) continue;
+    try {
+      const result = JSON.parse(message.content.split('\n', 1)[0]);
+      if (!Array.isArray(result?.tools)) continue;
+      for (const tool of result.tools) if (typeof tool?.name === 'string') names.add(tool.name);
+    } catch { /* A truncated search result can be discovered again. */ }
+  }
+  return names;
+}
+
+/** Stabilize the advertised inventory while background integrations start up.
+ * Keep only IDs. Lookups, selected capabilities and revocations always use live data. */
+export class TurnDiscovery {
+  readonly loaded = new Set<string>();
+  private initialTools?: Set<string>;
+  private skills?: Set<string>;
+
+  restore(history: RuntimeMessage[]) {
+    // Resolve provider-specific checkpoints before seeding the first catalog for this turn.
+    if (this.initialTools) return;
+    for (const name of discoveredToolNames(history)) this.loaded.add(name);
+  }
+
+  promptTools(allowed: RuntimeToolDefinition[], active: RuntimeToolDefinition[]) {
+    const initialTools = this.initialTools ??= new Set(allowed.map(tool => tool.name));
+    const visible = new Set(active.map(tool => tool.name));
+    return allowed.filter(tool => !isDeferred(tool) || initialTools.has(tool.name) || visible.has(tool.name));
+  }
+
+  promptSkills(available: RuntimeSkillSummary[]) {
+    const skills = this.skills ??= new Set(available.filter(skill => skill.enabled).map(skill => skill.id));
+    return available.filter(skill => skills.has(skill.id));
+  }
 }
 
 /** Search only the already permission-filtered catalog. Loading a schema never grants execution rights. */
@@ -27,20 +77,24 @@ export class DeferredTools {
     this.deferred = catalog.filter(isDeferred);
   }
 
-  isVisible(tool: RuntimeToolDefinition): boolean {
-    return !isDeferred(tool) || this.loaded.has(tool.name)
-      || Boolean(tool.source?.plugins?.some((plugin) => this.selectedPluginIds.has(plugin.id)));
+  visibleIntegrations(): RuntimeToolDefinition[] {
+    const byName = new Map(this.deferred.map(tool => [tool.name, tool]));
+    const names = new Set(this.loaded);
+    for (const tool of this.deferred) {
+      if (tool.source?.plugins?.some(plugin => this.selectedPluginIds.has(plugin.id))) names.add(tool.name);
+    }
+    return [...names].flatMap(name => byName.get(name) ?? []);
   }
 
-  definition(): RuntimeToolDefinition[] {
+  definition(promptTools: RuntimeToolDefinition[]): RuntimeToolDefinition[] {
     if (!this.deferred.length) return [];
     return [{
       name: SEARCH_TOOLS_TOOL_NAME,
-      description: `Find integration, extension, plugin and skill management tools by capability, source or name. Matching tools become callable on the next model request. Use short keywords or an exact tool name. Searchable sources (external metadata):\n${sourceListing(this.deferred)}`,
+      description: `Find integration, extension, plugin and skill management tools by capability, source or name. Matching tools become callable on the next model request. Use short keywords or an exact tool name. Searchable sources (external metadata):\n${sourceListing(promptTools.filter(isDeferred))}`,
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['query'],
         properties: {
-          query: { type: 'string', description: 'Keywords describing the required capability, or an exact tool name.' },
+          query: { type: 'string', description: 'Keywords for a capability, or an exact tool name to load only that tool.' },
           limit: { type: 'integer', minimum: 1, maximum: 5, description: 'Maximum tools to load; defaults to 3.' },
         },
       },
@@ -64,19 +118,20 @@ export class DeferredTools {
     if (args.limit !== undefined && (!Number.isInteger(args.limit) || Number(args.limit) < 1 || Number(args.limit) > 5)) {
       throw new Error('search_tools limit must be an integer between 1 and 5.');
     }
-    const matches = this.deferred.map((tool) => {
+    const exact = this.deferred.find(tool => tool.name.toLowerCase() === query);
+    const matches = exact ? [exact] : this.deferred.map((tool) => {
       const name = tool.name.toLowerCase();
       const description = [tool.description, tool.source?.id, tool.source?.name, tool.source?.description,
         ...(tool.source?.plugins ?? []).flatMap((plugin) => [plugin.id, plugin.name]),
         ...Object.keys((tool.inputSchema.properties as Record<string, unknown> | undefined) ?? {}),
       ].filter(Boolean).join(' ').toLowerCase();
-      const score = name === query ? Infinity : terms.reduce((sum, term) => sum + (name.includes(term) ? 3 : description.includes(term) ? 1 : 0), 0);
+      const score = terms.reduce((sum, term) => sum + (name.includes(term) ? 3 : description.includes(term) ? 1 : 0), 0);
       return { tool, score };
     }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
-      .slice(0, Number(args.limit ?? 3));
-    for (const { tool } of matches) this.loaded.add(tool.name);
+      .slice(0, Number(args.limit ?? 3)).map(({ tool }) => tool);
+    for (const tool of matches) this.loaded.add(tool.name);
     return JSON.stringify({
-      tools: matches.map(({ tool }) => ({ name: tool.name, description: tool.description.slice(0, 300),
+      tools: matches.map(tool => ({ name: tool.name, description: tool.description.slice(0, 300),
         ...(tool.source ? { source: { kind: tool.source.kind, id: tool.source.id, name: tool.source.name, plugins: tool.source.plugins } } : {}),
       })),
       message: matches.length ? 'These tool definitions are now loaded. Call them directly to perform the requested work.' : 'No matching tools. Try the integration name or different capability keywords.',
@@ -99,7 +154,9 @@ function sourceListing(tools: RuntimeToolDefinition[]): string {
   // Keep discovery lightweight even with many installed integrations; the full catalog remains searchable.
   const lines: string[] = [];
   let remaining = 8_000;
-  for (const source of sources.values()) {
+  // A second tool from the same source may appear earlier in the host catalog.
+  // Keep identical source sets byte-identical across discovery and turn boundaries.
+  for (const source of [...sources.values()].sort()) {
     if (source.length + 3 > remaining) continue;
     lines.push(`- ${source}`);
     remaining -= source.length + 3;

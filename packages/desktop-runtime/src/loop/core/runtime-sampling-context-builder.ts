@@ -47,7 +47,7 @@ import {
   estimateRuntimeMessageTokens,
   estimateRuntimeToolDefinitionTokens,
 } from '../context/context-compaction.js';
-import { compileRuntimePrompt } from '../context/prompt-compiler.js';
+import { compileRuntimePrompt, PromptPlacements } from '../context/prompt-compiler.js';
 import { buildRuntimeAttachmentContext, messagesForModel } from '../context/runtime-attachment-context.js';
 import type { RuntimeContextCompactor, RuntimeContextCompactionInput } from '../context/runtime-context-compactor.js';
 import {
@@ -61,6 +61,7 @@ import { isRuntimeReadOnlyTool } from '../context/runtime-read-only-tools.js';
 import { acceptsThreadMessages, THREAD_MESSAGE_TOOL_NAME, threadMessagingScope } from '../context/runtime-thread-messaging.js';
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
 import { READ_TOOL_RESULT_TOOL_NAME, RuntimeToolRouter } from '../tools/tool-router.js';
+import type { TurnDiscovery } from '../tools/deferred-tools.js';
 import { modelFacingTools, samplingToolRuntimes } from './agent-loop-tool-utils.js';
 import { normalizeModelConversationHistory, refreshSamplingConversation } from './runtime-model-message-order.js';
 import { nativeCompactionMatchesModel, restoreNativeCompactionHistory } from '../context/context-compaction-history.js';
@@ -115,7 +116,7 @@ type RuntimeSamplingContextBuilderOptions = {
 
 type SamplingStepInput = {
   acceptedResponseFormats?: string[];
-  loadedToolNames?: Set<string>;
+  discovery?: TurnDiscovery;
   contextTokenCalibration?: ContextTokenCalibration;
   conversationMessages: RuntimeMessage[];
   conversationSeq?: number;
@@ -145,6 +146,7 @@ type SamplingStepInput = {
  * 记忆、Skill 和世界状态组合为一次请求。
  */
 export class RuntimeSamplingContextBuilder {
+  private readonly placements = new PromptPlacements();
   private readonly promptContexts: RuntimePromptContextAssembler;
 
   constructor(private readonly options: RuntimeSamplingContextBuilderOptions) {
@@ -178,7 +180,7 @@ export class RuntimeSamplingContextBuilder {
   private async buildStep({
     acceptedResponseFormats,
     contextTokenCalibration,
-    loadedToolNames,
+    discovery,
     conversationMessages,
     conversationSeq,
     hookContextMessages,
@@ -216,6 +218,7 @@ export class RuntimeSamplingContextBuilder {
     const replayableHistory = restoreNativeCompactionHistory(conversationMessages, (message) => nativeCompactionMatchesModel(message, stepRuntimeConfig, modelForSampling.request));
     const normalizedConversation = normalizeModelConversationHistory(projectFormContinuationHistory(replayableHistory));
     const orderedConversationMessages = normalizedConversation.messages;
+    discovery?.restore(orderedConversationMessages);
     const debugTraceEnabled = runtimeDebugTraceEnabled(this.options.debugTrace);
     if (debugTraceEnabled) {
       appendRuntimeDebugTraceSafely(this.options.debugTrace, {
@@ -341,7 +344,7 @@ export class RuntimeSamplingContextBuilder {
       ? await RuntimeToolRouter.create({
           toolHost: this.options.toolHost,
           pluginStore: this.options.pluginStore,
-          loadedToolNames,
+          discovery,
           selectedPluginIds,
           filterBySource: Boolean(scopedPlugins),
           orchestrator: this.options.toolExecutor.toolOrchestratorFor(toolContext, stepRuntimeConfig),
@@ -376,6 +379,7 @@ export class RuntimeSamplingContextBuilder {
         ))
       : scopedTools;
     const advertisedToolNames = tools?.map((tool) => tool.name) ?? [];
+    toolContext.advertisedToolNames = advertisedToolNames;
     const toolRuntimes = await samplingToolRuntimes(
       tools ?? [],
       toolRouter,
@@ -388,6 +392,7 @@ export class RuntimeSamplingContextBuilder {
       inputTokenAdjustment: contextTokenCalibration?.adjustment(contextModelIdentity(modelForSampling.request, stepRuntimeConfig), orderedConversationMessages) ?? 0,
     };
     const promptContext = await this.promptContexts.build({
+      discovery,
       config: stepRuntimeConfig,
       hookContextMessages: [
         ...(taskKind === 'goal' && stepGoal?.status === 'active' && !goalCompletionPending
@@ -410,6 +415,7 @@ export class RuntimeSamplingContextBuilder {
       catalogTools: toolRouter?.catalogToolDefinitions ?? tools ?? [],
     });
     const fragments = promptContext.fragments;
+    const placements = this.placements.resolve(threadId, fragments, orderedConversationMessages);
     const transientPrompt = compileRuntimePrompt({ fragments, conversationMessages: [], createdAt: this.options.clock.now().toISOString() });
     const reservedOutputTokens = reservedOutputTokensForConfig(stepRuntimeConfig, modelForSampling.model);
     const reservedTokens = estimateRuntimeMessageTokens(transientPrompt.messages)
@@ -430,7 +436,7 @@ export class RuntimeSamplingContextBuilder {
         tools,
         maxOutputTokens: reservedOutputTokens,
         messages: compileRuntimePrompt({
-          fragments,
+          fragments, placements,
           conversationMessages: await messagesForModel(history, {
             resolvedAttachments: attachmentContext.resolvedAttachments,
             supportsImages: options?.supportsImages ?? activeModelSupportsImages,
@@ -459,7 +465,7 @@ export class RuntimeSamplingContextBuilder {
       supportsImages: activeModelSupportsImages,
     });
     const compiledPrompt = compileRuntimePrompt({
-      fragments,
+      fragments, placements,
       conversationMessages: providerConversationMessages,
       createdAt: this.options.clock.now().toISOString(),
     });

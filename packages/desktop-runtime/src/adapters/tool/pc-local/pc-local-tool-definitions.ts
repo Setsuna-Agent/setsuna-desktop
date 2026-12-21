@@ -199,10 +199,6 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
           type: 'string',
           description: text('Optional active environment id. If present it must match the current local workspace environment.', "可选当前环境 ID；传入时必须与当前本地工作区环境一致。"),
         },
-        environmentId: {
-          type: 'string',
-          description: text('Camel-case alias for environment_id.', "environment_id 的驼峰命名别名。"),
-        },
         workdir: {
           type: 'string',
           description: text('Optional workspace-relative directory used to resolve relative patch paths.', "可选工作区相对目录，用于解析补丁中的相对路径。"),
@@ -425,12 +421,12 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
     ),
     localTool(
       'read_shell_process',
-      text('Read new output and status for a shell process returned by run_shell_command. Previously returned output is not repeated.', "读取 run_shell_command 返回的进程的新输出和状态，不重复已经返回的输出。"),
+      text('Poll a shell process by Process Id. Previously returned output is not repeated.', "按 Process Id 读取进程的新输出和状态，不重复已经返回的输出。"),
       {
         max_output_tokens: shellOutputTokenBudgetSchema(language),
         process_id: {
           type: 'string',
-          description: text('The process_id returned by run_shell_command.', "run_shell_command 返回的 process_id。"),
+          description: text('Process Id from the running command.', "正在运行的命令返回的 Process Id。"),
         },
         wait_ms: {
           type: 'integer',
@@ -453,12 +449,12 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
     ),
     localTool(
       'write_shell_process',
-      text('Write stdin to a still-running shell process returned by run_shell_command.', "向 run_shell_command 返回且仍在运行的 shell 进程写入 stdin。"),
+      text('Write stdin to a running shell process.', "向正在运行的 shell 进程写入 stdin。"),
       {
         max_output_tokens: shellOutputTokenBudgetSchema(language),
         process_id: {
           type: 'string',
-          description: text('The process_id returned by run_shell_command.', "run_shell_command 返回的 process_id。"),
+          description: text('Process Id from the running command.', "正在运行的命令返回的 Process Id。"),
         },
         input: {
           type: 'string',
@@ -469,12 +465,12 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
     ),
     localTool(
       'terminate_shell_process',
-      text('Terminate a still-running shell process returned by run_shell_command.', "终止 run_shell_command 返回且仍在运行的 shell 进程。"),
+      text('Terminate a running shell process.', "终止正在运行的 shell 进程。"),
       {
         max_output_tokens: shellOutputTokenBudgetSchema(language),
         process_id: {
           type: 'string',
-          description: text('The process_id returned by run_shell_command.', "run_shell_command 返回的 process_id。"),
+          description: text('Process Id from the running command.', "正在运行的命令返回的 Process Id。"),
         },
       },
       ['process_id'],

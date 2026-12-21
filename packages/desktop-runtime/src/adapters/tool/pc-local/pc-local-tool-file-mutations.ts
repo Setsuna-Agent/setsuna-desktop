@@ -337,7 +337,9 @@ export async function executeFileMutation(name: string, args: Arguments, state: 
     const message = name === 'apply_patch'
       ? `Successfully applied patch to ${changes.length} file${changes.length === 1 ? '' : 's'}.`
       : `Successfully ${display}.`;
-    return okResult(`${message}\n${formatFileMutationReceipt(diffs)}`, display, { diff });
+    // Whole-file writes already include the entire new content in their arguments.
+    const receipt = formatFileMutationReceipt(diffs, name === 'edit' || name === 'edit_file' || name === 'apply_patch');
+    return okResult(`${message}\n${receipt}`, display, { diff });
   }, state.signal);
 }
 

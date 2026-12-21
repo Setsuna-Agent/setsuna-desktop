@@ -1,7 +1,6 @@
 /** Public facade and dispatcher for the modular PC local-tool implementation. */
 
 import type {
-  RuntimeInterfaceLanguage,
   RuntimeNetworkPolicyAmendment,
   RuntimePermissionProfile,
   RuntimeSandboxWorkspaceWrite,
@@ -58,6 +57,7 @@ import {
   shellSandboxUnavailableReason,
 } from './pc-local-tool-shell-policy.js';
 import {
+  type ShellCommandExecutionOptions,
   closeShellProcessStore,
   createShellProcessStore,
   isShellSessionVisibleToState,
@@ -114,14 +114,7 @@ export {
 
 type ToolArguments = Record<string, unknown>;
 
-export type LocalToolExecutionOptions = {
-  interfaceLanguage?: RuntimeInterfaceLanguage;
-  signal?: AbortSignal;
-  threadId?: string;
-  turnId?: string;
-  toolCallId?: string;
-  onProgress?: (progress: Record<string, unknown>) => void;
-};
+export type LocalToolExecutionOptions = ShellCommandExecutionOptions;
 
 export type CreateLocalToolStateOptions = {
   shellProcessStore?: ReturnType<typeof createShellProcessStore>;
@@ -243,7 +236,7 @@ export async function executeLocalTool(
     if (name === 'run_shell_command' || name === 'read_shell_process' || name === 'write_shell_process') {
       const result = name === 'run_shell_command' ? await runShellCommand(args, state, options)
         : name === 'read_shell_process' ? await readShellProcess(args, state, options)
-          : await writeShellProcess(args, state);
+          : await writeShellProcess(args, state, options);
       const hint = await shellFileChangeHint(state);
       return hint ? { ...result, content: result.content + hint } : result;
     }

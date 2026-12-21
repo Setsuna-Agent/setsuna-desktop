@@ -35,6 +35,8 @@ export type ToolExecutionContext = {
   threadMessaging?: ThreadMessagingScope;
   /** Model tool policy is independent of the process sandbox used for review commands. */
   toolAccess?: 'all' | 'read-only' | 'none';
+  /** Only suggest follow-up calls available to this sample, regardless of OS sandbox mode. */
+  advertisedToolNames?: readonly string[];
   inputClientId?: string;
   toolCallId?: string;
   /** Runtime-owned identity shared by all tools generated in one model sampling step. */

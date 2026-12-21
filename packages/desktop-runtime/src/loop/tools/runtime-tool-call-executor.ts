@@ -316,7 +316,7 @@ export class RuntimeToolCallExecutor {
           return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'error', undefined, toolRouter);
         }
         content = toolCall.name === SEARCH_TOOLS_TOOL_NAME
-          ? toolRouter.searchTools(parsedArguments)
+          ? toolRouter.searchTools(parsedArguments, context.advertisedToolNames)
           : await toolRouter.runReadToolResult(parsedArguments, context.threadId);
         await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'success', content);
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'success', undefined, toolRouter);

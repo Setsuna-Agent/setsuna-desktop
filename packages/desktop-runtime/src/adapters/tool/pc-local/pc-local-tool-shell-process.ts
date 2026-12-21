@@ -301,7 +301,7 @@ export async function runShellCommand(
   if (!wait.completed) {
     flushShellProgress(session, state.root);
     session.onProgress = null;
-    return runningShellResult(session, state.root, options.interfaceLanguage);
+    return runningShellResult(session, state.root, options);
   }
 
   if (!persist) removeShellSession(state, session.id);
@@ -350,7 +350,7 @@ export async function readShellProcess(
 
   const waitMs = boundedInteger(args?.wait_ms, 0, 0, MAX_SHELL_YIELD_MS);
   if (waitMs > 0 && !session.closed) await waitForShellSession(session, waitMs);
-  if (!session.closed) return runningShellResult(session, state.root, options.interfaceLanguage);
+  if (!session.closed) return runningShellResult(session, state.root, options);
 
   if (!session.persist) removeShellSession(state, session.id);
   return completedShellResult(session, state.root, options.interfaceLanguage);
@@ -392,6 +392,7 @@ export function listShellProcesses(args: ToolArguments, state: ShellProcessState
 export async function writeShellProcess(
   args: ToolArguments,
   state: ShellProcessState,
+  options: ShellCommandExecutionOptions = {},
 ) {
   pruneShellProcessStore(state.shellProcessStore);
   const processId = String(args?.process_id || '').trim();
@@ -416,6 +417,9 @@ export async function writeShellProcess(
     });
   }
   session.child.stdin.write(input);
+  // An explicit wait asks to observe the response in this same call. A plain
+  // write must leave new output available to the caller's next poll.
+  if (args.wait_ms !== undefined) return readShellProcess(args, state, options);
   return okResult(
     `Wrote ${input.length} character${input.length === 1 ? '' : 's'} to shell process ${processId}.`,
     `wrote stdin to ${processId}`,

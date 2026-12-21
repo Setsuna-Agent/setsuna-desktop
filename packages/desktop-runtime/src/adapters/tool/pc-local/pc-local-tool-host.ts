@@ -389,6 +389,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     toolState.fileAccessBase = context.fileAccessBase;
     const result = await pcTools.executeLocalTool(normalized.name, normalized.args, toolState, {
       interfaceLanguage: context.interfaceLanguage,
+      advertisedToolNames: context.advertisedToolNames,
       signal: context.signal,
       threadId: context.threadId,
       turnId: context.turnId,

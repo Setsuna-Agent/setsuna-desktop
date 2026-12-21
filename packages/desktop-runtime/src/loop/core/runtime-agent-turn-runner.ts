@@ -31,6 +31,7 @@ import type { RuntimeTurnInputCoordinator } from '../lifecycle/runtime-turn-inpu
 import type { RuntimeTurnTerminationCoordinator } from '../lifecycle/runtime-turn-termination-coordinator.js';
 import type { RuntimeQueuedSteer } from '../lifecycle/turn-input-queue.js';
 import type { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
+import { TurnDiscovery } from '../tools/deferred-tools.js';
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
 import type { RuntimeModelSampler } from './runtime-model-sampler.js';
 import { assertNewToolCallBatchInvariants } from './runtime-model-message-order.js';
@@ -302,7 +303,7 @@ export class RuntimeAgentTurnRunner {
       let memorySavedByTool = false;
       let stopHookActive = false;
       const publishedModelHistoryWarnings = new Set<string>();
-      const loadedToolNames = new Set<string>();
+      const discovery = new TurnDiscovery();
       const contextTokenCalibration = new ContextTokenCalibration(thread.contextUsageBaseline);
 
       // 一个 turn 可能包含多段 assistant：工具调用会结束当前段，把 tool 消息补回上下文后再问模型。
@@ -316,7 +317,7 @@ export class RuntimeAgentTurnRunner {
         conversationMessages.push(...await collaboration.collectPendingChildren(threadId, turnId, signal, { wait: false }));
         const stepContext = await this.options.samplingContexts.build({
           acceptedResponseFormats: options.acceptedResponseFormats,
-          loadedToolNames,
+          discovery,
           contextTokenCalibration,
           conversationSeq,
           conversationMessages,
