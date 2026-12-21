@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { MergeMethod, PullRequestAction, PullRequestDetail, PullRequestMergeMessage } from '../../contracts/index.js';
+import type { MergeAction, MergeMethod, PullRequestDetail, PullRequestMergeMessage } from '../../contracts/index.js';
 import type { PullRequestsClient } from '../client.js';
 import { errorText } from '../context.js';
 
 /** Keep the account, revision and method fixed throughout preparation and editing. */
 export type MergeConfirmation = {
-  action: PullRequestAction['action'];
+  action: MergeAction;
   detail: PullRequestDetail;
   account: string;
   method: MergeMethod;

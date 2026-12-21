@@ -62,6 +62,8 @@ PR 功能独立使用本机 GitHub CLI，不依赖 MCP 或插件的 OAuth sessio
 
 评论、回复及结果核对携带草稿所属账号，合并和自动合并操作携带确认框打开时的账号。Runtime 读取 `/user` 校验，写入前完成 PR/评论分页读取后再次校验；不一致时返回 `PR_ACCOUNT_CHANGED`，不执行写入，前端刷新连接并保留原账号草稿，不自动用新账号重试。
 
+对话右侧栏和 PR 工作台共用[详情操作](../../packages/features/pull-requests/src/renderer/MergeActions.tsx)。打开的草稿可选择「准备评审」，进入评审后可从合并菜单选择「转为草稿」。沿用 `requests.act`，由 Runtime 复核账号、版本、目标分支、当前阶段和权限。只有未归档仓库中的 PR 作者或具有写权限的用户可以切换。切换后重读详情与列表，合并仍需单独确认。
+
 合并前重新读取 GitHub 状态，校验权限、草稿状态、合并方式、队列规则，以及确认框快照中的 head SHA 和目标分支名称。PR 改投其他分支时，即使 head 不变，也必须重新确认。直接合并与入队分别判断条件：入队允许分支落后于目标分支，由 GitHub 入队接口校验检查和分支规则，合并方式也由队列规则决定。REST merge 和 enqueue 还向 GitHub 提交期望 SHA；目标分支在写入前校验，不锁定之后的远端变更。Auto-merge 是 GitHub 对后续满足条件的提交执行的动作；当前启用流程在写入前执行最新状态校验，不承诺锁定后续推送。这里不提供绕过仓库保护规则的管理员操作。
 
 `merge-message.read` 只在打开可编辑的合并表单时请求 GitHub 的 `viewerMergeHeadlineText` / `viewerMergeBodyText`，沿用仓库设置和完整提交信息；与同次响应中的账号、head SHA 和目标分支一起校验。关闭表单中止读取，失败可重试，详情刷新不覆盖编辑内容。写入时通过 REST `commit_title` / `commit_message` 或自动合并的 `commitHeadline` / `commitBody` 传递用户输入；空正文仍显式传递，变基和队列不接受自定义提交信息。
