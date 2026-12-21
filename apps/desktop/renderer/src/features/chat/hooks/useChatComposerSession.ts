@@ -102,6 +102,7 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     );
     const next = {
       ...transition.state,
+      prefilled: transition.claimed ? current.prefilled : saved.prefilled,
       sendIntent: transition.claimed ? current.sendIntent : saved.sendIntent,
       retrievingQueuedInput: transition.claimed ? current.retrievingQueuedInput : saved.retrievingQueuedInput,
       attachments: transition.claimed ? current.attachments : saved?.attachments ?? createChatAttachmentStore(client, t),
@@ -124,11 +125,13 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     if (previous.windowKey !== windowKey) return;
     for (const [identity, entry] of sessions.entries) {
       const old = previous.entries.get(identity);
-      const { draft, skillReferences, workspaceReferences, starterLocation } = entry;
-      if (old?.draft === draft && old.skillReferences === skillReferences
+      const { draft, prefilled, skillReferences, workspaceReferences, starterLocation } = entry;
+      if (old?.draft === draft && old.prefilled === prefilled && old.skillReferences === skillReferences
         && old.workspaceReferences === workspaceReferences && old.starterLocation === starterLocation) continue;
       writer.write(identity, draft || (starterLocation && starterLocation !== 'local')
-        ? { draft, skillReferences, workspaceReferences, starterLocation } : null);
+        ? { draft, skillReferences, workspaceReferences, starterLocation,
+            ...(identity.startsWith('new-thread-draft:') && { prefilled: !!prefilled }) }
+        : null);
     }
     for (const identity of previous.entries.keys()) if (!sessions.entries.has(identity)) writer.write(identity, null);
   }, [sessions, windowKey, writer]);
@@ -175,7 +178,10 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
           return reference.start === previous.start && reference.end === previous.end && reference.entry === previous.entry;
         })) return current;
       const entries = new Map(current.entries);
-      entries.set(entry.targetIdentity, { ...entry, draft: nextDraft, sendIntent, retrievingQueuedInput, skillReferences: nextReferences, workspaceReferences: nextWorkspaceReferences });
+      entries.set(entry.targetIdentity, {
+        ...entry, draft: nextDraft, prefilled: entry.prefilled && !!nextDraft, sendIntent, retrievingQueuedInput,
+        skillReferences: nextReferences, workspaceReferences: nextWorkspaceReferences,
+      });
       return { ...current, entries };
     });
   }, [sessionId]);
@@ -220,6 +226,8 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
       const entry = entries.get(identity);
       const attachments = entry?.attachments.getSnapshot();
       const saved = entry ?? readChatDraft(windowKey, identity);
+      // Explicit history navigation restores its own target directly. A normal new chat skips templates.
+      if (saved.prefilled) return false;
       // Opening a dedicated worktree chat saves its location even before anything is composed.
       const defaultLocationSelected = identity === defaultIdentity && saved.starterLocation && saved.starterLocation !== 'local';
       return !attachments?.sending && Boolean(saved.draft || attachments?.items.length || defaultLocationSelected);
@@ -245,7 +253,7 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
     const identity = chatComposerTargetIdentity(null, projectId, draftId);
     claimRef.current = null;
     const next: RetainedComposerSession = {
-      draft, skillReferences: [], workspaceReferences: [], sessionId, targetIdentity: identity, starterLocation: worktree,
+      draft, prefilled: !!draft, skillReferences: [], workspaceReferences: [], sessionId, targetIdentity: identity, starterLocation: worktree,
       sendIntent: 'message',
       retrievingQueuedInput: false,
       attachments: createChatAttachmentStore(servicesRef.current.client, servicesRef.current.t),
