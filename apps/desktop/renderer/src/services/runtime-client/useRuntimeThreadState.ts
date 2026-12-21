@@ -116,6 +116,7 @@ export function useRuntimeThreadState({
   const lastThreadEventAtRef = useRef<number | null>(null);
   const lastThreadPollAtRef = useRef<number | null>(null);
   const currentThreadRef = useRef<RuntimeThread | null>(currentThread);
+  const listVersion = useRef(0);
   const threadListRefreshTimerRef = useRef<number | null>(null);
   const threadSummaryPollingActiveRef = useRef(false);
   // 终态 turn 记录在本地，避免延迟快照把已完成 turn 重新推断成 active。
@@ -173,6 +174,7 @@ export function useRuntimeThreadState({
     projects,
     visibleThreads,
   }: RuntimeThreadBootstrap) => {
+    listVersion.current++;
     const primaryThreads = visibleThreads.filter(isPrimaryConversationThread);
     setThreads(primaryThreads);
     setArchivedThreads(allThreads.filter((thread) => thread.archived && isPrimaryConversationThread(thread)));
@@ -207,6 +209,18 @@ export function useRuntimeThreadState({
     if (currentThreadId) persistActiveThreadId(currentThreadId);
   }, [currentThreadId]);
 
+  // Explicit reloads, SSE refreshes and polling share a single ordering fence.
+  const reloadThreads = useCallback(async () => {
+    const version = ++listVersion.current;
+    const { threads: all } = await client.listThreads({ includeArchived: true });
+    const visible = all.filter(thread => !thread.archived && isPrimaryConversationThread(thread));
+    if (version === listVersion.current) {
+      setThreads(visible);
+      setArchivedThreads(all.filter(thread => thread.archived && isPrimaryConversationThread(thread)));
+    }
+    return visible;
+  }, [client]);
+
   const refreshThreadsSoon = useCallback((force = false) => {
     // The one-second summary poll already owns sidebar freshness while turns run.
     // Avoid turning every streamed token/event into another localhost request.
@@ -215,25 +229,20 @@ export function useRuntimeThreadState({
     // 线程列表摘要不需要每条 SSE 都立即刷新，短 debounce 足够保持侧栏一致。
     threadListRefreshTimerRef.current = window.setTimeout(() => {
       threadListRefreshTimerRef.current = null;
-      void client
-        .listThreads()
-        .then((list) => setThreads(list.threads.filter(isPrimaryConversationThread)))
-        .catch((unknownError) => {
-          reportRuntimeBackgroundFailure('thread list refresh', unknownError);
-        });
+      void reloadThreads().catch((unknownError) => {
+        reportRuntimeBackgroundFailure('thread list refresh', unknownError);
+      });
     }, 120);
-  }, [client]);
+  }, [reloadThreads]);
 
   useEffect(() => {
     let cancelled = false;
     let timeoutId: number | undefined;
     const pollThreadSummaries = async () => {
       try {
-        const all = await client.listThreads({ includeArchived: true });
+        const visible = await reloadThreads();
         if (cancelled) return;
-        setThreads(all.threads.filter((thread) => !thread.archived && isPrimaryConversationThread(thread)));
-        setArchivedThreads(all.threads.filter((thread) => thread.archived && isPrimaryConversationThread(thread)));
-        const stillRunning = all.threads.some((thread) => Boolean(thread.activeTurnId));
+        const stillRunning = hasRunningThreadSummary || visible.some(thread => Boolean(thread.activeTurnId));
         // Unattended runs can create conversations while no selected chat is running.
         timeoutId = window.setTimeout(pollThreadSummaries, stillRunning || effectiveActiveTurnId ? 1000 : 5000);
       } catch (unknownError) {
@@ -248,7 +257,7 @@ export function useRuntimeThreadState({
       cancelled = true;
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
-  }, [client, effectiveActiveTurnId, hasRunningThreadSummary]);
+  }, [reloadThreads, effectiveActiveTurnId, hasRunningThreadSummary]);
 
   useEffect(() => () => {
     if (threadListRefreshTimerRef.current !== null) {
@@ -309,6 +318,7 @@ export function useRuntimeThreadState({
         if (deletion) {
           // Every window observes deletion through the same owner/sequence gate.
           contextRequests.invalidate();
+          listVersion.current++;
           setThreads((items) => items.filter((thread) => thread.id !== deletion.threadId));
           setArchivedThreads((items) => items.filter((thread) => thread.id !== deletion.threadId));
           setActivityEvents([]);
@@ -459,17 +469,6 @@ export function useRuntimeThreadState({
     onTurnSettled,
     refreshThreadsSoon,
   ]);
-
-  const reloadThreads = useCallback(async () => {
-    const [list, allList] = await Promise.all([
-      client.listThreads(),
-      client.listThreads({ includeArchived: true }),
-    ]);
-    const primaryThreads = list.threads.filter(isPrimaryConversationThread);
-    setThreads(primaryThreads);
-    setArchivedThreads(allList.threads.filter((thread) => thread.archived && isPrimaryConversationThread(thread)));
-    return primaryThreads;
-  }, [client]);
 
   const clearCurrentThreadContext = useCallback(async () => {
     if (!currentThread) return null;
