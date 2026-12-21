@@ -69,7 +69,7 @@ describe('Pi stream bridge', () => {
       },
     });
     expect(projected.find((event) => event.type === 'usage')).toMatchObject({
-      usage: { inputTokens: 13, cachedInputTokens: 2, outputTokens: 4, totalTokens: 17 },
+      usage: { inputTokens: 18, cachedInputTokens: 2, cacheWriteTokens: 5, outputTokens: 4, totalTokens: 22 },
     });
   });
 
@@ -177,8 +177,8 @@ function assistantMessage(): AssistantMessage {
       input: 11,
       output: 4,
       cacheRead: 2,
-      cacheWrite: 0,
-      totalTokens: 17,
+      cacheWrite: 5,
+      totalTokens: 22,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
     stopReason: 'toolUse',

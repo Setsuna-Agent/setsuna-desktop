@@ -120,6 +120,34 @@ describe('Pi model client protocol integration', () => {
     expect(JSON.stringify(diagnostics)).not.toContain('write-result');
   });
 
+  it.each([
+    ['openai-compatible', openAiCompletionsSse],
+    ['anthropic', anthropicSse],
+    ['openai-responses', responsesSse],
+  ] as const)('distinguishes appends, edits and tool changes without logging private content for %s', async (kind, sse) => {
+    const diagnostics: ModelDiagnostic[] = [];
+    const client = new PiModelClient({
+      ...host(providerFixture(kind), captureFetch(sse()).fetch),
+      reportModelDiagnostic: record => diagnostics.push(record),
+    });
+    const request = requestFixture({ stepSnapshot: stepSnapshotFixture('thread', 'first') });
+    await collect(client.stream(request));
+    request.messages.push(
+      { ...request.messages[1], role: 'assistant', id: 'answer', content: 'Understood.' },
+      { ...request.messages[1], id: 'second', content: 'private user input' },
+    );
+    await collect(client.stream(request));
+    request.messages[1] = { ...request.messages[1], content: 'corrected input' };
+    await collect(client.stream(request));
+    request.tools = [{ name: 'search', description: 'private tool', inputSchema: { type: 'object' } }];
+    await collect(client.stream(request));
+    const changes = diagnostics.filter(record => record.phase === 'model.prefix');
+    expect(changes.map(item => item.prefixChange)).toEqual(['initial', 'append', 'history', 'tools']);
+    expect(changes[1].sharedInputItems).toBe(1);
+    expect(changes[2].sharedInputItems).toBe(0);
+    expect(JSON.stringify(diagnostics)).not.toContain('private');
+  });
+
   it('stops after three retries when the provider keeps failing', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn(async () => transientProviderError(500));

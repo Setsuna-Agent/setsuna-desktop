@@ -104,6 +104,7 @@ export function addRuntimeUsage(previous: RuntimeUsage | undefined, next: Runtim
   if (!next) return previous ? { ...previous } : undefined;
   const inputTokens = sumTokenCounts(previous?.inputTokens, next.inputTokens);
   const cachedInputTokens = sumTokenCounts(previous?.cachedInputTokens, next.cachedInputTokens);
+  const cacheWriteTokens = sumTokenCounts(previous?.cacheWriteTokens, next.cacheWriteTokens);
   const outputTokens = sumTokenCounts(previous?.outputTokens, next.outputTokens);
   const totalTokens = sumTokenCounts(
     previous ? reportedRuntimeUsageTokenCount(previous) : undefined,
@@ -114,6 +115,7 @@ export function addRuntimeUsage(previous: RuntimeUsage | undefined, next: Runtim
     ...next,
     ...(inputTokens === undefined ? {} : { inputTokens }),
     ...(cachedInputTokens === undefined ? {} : { cachedInputTokens }),
+    ...(cacheWriteTokens === undefined ? {} : { cacheWriteTokens }),
     ...(outputTokens === undefined ? {} : { outputTokens }),
     ...(totalTokens === undefined ? {} : { totalTokens }),
   };

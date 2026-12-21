@@ -41,8 +41,11 @@ export class ModelRequestDiagnostics {
       this.record(`model.first_${kind}`);
     }
     if (event.type === 'usage') {
-      const { inputTokens, cachedInputTokens, outputTokens } = event.usage;
-      this.record('model.usage', { inputTokens, cachedInputTokens, outputTokens });
+      const { inputTokens, cachedInputTokens, cacheWriteTokens, outputTokens } = event.usage;
+      this.record('model.usage', {
+        inputTokens, cachedInputTokens, cacheWriteTokens, outputTokens,
+        cacheHitRate: inputTokens && cachedInputTokens !== undefined ? cachedInputTokens / inputTokens : undefined,
+      });
     }
     if (event.type === 'model_verification') this.record('model.verification');
   }

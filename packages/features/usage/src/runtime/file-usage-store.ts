@@ -135,6 +135,7 @@ function summarizeUsage(records: RuntimeUsageRecord[]): RuntimeUsageSummary {
   return {
     inputTokens: sum(records, 'inputTokens'),
     cachedInputTokens: sum(records, 'cachedInputTokens'),
+    ...(records.some(record => record.cacheWriteTokens !== undefined) ? { cacheWriteTokens: sum(records, 'cacheWriteTokens') } : {}),
     outputTokens: sum(records, 'outputTokens'),
     totalTokens: sum(records, 'totalTokens'),
     recordCount: records.length,
@@ -266,6 +267,7 @@ function bucket(records: RuntimeUsageRecord[], keyFor: (record: RuntimeUsageReco
     };
     existing.inputTokens += record.inputTokens ?? 0;
     existing.cachedInputTokens += record.cachedInputTokens ?? 0;
+    if (record.cacheWriteTokens !== undefined) existing.cacheWriteTokens = (existing.cacheWriteTokens ?? 0) + record.cacheWriteTokens;
     existing.outputTokens += record.outputTokens ?? 0;
     existing.totalTokens += record.totalTokens ?? 0;
     existing.recordCount += 1;
@@ -274,7 +276,7 @@ function bucket(records: RuntimeUsageRecord[], keyFor: (record: RuntimeUsageReco
   return [...buckets.values()].sort((a, b) => b.totalTokens - a.totalTokens || a.key.localeCompare(b.key));
 }
 
-function sum(records: RuntimeUsageRecord[], key: 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'totalTokens'): number {
+function sum(records: RuntimeUsageRecord[], key: 'inputTokens' | 'cachedInputTokens' | 'cacheWriteTokens' | 'outputTokens' | 'totalTokens'): number {
   return records.reduce((total, record) => total + (record[key] ?? 0), 0);
 }
 
@@ -284,6 +286,7 @@ function normalizeRecord(record: RuntimeUsageRecord): RuntimeUsageRecord {
     ...usageRecordMetadata(record),
     inputTokens: numberValue(record.inputTokens),
     cachedInputTokens: numberValue(record.cachedInputTokens),
+    cacheWriteTokens: numberValue(record.cacheWriteTokens),
     outputTokens: numberValue(record.outputTokens),
     totalTokens: numberValue(record.totalTokens),
     requestCount: Number.isSafeInteger(record.requestCount) && record.requestCount! >= 0

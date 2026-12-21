@@ -67,6 +67,7 @@ function usageRecord(value: unknown): RuntimeUsageRecord {
     ...usageRecordMetadata(record),
     ...optionalNumber(record, 'inputTokens'),
     ...optionalNumber(record, 'cachedInputTokens'),
+    ...optionalNumber(record, 'cacheWriteTokens'),
     ...optionalNumber(record, 'outputTokens'),
     ...optionalNumber(record, 'totalTokens'),
     ...optionalNumber(record, 'requestCount'),
@@ -81,6 +82,7 @@ function usageSummary(value: unknown): RuntimeUsageSummary {
   return Object.freeze({
     inputTokens: finiteNumber(record.inputTokens, 'inputTokens'),
     cachedInputTokens: finiteNumber(record.cachedInputTokens, 'cachedInputTokens'),
+    ...optionalNumber(record, 'cacheWriteTokens'),
     outputTokens: finiteNumber(record.outputTokens, 'outputTokens'),
     totalTokens: finiteNumber(record.totalTokens, 'totalTokens'),
     recordCount: finiteNumber(record.recordCount, 'recordCount'),
@@ -100,6 +102,7 @@ function usageBuckets(value: unknown, label: string): RuntimeUsageBucket[] {
       key: requiredText(record.key, 'bucket key'),
       inputTokens: finiteNumber(record.inputTokens, 'bucket inputTokens'),
       cachedInputTokens: finiteNumber(record.cachedInputTokens, 'bucket cachedInputTokens'),
+      ...optionalNumber(record, 'cacheWriteTokens'),
       outputTokens: finiteNumber(record.outputTokens, 'bucket outputTokens'),
       totalTokens: finiteNumber(record.totalTokens, 'bucket totalTokens'),
       recordCount: finiteNumber(record.recordCount, 'bucket recordCount'),

@@ -79,6 +79,13 @@ export type ModelDiagnostic = {
   maxOutputTokens?: number;
   inputTokens?: number;
   cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+  cacheHitRate?: number;
+  prefixChange?: 'initial' | 'model' | 'tools' | 'system' | 'history' | 'append' | 'unchanged';
+  changedPromptSources?: string[];
+  sharedInputItems?: number;
+  previousInputItems?: number;
+  toolsChanged?: boolean;
   outputTokens?: number;
   eventSeq?: number;
   eventAt?: string;

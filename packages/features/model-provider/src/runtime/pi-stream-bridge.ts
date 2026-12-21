@@ -175,6 +175,7 @@ export async function* bridgePiStream(
       model: terminal.responseModel || terminal.model,
       inputTokens: terminal.usage.input + terminal.usage.cacheRead + terminal.usage.cacheWrite,
       cachedInputTokens: terminal.usage.cacheRead,
+      ...(terminal.usage.cacheWrite > 0 ? { cacheWriteTokens: terminal.usage.cacheWrite } : {}),
       outputTokens: terminal.usage.output,
       totalTokens: terminal.usage.totalTokens,
     },

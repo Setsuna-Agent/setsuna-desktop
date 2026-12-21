@@ -25,6 +25,7 @@ import {
 import { builtinCatalogProviderIdForConfig, getBuiltinCatalogProvider } from './provider-catalog.js';
 import { applyProviderRequestHeaders } from './provider-request-headers.js';
 import { recoverIncompletePiStream } from './pi-stream-recovery.js';
+import { ModelPrefixDiagnostics } from './model-prefix-diagnostics.js';
 import { ModelRequestDiagnostics } from './model-request-diagnostics.js';
 
 import { preparePiRequest } from './pi-request-preparation.js';
@@ -35,6 +36,7 @@ const EMPTY_API_KEY = 'setsuna-no-provider-api-key';
 const LOCAL_SMOKE_MODEL = 'local-runtime-smoke';
 
 export class PiModelClient implements ModelProviderSamplingService {
+  private readonly prefixes = new ModelPrefixDiagnostics();
   private readonly compactionProtocols = new Map<string, ResponsesCompactionProtocol>();
   constructor(
     private readonly host: ModelProviderRuntimeHost,
@@ -122,7 +124,15 @@ export class PiModelClient implements ModelProviderSamplingService {
         signal,
         apiKey: provider.apiKey.trim() || EMPTY_API_KEY,
         fetch,
-      }, catalogProvider);
+      }, catalogProvider, {
+        onPayload: (payload) => {
+          if (!this.host.reportModelDiagnostic || !request.stepSnapshot) return;
+          try {
+            const fields = this.prefixes.compare(request, provider, payload);
+            if (fields) diagnostics.record('model.prefix', fields);
+          } catch { /* Diagnostics must never affect sampling. */ }
+        },
+      });
       return bridgePiStream(events, provider, replayContext, transportFailure);
     }, signal), request.signal);
   }
