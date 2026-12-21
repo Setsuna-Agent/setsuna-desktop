@@ -13,6 +13,7 @@ const RUNTIME_READ_ONLY_TOOL_NAMES = new Set([
   'find_files',
   'search_text',
   'read_file',
+  'artifact_preview',
   'read_skill',
   'list_skills',
   // Restricted direct Git execution when the host cannot sandbox a review shell.

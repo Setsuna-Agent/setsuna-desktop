@@ -1,6 +1,6 @@
 ---
 name: "画布设计"
-description: "在 Setsuna 画布里搭建和修改设计稿，批量排放图层、原地重画 SVG、放大检查细节和整板验稿。也可维护共享主题、生成参数化图形，或嵌入可操作的网页服务。"
+description: "在 Setsuna 画布里搭建和修改设计稿，批量排放图层、原地重画 SVG、放大检查细节、整板验稿和导出可编辑的 PowerPoint（PPTX）。也可维护共享主题、生成参数化图形，或嵌入可操作的网页服务。"
 ---
 
 # 画布设计
@@ -186,7 +186,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 | 裁参考图 | `design_crop_image` | 使用会话附件 ID 和 0 到 1 的相对边界 |
 | 调选区和视图 | `design_view` | `{action:"fit",trialId,ids}` 聚焦试排，也可选择已保存图层、平移、缩放和吸附 |
 | 验证跳转 | `design_prototype` | 启动、点热点、返回、重启 |
-| 导出 | `design_export` | PNG、SVG、HTML、Tailwind HTML 或可编辑图层 |
+| 导出 | `design_export` | PPTX、PNG、SVG、HTML、Tailwind HTML 或可编辑图层 |
 | 串联工具 | `run_code` | `await tools.工具名(参数)`，用 `result.data` 读回执，`text(...)` 输出重点 |
 | 在项目中实现 | 工作区工具 | `read_file` 读项目，`apply_patch` 改代码，`exec_command` 启动[交互服务](#内置浏览器与交互服务) |
 
@@ -509,6 +509,7 @@ text((await tools.design_edit({action:"insert", revision, fields:{
 
 - **原型。** 用户要验证跳转时，给入口绑定目标画板，用 `design_prototype` 的 `start` 取得热点，再用 `click` 查看实际到达的画板或浮层。`restart` 回到 `startBoard`，不受编辑选区影响。给 `start` 或 `restart` 传 `ids:[boardId]` 可重设起点。只调整静态外观时，属性回执或画面就能回答问题。
 
+- 导出可编辑 PowerPoint 时，先提交试排，再按幻灯片顺序传入可见顶层画板 ID 和工作区新文件名，调用 `design_export({ids: boardIds, format:"pptx", action:"artifact", path:"deck.pptx"})`。用 `search_tools` 加载 `artifact_preview`，传入返回的 `path` 核对导出的页数与成品，再调用 `publish_artifact`。超过 22 MiB 时用 action "save" 打开桌面保存对话框。
 - PNG、HTML 和 Tailwind HTML 可复制或保存，SVG 可保存。用 `design_export({action:"copy",format:"layers",ids})` 复制可编辑图层。
 - HTML 用 `action:"return"` 直接读取。复制失败时查看 `exported:false` 回执中的 `html`。有 `nextOffset` 时，用相同格式、图层 ID、`exportId` 和 `offset:nextOffset` 继续 `return`，按顺序拼接 `html`。读完再修改或重新导出。
 - 交接时说明改动范围、已验证的结果和待判断项。只报告实际看过的画面和走过的交互。

@@ -750,9 +750,9 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
       : toolPanel?.kind === 'icon' ? <DesignIconPicker translate={t} onInsert={(source) => importSvg(source, toolPanel.target)}
         onClose={() => changeToolPanel('icon', false)} /> : imagePicker;
 
-  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds, grid?: boolean, candidate?: DesignCommandContext) {
+  function projectExport(ids: readonly string[], networkAccess?: boolean, rect?: Bounds, preserveOrder?: boolean, candidate?: DesignCommandContext) {
     const output = candidate ? projectDesignScriptOutput(candidate.projected, candidate.scene, candidate.scriptResults ?? new Map(), layoutEngine) : projectOutput();
-    const selection = { ...output, ids: grid ? ids : orderDesignBranches(candidate?.projected ?? projected, ids), networkAccess };
+    const selection = { ...output, ids: preserveOrder ? ids : orderDesignBranches(candidate?.projected ?? projected, ids), networkAccess };
     return prepareDesignExportSelection(selection, t, rect);
   }
   const designView = { document, pageId: snapshot.page?.id, projected, resources, scene, layoutEngine, loadImage, scriptResults: currentScripts, shaderSources,
@@ -770,7 +770,7 @@ function OpenDesignEditor({ client, documentRef, translate: t, snapshot, pageNav
     view={{ ...designView, showFocus, onAgentChange, setNetworkAccess: setAgentNetworkAccess,
       editor: { client, ref: documentRef, settings, toggleSetting, scripts: currentScripts,
         translate: t, canvas: () => canvas.current, select: (ids) => selectLayers(ids, 'agent'),
-        deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
+        deliver: (ids, request, signal, network) => exportActions.deliver(projectExport(ids, network, undefined, request.kind === 'pptx'), document.nodes[ids[0]]?.name ?? documentRef.path.split('/').at(-1)!, request, signal) },
     }} /> : undefined;
 
   function playPrototype(board: string) {

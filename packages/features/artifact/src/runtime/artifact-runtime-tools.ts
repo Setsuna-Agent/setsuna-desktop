@@ -81,7 +81,7 @@ export class ArtifactRuntimeTools implements ArtifactRuntimeToolService {
     const text = runtimeText(context.interfaceLanguage);
     if (request && !request.tools.some((tool) => tool.name === PUBLISH_ARTIFACT_TOOL_NAME)) return null;
     return [
-      text('After creating and verifying a user-facing deliverable file, call publish_artifact once for each final deliverable so it appears as an openable card in the chat.', "创建并验证面向用户的交付文件后，为每个最终交付文件调用一次 publish_artifact，使其在聊天中显示为可打开的卡片。"),
+      text('Verify the final file, then call publish_artifact once per deliverable. For PPTX, DOCX, XLSX or a reduced image preview, find artifact_preview via search_tools.', "验证最终文件后，为每个交付文件调用一次 publish_artifact。检查 PPTX、DOCX、XLSX 或图片缩略图，可用 search_tools 查找 artifact_preview。"),
       text('Deliverables include reports, web pages, PDFs, documents, spreadsheets, presentations, images, archives, and media files.', "交付物包括报告、网页、PDF、文档、电子表格、演示文稿、图片、压缩包和媒体文件。"),
       text('Do not publish source code, helper scripts, caches, or intermediate build files unless the user explicitly requested that file itself as the deliverable.', "不要发布源代码、辅助脚本、缓存或中间构建文件，除非用户明确要求该文件本身作为交付物。"),
     ].join(' ');

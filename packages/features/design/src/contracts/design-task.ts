@@ -10,6 +10,8 @@ import { parseDesignId } from './design-resource-id.js';
 import { readDesignDocument, type DesignDocumentRef, type DesignTurnSummary } from './operations.js';
 
 export { designLayoutChecks } from './inspection/layout-checks.js';
+// A task reply is JSON. Leave room for Base64 and metadata under the 32 MiB HTTP limit.
+export const maxTaskDeckBytes = 22 * 1024 * 1024;
 export const maxDesignTaskResultChars = 200_000;
 export const maxDesignTaskEdits = 20_000;
 export const designToolNames = ['design_measure_text', 'design_diff', 'design_inspect', 'design_edit', 'design_preview', 'design_resources', 'design_export', 'design_prototype', 'design_view', 'design_asset'] as const;
@@ -55,7 +57,7 @@ export function designLayerRefs(entries: Iterable<readonly [string, unknown]>, n
 
 type DesignTaskPlan = { refs?: DesignLayerRefs; revision: string; edits: DesignEdit[]; operationSizes?: number[]; ids?: string[] };
 export type DesignTrialReplay = DesignTaskPlan & { operationSizes: number[]; ids: string[] };
-export type DesignTaskResult = { content: string; image?: string; failed?: boolean; plan?: DesignTaskPlan };
+export type DesignTaskResult = { content: string; pptx?: string; image?: string; failed?: boolean; plan?: DesignTaskPlan };
 export type DesignTaskStep = { kind: 'tool'; id: string; agent?: DesignAgent; name: DesignToolName; args: Record<string, unknown>; activeTrialId?: string; restore?: DesignTrialReplay; baseline?: DesignDocument; libraryId?: string; networkAccess?: boolean; canEditSharedResources?: boolean; selection?: string[] }
   | { kind: 'trialReady'; id: string; trialId: string; agent?: DesignAgent }
   | { kind: 'applied'; id: string; revision: string; agent?: DesignAgent }
@@ -234,11 +236,15 @@ export const replyDesignTask = defineFeatureOperation({
     const { sessionId, id, kind, result } = designTaskRecord(input);
     const key = { sessionId: token(sessionId), id: token(id) };
     if (kind === 'heartbeat') return { ...key, kind };
-    const { content, image, failed, plan } = designTaskRecord(result);
+    const { content, image, pptx, failed, plan } = designTaskRecord(result);
+    if (pptx !== undefined && (typeof pptx !== 'string' || pptx.length > Math.ceil(maxTaskDeckBytes / 3) * 4
+      || pptx.length % 4 || !pptx.startsWith('UEsDB') || /[^A-Za-z0-9+/=]/u.test(pptx))) {
+      throw new Error('Invalid PowerPoint export.');
+    }
     if (image !== undefined && (typeof image !== 'string' || image.length > 8_000_000 || !image.startsWith('data:image/png;base64,'))) {
       throw new Error('Invalid design preview image.');
     }
-    return { ...key, result: { content: string(content, maxDesignTaskResultChars), image, failed: failed === true,
+    return { ...key, result: { content: string(content, maxDesignTaskResultChars), image, pptx, failed: failed === true,
       plan: plan === undefined ? undefined : readTaskPlan(plan) } };
   }), output: step,
 });
@@ -277,7 +283,7 @@ export interface DesignToolService {
   leave(threadId: string, turnId: string): Promise<void>;
   scope(threadId: string, turnId?: string, inputClientId?: string): { kind: 'document' | 'selection'; root: string; path: string } | undefined;
   execute(threadId: string, name: DesignToolName, args: unknown, signal: AbortSignal, turnId?: string, policy?: DesignToolPolicy): Promise<{
-    content: string; data?: { designSummary: DesignTurnSummary }; attachments?: RuntimeMessage['attachments']; containsExternalContext: true;
+    content: string; pptx?: Uint8Array; data?: { designSummary: DesignTurnSummary }; attachments?: RuntimeMessage['attachments']; containsExternalContext: true;
   }>;
 }
 export const designTurnHostCapability = defineCapability<DesignTurnHost>({

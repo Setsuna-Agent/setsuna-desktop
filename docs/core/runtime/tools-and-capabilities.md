@@ -59,9 +59,12 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 ### `tool-router.ts`
 
 每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
-`visibleToModel: false` 过滤。核心工具 schema 常驻；`mcp__` 工具通过 `search_tools`
+`visibleToModel: false` 过滤。核心工具 schema 常驻，MCP、扩展和配置管理工具通过 `search_tools`
 按能力关键词或名称搜索后加载，在下一次采样时下发 schema。已加载名称由 turn 持有，
-跨 router 重建和上下文压缩保留，但每步仍重新应用权限过滤。搜索只加载定义，不授予执行权限。
+在本轮跨 router 重建和上下文压缩保留。精确名称只返回对应工具，关键词按相关性匹配。
+下一轮先按当前模型还原可回放历史，再按发现顺序恢复工具名称，包括仍在窗口内的 `run_code` 中成功的 `search_tools`。
+每步都按当前目录和权限重新过滤，并将已发现的定义放在常驻工具、协作、目标和 App Server 工具之后。
+同一轮自动展示的工具来源与 Skill 目录以首次采样为准，后台完成初始化的能力可立即通过 `search_tools` 或 `list_skills` 查询，下一轮再自动列出。主动加载的新能力会带入对应规则，撤权立即生效。搜索只加载定义，不授予执行权限。
 runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否需要审批、能否并行
 以及输出上限仍由 runtime profile 和 orchestrator 决定。
 
@@ -72,7 +75,7 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 使用规则由 runtime 单独提供：涉及已列出的集成时先发现相关工具，再判断能力是否不可用；
 资源列表不替代工具搜索。每步重新取得目录和插件关联，已撤销的能力不会因先前加载而保留。
 
-普通任务和可运行沙箱 shell 的只读任务通过 `exec_command` / `run_shell_command`
+普通任务和可运行沙箱 shell 的只读任务通过 `exec_command`
 调用 `rg` 搜索内容、`rg --files` 查找文件，模型目录不再公布 `find_files` 和
 `search_text`。只有无法提供沙箱 shell 的内部只读任务使用这两个直接搜索工具兜底。
 工作区 UI 搜索仍由 `WorkspaceSearchEngine` 提供结构化结果。
@@ -132,6 +135,10 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 
 所有 fallible success-side work 与 output delta publish 都必须先完成，之后才能发布 terminal event；strategy 返回成功后发生的后处理错误，也从同一个 terminal 出口结束。
 
+用户选择「立即发送」后，尚未开始的调用会在执行前检查新输入，审批返回、重试及 `run_code` 内的工具调用也会检查。
+正在等待的执行审批会由系统撤销。结构化表单和 MCP 提问继续等待答复。
+被跳过的调用仍返回对应的工具结果，下一次采样接收用户纠正。普通排队消息不拦截调用，已经执行的操作不会自动撤销。
+
 只读工具可以在安全条件下批处理；mutation 不能与依赖相同 workspace 状态的操作无序并行。
 
 ### `runtime-tool-call-executor.ts`
@@ -155,6 +162,13 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 复用上述 executor、审批、hooks 和结果过滤。普通工具调用保持可用；嵌套调用仍写事件与
 transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模型，附件沿用现有资产链路。
 `ALL_TOOLS` 提供允许目录，`store/load` 显式保留线程内 JSON，普通变量不跨次保留。
+生成压缩摘要时只从模型可见的工具消息提取结果正文。界面预览仅用于显示，嵌套调用的原始输出不会借此进入摘要。
+
+程序支持 UTF-8 的 `TextEncoder` 和 `TextDecoder`、`atob`、`btoa` 与 `createZip()`。
+归档通过 `add(path, textOrBytes)` 添加条目，`toBytes()` 返回字节。单个归档最多 512 项，内容和成品各限 8 MiB。
+仅当当前目录允许 `write_file` 时提供 `files.writeText(path, text)`、`files.writeBytes(name, bytes)` 和 `zip.save(name)`。
+三者都经过 `write_file` 的调用与审批流程。文本写入沿用完整读取要求，二进制写入仅可在当前工作区根目录独占新建文件。
+二进制内容独立于工具参数传递，回执只返回路径和字节数。
 
 仅当当前目录允许 `design_asset` 时，Worker 才向工具程序暴露 `createCanvas`。首次绘图时加载原生 Canvas 2D 模块。
 QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画布。导出时 PNG 单独随嵌套调用传递，
@@ -212,6 +226,7 @@ QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画�
 - `write_file` 覆盖现有文件前要求本轮 `read_file` 无范围、未截断的完整读取，并以内容哈希确认当前文件仍与读到的内容一致。预览不建立读取记录；所有文件修改都会使对应记录失效。新建文件和精确文本编辑不要求完整读取。读取记录不替代上下文：压缩后仍需按需重新查看相关区域。
 - 模型采样构建器为每次请求创建宿主持有的 `samplingStepId`，同一响应中的串行/并行工具及执行重试共享该标识。完整读取记录其所属批次，仅后续采样生成的覆盖请求可使用；同批次读取以及批次不明的记录不能为模型覆盖授权。重复读取相同内容保留较早的有效批次，读到新内容则记录当前批次；非模型直接工具调用保持原有读取校验。
 - 工具的失败或拒绝必须以错误状态写入模型可见的 tool 消息，供供应商适配层映射 `isError`；UI 的执行完成事件不能替代这个结果。PostToolUse 的检查失败沿相同链路反馈，已完成的文件写入不会因此自动回滚。
+- `write_file` 和 `append_file` 成功时仅回传变更摘要，精确编辑和补丁另附有限的差异片段。Review 继续使用工具事件中的完整差异。
 - 流式 `tool.preview` 只表示计划中的修改。文件路径集合不变时不重复持久化浮动 diff 计数；完整差异由 `tool.started` / `tool.completed` 接管。
 
 写入前按实际权限验证可写根和符号链接解析后的目标。文件事务在同目录暂存和备份，再用 rename 提交；失败时回滚。直接文件工具的可读根还可以包含已授权的单个附件。[路径校验](../../../packages/desktop-runtime/src/adapters/tool/pc-local/pc-local-tool-paths.ts) · [附件读取范围](context-and-environment.md#attachments)
@@ -275,6 +290,10 @@ Policy 评估失败应保守，不因解析器“不认识”就默认安全。
 
 ## Background shell
 
+当新旧入口同时可用时，模型看到 `exec_command` 和 `write_stdin`。历史调用的 `run_shell_command`、
+`read_shell_process`、`write_shell_process` 仍按原权限路由。只读轮次保留独立的 `read_shell_process`。
+在 `write_stdin` 中省略字符即可轮询。写入字符时同时指定 `yield_time_ms`，本次调用会一并返回等待期间的输出和进程状态。
+
 `PcLocalToolHost` 同时实现 `BackgroundShellProcessManager`：
 
 - 按 thread/project 记录进程。
@@ -323,7 +342,15 @@ Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行
 
 ## Artifact
 
+主对话画布的 `design_export` 支持将已提交的可见顶层画板按指定顺序导出为 PPTX。
+使用 `format:"pptx"` 和 `action:"artifact"` 时，`path` 只接受工作区根目录下的新文件名。
+模型收到路径、页数和字节数，可用 `publish_artifact` 交付。超过 22 MiB 时用 `action:"save"` 打开系统保存对话框。
+
 `packages/features/artifact` 纵向拥有 `publish_artifact` 的工具定义、system prompt、工作区选择规则、MIME 映射、持久结果协议和 renderer 卡片。runtime composition 注入 `artifact.workspace-files`，Feature 只通过该窄 Capability 获取 workspace 状态并检查已存在文件；真实路径约束仍由 workspace store 执行。
+
+[工作区成品预览](../../../packages/desktop-runtime/src/adapters/artifact-preview/artifact-preview.ts)由 PC 本地文件工具提供。通过 `search_tools` 加载 `artifact_preview`，传入 `path` 和可选的 `pages`，页码从 1 开始，默认取前 9 页。当前工作区以外的路径和超过 32 MiB 的文件会被拒绝。读取不产生整文件覆盖权限。
+
+预览时才启动独立 Worker。它接收已验证的文件字节，按需加载 Office 解析器，返回 PPTX、DOCX 的拼图、PNG/JPEG/WebP 缩略图或 XLSX 所选工作表的行样本。视觉结果沿用工具图片附件通道。非视觉模型收到文档页数或图片尺寸，不应据此宣称已做视觉验收。预览不执行宏或重算公式，不保证与 Office 桌面软件排版一致。PDF 暂由桌面阅读器预览。
 
 中央 `ArtifactToolHost` 与 Browser、Memory 的 adapter 一样，只把 Feature 提供的 `artifact.runtime-tools` 转成通用 `ToolHost`，激活前不暴露工具，composition dispose 后解除绑定。新结果使用 `artifact.file@1` envelope；Feature 自己保留旧 `{ artifact }` 数据的 decoder，聊天 Core 不再按工具名称提取或解释 payload。
 

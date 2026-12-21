@@ -8,6 +8,7 @@ import { projectFileDiff } from '@setsuna-desktop/contracts';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createWorkspaceToolFile } from '../workspace-tool-context.js';
+import { artifactPreviewDefinition, previewArtifact } from '../../artifact-preview/artifact-preview.js';
 import type { BackgroundShellProcessManager } from '../../../ports/background-shell-process-manager.js';
 import type { PolicyAmendmentStore } from '../../../ports/policy-amendment-store.js';
 import {
@@ -164,6 +165,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const names = new Set(localTools.map((tool) => tool.name));
     return [
       ...localTools,
+      artifactPreviewDefinition(context.interfaceLanguage),
       ...(gitFallback ? [gitInspectDefinition(context.interfaceLanguage)] : []),
       ...compatToolDefinitions(context.interfaceLanguage).filter((tool) => !names.has(tool.name) && toolEnabledForContext(tool.name, context)
         && !(gitFallback && tool.name === 'exec_command')),
@@ -318,6 +320,9 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     context = { ...context, environment: context.environment ?? await this.environmentForToolContext(context) };
     const projectState = await this.projectStateFor(context);
     const toolState = this.toolStateForContext(projectState, context);
+    if (normalized.name === 'artifact_preview') {
+      return previewArtifact(normalized.args, toolState, context.modelCapabilities?.supportsImages === true, context.signal);
+    }
     if (normalized.name === 'git_inspect') {
       if (!context.readOnly || this.shellSandboxCapability().supported) throw new Error(`Unknown tool: ${name}`);
       const target = resolveReadablePath(normalized.args.path ?? '.', toolState);

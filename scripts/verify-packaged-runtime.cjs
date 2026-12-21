@@ -22,6 +22,7 @@ async function verify() {
   const png = await requireFromApp('sharp')({ create: { width: 1, height: 1, channels: 4, background: '#000' } }).png().toBuffer();
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   await verifyCanvas(path.join(archive, 'dist/runtime/tool-program-worker.cjs'));
+  await verifyPreview(path.join(archive, 'dist/runtime'));
 
   const sdk = path.dirname(requireFromApp.resolve('@setsuna/app/package.json'));
   const sdkManifest = JSON.parse(await readFile(path.join(sdk, 'dist/package.json'), 'utf8'));
@@ -57,7 +58,19 @@ async function verifyCanvas(entry) {
     const [request] = await first;
     assert.equal(request.type, 'call', request.error);
     assert.equal(request.name, 'design_asset');
-    assert.equal(Buffer.from(request.png).subarray(1, 4).toString(), 'PNG');
+    assert.equal(Buffer.from(request.binary).subarray(1, 4).toString(), 'PNG');
+  } finally { await worker.terminate(); }
+}
+
+// The Office engine locates WASM relative to the ESM worker inside ASAR.
+async function verifyPreview(runtime) {
+  for (const format of ['pptx', 'docx', 'xlsx']) await access(path.join(runtime, format + '_parser_bg.wasm'));
+  const bytes = await readFile(require.resolve('../apps/desktop/renderer/test/fixtures/office/sample.pptx'));
+  const worker = new Worker(path.join(runtime, 'artifact-preview-worker.mjs'), { workerData: { format: 'pptx', bytes, images: true } });
+  try {
+    const [preview] = await once(worker, 'message', { signal: globalThis.AbortSignal.timeout(20_000) });
+    assert.equal(preview.summary.rendered, true);
+    assert.ok(preview.image.byteLength > 0);
   } finally { await worker.terminate(); }
 }
 

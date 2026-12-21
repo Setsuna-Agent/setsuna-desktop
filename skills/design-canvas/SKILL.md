@@ -1,6 +1,6 @@
 ---
 name: design-canvas
-description: Build and revise designs in the Setsuna canvas. Arrange layers in batches, redraw SVGs in place, inspect details and audit boards. Manage shared themes, parameterized graphics and interactive web experiences in embedded browser layers.
+description: Build and revise designs in the Setsuna canvas. Arrange layers in batches, redraw SVGs in place, inspect details, audit boards and export editable PowerPoint (.pptx) slides. Manage shared themes, parameterized graphics and interactive web experiences in embedded browser layers.
 ---
 
 # Design canvas
@@ -186,7 +186,7 @@ text({applied:saved.applied, revision:saved.revision, feedback:saved.feedback});
 | Crop a reference | `design_crop_image` | Use a conversation attachment ID and relative bounds from 0 to 1 |
 | View | `design_view` | `{action:"fit",trialId,ids}` frames a trial. Select saved layers, pan, zoom or adjust snapping |
 | Verify navigation | `design_prototype` | Start, click hotspots, go back or restart |
-| Export | `design_export` | PNG, SVG, HTML, Tailwind HTML or editable layers |
+| Export | `design_export` | PPTX, PNG, SVG, HTML, Tailwind HTML or editable layers |
 | Compose tools | `run_code` | `await tools.NAME(args)`, read `result.data` and print key results with `text(...)` |
 | Implement in the project | Workspace tools | Read with `read_file`, edit with `apply_patch`, start [interactive services](#embedded-browser-and-interactive-services) with `exec_command` |
 
@@ -509,6 +509,7 @@ The renderer supports GLSL ES 1.00 and 3.00. This example uses 1.00. Resolution 
 
 - **Prototype.** When asked to verify navigation, link the entry control to its destination board. Use `design_prototype` with `start` to obtain the hotspot, then `click` to observe the destination board or overlay. `restart` resets to `startBoard` regardless of editor selection. Set `ids:[boardId]` on start or restart to change the origin. For a static appearance change, a write receipt or preview can answer the question.
 
+- For editable PowerPoint, commit the trial, then use `design_export({ids: boardIds, format:"pptx", action:"artifact", path:"deck.pptx"})` with visible top-level boards in slide order and a new workspace filename. Load `artifact_preview` with `search_tools`, check the exported slides at the returned path, then call `publish_artifact`. Above 22 MiB, use action "save" for the desktop dialog.
 - Copy or save PNG, HTML or Tailwind HTML. Save SVG or copy editable layers via `design_export({action:"copy",format:"layers",ids})`.
 - Read HTML with `action:"return"`. For clipboard failures check `html` in the `exported:false` receipt. When `nextOffset` is present, keep the same format, layer IDs and `exportId` and call `return` with `offset:nextOffset`. Join `html` in order before editing or exporting again.
 - Report scope, verified results and open questions. Claim only visual and interaction results actually observed.

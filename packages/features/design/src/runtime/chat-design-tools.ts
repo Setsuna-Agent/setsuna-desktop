@@ -14,7 +14,7 @@ export function createChatDesignTools(files: Pick<DesignWorkspaceFiles, 'project
   function definition(canvasOpen: boolean): RuntimeToolDefinition {
     const actions = canvasOpen ? ['finish'] : ['list', 'open'];
     return { name: chatDesignTool, description: canvasOpen ? 'Finish editing the bound canvas.' :
-      'List drafts linked to this project or open the existing draft the user chose. Pass its complete design or selection mention. Ask the user to create a draft if needed.',
+      'List drafts linked to this project or open the existing draft the user chose. Pass its complete design or selection mention. Opening a writable canvas enables design_export for editable PPTX slides. Ask the user to create a draft if needed.',
       inputSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: {
         action: { type: 'string', enum: actions },
         reference: { type: 'string', description: 'Complete draft or design-selection://canvas mention. Pass a picked board or layer mention unchanged to start with that selection.' },

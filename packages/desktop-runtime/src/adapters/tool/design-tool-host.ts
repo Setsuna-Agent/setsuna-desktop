@@ -1,6 +1,7 @@
-import type { RuntimeQueuedTurnInput } from '@setsuna-desktop/contracts';
+import { isValidWorkspaceEntryName, type RuntimeQueuedTurnInput } from '@setsuna-desktop/contracts';
 import { chatDesignTool, type ChatDesignTools, designToolNames, type DesignToolService } from '@setsuna-desktop/feature-design/contracts';
 import { resolveDesignInputSelection } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
+import { createWorkspaceToolFile } from './workspace-tool-context.js';
 import { recordInput } from '../../shared/unknown.js';
 import type { ToolExecutionContext, ToolHost } from '../../ports/tool-host.js';
 import type { WorkspaceProjectStore } from '../../ports/workspace-project-store.js';
@@ -43,7 +44,7 @@ export class DesignToolHost implements ToolHost {
   private chat?: ChatDesignTools;
 
   constructor(private readonly referenceImages: ThreadAttachmentImageSource,
-    private readonly projects?: Pick<WorkspaceProjectStore, 'getStatus' | 'readFile'>) {}
+    private readonly projects?: Pick<WorkspaceProjectStore, 'getStatus' | 'readFile' | 'createEntry'>) {}
 
   bind(service: DesignToolService, chat?: ChatDesignTools) {
     this.chat = chat;
@@ -170,7 +171,33 @@ export class DesignToolHost implements ToolHost {
       && !networkAccess) {
       throw new Error('Network access is restricted for this task. Choose an image from the project.');
     }
+    const artifact = tool === 'design_export' && input.action === 'artifact';
+    const fileName = input.path;
+    if (artifact && (input.format !== 'pptx' || !isValidWorkspaceEntryName(fileName)
+      || !/^.+\.pptx$/iu.test(fileName) || !context.mainConversation || !canWriteDesign(context))) {
+      throw new Error('Use a new .pptx filename in the main conversation workspace.');
+    }
     const result = await this.service!.execute(context.threadId, tool, args, context.signal, context.turnId, { networkAccess, inputClientId: context.inputClientId, readOnly: !canWriteDesign(context) });
+    if (artifact) {
+      if (!result.pptx || typeof fileName !== 'string') throw new Error('The editor returned no PowerPoint document.');
+      return this.savePresentation(result.pptx, fileName, context, context.signal);
+    }
+    if (result.pptx) throw new Error('Unexpected binary design export.');
     return tool === 'design_edit' && input.dryRun === true ? { ...result, data: { dryRun: true } } : result;
+  }
+
+  private async savePresentation(bytes: Uint8Array, name: string, context: ToolExecutionContext, signal: AbortSignal) {
+    // Inspect the package directory without inflating embedded assets or forwarding bytes to the model.
+    const { unzipSync } = await import('fflate');
+    signal.throwIfAborted();
+    const entries = new Set<string>();
+    unzipSync(bytes, { filter: entry => { entries.add(entry.name); return false; } });
+    const pages = [...entries].filter(file => /^ppt\/slides\/slide\d+\.xml$/u.test(file)).length;
+    if (!pages || !entries.has('ppt/presentation.xml') || !entries.has('[Content_Types].xml') || !entries.has('_rels/.rels')) {
+      throw new Error('Incomplete PowerPoint package.');
+    }
+    const file = await createWorkspaceToolFile(this.projects, context, name, bytes);
+    return { content: JSON.stringify({ exported: true, path: file.path, pages, size: bytes.byteLength }),
+      containsExternalContext: true as const };
   }
 }

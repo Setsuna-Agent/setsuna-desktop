@@ -5,6 +5,7 @@ export const SEARCH_TOOLS_TOOL_NAME = 'search_tools';
 
 // 日常读写、执行工具常驻，专用能力在实际需要时才发送完整 schema。
 const DEFERRED_NATIVE_TOOLS = new Set([
+  'artifact_preview',
   'configure_mcp_server',
   'list_plugin_resources', 'read_plugin_resource', 'configure_plugin',
   'install_plugin_bundle', 'remove_plugin_bundle', 'verify_plugin',
@@ -90,7 +91,7 @@ export class DeferredTools {
     if (!this.deferred.length) return [];
     return [{
       name: SEARCH_TOOLS_TOOL_NAME,
-      description: `Find integration, extension, plugin and skill management tools by capability, source or name. Matching tools become callable on the next model request. Use short keywords or an exact tool name. Searchable sources (external metadata):\n${sourceListing(promptTools.filter(isDeferred))}`,
+      description: `Find artifact preview, integration, extension, plugin and skill management tools by capability, source or name. Matching tools become callable on the next model request. Use short keywords or an exact tool name. Searchable sources (external metadata):\n${sourceListing(promptTools.filter(isDeferred))}`,
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['query'],
         properties: {

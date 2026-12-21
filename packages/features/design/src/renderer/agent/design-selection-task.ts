@@ -1,5 +1,5 @@
 import type { DesignSnapshot } from '../../contracts/index.js';
-import type { DesignAgent, DesignTaskClient, DesignTaskResult, DesignTaskStep } from '../../contracts/design-task.js';
+import { maxTaskDeckBytes, type DesignAgent, type DesignTaskClient, type DesignTaskResult, type DesignTaskStep } from '../../contracts/design-task.js';
 import type { DesignDocumentRef } from '../../contracts/operations.js';
 import { designAgentFocus, type DesignAgentFocus } from './design-agent-focus.js';
 import type { BlockedDesignTargets, DesignCommandContext } from './design-command.js';
@@ -127,7 +127,8 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     const explicitRoots = name === 'design_edit' ? designEditTargetRoots(args) : undefined;
     const commandRoots = explicitRoots ?? trialRoots(roots, prior);
     const browse = name === 'design_preview' || name === 'design_view' || name === 'design_prototype';
-    const individual = (name === 'design_view' && args.action === 'select') || (name === 'design_preview' && args.layout === 'grid');
+    const powerpoint = name === 'design_export' && args.format === 'pptx';
+    const individual = powerpoint || (name === 'design_view' && args.action === 'select') || (name === 'design_preview' && args.layout === 'grid');
     const ids = name === 'design_edit' ? [] : targets(view, browse ? undefined : commandRoots,
       args.ids === undefined ? selection ?? view.document.rootIds : args.ids, individual);
     function fitTargets(canvas = view.editor?.canvas()) {
@@ -261,6 +262,21 @@ function designParticipant(input: DesignSelectionTask, sourceId: string, agent?:
     }
     const editor = view.editor;
     if (!editor) throw new Error('Editor service unavailable.');
+    if (powerpoint) {
+      const boards = new Set(designPrototypeBoards(view.projected, view.scene));
+      if (prior || !ids.length || ids.some(id => !boards.has(id))) throw new Error('Choose visible, committed top-level boards in slide order.');
+      if (args.action !== 'save' && args.action !== 'artifact') throw new Error('PowerPoint requires save or artifact.');
+      const result = await editor.deliver(ids, { kind: 'pptx', action: args.action }, signal, step.networkAccess === true);
+      signal.throwIfAborted();
+      if (typeof result === 'boolean') return { content: JSON.stringify({ exported: result }) };
+      if (!(result instanceof Uint8Array) || result.byteLength > maxTaskDeckBytes) {
+        throw new Error('PowerPoint export exceeds the 22 MiB task limit. Use action:"save" for the desktop save dialog.');
+      }
+      // Encode in multiples of three to avoid padding inside the transport payload.
+      const chunks: string[] = [];
+      for (let i = 0; i < result.length; i += 24_576) chunks.push(btoa(String.fromCharCode(...result.subarray(i, i + 24_576))));
+      return { content: JSON.stringify({ pages: ids.length }), pptx: chunks.join('') };
+    }
     switch (name) {
       case 'design_resources': return { content: JSON.stringify(await readDesignResources(view, editor, args, signal)) };
       case 'design_export': return { content: JSON.stringify(await exportDesignTask(view, editor, ids, args, signal, step.networkAccess === true, snapshot.revision)) };

@@ -312,6 +312,7 @@ importers:
       '@setsuna-desktop/feature-vision-recognition': workspace:*
       '@setsuna-desktop/feature-windows-sandbox': workspace:*
       '@setsuna-desktop/feature-workspace-dependencies': workspace:*
+      '@silurus/ooxml': 0.88.0
       '@types/yauzl': ^3.4.0
       fflate: ^0.8.3
       node-pty: ^1.1.0
@@ -354,6 +355,7 @@ importers:
       '@setsuna-desktop/feature-vision-recognition': link:../features/vision-recognition
       '@setsuna-desktop/feature-windows-sandbox': link:../features/windows-sandbox
       '@setsuna-desktop/feature-workspace-dependencies': link:../features/workspace-dependencies
+      '@silurus/ooxml': 0.88.0_f5fn2wpfe2uiya5zr6vazx7hv4
       fflate: 0.8.3
       node-pty: 1.1.0_ehtrmlw75n3v2ehcvwsdrctske
       sharp: 0.35.5
@@ -5332,7 +5334,7 @@ packages:
 
   /@silurus/ooxml/0.88.0_f5fn2wpfe2uiya5zr6vazx7hv4:
     resolution: {integrity: sha512-dhMs1/U5fB5bh/Hv8BNTgCsHVNOl+qkquohsROblku7jghsmd1BZAE//LR6omB7aCVLGJ3sp4IqzqdkgT5wicQ==}
-    dev: true
+    dev: false
     patched: true
 
   /@sindresorhus/is/4.6.0:
