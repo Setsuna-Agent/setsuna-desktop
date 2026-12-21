@@ -235,6 +235,7 @@ export class ToolOrchestrator {
       const runtimeProfile = runOptions.checkApproval === false
         ? null
         : (await this.options.toolHost.toolRuntimeProfile?.(runToolCall.name, stepContext) ?? null);
+      await stepContext.assertCurrentInput?.();
       const approval = runOptions.checkApproval === false
         ? { decision: 'approve' as const, requiresApproval: false, sandboxBypass: false, fileAccessGrant: undefined }
         : await this.approvals.approveToolCall(
@@ -294,6 +295,8 @@ export class ToolOrchestrator {
           outputDeltaPublishes.push(publish);
         },
       };
+      await stepContext.assertCurrentInput?.();
+      throwIfAborted(stepContext.signal);
       const toolRun = this.options.toolHost.runTool(runToolCall.name, runArguments, toolRunContext);
       const result = await toolRunWithCancellationProfile(toolRun, stepContext.signal, runOptions.waitsForRuntimeCancellation !== false);
       acceptingOutputDeltas = false;
@@ -458,7 +461,7 @@ export class ToolOrchestrator {
           },
         },
         reviewer: this.options.approvalReviewerMode ?? 'user',
-        signal: context.signal,
+        signal: context.signal, steerSignal: context.steerSignal,
       });
       decision = answer.decision;
       automaticReviewFallback = answer.automaticReviewFallback === true;
@@ -468,6 +471,7 @@ export class ToolOrchestrator {
       }
     }
 
+    await context.assertCurrentInput?.();
     const permissionResponse = requestPermissionResponseForDecision(
       decision,
       automaticReviewFallback && decision !== 'reject'

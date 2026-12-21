@@ -409,6 +409,10 @@ export class RuntimeAgentTurnRunner {
             toolCalls,
             status: 'complete',
           });
+          if (runningTask) {
+            stepContext.toolContext.assertCurrentInput = () => runningTask.inputQueue.assertCurrentInput();
+            stepContext.toolContext.steerSignal = runningTask.inputQueue.steerSignal;
+          }
           const execution = await this.options.toolExecutor.runToolCalls(toolCalls, stepContext.toolContext, stepContext.toolRouter, stepContext.runtimeConfig);
           memorySavedByTool ||= execution.memorySavedByTool;
           conversationMessages.push(...execution.messages);

@@ -3,6 +3,7 @@ import type {
   RuntimeApprovalReviewAssessment,
 } from '@setsuna-desktop/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { ToolInputChangedError } from '../../../src/loop/core/runtime-turn-errors.js';
 import { InMemoryApprovalGate } from '../../../src/adapters/approval/in-memory-approval-gate.js';
 import {
   requestToolApproval,
@@ -106,6 +107,34 @@ describe('tool approval lifecycle automatic review', () => {
       message: 'Automatic approval review failed: Unexpected reviewer error.',
       metadata: { source: 'automatic', assessment: { status: 'failed' } },
     });
+  });
+
+  it('cancels once without starting a reviewer when the user steers during approval publication', async () => {
+    const fixture = approvalFixture();
+    const steer = new AbortController();
+    const review = vi.fn<ApprovalReviewer['review']>();
+    const change = new ToolInputChangedError();
+    await expect(requestToolApproval({
+      approvalGate: fixture.gate,
+      automaticReview: { arguments: { cmd: 'pnpm test' } },
+      automaticReviewer: { review },
+      events: {
+        ...fixture.events,
+        async publishApprovalRequested(approval) {
+          await fixture.events.publishApprovalRequested(approval);
+          steer.abort(change);
+        },
+      },
+      request: approvalRequest(),
+      reviewer: 'automatic',
+      signal: new AbortController().signal,
+      steerSignal: steer.signal,
+    })).rejects.toBe(change);
+    expect(review).not.toHaveBeenCalled();
+    expect(fixture.resolutions).toEqual([
+      expect.objectContaining({ approvalId: fixture.requests[0].id, decision: 'cancel', metadata: { source: 'system' } }),
+    ]);
+    expect((await fixture.gate.listApprovals()).approvals).toMatchObject([{ status: 'cancelled' }]);
   });
 
   it('cancels automatic review without creating a user fallback approval', async () => {

@@ -328,6 +328,8 @@ export class ToolRetryStrategy {
           outputDeltaPublishes.push(publish);
         },
       };
+      await context.assertCurrentInput?.();
+      throwIfAborted(context.signal);
       const toolRun = this.options.toolHost.runTool(
         toolCall.name,
         parsedArguments,

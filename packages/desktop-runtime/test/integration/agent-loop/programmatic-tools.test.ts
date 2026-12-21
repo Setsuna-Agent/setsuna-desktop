@@ -15,6 +15,53 @@ import { mkDataDir, TestConfigStore } from '../../support/agent-loop/shared.js';
 import { createHost } from '../adapters/tool/pc-local-tool-host.support.js';
 
 describe('programmatic tools in the agent loop', () => {
+  it.each(['sampling', 'nested approval'])('skips unstarted writes after an immediate user correction during %s', async phase => {
+    const ids = new RandomIdGenerator();
+    const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const thread = await threadStore.createThread({ title: 'Superseded writes' });
+    const requests: ModelRequest[] = [];
+    const writeTool = phase === 'sampling' ? 'write_file' : 'save_document';
+    const runTool = vi.fn(async () => ({ content: 'saved' }));
+    const approvalGate = new InMemoryApprovalGate(systemClock, ids);
+    const correct = async () => {
+      const queued = await loop.queueTurnInput(thread.id, { clientId: 'correction', kind: 'message', input: 'Do not write anything.' });
+      if (queued.disposition !== 'queued') throw new Error('Expected a queued correction');
+      await loop.sendQueuedTurnInputNow(thread.id, queued.queuedInputId);
+    };
+    const loop = new AgentLoop({ ids, threadStore, clock: systemClock, eventBus: new InMemoryEventBus(),
+      toolProgramRuntime: new QuickJsToolProgramRuntime(), approvalGate, configStore: new TestConfigStore(),
+      toolHost: { listTools: async () => [{ name: writeTool, description: 'write', inputSchema: { type: 'object' } }],
+        approvalForTool: async () => phase === 'sampling' ? null : { reason: 'Approve write' }, runTool },
+      modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
+        requests.push(request);
+        if (requests.length === 1) {
+          const args = { file_path: 'draft.txt', content: 'example' };
+          if (phase === 'sampling') await correct();
+          yield { type: 'tool_calls', toolCalls: [phase === 'sampling'
+            ? { id: 'original', name: 'write_file', arguments: JSON.stringify(args) }
+            : { id: 'original', name: 'run_code', arguments: JSON.stringify({ code: `await tools.save_document(${JSON.stringify(args)})` }) }] };
+          yield { type: 'done', finishReason: 'tool_calls' };
+        } else { yield { type: 'text_delta', text: 'Stopped.' }; yield { type: 'done', finishReason: 'stop' }; }
+      } },
+    });
+    try {
+      const turn = loop.sendTurn(thread.id, { input: 'Create a draft.' });
+      if (phase === 'nested approval') {
+        const approval = await approvalGate.waitForPendingApproval();
+        await correct();
+        await turn;
+        const events = await threadStore.listEvents(thread.id, 0);
+        expect(events.filter(event => event.type === 'approval.resolved').map(event => event.payload))
+          .toMatchObject([{ approvalId: approval.id, decision: 'cancel', source: 'system' }]);
+      } else await turn;
+      expect(requests[1].messages.slice(-2)).toMatchObject([
+        { role: 'tool', toolCallId: 'original', status: 'error', content: expect.stringContaining('Skipped before execution') },
+        { role: 'user', clientId: 'correction' },
+      ]);
+      expect(runTool).not.toHaveBeenCalled();
+    } finally { await loop.shutdown(); }
+  });
+
   it('audits nested calls while exposing only printed results to the next model request', async () => {
     const ids = new RandomIdGenerator();
     const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);

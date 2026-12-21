@@ -256,7 +256,7 @@ export class RuntimeToolRouter {
     toolCall: RuntimeToolCall,
     parsedArguments: unknown,
     options: ToolOrchestratorRunOptions = {},
-    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'programImage'> = this.options.context,
+    invocation: Pick<RuntimeToolExecutionContext, 'signal' | 'samplingStepId' | 'programImage' | 'assertCurrentInput' | 'steerSignal'> = this.options.context,
   ): Promise<ToolOrchestratorRunResult> {
     if (!this.catalogToolNames.has(toolCall.name)) {
       throw new Error(`Tool ${toolCall.name} is not registered in the allowed tool catalog.`);
@@ -266,7 +266,8 @@ export class RuntimeToolRouter {
     return this.options.orchestrator.runToolCall(
       toolCall,
       parsedArguments,
-      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId, programImage: invocation.programImage },
+      { ...this.options.context, signal: invocation.signal, samplingStepId: invocation.samplingStepId, programImage: invocation.programImage,
+        assertCurrentInput: invocation.assertCurrentInput, steerSignal: invocation.steerSignal },
       this.options.approvalPolicy,
       {
         ...options,

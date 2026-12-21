@@ -75,6 +75,10 @@ export type ToolExecutionContext = {
  * agent-loop 与 tool-orchestrator 共享该类型，避免重复定义导致字段漂移。
  */
 export type RuntimeToolExecutionContext = ToolExecutionContext & {
+  /** Recheck after approval or retry as well as before dispatching each nested call. */
+  assertCurrentInput?: () => Promise<void>;
+  /** Wake pending approvals only. A steer does not abort ongoing effects or user forms. */
+  steerSignal?: AbortSignal;
   verificationInstructions?: string;
   verificationModel?: Pick<ModelRequest, 'model' | 'providerId' | 'thinking' | 'reasoningEffort'> & { contextWindowTokens?: number; maxOutputTokens?: number };
   environment: ToolExecutionEnvironment;

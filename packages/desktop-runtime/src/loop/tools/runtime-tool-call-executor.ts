@@ -237,6 +237,8 @@ export class RuntimeToolCallExecutor {
     let parsedArguments: unknown;
     try {
       throwIfAborted(context.signal);
+      // Keep a matching result for skipped calls, including calls nested in run_code.
+      await context.assertCurrentInput?.();
       if (toolCall.argumentsError) {
         await this.publishToolCompleted(context.threadId, context.turnId, toolCall, undefined, 'error', toolCall.argumentsError);
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, toolCall.argumentsError, 'error');
@@ -384,6 +386,7 @@ export class RuntimeToolCallExecutor {
     const startedAtMs = this.options.clock.now().getTime();
     await this.publishToolStarted(context.threadId, context.turnId, toolCall, parsedArguments);
     const requestId = this.options.ids.id('dynamic_tool_call');
+    await context.assertCurrentInput?.();
     const pending = this.waitForAppServerDynamicToolResponse(requestId, context.signal, APP_SERVER_DYNAMIC_TOOL_TIMEOUT_MS);
     this.options.appServerNotificationBus.publish({
       method: 'item/tool/call',
@@ -454,6 +457,7 @@ export class RuntimeToolCallExecutor {
         toolCall, collaborationEnabledForConfig(currentConfig),
         { control: collaboration, execution: context, gate: this.options.approvalGate, events: this.approvalEvents(context) },
       );
+    await context.assertCurrentInput?.();
     const execution = await collaboration.execute(toolCall.name, parsedArguments, approved ? { ...context, toolCallId: toolCall.id } : context);
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, execution.collabToolCall, 'in_progress');
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, {
@@ -471,6 +475,7 @@ export class RuntimeToolCallExecutor {
   private async runGoalToolCall(toolCall: RuntimeToolCall, parsedArguments: unknown, context: RuntimeToolExecutionContext): Promise<{ content: string }> {
     const startedAtMs = this.options.clock.now().getTime();
     await this.publishToolStarted(context.threadId, context.turnId, toolCall, parsedArguments);
+    await context.assertCurrentInput?.();
     const execution = await this.options.goalCoordinator().execute(toolCall.name, parsedArguments, context);
     await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'success', execution.preview, {
       data: execution.data,

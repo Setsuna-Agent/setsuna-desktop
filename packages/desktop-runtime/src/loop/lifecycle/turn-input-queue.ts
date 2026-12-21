@@ -1,4 +1,5 @@
 import type { RuntimeMailboxDelivery, RuntimeMessage } from '@setsuna-desktop/contracts';
+import { ToolInputChangedError } from '../core/runtime-turn-errors.js';
 
 export type RuntimeQueuedSteer = {
   message: RuntimeMessage;
@@ -19,8 +20,11 @@ export type RuntimeQueuedTurnInput =
 export class RuntimeTurnInputQueue {
   private readonly pending: RuntimeQueuedTurnInput[] = [];
   private writesInFlight = 0;
+  private steer = new AbortController();
   private readonly writeWaiters: Array<() => void> = [];
   private readonly inputWaiters = new Set<() => void>();
+
+  get steerSignal(): AbortSignal { return this.steer.signal; }
 
   beginWrite(): void {
     this.writesInFlight += 1;
@@ -39,8 +43,15 @@ export class RuntimeTurnInputQueue {
     }
   }
 
+  /** Wait for accepted edits to commit. Only an explicit steer supersedes pending tool calls. */
+  async assertCurrentInput(): Promise<void> {
+    await this.waitForWrites();
+    this.steer.signal.throwIfAborted();
+  }
+
   enqueueSteer(input: RuntimeQueuedSteer): void {
     this.pending.push({ type: 'steer', input });
+    this.steer.abort(new ToolInputChangedError());
     this.inputWaiters.forEach((resolve) => resolve());
   }
 
@@ -72,6 +83,7 @@ export class RuntimeTurnInputQueue {
       steers.push(item.input);
       return true;
     });
+    if (steers.length) this.steer = new AbortController();
     return steers;
   }
 
