@@ -1,11 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { locateAnswerFences } from '@setsuna-desktop/feature-interactive-answer/contracts';
 import { expect, it } from 'vitest';
 import { FileSkillRegistry } from '../../../../src/adapters/skill/file-skill-registry.js';
 import { SkillManagementToolHost } from '../../../../src/adapters/tool/skill-management-tool-host.js';
 
-it.each(['zh-CN', 'en-US'] as const)('makes the complete bundled OpenUI catalog available through read_skill in %s', async (language) => {
+it.each(['zh-CN', 'en-US'] as const)('makes the unified display and interactive JSX examples available through read_skill in %s', async (language) => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'setsuna-openui-skill-'));
   try {
     const registry = new FileSkillRegistry(path.resolve('skills'), dataDir, {
@@ -19,7 +20,10 @@ it.each(['zh-CN', 'en-US'] as const)('makes the complete bundled OpenUI catalog 
     const skill = await registry.getSkill('display-in-chat');
     expect(skill?.kind).toBe('builtin');
     expect(skill?.enabled).toBe(true);
-    expect(skill?.content.match(/^### /gm)).toHaveLength(80);
+    const examples = locateAnswerFences(skill!.content, true);
+    expect(examples.every(example => example.closed && example.id)).toBe(true);
+    expect(examples.some(example => example.content.includes('<Table') && !example.content.includes('state('))).toBe(true);
+    expect(examples.some(example => example.content.includes('state('))).toBe(true);
     const host = new SkillManagementToolHost(registry);
     let offset = 0;
     let complete = false;

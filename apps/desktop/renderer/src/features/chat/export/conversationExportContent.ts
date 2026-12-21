@@ -1,9 +1,13 @@
+import type { ChatAnswerSource } from '@setsuna-desktop/renderer-contracts/chat';
+import { hasAnswerFence, locateAnswerFences } from '@setsuna-desktop/feature-interactive-answer/contracts';
 import type { RuntimeMessage, RuntimeMessageAttachment, RuntimeThread } from '@setsuna-desktop/contracts';
 import type { AppLocale, Translate } from '../../../shared/i18n/I18nProvider.js';
 import { assistantRunCopyText, buildChatTranscript } from '../conversation/chatMessageDisplay.js';
 import { visibleMarkdownContent } from '../conversation/chatThinkingContent.js';
 
-export type ConversationExportEntry = { role: 'user' | 'assistant'; heading: string; content: string };
+export type ConversationExportPart = { content: string; owner?: ChatAnswerSource & { programs: string[] } };
+export type ConversationExportEntry = { role: 'user' | 'assistant'; heading: string; content: string;
+  parts?: ConversationExportPart[] };
 export type ConversationExportDocument = { title: string; entries: ConversationExportEntry[] };
 
 /** Export the visible transcript, never the runtime snapshot or provider metadata. */
@@ -36,9 +40,22 @@ export function conversationExportContent(thread: RuntimeThread, t: Translate, l
       }));
       const attachments = [...segments.flatMap((segment) => segment.attachments ?? []), ...(item.toolAttachments ?? [])];
       const uniqueAttachments = [...new Map(attachments.map((attachment) => [attachment.id, attachment])).values()];
-      const content = [assistantRunCopyText({ ...item, segments, goalExit: undefined }, t, locale), attachmentMarkdown(uniqueAttachments)]
-        .filter(Boolean).join('\n\n');
-      if (content) entries.push({ role: 'assistant', heading: t('chat.navigation.assistant'), content });
+      const copy = (messages: RuntimeMessage[]) => assistantRunCopyText({ ...item, segments: messages, goalExit: undefined }, t, locale);
+      const attachmentsText = attachmentMarkdown(uniqueAttachments);
+      // IDs, including implicit offsets and duplicate detection, are scoped to a single
+      // message. Keep that boundary for rich exports even when Markdown joins the run.
+      let parts: ConversationExportPart[] | undefined;
+      if (!item.reviewExit && segments.some(m => hasAnswerFence(m.content))) {
+        parts = segments.map(message => {
+          const content = copy([message]);
+          if (message.status !== 'complete' || message.visibility === 'model' || !hasAnswerFence(message.content)) return { content };
+          const programs = locateAnswerFences(message.content, true).flatMap(f => f.closed && f.id ? [f.content] : []);
+          return { content, owner: { threadId: thread.id, turnId: message.turnId, messageId: message.id, programs } };
+        });
+        if (attachmentsText) parts.push({ content: attachmentsText });
+      }
+      const content = (parts ? parts.map(p => p.content) : [copy(segments), attachmentsText]).filter(Boolean).join('\n\n');
+      if (content) entries.push({ role: 'assistant', heading: t('chat.navigation.assistant'), content, parts });
     } else if (item.type === 'review' && item.message.reviewMode?.kind === 'exited') {
       if (selectedMessageIds && !selectedMessageIds.has(item.message.id)) continue;
       const review = item.message.reviewMode;

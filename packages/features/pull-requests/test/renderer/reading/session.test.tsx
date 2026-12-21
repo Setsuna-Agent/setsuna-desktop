@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PullRequestDiscussion, ThreadPullRequest, ThreadPullRequestsStateService } from '../../../src/contracts/index.js';
 import type { PullRequestsClient } from '../../../src/renderer/client.js';
@@ -8,10 +9,52 @@ import { createPullRequestSession, getPullRequestDetailSession } from '../../../
 import { PullRequestWorkspacePanel } from '../../../src/renderer/threads/PullRequestWorkspacePanel.js';
 import { PullRequestConnectionState } from '../../../src/renderer/account/connection-state.js';
 import { readRequest } from '../../../src/runtime/pull-requests.js';
+import { PullRequestActions } from '../../../src/runtime/actions.js';
+import { performPullRequestAction } from '../../../src/contracts/index.js';
 import { commentNode, githubFixture, reference, repositoryNode } from '../../support/github-fixture.js';
 import { RendererHost, rendererHost } from '../../support/renderer-host.js';
 
 afterEach(cleanup);
+
+it('lets the author change the stage in both directions without merging or resending while pending', async () => {
+  const user = userEvent.setup();
+  const repository = { ...repositoryNode(), viewerPermission: 'READ' };
+  const pr = { ...repository.pullRequest, viewerDidAuthor: true, isDraft: true };
+  const writes: string[] = [];
+  const ready = Promise.withResolvers<void>();
+  const { api } = githubFixture(async ({ path, query, variables }) => {
+    if (path === '/user') return { login: 'alice' };
+    if (query.includes('viewerPermission')) return { repository: { ...repository, pullRequest: pr } };
+    if (!query.includes('mutation') || variables.id !== pr.id) throw Error('Unexpected write');
+    const markReady = query.includes('markPullRequestReadyForReview');
+    writes.push(markReady ? 'ready' : query.includes('convertPullRequestToDraft') ? 'draft' : 'unexpected');
+    if (markReady) await ready.promise;
+    pr.isDraft = !markReady;
+    return { change: { pullRequest: pr } };
+  });
+  const actions = new PullRequestActions(api);
+  const client = {
+    detail: () => readRequest(api, reference),
+    act: (input: unknown) => actions.act(performPullRequestAction.input.parse(input)),
+    discussions: async () => ({ items: [], cursor: null }),
+    activity: async () => ({ items: [], cursor: null }),
+    checks: async () => ({ items: [], cursor: null }),
+  } as unknown as PullRequestsClient;
+  const session = getPullRequestDetailSession(createPullRequestSession(), 'alice', reference);
+  const refresh = vi.fn(() => session.data.detail.getSnapshot()?.value?.draft);
+  render(<PullRequestDetailPane client={client} reference={reference} account="alice" session={session}
+    onUpdated={refresh} />, { wrapper: RendererHost });
+  const button = await screen.findByRole('button', { name: 'markReadyForReview' });
+  fireEvent.click(button);
+  await waitFor(() => expect(writes).toEqual(['ready']));
+  fireEvent.click(button);
+  ready.resolve();
+  await user.click(await screen.findByRole('button', { name: 'mergeMethod' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'convertToDraft' }));
+  await screen.findByRole('button', { name: 'markReadyForReview' });
+  expect(writes).toEqual(['ready', 'draft']);
+  expect(refresh.mock.results.map(result => result.value)).toEqual([false, true]);
+});
 
 it('loads Diff on demand and restores file preferences after closing the dialog or switching PRs', async () => {
   const pr = await readRequest(githubFixture(() => ({ repository: repositoryNode() })).api, reference);

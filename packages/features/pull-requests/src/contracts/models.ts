@@ -41,7 +41,7 @@ export const detailCodec = codec(object({
   baseBranch: text(1024), headBranch: text(1024), baseSha: oid, headRepository: nullable(repositoryId),
   additions: integer, deletions: integer, fileCount: integer, commentCount: integer,
   mergeable: text(80), mergeState: text(80), reviewDecision: nullable(text(80)),
-  canComment: boolean, canMerge: boolean, canEnableAutoMerge: boolean, canDisableAutoMerge: boolean,
+  canComment: boolean, canMerge: boolean, canChangeDraft: boolean, canEnableAutoMerge: boolean, canDisableAutoMerge: boolean,
   allowedMethods: array(mergeMethod), autoMerge: nullable(object({ method: mergeMethod, author: actor })),
   queueRequired: boolean, queueState: nullable(text(80)),
   reviewers: array(object({ name: text(200), avatarUrl: nullable(httpsUrl), state: text(80) })),
@@ -108,14 +108,23 @@ export const mergeMessageInputCodec = codec(object({
   expectedAccount: text(200, /^\S+$/u), method: choice(['MERGE', 'SQUASH']),
 }));
 export type PullRequestMergeMessageInput = ReturnType<typeof mergeMessageInputCodec.parse>;
-export const actionInputCodec = codec(object({
+const mergeActions = ['merge', 'enable-auto-merge', 'disable-auto-merge', 'enqueue'] as const;
+export type MergeAction = typeof mergeActions[number];
+const requestAction = object({
   repository: repositoryId, number: positiveInteger, headSha: oid, baseBranch: text(1024, /\S/u),
   expectedAccount: text(200, /^\S+$/u),
-  action: choice(['merge', 'enable-auto-merge', 'disable-auto-merge', 'enqueue']), method: mergeMethod,
-  commitMessage: nullable(mergeMessage),
-}));
+  action: choice([...mergeActions, 'set-draft']),
+});
+const draftOptions = object({ draft: boolean });
+const mergeOptions = object({ method: mergeMethod, commitMessage: nullable(mergeMessage) });
+export const actionInputCodec = codec((value) => {
+  const { action, ...target } = requestAction(value);
+  if (action === 'set-draft') return { ...target, action, ...draftOptions(value) };
+  return { ...target, action, ...mergeOptions(value) };
+});
 export type PullRequestAction = ReturnType<typeof actionInputCodec.parse>;
-export const actionResultCodec = codec(object({ state: choice(['merged', 'auto-merge-enabled', 'auto-merge-disabled', 'queued']) }));
+export const actionResultCodec = codec(object({ state: choice(['merged', 'auto-merge-enabled', 'auto-merge-disabled', 'queued', 'ready-for-review', 'draft']) }));
+export type PullRequestActionResult = ReturnType<typeof actionResultCodec.parse>;
 export const commentResultCodec = codec(comment);
 
 export const connectionCodec = codec(object({

@@ -55,6 +55,8 @@ export type RuntimeAutomationTaskReference = {
 export type RuntimeUserInputReply = { questionMessageId: string; resultMessageId: string };
 
 export type RuntimeMessage = {
+  /** Authorizes host capabilities for generated answers. Local presentation is independent. */
+  responseFormats?: string[];
   id: string;
   clientId?: string;
   turnId?: string;
@@ -559,6 +561,7 @@ export type RuntimeEditorContext = Readonly<{ reference: string; variantCount?: 
  * 模型请求消费；只有被调度或手动立即发送后才会生成真正的用户消息。
  */
 export type RuntimeQueuedTurnInput = {
+  acceptedResponseFormats?: string[];
   editorContext?: RuntimeEditorContext;
   /** Editor target captured when this input entered the queue. */
   editorSelection?: RuntimeEditorSelection;
@@ -773,6 +776,7 @@ export type ThreadMemoryModePatch = {
 };
 
 export type SendTurnInput = {
+  acceptedResponseFormats?: string[];
   input: string;
   editorContext?: RuntimeEditorContext;
   clientId?: string;
@@ -796,6 +800,7 @@ export type SteerTurnInput = {
 };
 
 export type QueueTurnInput = Omit<SteerTurnInput, 'expectedTurnId'> & {
+  acceptedResponseFormats?: string[];
   editorContext?: RuntimeEditorContext;
   /**
    * 旧客户端省略时按普通消息处理；runtime 持久化后始终写入显式类型。
@@ -851,6 +856,7 @@ export type MessageDeleteInput = {
 };
 
 export type RegenerateMessageInput = {
+  acceptedResponseFormats?: string[];
   content?: string;
   /** undefined 保留原附件；空数组移除全部附件。 */
   attachments?: RuntimeInputMessageAttachment[];

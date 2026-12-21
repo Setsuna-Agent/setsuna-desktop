@@ -27,7 +27,7 @@ import {
   type ChatThinkingSelection,
   type ChatTurnNavigationRequest,
 } from '@setsuna-desktop/renderer-contracts/chat';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   ChatImageAttachmentOutcome,
   ChatImageAttachmentRequest,
@@ -52,6 +52,10 @@ import type { AnswerApprovalHandler, ChatPresentation, ChatStarterPresentation }
 import { ChatStarter, ChatStarterContent } from './conversation/ChatStarter.js';
 import { activeModelContextBudget, contextTokenUsageFromThread } from './conversation/chatContextUsage.js';
 import { conversationOverviewFromMessages } from './conversation/chatConversationOverview.js';
+import { AnswerSurface } from './generative-ui/ProgramBlock.js';
+import { Button } from '@setsuna-desktop/renderer-ui';
+import { hasChatMentions } from './composer/chatComposerSlots.js';
+import { AnswerSendButton } from './generative-ui/AnswerSendButton.js';
 import { ChatTranscript } from './conversation/ChatTranscript.js';
 import { CollaborationApprovals } from './CollaborationApprovals.js';
 import type { ChatQueuedTurnActions } from './hooks/useQueuedTurnInputActions.js';
@@ -197,8 +201,6 @@ export function ChatWorkspace({
     client, activeProject, allowAgentMentions: canMentionAgents, designProjectId: chatDesignProjectId(currentThread, activeProject),
     skills, plugins, onSearchProjectEntries,
   };
-  const rememberFeedbackOptions = useDesignFeedbackSend(composerKey, readOnly ? undefined : onSend, (props, defaults) =>
-    <DesignRefinementInput {...inlineSources} {...props} config={config} currentThread={currentThread} defaults={defaults} />);
   const messageHistory = useThreadMessageHistory(client, currentThread);
   const messages = messageHistory.messages;
   const editMessage = useCallback((id: string, patch: MessagePatch) => {
@@ -206,9 +208,11 @@ export function ChatWorkspace({
     const context = messages.find(message => message.id === id)?.editorContext;
     return context ? onEditUserMessage(id, patch, context) : onEditUserMessage(id, patch);
   }, [messages, onEditUserMessage]);
-  const { pendingMessages, sendInput, submitting } = useChatSendPresentation({
+  const { pendingMessages, sendInput, submitting, rememberExternalOptions, getExternalOptions } = useChatSendPresentation({
     activeTurnId, composerKey, currentThread, draft, messages, onSend,
   });
+  useDesignFeedbackSend(getExternalOptions, readOnly ? undefined : onSend, (props, defaults) =>
+    <DesignRefinementInput {...inlineSources} {...props} config={config} currentThread={currentThread} defaults={defaults} />);
   const historyThread = useMemo(
     () => currentThread ? { ...currentThread, messages } : null,
     [currentThread, messages],
@@ -218,6 +222,7 @@ export function ChatWorkspace({
   const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
   const scrollToBottomRef = useRef<(() => void) | null>(null);
   const [selectionModeActive, setSelectionModeActive] = useState(false);
+  const answersReadOnly = readOnly || selectionModeActive || messenger || !currentThread;
   const exportPreview = useConversationExportPreview(client, currentThread?.id);
   const showThinkingInTranscript = config?.desktopSettings?.showThinkingInTranscript === true;
   const contextUsage = useMemo(() => contextTokenUsageFromThread(
@@ -284,6 +289,32 @@ export function ChatWorkspace({
     [beginStarterTransition, cancelStarterTransition, compact, sendInput, starterPresentation],
   );
   const surfaceInstanceId = `${variant}:${currentThread?.id ?? activeProject?.id ?? 'new'}`;
+  // Keep the current submission options without invalidating every answer on each keystroke.
+  const latestActions = useRef({ handleSend, onDraftChange });
+  useLayoutEffect(() => { latestActions.current = { handleSend, onDraftChange }; }, [handleSend, onDraftChange]);
+  const hasDraft = !!draft;
+  const queued = !!activeTurnId;
+  const answerActions = useMemo(() => ({
+    renderCompose: answersReadOnly ? undefined : (label: string, text: string, disabled: boolean) =>
+      <Button disabled={disabled || hasDraft || hasChatMentions(text)}
+        onClick={() => latestActions.current.onDraftChange(current => current || text)}>{label}</Button>,
+    renderSendMessage: answersReadOnly ? undefined : (label: string, text: string, disabled: boolean) =>
+      <AnswerSendButton label={label} text={text} queued={queued} disabled={disabled || submitting}
+        onSend={input => latestActions.current.handleSend(input, { ...getExternalOptions(), preserveDraft: true })} />,
+  }), [answersReadOnly, hasDraft, queued, submitting, getExternalOptions]);
+  const turns = currentThread?.turns;
+  const threadId = currentThread?.id;
+  const answerSurface = useMemo(() => ({
+    surface: surfaceInstanceId, threadId, readOnly: answersReadOnly, ...answerActions,
+    status: (id: string) => turns?.find(turn => turn.id === id)?.status,
+    image(turnId: string, target: string) {
+      for (const message of messages) {
+        if (message.turnId !== turnId) continue;
+        const image = message.attachments?.find(a => a.id === target && a.source === 'generated');
+        if (image?.source === 'generated') return image;
+      }
+    },
+  }), [surfaceInstanceId, threadId, answersReadOnly, answerActions, turns, messages]);
   const composerSurfaceInstanceId = `${variant}:${composerKey}`;
   const composer = (starter = false) => (
     <RendererOwnedSingleSlot
@@ -333,7 +364,7 @@ export function ChatWorkspace({
             onSelectModel={onSelectModel}
             onSearchProjectEntries={onSearchProjectEntries}
             onOpenSideChat={onOpenSideChat}
-            onDesignFeedbackOptions={rememberFeedbackOptions}
+            onExternalSendOptions={rememberExternalOptions}
             onSend={handleSend}
             queuedTurnActions={queuedTurnActions}
             onStartThreadReview={onStartThreadReview}
@@ -381,6 +412,7 @@ export function ChatWorkspace({
               </div>
             </div>
           ) : conversation(() => (
+            <AnswerSurface.Provider value={answerSurface}>
             <ChatTranscript
               key={surfaceInstanceId}
               presentation={presentation}
@@ -410,6 +442,7 @@ export function ChatWorkspace({
               })}
               onOpenFileReview={onOpenFileReview}
             />
+            </AnswerSurface.Provider>
           ))}
           {!messenger && currentThread && !currentThread.parentThreadId ? <CollaborationApprovals key={currentThread.id} parentThreadId={currentThread.id} client={client} /> : null}
           {overviewVisible && hasOverview ? (

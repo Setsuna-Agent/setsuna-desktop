@@ -132,6 +132,7 @@ export class RuntimePromptContextAssembler {
     return {
       fragments: [
         baseInstructionFragment(language),
+        ...(toolContext.responseFormats?.includes('setsuna-ui@1') ? [interactiveAnswerFragment(language)] : []),
         ...(toolPolicy ? [toolPolicyFragment(toolPolicy)] : []),
         ...(thread.kind !== 'side' && thread.parentThreadId
           ? [collaborationModeFragment(language, thread.parentThreadId)]
@@ -280,6 +281,22 @@ function projectWorkflowFragment(workflow: ProjectWorkflow, language: RuntimeInt
     trust: 'external',
     lifecycle: 'workspace',
     content: runtimeProjectWorkflowPrompt(workflow, language),
+  };
+}
+
+function interactiveAnswerFragment(language: RuntimeInterfaceLanguage): RuntimePromptFragment {
+  return {
+    id: 'interactive_answer_v1', role: 'developer', source: 'product', trust: 'runtime', lifecycle: 'runtime',
+    content: [
+      language === 'zh-CN'
+        ? '简单问题用文字。用户要求对话可视化，或卡片、表格、图表、交互计算有助于回答时，用 read_skill 读取可用的 display-in-chat，在最终正文顶层输出 setsuna-ui v1 围栏。最多 4 块，ID 唯一。每个 view 以分号和换行结束。讲解代码用 jsx。禁止 HTML、DOM、网络、导入、异步和敏感输入。'
+        : 'Use prose for simple answers. For in-chat visuals or helpful cards, tables, charts or interactive calculations, load display-in-chat via read_skill if available. Use up to 4 top-level setsuna-ui v1 fences with unique IDs in the final answer. End each view with a semicolon and newline. Use jsx for code examples. No HTML, DOM, network, imports, async or sensitive input.',
+      '```setsuna-ui v1 calculator',
+      'const [n,setN] = state("n",3);',
+      `view("input", <NumberInput label="${language === 'zh-CN' ? '份数' : 'Servings'}" min={1} max={12} step={1} value={n} onChange={setN}/>);`,
+      'view("result", <Text>{n*120+" g"}</Text>);',
+      '```',
+    ].join('\n'),
   };
 }
 

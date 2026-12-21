@@ -2,7 +2,7 @@ import type { RuntimeEditorContext } from '@setsuna-desktop/contracts';
 import { designSelectionMentionText, parseDesignSelectionMentions, type DesignSelectionReference } from '@setsuna-desktop/feature-design/contracts/design-selection-mention';
 import type { DesignChatBinding, DesignRefinementInputProps } from '../../../composition/design/DesignFeatureBoundary.js';
 import { Frame, Layers } from 'lucide-react';
-import { createContext, Fragment, useCallback, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ChatComposerSendOptions } from '../composer/chatComposerSendOptions.js';
 import type { ChatComposerReferenceSlot } from '../composer/chatComposerSlots.js';
 import { applyComposerRange, composerRange } from '../composer/editor/composerDocument.js';
@@ -14,31 +14,25 @@ const DesignSelections = createContext<Partial<Pick<DesignChatBinding, 'document
 export const DesignSelectionProvider = DesignSelections.Provider;
 
 export function useDesignFeedbackSend(
-  composerKey: string,
+  getOptions: () => ChatComposerSendOptions | undefined,
   send: ((input: string, options: ChatComposerSendOptions) => Promise<boolean>) | undefined,
   render: (props: DesignRefinementInputProps, defaults: ChatComposerSendOptions) => ReactNode,
 ) {
   const subscribe = useContext(DesignSelections)?.subscribeFeedback;
-  // 多选消息时输入框会卸载。画布仍可发送，但不能沿用其他对话的模型设置。
-  const latest = useRef<{ composerKey: string; options: ChatComposerSendOptions }>();
-  const remember = useCallback((options: ChatComposerSendOptions) => {
-    latest.current = { composerKey, options };
-  }, [composerKey]);
   useLayoutEffect(() => {
     if (send) return subscribe?.((input, refinement) => {
-      const current = latest.current;
-      if (current?.composerKey !== composerKey) return Promise.resolve(false);
+      const defaults = getOptions();
+      if (!defaults) return Promise.resolve(false);
       // Canvas actions start their own conversation. Only the inline editor can override the composer's choices.
       return send(input, {
-        ...current.options, ...refinement?.options,
+        ...defaults, ...refinement?.options,
         newThread: true, editorContext: refinement?.editorContext,
       });
     }, (props) => {
-      const current = latest.current;
-      return current?.composerKey === composerKey ? render(props, current.options) : null;
+      const defaults = getOptions();
+      return defaults ? render(props, defaults) : null;
     });
-  }, [composerKey, send, subscribe, render]);
-  return send && subscribe ? remember : undefined;
+  }, [getOptions, send, subscribe, render]);
 }
 
 function DesignSelectionLabel({ reference }: { reference: DesignSelectionReference }) {

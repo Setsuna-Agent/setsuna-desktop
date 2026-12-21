@@ -1,14 +1,18 @@
 import { Button, Dropdown } from '@setsuna-desktop/renderer-ui';
-import { ChevronDown, GitMerge } from 'lucide-react';
+import { ChevronDown, GitMerge, GitPullRequest } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { MergeMethod, PullRequestAction, PullRequestDetail, PullRequestMergeMessage } from '../contracts/index.js';
+import type { MergeMethod, PullRequestAction, PullRequestDetail } from '../contracts/index.js';
 import { isAccountChangedError, type PullRequestsClient } from './client.js';
 import { errorText, usePrText, usePullRequestsHost } from './context.js';
 import { MergeConfirmationDialog } from './merge/MergeConfirmationDialog.js';
 import type { MergeConfirmation } from './merge/useMergeCommitMessage.js';
 import './merge/merge-actions.css';
 
-export function MergeActions({ client, detail, account, onUpdated }: { client: PullRequestsClient; detail: PullRequestDetail; account: string; onUpdated(): void }) {
+function target({ repository, number, headSha, baseBranch }: PullRequestDetail, expectedAccount: string) {
+  return { repository, number, headSha, baseBranch, expectedAccount };
+}
+
+export function MergeActions({ client, detail, account, onUpdated }: { client: PullRequestsClient; detail: PullRequestDetail; account: string; onUpdated(): void | Promise<void> }) {
   const t = usePrText();
   const { notifyError } = usePullRequestsHost();
   const [confirmation, setConfirmation] = useState<MergeConfirmation | null>(null);
@@ -25,23 +29,33 @@ export function MergeActions({ client, detail, account, onUpdated }: { client: P
   const canMerge = canAct && !detail.queueRequired
     && detail.mergeable === 'MERGEABLE' && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(detail.mergeState);
   const selectedMethod = detail.allowedMethods.includes(method) ? method : detail.allowedMethods[0] ?? 'MERGE';
-  const snapshot = (action: PullRequestAction['action']): MergeConfirmation => ({ action, detail, account, method: selectedMethod });
+  const snapshot = (action: MergeConfirmation['action']): MergeConfirmation => ({ action, detail, account, method: selectedMethod });
   const openConfirmation = (next: MergeConfirmation) => { setError(''); setConfirmation(next); };
-  const submit = async (commitMessage: PullRequestMergeMessage | null) => {
-    if (!confirmation || submitting.current) return;
-    const reviewed = confirmation.detail;
+  const submit = async (input: PullRequestAction) => {
+    if (submitting.current) return;
     submitting.current = true;
     setPending(true);
     setError('');
     try {
-      await client.act({ repository: reviewed.repository, number: reviewed.number, expectedAccount: confirmation.account, headSha: reviewed.headSha, baseBranch: reviewed.baseBranch, method: confirmation.method, action: confirmation.action, commitMessage });
+      await client.act(input);
       setConfirmation(null);
     } catch (cause) {
       if (isAccountChangedError(cause)) { setConfirmation(null); notifyError(t('accountChanged')); }
-      else setError(errorText(cause));
+      else if (confirmation) setError(errorText(cause));
+      else notifyError(errorText(cause));
+    } finally {
+      await onUpdated();
+      submitting.current = false;
+      setPending(false);
     }
-    finally { submitting.current = false; setPending(false); onUpdated(); }
   };
+  const changeDraft = () => void submit({ ...target(detail, account), action: 'set-draft', draft: !detail.draft });
+  if (!closed && detail.draft && !confirmation) {
+    return detail.canChangeDraft ? <Button className="sd-panel-toolbar__text-button" variant="primary" size="small"
+      loading={pending} icon={<GitPullRequest size={14} aria-hidden="true" />} onClick={changeDraft}>
+      {t('markReadyForReview')}
+    </Button> : null;
+  }
   return <>
     <div className="pr-merge-actions" role="group" aria-label={t('merge')}>
       <Button variant="primary" size="small" icon={<GitMerge size={14} aria-hidden="true" />}
@@ -69,13 +83,15 @@ export function MergeActions({ client, detail, account, onUpdated }: { client: P
             disabled: detail.autoMerge ? !detail.canDisableAutoMerge : !detail.canEnableAutoMerge,
             onClick: () => { menuConfirmation.current = snapshot(detail.autoMerge ? 'disable-auto-merge' : 'enable-auto-merge'); },
           },
+          detail.canChangeDraft && { key: 'draft', label: t('convertToDraft'), onClick: changeDraft },
         ] }}>
-        <Button ref={menuTrigger} variant="primary" size="small" aria-label={t('mergeMethod')} title={t('mergeMethod')} disabled={pending || closed}>
-          <ChevronDown size={13} aria-hidden="true" />
-        </Button>
+        <Button ref={menuTrigger} variant="primary" size="small" aria-label={t('mergeMethod')} title={t('mergeMethod')} disabled={pending || closed}
+          loading={pending && !confirmation} icon={<ChevronDown size={13} aria-hidden="true" />} />
       </Dropdown>
     </div>
     {confirmation ? <MergeConfirmationDialog client={client} confirmation={confirmation} pending={pending} error={error}
-      onClose={() => setConfirmation(null)} onConfirm={(message) => void submit(message)} /> : null}
+      onClose={() => setConfirmation(null)} onConfirm={(commitMessage) => void submit({
+        ...target(confirmation.detail, confirmation.account), method: confirmation.method, action: confirmation.action, commitMessage,
+      })} /> : null}
   </>;
 }

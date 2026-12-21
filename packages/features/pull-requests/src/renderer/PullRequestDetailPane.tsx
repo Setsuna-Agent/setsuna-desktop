@@ -22,7 +22,8 @@ export function PullRequestDetailPane({ client, reference, summary, account, ses
 }) {
   const request = usePullRequestDetail(client, reference, session.data);
   const t = usePrText();
-  const updated = useCallback(() => { void request.refresh(); onUpdated(); }, [request.refresh, onUpdated]);
+  // The detail read updates the shared PR summary before the thread panel reads it.
+  const updated = useCallback(async () => { await request.refresh(); onUpdated(); }, [request.refresh, onUpdated]);
   return <main className="pr-detail-pane" aria-busy={request.loading}>
     {request.error ? <div className="pr-error" role="alert">{request.error}<Button onClick={() => void request.refresh()}>{t('retry')}</Button></div> : null}
     {!request.detail ? request.loading ? <PullRequestDetailLoading summary={summary} /> : null : <DetailBody client={client} detail={request.detail} account={account} session={session} revision={request.revision} refreshing={request.loading} onUpdated={updated} onRefresh={() => void request.refresh()} />}
@@ -30,7 +31,7 @@ export function PullRequestDetailPane({ client, reference, summary, account, ses
 }
 function DetailBody({ client, detail, account, session, revision, refreshing, onUpdated, onRefresh }: {
   client: PullRequestsClient; detail: PullRequestDetail; account: string; session: PullRequestDetailSession;
-  revision: number; refreshing: boolean; onUpdated(): void; onRefresh(): void;
+  revision: number; refreshing: boolean; onUpdated(): Promise<void>; onRefresh(): void;
 }) {
   const { openExternal } = usePullRequestsHost();
   const [diff, setDiff] = useState<{ focus: DiffFocus | null } | null>(null);

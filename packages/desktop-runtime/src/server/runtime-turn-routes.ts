@@ -13,6 +13,7 @@ import {
   decodeRuntimeId,
   isRuntimeMessageAttachment,
   readBody,
+  responseFormatInput,
   sendJson,
 } from './http-utils.js';
 import { cancelRuntimeTurn } from './runtime-thread-events.js';
@@ -28,6 +29,7 @@ import { runtimeSkillReferenceList } from './runtime-skill-reference-input.js';
 type RuntimeTurnInputBody = {
   attachments?: unknown;
   clientId?: unknown;
+  acceptedResponseFormats?: unknown;
   editorContext?: unknown;
   collaborationMode?: unknown;
   collaboration_mode?: unknown;
@@ -65,6 +67,7 @@ export async function handleRuntimeTurnRequest(
     );
     sendJson(response, 202, await runtime.agentLoop.startTurn(threadId, {
       attachments,
+      ...responseFormatInput(input.acceptedResponseFormats),
       clientId: stringInput(input.clientId),
       editorContext: readEditorContext(input.editorContext),
       input: typeof input.input === 'string' ? input.input : '',
@@ -118,6 +121,7 @@ export async function handleRuntimeTurnRequest(
     );
     sendJson(response, 202, await runtime.agentLoop.queueTurnInput(threadId, {
       attachments,
+      ...responseFormatInput(input.acceptedResponseFormats),
       clientId: stringInput(input.clientId),
       editorContext: readEditorContext(input.editorContext),
       input: typeof input.input === 'string' ? input.input : '',

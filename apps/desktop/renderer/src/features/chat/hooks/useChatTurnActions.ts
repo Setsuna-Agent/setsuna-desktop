@@ -7,7 +7,8 @@ import {
   type RuntimeEditorContext,
   type RuntimeThread,
 } from '@setsuna-desktop/contracts';
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { AnswerServiceContext } from '../generative-ui/answerService.js';
+import { useContext, useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { useIdentityRequestGuard } from '../../../shared/hooks/useIdentityRequestGuard.js';
 import { isRuntimeTransportFailure } from '../../../services/runtime-client/runtimeClientErrors.js';
@@ -67,6 +68,7 @@ export function useChatTurnActions({
   terminalTurnIdsRef: MutableRefObject<Set<string>>;
 }) {
   const { t } = useI18n();
+  const answers = useContext(AnswerServiceContext);
   const actionRequests = useIdentityRequestGuard(composerKey);
   const queuedTurnActions = useQueuedTurnInputActions({
     actionRequests,
@@ -144,6 +146,7 @@ export function useChatTurnActions({
         // A hidden draft may have been edited again while its first thread was being created.
         if (!options.preserveDraft) setDraft((current) => current.trim() === input ? '' : current);
         const startTurn = () => client.sendTurn(threadId, {
+          ...(answers && { acceptedResponseFormats: [answers.format] }),
           attachments,
           clientId,
           input,
@@ -159,6 +162,7 @@ export function useChatTurnActions({
         submissionDispatched = true;
         const response = shouldQueueComposerTurn(separate ? null : activeTurnId, options)
           ? await client.queueTurnInput(threadId, {
+              ...(answers && { acceptedResponseFormats: [answers.format] }),
               attachments,
               clientId,
               input,
@@ -221,7 +225,7 @@ export function useChatTurnActions({
         return false;
       }
     },
-    [actionRequests, activeProjectId, activeTurnId, beforeSend, prepareTurn, claimComposerForThread, client, config, createThread, currentThread, draft, expandProject, reloadThreads, setActiveTurnId, setCurrentThread, setDraft, setError, terminalTurnIdsRef],
+    [actionRequests, activeProjectId, activeTurnId, answers, beforeSend, prepareTurn, claimComposerForThread, client, config, createThread, currentThread, draft, expandProject, reloadThreads, setActiveTurnId, setCurrentThread, setDraft, setError, terminalTurnIdsRef],
   );
 
   const cancelActiveTurn = useCallback(async () => {
@@ -274,6 +278,7 @@ export function useChatTurnActions({
         }
         const response = await client.regenerateFromMessage(currentThread.id, messageId, {
           ...input,
+          ...(answers && { acceptedResponseFormats: [answers.format] }),
           content: nextContent,
           thinking: thinking.enabled,
           ...(thinking.enabled && thinking.effort ? { thinkingEffort: thinking.effort } : {}),
@@ -290,7 +295,7 @@ export function useChatTurnActions({
         throw new Error(message);
       }
     },
-    [actionRequests, activeTurnId, client, config, currentThread, prepareTurn, reloadThreads, setActiveTurnId, setCurrentThread, setError, t, terminalTurnIdsRef],
+    [actionRequests, activeTurnId, answers, client, config, currentThread, prepareTurn, reloadThreads, setActiveTurnId, setCurrentThread, setError, t, terminalTurnIdsRef],
   );
 
   return {

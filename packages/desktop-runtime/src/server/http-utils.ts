@@ -66,6 +66,12 @@ export function optionalNumber(value: string | null): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+export function responseFormatInput(value: unknown): Pick<SendTurnInput, 'acceptedResponseFormats'> {
+  if (!Array.isArray(value)) return {};
+  const formats = value.filter((id): id is string => typeof id === 'string' && /^[a-z][a-z0-9-]{0,47}@[1-9]\d{0,5}$/.test(id));
+  return { acceptedResponseFormats: formats.slice(0, 8) };
+}
+
 export function memoryScope(value: string | null): 'global' | 'project' | undefined {
   if (value === 'global' || value === 'project') return value;
   return undefined;

@@ -5,6 +5,28 @@ import { commentNode, githubFixture, head, page, reference, repositoryNode } fro
 
 const draft = { ...reference, expectedAccount: 'alice', body: 'Please check this.', threadId: null, requestId: 'draft_1234567890123456', reconcileOnly: false };
 describe('PR writes', () => {
+  it('checks the current author, repository and reviewed revision before changing a draft', async () => {
+    const repository = { ...repositoryNode(), viewerPermission: 'READ' };
+    const pr = { ...repository.pullRequest, viewerDidAuthor: false, isDraft: true };
+    let writes = 0;
+    const { api } = githubFixture(({ path, query }) => {
+      if (path === '/user') return { login: 'alice' };
+      if (query.includes('mutation')) writes++;
+      return { repository: { ...repository, pullRequest: pr } };
+    });
+    const actions = new PullRequestActions(api);
+    const input = { ...reference, expectedAccount: 'alice', headSha: head, baseBranch: 'main', action: 'set-draft' as const, draft: false };
+    await expect(actions.act(input)).rejects.toMatchObject({ code: 'PR_ACTION_BLOCKED' });
+    pr.viewerDidAuthor = true;
+    repository.isArchived = true;
+    await expect(actions.act(input)).rejects.toMatchObject({ code: 'PR_ACTION_BLOCKED' });
+    repository.isArchived = false;
+    await expect(actions.act({ ...input, headSha: 'f'.repeat(40) })).rejects.toMatchObject({ code: 'PR_CHANGED' });
+    pr.isDraft = false;
+    await expect(actions.act(input)).rejects.toMatchObject({ code: 'PR_CHANGED' });
+    expect(writes).toBe(0);
+  });
+
   it.each([null, 'T1'])('refuses a different account before sending or reconciling a draft (%s)', async (threadId) => {
     let login = 'bob';
     let switchDuringRead = true;

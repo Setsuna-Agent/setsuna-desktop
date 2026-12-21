@@ -3,7 +3,7 @@ import {
   type RuntimeMessage,
   type RuntimeThread,
 } from '@setsuna-desktop/contracts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatComposerSendOptions } from '../composer/chatComposerSendOptions.js';
 import { createChatTurnClientId } from './chatTurnSubmission.js';
 import { shouldQueueComposerTurn } from './useChatTurnActions.js';
@@ -28,6 +28,14 @@ export function useChatSendPresentation({ activeTurnId, composerKey, currentThre
   messages: RuntimeMessage[];
   onSend: (value?: string, options?: ChatComposerSendOptions) => Promise<boolean>;
 }) {
+  // The composer can unmount during selection. Never carry its model preferences into a different chat.
+  const latest = useRef<{ composerKey: string; options: ChatComposerSendOptions }>();
+  const rememberExternalOptions = useCallback((options: ChatComposerSendOptions) => {
+    latest.current = { composerKey, options };
+  }, [composerKey]);
+  const getExternalOptions = useCallback(() =>
+    latest.current?.composerKey === composerKey ? latest.current.options : undefined, [composerKey]);
+
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const threadId = currentThread?.id;
   // The draft owns the first bubble until the send resolves its runtime thread.
@@ -96,5 +104,5 @@ export function useChatSendPresentation({ activeTurnId, composerKey, currentThre
     }
   }, [activeTurnId, composerKey, currentThread, draft, onSend]);
 
-  return { pendingMessages, sendInput, submitting };
+  return { pendingMessages, sendInput, submitting, rememberExternalOptions, getExternalOptions };
 }

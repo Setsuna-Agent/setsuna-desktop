@@ -1,5 +1,5 @@
 import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation';
-import type { PublishPullRequestComment, PullRequestAction, PullRequestComment } from '../contracts/index.js';
+import { pullRequestKey, type PublishPullRequestComment, type PullRequestAction, type PullRequestActionResult, type PullRequestComment } from '../contracts/index.js';
 import { comment, commentFields, readThread, type CommentNode } from './discussions.js';
 import { GitHubApi, GitHubApiFailure, nextCursor, repoPath, repoVariables, requestChanged, type Page, pageFields } from './github-api.js';
 import { readRequest } from './pull-requests.js';
@@ -108,8 +108,8 @@ export class PullRequestActions {
     return undefined;
   }
 
-  async act(input: PullRequestAction, signal?: AbortSignal): Promise<{ state: 'merged' | 'auto-merge-enabled' | 'auto-merge-disabled' | 'queued' }> {
-    const key = `${input.repository}:${input.number}`;
+  async act(input: PullRequestAction, signal?: AbortSignal): Promise<PullRequestActionResult> {
+    const key = pullRequestKey(input);
     if (this.active.has(key)) blocked('A pull request action is already in progress.');
     this.active.add(key);
     try {
@@ -117,11 +117,24 @@ export class PullRequestActions {
       const pr = await readRequest(this.api, input, signal);
       if (pr.headSha !== input.headSha || pr.baseBranch !== input.baseBranch) requestChanged();
       if (pr.state !== 'OPEN') blocked('This pull request is no longer open.');
+      await assertAccount(this.api, input.expectedAccount, signal);
+      if (input.action === 'set-draft') {
+        if (!pr.canChangeDraft) blocked('This account cannot change the draft status.');
+        const { draft } = input;
+        if (pr.draft === draft) requestChanged();
+        const mutation = draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
+        const { change } = await this.api.graphql<{ change: { pullRequest: { id: string; isDraft: boolean } | null } | null }>(`
+          mutation($id: ID!) { change: ${mutation}(input: {pullRequestId: $id}) { pullRequest { id isDraft } } }
+        `, { id: pr.id }, signal);
+        if (change?.pullRequest?.id !== pr.id || change.pullRequest.isDraft !== draft) {
+          throw new FeatureOperationFailure({ code: 'PR_WRITE_UNCERTAIN', message: 'GitHub did not confirm the draft status.', retryable: false });
+        }
+        return { state: draft ? 'draft' : 'ready-for-review' };
+      }
       if (input.commitMessage && (input.method === 'REBASE' || pr.queueRequired
         || !['merge', 'enable-auto-merge'].includes(input.action))) {
         blocked('This action does not support a custom merge commit message.');
       }
-      await assertAccount(this.api, input.expectedAccount, signal);
       if (input.action === 'disable-auto-merge') {
         if (!pr.canDisableAutoMerge) blocked('Auto-merge cannot be disabled by this account.');
         await this.api.graphql('mutation($input: DisablePullRequestAutoMergeInput!) { disablePullRequestAutoMerge(input: $input) { pullRequest { id } } }', { input: { pullRequestId: pr.id } }, signal);

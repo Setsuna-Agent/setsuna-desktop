@@ -1,5 +1,7 @@
 import { notificationsFeature, notificationToolServiceCapability, notificationsRuntimeHostCapability } from '@setsuna-desktop/feature-notifications/contracts';
 import { notificationsRuntimeFeature } from '@setsuna-desktop/feature-notifications/runtime';
+import { answerHost } from '@setsuna-desktop/feature-interactive-answer/contracts';
+import { interactiveAnswerRuntimeFeature, projectAnswerSource } from '@setsuna-desktop/feature-interactive-answer/runtime';
 import { pullRequestsRuntimeFeature } from '@setsuna-desktop/feature-pull-requests/runtime';
 import { automationFeature, automationRuntimeHostCapability, automationToolServiceCapability } from '@setsuna-desktop/feature-automation/contracts';
 import { automationRuntimeFeature } from '@setsuna-desktop/feature-automation/runtime';
@@ -163,6 +165,7 @@ const runtimeFeatures = defineRuntimeFeatureHost({
     automationRuntimeFeature,
     assistantsRuntimeFeature,
     pullRequestsRuntimeFeature,
+    interactiveAnswerRuntimeFeature,
     approvalReviewRuntimeFeature,
     collaborationRuntimeFeature,
     conversationDebugRuntimeFeature,
@@ -195,6 +198,12 @@ export async function activateBuiltinRuntimeFeatures(
       }),
       provideHostCapability(automationRuntimeHostCapability, createAutomationRuntimeHost(runtime)),
       provideHostCapability(assistantsRuntimeHostCapability, createAssistantsRuntimeHost(runtime)),
+      provideHostCapability(answerHost, {
+        source: input => runtime.threadStore.projectThread(input.threadId, thread => projectAnswerSource(thread, input)),
+        append: async (event, throughSeq) => (await runtime.eventWriter.appendBatch(
+          event.threadId, [event], thread => thread.lastSeq === throughSeq,
+        )).length === 1,
+      }),
       provideHostCapability(pullRequestsWorkspaceCapability, runtime.workspaceProjects),
       provideHostCapability(githubCliInstallationHostCapability, { dataDir: runtime.dataDir, fetch: runtime.networkProxyFetch.forRoute() }),
       provideHostCapability(runtimeRouteRegistrarCapability, runtime.featureRoutes),

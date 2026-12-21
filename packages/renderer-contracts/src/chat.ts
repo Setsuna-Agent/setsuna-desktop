@@ -13,6 +13,23 @@ import type { Disposer } from '@setsuna-desktop/feature-core/scope';
 import type { ComponentType } from 'react';
 import type { ReactNode } from 'react';
 
+export type ChatAnswerSource = { threadId: string; turnId?: string; messageId: string };
+export type ChatAnswerService = {
+  format: string;
+  View: ComponentType<ChatAnswerProps>;
+  snapshot(source: ChatAnswerSource | undefined, code: string): Promise<{ content: ReactNode; styles: string } | null>;
+};
+
+export type ChatAnswerProps = {
+  threadId?: string; turnId?: string; messageId: string; surface: string;
+  blockId: string; code: string; closed: boolean; finished: boolean; locale: string; mode: 'light' | 'dark';
+  fallback: ReactNode;
+  readOnly?: boolean;
+  renderCompose?(label: string, text: string, disabled: boolean): ReactNode;
+  renderSendMessage?(label: string, text: string, disabled: boolean): ReactNode;
+  renderImage(id: string): ReactNode;
+};
+
 /** Thinking defaults supplied by the conversation's owning feature. */
 export type ChatThinkingSelection = { effort: string; enabled: boolean };
 

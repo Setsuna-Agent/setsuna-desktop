@@ -38,6 +38,8 @@
 
 ## 对话中的 PR
 
+`read_pull_requests` 只校验当前项目的 Git 远端，按仓库和可选编号读取一条 PR，省略编号时列出最多 20 条打开的 PR。结果使用与文件卡片相同的[原生工具结果注册](../../packages/features/pull-requests/src/renderer/feature.tsx)，回答完成后显示标题、编号和状态。点击整张卡片打开所属对话的右侧详情。查询不会把已有 PR 关联成当前对话创建的 PR。
+
 - 创建 PR 后，模型为每个成功创建的 PR 调用 `attach_pull_request`；工具只记录当前对话与 GitHub URL 的关联，不创建或修改远端 PR。模型提示要求关联每个创建结果，排除仅引用的 PR。Runtime 同时兼容常见 `gh pr create` 与 MCP `create_pull_request` 成功结果；后台 shell 创建要等所属进程成功结束。复杂脚本或被截断的命令依赖显式关联工具，不猜测聊天正文中的链接。
 - `runtime/thread-attachments.ts` 从已持久化的 `tool.completed` 记录构建 Feature projection，并使用 Core 的版本化 checkpoint 加速恢复。按大小写归一化的仓库名与 PR 编号去重，同一个对话可关联多个仓库、多个 PR；不同对话独立保存关联。首次读取按需分页重放，不在启动时扫描全部历史。
 - 打开对话后，环境信息面板逐项列出关联的 PR。每项显示独立的状态点，绿色表示进行中，灰色表示草稿，紫色表示已合并，红色表示已关闭。尚未取得状态时显示为未知。
@@ -61,6 +63,8 @@ PR 功能独立使用本机 GitHub CLI，不依赖 MCP 或插件的 OAuth sessio
 评论发送与发布结果核对的错误通过宿主统一的 Toast 提示，不在输入框下方追加错误或说明文字。组织 OAuth 访问限制会明确提示评论未发送，并引导在个人 Authorized OAuth Apps 页面申请组织访问、由组织管理员批准；读取公开 PR 不代表 OAuth 应用已经具备组织写权限。
 
 评论、回复及结果核对携带草稿所属账号，合并和自动合并操作携带确认框打开时的账号。Runtime 读取 `/user` 校验，写入前完成 PR/评论分页读取后再次校验；不一致时返回 `PR_ACCOUNT_CHANGED`，不执行写入，前端刷新连接并保留原账号草稿，不自动用新账号重试。
+
+对话右侧栏和 PR 工作台共用[详情操作](../../packages/features/pull-requests/src/renderer/MergeActions.tsx)。打开的草稿可选择「准备评审」，进入评审后可从合并菜单选择「转为草稿」。沿用 `requests.act`，由 Runtime 复核账号、版本、目标分支、当前阶段和权限。只有未归档仓库中的 PR 作者或具有写权限的用户可以切换。切换后重读详情与列表，合并仍需单独确认。
 
 合并前重新读取 GitHub 状态，校验权限、草稿状态、合并方式、队列规则，以及确认框快照中的 head SHA 和目标分支名称。PR 改投其他分支时，即使 head 不变，也必须重新确认。直接合并与入队分别判断条件：入队允许分支落后于目标分支，由 GitHub 入队接口校验检查和分支规则，合并方式也由队列规则决定。REST merge 和 enqueue 还向 GitHub 提交期望 SHA；目标分支在写入前校验，不锁定之后的远端变更。Auto-merge 是 GitHub 对后续满足条件的提交执行的动作；当前启用流程在写入前执行最新状态校验，不承诺锁定后续推送。这里不提供绕过仓库保护规则的管理员操作。
 

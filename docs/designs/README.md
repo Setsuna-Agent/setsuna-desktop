@@ -12,6 +12,7 @@
 | 正在执行时再发一条消息，会排队还是进入当前轮次？ | [发送队列与即时指引](current/queued-turn-inputs.md) |
 | 目标怎样自动续轮，遇到停止、恢复或验收失败会怎样？ | [持久化目标](current/persistent-goals.md) · [程序化工具与目标验收](current/harness-execution.md) |
 | 设置、聊天和侧栏的扩展界面在哪里注册，适用哪些隔离边界？ | [Renderer Plugin Runtime](current/renderer-plugin-runtime.md) · [React 自定义应用](../extensions/plugins/react-apps.md) |
+| 模型生成的控件如何在回答中运行、保存参数和请求操作？ | [对话内可编程界面](current/interactive-answers.md) · [聊天接入](../desktop/renderer/chat.md#可编程回答) |
 | Windows 的本地命令如何限制文件和网络访问？ | [Windows 原生沙箱](current/windows-native-sandbox.md) |
 
 跨模块共有的装配规则与事件去向分别见[功能装配](../architecture/feature-composition.md)和[运行时协议边界](../architecture/runtime-boundary-matrix.md)。

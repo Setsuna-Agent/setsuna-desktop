@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { APP_BUILDER_PLUGIN_ID, pluginMentionText } from '@setsuna-desktop/contracts';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useChatComposerSession, type ChatComposerTargetIdentity } from '../../../../../src/features/chat/hooks/useChatComposerSession.js';
@@ -21,6 +22,26 @@ function useSession(target: ChatComposerTargetIdentity, windowKey: string | null
     panels: useDesktopWorkspacePanelSession(target, windowKey),
   };
 }
+
+it('skips archived builder prefills when reopening new chat but permits explicit recovery and deletion', () => {
+  const builder = pluginMentionText({ id: APP_BUILDER_PLUGIN_ID, name: 'Old builder label' });
+  const legacy = 'new-thread-draft:legacy:';
+  writeSessionRecord(scope, 'draft', legacy, { draft: `${builder} A legacy template` });
+  const mount = () => renderHook(({ target }) => useChatComposerSession(target, client, scope),
+    { initialProps: { target: 'thread:A' as ChatComposerTargetIdentity } });
+  const before = mount();
+  act(() => { before.result.current.initializeNewThreadDraft(null, 'Another template'); });
+  before.unmount();
+
+  const restored = mount();
+  expect(restored.result.current.resolveNewChatDraftId(null)).toBeNull();
+  restored.rerender({ target: legacy });
+  expect(restored.result.current.draft).toBe(`${builder} A legacy template`);
+  act(() => restored.result.current.setDraft(''));
+  restored.unmount();
+  expect(readSessionRecord(scope, 'draft', legacy)).toBeNull();
+  expect(mount().result.current.resolveNewChatDraftId(null)).toBeNull();
+});
 
 it('recovers text, Skill references, files and browsers on demand after a window restart', () => {
   vi.useFakeTimers();

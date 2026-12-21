@@ -1,4 +1,5 @@
 import type { RuntimeHookRun, RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
+import { hasAnswerFence } from '@setsuna-desktop/feature-interactive-answer/contracts';
 import { indexCollaborationDispatchRuns, type CollaborationDispatchRuns } from '../tool-runs/collaborationDispatchGroups.js';
 import type { RuntimePluginUse } from '../plugin-usage/runtimePluginUsage.js';
 import { interleaveRuntimeActivities } from './activity/chatRuntimeActivityTimeline.js';
@@ -153,7 +154,7 @@ export function createAssistantRunTimeline(
       }
       if (item.type === 'content') {
         const finalAnswer = inFinalAnswer && isCommittedFinalAnswer(item.segment.segment);
-        if (!finalAnswer && !hasTimelineToolResult) {
+        if (!finalAnswer && !hasTimelineToolResult && !hasAnswerFence(item.segment.content)) {
           appendWork(parsed.segment, {
             contentSegments: [item.segment],
             items: [item],
@@ -331,7 +332,12 @@ function parseAssistantSegment(
   };
 
   if (segment.streamParts?.length) {
-    if (segment.status !== 'streaming') {
+    if (hasAnswerFence(segment.content)) {
+      // Completion can replace all deltas. Never concatenate reasoning into executable source.
+      appendThinking(segment.streamParts.filter(p => p.type === 'reasoning').map(p => p.content).join(''),
+        segment.status === 'streaming' && segment.streamParts.at(-1)?.type === 'reasoning');
+      appendContent(segment.content);
+    } else if (segment.status !== 'streaming') {
       // Completed parts only record channel boundaries; hidden reasoning is not a visible
       // separator, so the finished answer must render as one cohesive Markdown stream
       // instead of splitting constructs that span two content parts.
@@ -339,10 +345,12 @@ function parseAssistantSegment(
         .filter((part) => part.type === 'reasoning')
         .map((part) => part.content)
         .join(''), false);
-      appendContent(segment.streamParts
+      const streamed = segment.streamParts
         .filter((part) => part.type === 'content')
         .map((part) => part.content)
-        .join(''));
+        .join('');
+      // A final replacement may also remove an entire UI block from the stream.
+      appendContent(hasAnswerFence(streamed) ? segment.content : streamed);
     } else {
       const lastPartIndex = segment.streamParts.length - 1;
       segment.streamParts.forEach((part, index) => {

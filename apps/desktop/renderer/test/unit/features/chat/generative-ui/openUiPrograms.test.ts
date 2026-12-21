@@ -5,11 +5,11 @@ import { presentationLibrary } from '../../../../../src/features/chat/generative
 
 const parser = createParser(presentationLibrary.toJSONSchema(), presentationLibrary.root);
 const examples = ['examples.md', 'examples.en-US.md'].map(name =>
-  readFileSync(new URL(`../../../../../../../../skills/display-in-chat/references/${name}`, import.meta.url), 'utf8')).join('\n');
+  readFileSync(new URL(`./fixtures/legacy-${name}`, import.meta.url), 'utf8')).join('\n');
 
-describe('Agent presentation programs', () => {
+describe('Historical OpenUI messages', () => {
   it.each([...examples.matchAll(/```text\n([\s\S]*?)\n```/g)].map((match, index) => [index + 1, match[1]] as const))(
-    'accepts documented program %s with the installed catalog', (_index, program) => {
+    'accepts archived program %s with the installed catalog', (_index, program) => {
       const result = parser.parse(program);
       expect(result.root?.typeName).toBe('Stack');
       expect(result.meta.incomplete).toBe(false);

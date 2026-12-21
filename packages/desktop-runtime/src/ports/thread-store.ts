@@ -90,6 +90,8 @@ export type ThreadEventBatchGuard = (thread: Readonly<RuntimeThread>) => boolean
 export type ThreadStore = {
   listThreads(query?: ThreadStoreQuery): Promise<RuntimeThreadSummary[]>;
   getThread(threadId: string): Promise<RuntimeThread | null>;
+  /** Synchronous read under the store lease. Only the selected result is copied. */
+  projectThread?<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T): Promise<T | null>;
   getFileChangePreview?(threadId: string, input: RuntimeFileChangePreviewInput): Promise<RuntimeFileChangeOperation[] | null>;
   getThreadMetadata?(threadId: string): Promise<RuntimeThreadMetadata | null>;
   /** Recovery can inspect live turns without copying the full transcript and model diagnostics. */

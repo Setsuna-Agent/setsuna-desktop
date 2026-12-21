@@ -17,6 +17,9 @@ export function ThreadPullRequestsProvider({ children, service }: { children: Re
 export function ThreadPullRequestNavigationProvider({ children, onOpen }: { children: ReactNode; onOpen: OpenThreadPullRequest }) {
   return <NavigationContext.Provider value={onOpen}>{children}</NavigationContext.Provider>;
 }
+export function useOpenThreadPullRequest() {
+  return useContext(NavigationContext);
+}
 function useThreadPullRequests(threadId: string) {
   const service = useContext(StateContext);
   const subscribe = useCallback((listener: () => void) => service?.subscribe(threadId, listener) ?? (() => undefined), [service, threadId]);
@@ -45,7 +48,7 @@ function RequestList({ items, onOpen, translate }: { items: readonly ThreadPullR
 }
 export function ConversationPullRequests({ threadId, translate }: Props) {
   const items = useThreadPullRequests(threadId);
-  const open = useContext(NavigationContext);
+  const open = useOpenThreadPullRequest();
   if (!items.length || !open) return null;
   return <section className="pr-thread-section" aria-label={translate('feature.pullRequests.threadRequests')}>
     <div className="pr-thread-section__title">{translate('feature.pullRequests.threadRequests')}</div>

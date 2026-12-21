@@ -33,6 +33,7 @@ import {
   optionalNumber,
   readBody,
   responseCloseSignal,
+  responseFormatInput,
   sendJson,
   threadScope,
 } from './http-utils.js';
@@ -269,6 +270,7 @@ export async function handleRuntimeThreadRequest(
         threadId,
         decodeURIComponent(regenerateMatch[2]),
         {
+          ...responseFormatInput(input.acceptedResponseFormats),
           content: typeof input.content === 'string' ? input.content : undefined,
           attachments: Array.isArray(input.attachments) ? input.attachments.filter(isRuntimeMessageAttachment) : undefined,
           skillIds: Array.isArray(input.skillIds)

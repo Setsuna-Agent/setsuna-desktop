@@ -1,5 +1,6 @@
 import type { DesktopConversationExportFormat, DesktopRuntimeClient } from '@setsuna-desktop/contracts';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { AnswerServiceContext } from '../generative-ui/answerService.js';
+import { useContext, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useIdentityRequestGuard } from '../../../shared/hooks/useIdentityRequestGuard.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import type { ConversationExportPreview } from './exportConversation.js';
@@ -8,6 +9,7 @@ type PreparationResult = { cancelled?: boolean };
 
 export function useConversationExportPreview(client: Pick<DesktopRuntimeClient, 'getThread'>, ownerThreadId?: string) {
   const { t, locale } = useI18n();
+  const answers = useContext(AnswerServiceContext);
   const requests = useIdentityRequestGuard(ownerThreadId ?? '');
   const nextPreviewId = useRef(0);
   const cancelPreparation = useRef<(() => void) | null>(null);
@@ -36,7 +38,7 @@ export function useConversationExportPreview(client: Pick<DesktopRuntimeClient, 
       try {
         const { prepareConversationExport } = await import('./exportConversation.js');
         if (!isCurrent()) return { cancelled: true };
-        const preview = await prepareConversationExport(client, threadId, format, t, locale, messageIds);
+        const preview = await prepareConversationExport(client, threadId, format, t, locale, messageIds, answers);
         if (!isCurrent()) return { cancelled: true };
         setState({ id, preview });
         return {};
@@ -50,6 +52,6 @@ export function useConversationExportPreview(client: Pick<DesktopRuntimeClient, 
     return Promise.race([generate(), cancelled]).finally(() => {
       if (cancelPreparation.current === cancel) cancelPreparation.current = null;
     });
-  }, [cancelPending, client, locale, requests, t]);
+  }, [answers, cancelPending, client, locale, requests, t]);
   return { state, prepare, close };
 }

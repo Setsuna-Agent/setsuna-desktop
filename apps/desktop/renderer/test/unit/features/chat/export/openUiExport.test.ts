@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { provideHostCapability, requiredCapability } from '@setsuna-desktop/feature-core/capability';
+import { defineRendererFeatureHost, rendererFeatureOperationTransportCapability } from '@setsuna-desktop/feature-core/renderer';
+import { answerRendererService, interactiveAnswerRendererFeature } from '@setsuna-desktop/feature-interactive-answer/renderer';
+import { createRendererPluginRuntime } from '../../../../../src/kernel/renderer-plugins/runtime.js';
+import { conversationExportContent } from '../../../../../src/features/chat/export/conversationExportContent.js';
 import { conversationExportHtml } from '../../../../../src/features/chat/export/conversationExportHtml.js';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -33,13 +38,75 @@ it('exports initialized data, every table row and every tab without retaining a 
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('captures the rendered SVG charts instead of empty client-only containers', async () => {
-  // Supply browser measurement/canvas capabilities; keep the real chart and OpenUI renderers.
+function enableChartMeasurement() {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     font: '14px sans-serif', measureText: (text: string) => ({ width: text.length * 7 }),
   } as CanvasRenderingContext2D);
+}
+
+it('keeps snapshot ownership per original message after trimming and grouping adjacent answers', async () => {
+  const code = 'const [x,set]=state("x",2); view("n",<Text>{x*3}</Text>);';
+  const fence = (header: string) => '\n\n```setsuna-ui' + header + '\n' + code + '\n```';
+  const content = conversationExportContent({
+    id: 't', title: 'Stats', createdAt: '', updatedAt: '', archived: false, lastSeq: 3, messageCount: 3,
+    lastMessagePreview: '', messages: ['one', 'two', 'three'].map((id, i) => ({
+      id, role: 'assistant', status: 'complete', phase: 'final_answer', createdAt: '', turnId: 'turn',
+      content: fence(i ? ' v1 result' : ''),
+    })),
+  }, key => key, 'en-US');
+  const owners: (string | undefined)[] = [];
+  await conversationExportHtml(content, 'en-US', 'html', {
+    format: 'setsuna-ui@1', View: () => null,
+    async snapshot(owner) { owners.push(owner?.messageId); return null; },
+  });
+  expect(owners).toEqual(['one', 'two', 'three']);
+});
+
+it('exports assistant JSX without requiring host access and keeps ordinary code examples inert', async () => {
+  enableChartMeasurement();
+  const runtime = createRendererPluginRuntime();
+  const call = vi.fn(async () => { throw Error('Unexpected runtime access'); });
+  const { composition } = await defineRendererFeatureHost({ required: [interactiveAnswerRendererFeature], optional: [] }).activate({
+    createUiRegistrar: (owner, track) => runtime.createRegistrar(owner, track),
+    hostMessages: { 'en-US': {} },
+    hostCapabilities: [provideHostCapability(rendererFeatureOperationTransportCapability, { call })],
+  });
+  try {
+    runtime.commitInitial();
+    const { answers } = composition.resolveHostDependencies({ answers: requiredCapability(answerRendererService) });
+    const source = 'view("plot", <BarChart data={[{day:"Tue",a:3,b:4}]} x="day" series={["a","b"]} />);';
+    const broken = 'view("bad", <Unknown />);';
+    const content = [
+      '```openui-lang', 'root = Stack([TextContent("Archived")])', '```', '',
+      '```setsuna-ui v1 active', source, '```', '',
+      '```setsuna-ui v1 broken', broken, '```', '',
+      '```setsuna-ui v1 example', 'view("x", <Compose text="draft" />);', '```',
+      '', '```jsx', '<Card>Source example</Card>', '```',
+    ].join('\n');
+    const html = await conversationExportHtml({ title: 'Mixed', entries: [{
+      role: 'assistant', heading: 'A', content,
+    }, { role: 'assistant', heading: 'History',
+      content: '```setsuna-ui v1 weather\nview("w", <Card><Text>Forecast</Text></Card>);\n```' }] }, 'zh-CN', 'html', answers);
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    expect(page.body.textContent).toContain('Archived');
+    expect(page.body.textContent).toContain('Tue');
+    expect(page.body.textContent).not.toContain(broken);
+    expect(page.querySelector('svg rect, svg path')).not.toBeNull();
+    expect(page.body.textContent).toContain('Forecast');
+    expect(page.body.textContent).not.toMatch(/view\(|<Compose/);
+    expect(page.querySelector('pre code')?.textContent).toContain('<Card>Source example</Card>');
+    expect(page.querySelector('script, button, input')).toBeNull();
+    expect(call).not.toHaveBeenCalled();
+  } finally {
+    await composition.dispose();
+    await runtime.dispose();
+  }
+});
+
+it('captures the rendered SVG charts instead of empty client-only containers', async () => {
+  enableChartMeasurement();
   const document = await exportProgram('root = Stack([BarChart(["Mon", "Tue"], [Series("Sales", [12, 25])]), PieChart(["Alpha", "Beta"], [30, 70])])');
   const snapshot = document.querySelector('.conversation-openui');
   expect(snapshot).not.toBeNull();

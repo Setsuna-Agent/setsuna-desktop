@@ -285,6 +285,8 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     if (context.features?.plugins !== false && context.selectedPluginIds?.some(isBuilderId)) await builtinPlugins.ensureReady();
   });
   const agentLoop: AgentLoop = new AgentLoop({
+    interactiveAnswersAvailable: () => featureManagement.statuses()
+      .some(item => item.featureId === 'interactive-answer' && item.status === 'active'),
     queuedInputEditor: designToolHost,
     toolProgramRuntime: new QuickJsToolProgramRuntime(),
     attachmentStore,

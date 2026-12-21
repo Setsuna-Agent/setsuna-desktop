@@ -44,7 +44,7 @@ export function createChatComposerSendOptions({
 }): ChatComposerSendOptions {
   const thinking = thinkingSupported && thinkingEnabled;
   const thinkingOptions = { thinking, ...(thinking && thinkingEffort ? { thinkingEffort } : {}) };
-  // 画布请求沿用当前模型的思考设置，附件、Skill 和 Goal 只属于输入框草稿。
+  // 来自画布和回答卡片的消息沿用思考设置，附件、Skill 和 Goal 只属于输入框草稿。
   if ('preserveDraft' in submission) return { ...thinkingOptions, preserveDraft: true };
   const { attachments, goalModeEnabled, selectedSkillIds, selectedSkillReferences = [], supportsImageInput } = submission;
   return {

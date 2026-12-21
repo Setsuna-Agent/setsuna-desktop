@@ -48,6 +48,7 @@ function setupAutomationNavigation(initialThread: RuntimeThread | null, projectI
       activeView, setActiveView, activeProjectId, setActiveProjectId, currentThread, setCurrentThread, client,
       ...sidebar, confirmDiscardProjectFile, setProjects: vi.fn(), onError,
       onNewThreadProjectChange: composer.claimForProject,
+      resolveNewChatDraftId: composer.resolveNewChatDraftId,
       setNewThreadDraftId,
       reloadThreads, resetProjectWorkspaceState: vi.fn(),
       resetNewThreadWorkspacePanels: vi.fn(), resetThreadWorkspacePanels: vi.fn(),
@@ -122,6 +123,23 @@ it.each(['global', 'project', 'thread'])('opens an unsent app draft while retain
   await act(() => result.current.navigation.startGlobalThread(() => appDraftId));
   expect(result.current.composer.draft).toBe(`${pluginMentionText(plugin)} ${prompt}`);
   expect(createThread).not.toHaveBeenCalled();
+});
+
+it('does not cycle through app templates after clearing the ordinary new chat', async () => {
+  const { result } = setupAutomationNavigation(null);
+  act(() => result.current.composer.setDraft('My own draft'));
+  const openTemplate = (text: string) => result.current.navigation.startGlobalThread(() =>
+    result.current.composer.initializeNewThreadDraft(null, text));
+  await act(() => openTemplate('First template'));
+  const first = result.current.newThreadDraftId;
+  await act(() => openTemplate('Second template'));
+  await act(() => result.current.navigation.startGlobalThread());
+  expect(result.current.composer.draft).toBe('My own draft');
+  act(() => result.current.composer.setDraft(''));
+  await act(() => result.current.navigation.startGlobalThread());
+  expect(result.current.composer.draft).toBe('');
+  await act(() => result.current.navigation.startGlobalThread(() => first));
+  expect(result.current.composer.draft).toBe('First template');
 });
 
 it('does not create or prefill an app chat when the workspace transition is cancelled', async () => {

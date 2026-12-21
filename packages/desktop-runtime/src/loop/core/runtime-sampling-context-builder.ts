@@ -84,6 +84,7 @@ export type RuntimeSamplingStepContext = {
 };
 
 type RuntimeSamplingContextBuilderOptions = {
+  interactiveAnswersAvailable?(): boolean;
   approvalGate?: ApprovalGate;
   attachmentStore?: Pick<AttachmentStore, 'resolveForThread'>;
   clock: Clock;
@@ -113,6 +114,7 @@ type RuntimeSamplingContextBuilderOptions = {
 };
 
 type SamplingStepInput = {
+  acceptedResponseFormats?: string[];
   loadedToolNames?: Set<string>;
   contextTokenCalibration?: ContextTokenCalibration;
   conversationMessages: RuntimeMessage[];
@@ -174,6 +176,7 @@ export class RuntimeSamplingContextBuilder {
   }
 
   private async buildStep({
+    acceptedResponseFormats,
     contextTokenCalibration,
     loadedToolNames,
     conversationMessages,
@@ -275,7 +278,11 @@ export class RuntimeSamplingContextBuilder {
     const readOnlyAllowsTool = (name: string) => isRuntimeReadOnlyTool(name)
       || Boolean(threadMessageTurn && threadMessaging && name === THREAD_MESSAGE_TOOL_NAME);
     const capabilityInputs = currentTurnCapabilityInputs(snapshotThread?.messages ?? thread.messages, turnId, regeneratedInputId);
+    const interactive = taskKind === 'regular' && !unattended && !threadMessageTurn && !thread.featureId &&
+      !thread.parentThreadId && acceptedResponseFormats?.includes('setsuna-ui@1') &&
+      process.env.SETSUNA_DISABLE_INTERACTIVE_ANSWERS !== '1' && this.options.interactiveAnswersAvailable?.() !== false;
     const toolContext: RuntimeToolExecutionContext = {
+      ...(interactive ? { responseFormats: ['setsuna-ui@1'] } : {}),
       verificationModel: { ...modelForSampling.request, ...thinkingOptions,
         contextWindowTokens: modelForSampling.model?.contextWindowTokens, maxOutputTokens: modelForSampling.model?.maxOutputTokens },
       environment,

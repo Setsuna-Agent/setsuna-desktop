@@ -1,591 +1,297 @@
 ---
 name: "对话可视化"
-description: "在 Setsuna 对话中用 OpenUI 展示图表、对比卡片、数据表格和可本地搜索、筛选、切换的内容。用于更好地解释和呈现信息，不用于创建网站、提交表单或执行业务操作。"
+description: "本轮支持 JSX 时，用原生卡片展示天气、行程、订单、项目进度等概况，用表格做对比、图表看趋势。支持步骤、本地搜索、参数试算、模拟和向 Agent 发送追问。"
 ---
 
 # 对话可视化
 
-当图表、结构化卡片或本地交互比纯文字更容易表达内容时使用。简单结论仍用普通文字。输出会直接在当前对话中显示，无需创建文件或部署页面。
-
-1. 先确定要表达的关系和已有数据；需要外部数据时先通过正常工具获取，不编造数据或来源。
-2. 使用本文下方的示例和组件目录确认语法；无需访问工作区外的参考文件。通过 `read_skill` 加载时读完所有分块。
-3. 在面向用户的回复中输出顶层 `openui` 围栏代码块，文字说明放在围栏外。每块必须是一份独立、完整的 OpenUI Lang 程序。不要把它放进引用、列表、其他代码围栏或思考内容。
-
-## 协议
-
-- 使用 `root = Stack([...])` 作为第一条语句；先写父容器和引用，再补子节点，让界面能够逐步出现。其余语句各占一行。组件调用按位置传参，不使用 JSX、JavaScript、HTML、CSS 或 Markdown 包装对象。
-- 参数顺序以组件目录为准，跳过可选参数用 `null`。字符串用双引号，换行写 `\n`。允许数组、对象、变量引用、属性投影、算术、比较、三元表达式和内置纯函数。
-- 每个程序独立声明 `$query = ""` 等本地状态。`Input`、`Select` 等控件通过其 `value` 参数绑定 `$variable`。`@Set($variable, value)` 更新状态，`@Reset($variable)` 恢复初始值，`Action([...])` 组合这些本地操作。
-- 搜索示例：`filtered = @Filter(rows, "name", "contains", $query)`。排序：`sorted = @Sort(filtered, "value", "desc")`。字段投影：`filtered.name`、`filtered.value`。
-- `Tabs`、`Accordion`、`Carousel` 和表格翻页内建本地交互。`FormControl` 和 `Label` 仅用于组织筛选控件；`Form` 和 `EditableTable` 不可用。
-- 按钮必须有明确的本地动作。禁止 `Query`、`Mutation`、`@Run`、`@ToAssistant`、`@OpenUrl`、自定义动作、远程脚本和表单提交；界面不会回调 Agent。数据应先取得，再作为字面量放进程序。
-- 本地筛选和切换不会写入业务数据，也不会发起新对话。重新打开消息时恢复初始状态。流式生成尚未结束的块可能暂时禁用控件；完整闭合围栏后即可交互。
-- 用普通 Markdown 引用数据来源。图片只使用用户提供或已取得的有效 URL。不要自行添加无关说明、状态摘要、引导文案或装饰性操作。
-- 单块源码不超过 100,000 字符；大数据先聚合或选取有解释价值的部分。语法错误或不完整程序会回退为源码。
-
-若用户要求展示协议源码而非渲染界面，使用 `text` 围栏或四重反引号包住示例。
-
-<!-- Generated OpenUI reference: pnpm generate:openui-catalog -->
-
-# OpenUI 展示示例
-
-示例使用内嵌数据和局部状态。将数据替换为用户的实际数据，再把完整程序放进顶层 `openui` 代码块。
-
-## 搜索并切换图表和表格
-
-```text
-root = Stack([heading, controls, search, view])
-$mode = "chart"
-$query = ""
-heading = CardHeader("项目对比")
-controls = Buttons([Button("图表", @Set($mode, "chart")), Button("表格", @Set($mode, "table"), "secondary")])
-search = Input("query", "搜索项目", "text", null, $query)
-rows = [{name: "项目 A", value: 12}, {name: "项目 B", value: 25}, {name: "项目 C", value: 18}]
-filtered = @Filter(rows, "name", "contains", $query)
-chart = BarChart(filtered.name, [Series("数量", filtered.value)])
-table = Table([Col("项目", filtered.name), Col("数量", filtered.value, "number")])
-view = $mode == "chart" ? chart : table
+优先遵守用户指定的输出格式。简单结论用文字，确有展示或交互价值时用 JSX。先用可用工具取得实际数据，保留依据和单位。只在本轮开发者指令明确允许 `setsuna-ui v1` 时使用下方顶层围栏，解释放在围栏外。讲解源代码时用普通 `jsx` 围栏。通过 `read_skill` 读取时读完全部分块。
+
+## 什么时候用卡片
+
+用户指定卡片时直接用 Card。用户要求“对话可视化”时，按任务选用原生 JSX 组件。未指定格式时，如果用户需要一眼看清同一对象的几项关联信息，主动用一张 Card 汇总。
+
+| 用户想看什么 | 如何展示 |
+| --- | --- |
+| “杭州今天天气怎么样？” | 天气卡片，突出当前气温和天气，补充高低温、降水概率等已知信息。 |
+| “明天的航班安排”“快递到哪了” | 按航班或包裹汇总状态及关键细节，如起降时间和航站楼、最新物流和预计送达。 |
+| “推荐几家适合聚餐的餐厅” | 每个候选有独立推荐理由和关键信息时，可用 Grid 并排展示少量卡片。 |
+| “现在几度？”“今天要带伞吗？” | 直接给出数字或结论，必要时补一句依据。 |
+| “比较三地的气温和降雨”“看今天逐小时气温走势” | 同字段横向比较用 Table，时间趋势用 LineChart。单独一张表或图可直接展示。 |
+
+一张卡片围绕一个主题。用 CardHeader 点明对象，先给关键结果，再放有助于判断的细节。省略缺失字段，避免嵌套卡片、逐项套卡或在正文复述整张卡片。
+
+## 什么时候加交互
+
+- 概况卡片默认直接展示。需要在同一主题下查看趋势和明细时可用 Tabs。只有用户需要改变条件时才加输入控件。
+- 选择班次、出发时刻、类别等离散项用 Select，显示实际选项。二元开关用 Toggle，搜索或自由填写用 TextInput。
+- 精确输入金额、利率、数量用 NumberInput。仅在用户指定或连续拖动能直观看到变化时用 Slider，例如观察旋转角度。不要把选项序号、时间点或日期映射成滑块。
+- 标签写清字段和单位。控件已显示当前值，避免在标签里重复数值或另加“拖动滑块”等操作说明。
+
+## 写法
+
+- 每条回答最多四块，每块最多 64 KiB。块 ID 匹配 `[a-z][a-z0-9-]{0,47}`，同一回答内唯一。只在最终回答正文输出，勿缩进或嵌入引用、列表和其他代码块。
+- 每个顶层 `view("region", JSX);` 占一个独立区域，以分号和换行结束。最多 16 个区域。状态和区域键用 1 到 64 个英文字母、数字、下划线或短横线，同类键唯一。
+- **纯展示**直接写 JSX。可以用 `const` 定义字面量数据，直接传给属性。标签切换、折叠和图表提示由组件处理，无需编写状态、事件和函数。
+- **计算和交互**可写同步 const、let 和函数声明。先声明 `const [n,setN] = state("n", 1);` 和首个可操作的 view，再写依赖它的计算和图表。初值限有限 JSON 字面量。仅在事件内调用 setter，可用 `setN(v => v + 1)`。可定义一次顶层 `const t = clock(20);` 取得可见秒数，频率 1 到 30 Hz。
+- 只使用文末目录中的 JSX 标签和命名属性。禁用 HTML、样式、导入、属性展开、异步、DOM、网络、系统时间、随机数、动态执行和敏感输入。每帧最多 600 个节点、4000 个数据点。用 map 生成子节点时补充稳定的 `key`。
+
+## 组件约定
+
+- Stack、Row、Grid、Card 放子节点，gap 为 0 到 32，Grid 最多六列。CardHeader 需要 title。Text、Badge、Callout 的子内容用纯文本。Badge 和 Callout 的 variant 可取 neutral、info、success、warning、danger。Steps 只包含带 title 的 StepsItem，Accordion 只包含带 title 的 AccordionItem。
+- Table 和图表的 data 为普通对象数组。x、y 是列名，y 对应有限数字，Scatter 的 x 用数字。折线、柱状、面积和雷达图可用 series 指定一到八个数值列，此时省略 y。onSelect 接收原始数据中从零开始的行号。需要点选柱子时用 BarChart，横向排名展示用 HorizontalBarChart。横向柱图传入 onSelect 后会转为纵向。Progress 需要 value，max 默认为 100。
+- Tabs 和 Select 的 options 为字符串数组，value 用选项或从零开始的索引。Tabs 每个选项一个子节点，可省略 value 和 onChange 让用户本地切换。输入控件提供 label、value 和 onChange，Toggle 使用 checked。Slider 需要 min 和 max，初值从 min 起按 step 取值，step 默认为 1。NumberInput 的 step 控制微调幅度，初值和手填值只需在范围内。Button 使用 onClick。
+- Diagram 内可放 Group、Line、Circle、Path 和 Label。颜色用六位十六进制。已登记的本轮图片通过顶层 `const images = resource("images");` 读取，Image 的 target 取 `images[i].ref`。
+- 需要用户一键把选择交给当前 Agent 继续处理时，用 `<SendMessage label="分析方案" text={question} />`。label 准确描述请求，text 是要发送的完整纯文本，可由当前表单值生成，最多 4096 个 UTF-8 字节。勿传 onClick、子节点、隐藏指令、敏感信息或结构化引用。仅点击时发送，忙碌时排队。需要编辑后再发送时用 `<Compose text={question} />`。
+
+## 用法示例
+
+每个围栏都是独立示例。只选符合任务的部分，替换示例数据和资源引用。
+
+<!-- Generated JSX reference: pnpm generate:openui-catalog -->
+
+### 天气概况卡片
+
+```setsuna-ui v1 weather
+view("weather", <Card>
+  <CardHeader title="杭州 · 今天" subtitle="14:00 更新" />
+  <MetricIndicatorInline value="18°C" subtext="多云" />
+  <Text>今日 13–21°C · 降水概率 20%</Text>
+</Card>);
+```
+
+### 在同一张卡片里切换趋势和明细
+
+```setsuna-ui v1 traffic
+const rows = [{"月份":"01","访问量":120},{"月份":"02","访问量":180},{"月份":"03","访问量":240}];
+view("report", <Card>
+  <CardHeader title="每月访问量" />
+  <Tabs options={["趋势", "明细"]}>
+    <LineChart data={rows} x="月份" y="访问量" />
+    <Table data={rows} />
+  </Tabs>
+</Card>);
+```
+
+### 按出发时刻查询到达时间
+
+```setsuna-ui v1 departures
+const [slot, setSlot] = state("slot", 0);
+view("departure", <Select label="出发时间" options={["08:10","08:40","09:10"]} value={slot} onChange={setSlot} />);
+const arrivals = ["08:45","09:20","09:50"];
+view("arrival", <Text>{"预计到达 " + arrivals[slot]}</Text>);
+```
+
+### 精确输入贷款参数并发起追问
+
+```setsuna-ui v1 mortgage
+const [amount, setAmount] = state("amount", 1000000);
+const [years, setYears] = state("years", 30);
+const [apr, setApr] = state("apr", 3.5);
+const [method, setMethod] = state("method", 0);
+view("inputs", <Stack>
+  <NumberInput label="本金（元）" min={1} max={1e9} value={amount} onChange={setAmount} />
+  <NumberInput label="期限（年）" min={1} max={40} step={1} value={years} onChange={setYears} />
+  <NumberInput label="年利率（%）" min={0} max={15} step={0.01} value={apr} onChange={setApr} />
+  <Select label="还款方式" options={["等额本息","等额本金"]} value={method} onChange={setMethod} />
+</Stack>);
+const n = Math.round(years * 12);
+const fixed = method === 0;
+const r = apr / 1200;
+const annuity = r === 0 ? amount / n : amount * r / -Math.expm1(-n * Math.log1p(r));
+function schedule() {
+  let balance = amount;
+  return Array.from({ length: n }, (_, i) => {
+    const interest = balance * r;
+    const principal = i === n - 1 ? balance : fixed ? annuity - interest : amount / n;
+    balance -= principal;
+    return { month: i + 1, payment: principal + interest, balance };
+  });
+}
+const rows = schedule();
+view("result", <Stack>
+  <Text>{(fixed ? "月供 " : "等额本金首月 ") + rows[0].payment.toFixed(2) + " 元"}</Text>
+  <LineChart data={rows} x="month" y="balance" label="剩余本金（元）" />
+</Stack>);
+view("followUp", <SendMessage label="请 Agent 分析还款方案"
+  text={`请分析这笔贷款的还款方案。本金 ${amount} 元，年利率 ${apr}%，期限 ${n} 个月，还款方式为${fixed ? "等额本息" : "等额本金"}。`} />);
 ```
 
-## 用标签页切换趋势、占比和明细
-
-```text
-root = Stack([tabs, details])
-tabs = Tabs([TabItem("trend", "趋势", [trend]), TabItem("share", "占比", [share]), TabItem("data", "数据", [table])])
-months = ["一月", "二月", "三月"]
-trend = LineChart(months, [Series("访问", [120, 180, 240]), Series("完成", [60, 95, 150])])
-share = PieChart(["直接", "搜索", "推荐"], [35, 45, 20], "donut")
-table = Table([Col("月份", months), Col("访问", [120, 180, 240], "number"), Col("完成", [60, 95, 150], "number")])
-details = Accordion([AccordionItem("method", "统计口径", [TextContent("按自然月汇总。")])])
-```
-
-## 按类别筛选并排序
-
-```text
-root = Stack([filters, table])
-$category = "all"
-$order = "desc"
-filters = Stack([category, order], "row", "m", "center", "start", true)
-category = Select("category", [SelectItem("all", "全部"), SelectItem("a", "A 类"), SelectItem("b", "B 类")], "类别", null, $category)
-order = Buttons([Button("升序", @Set($order, "asc"), "secondary"), Button("降序", @Set($order, "desc"), "secondary")])
-rows = [{name: "Alpha", category: "a", value: 10}, {name: "Beta", category: "b", value: 30}, {name: "Gamma", category: "a", value: 20}]
-filtered = $category == "all" ? rows : @Filter(rows, "category", "==", $category)
-sorted = @Sort(filtered, "value", $order)
-table = Table([Col("名称", sorted.name), Col("数值", sorted.value, "number")])
-```
-
-## 比较卡片并展示决策步骤
-
-```text
-root = Stack([cards, steps])
-cards = Stack([first, second], "row", "m", "stretch", "start", true)
-first = Card([CardHeader("方案 A", "较低成本"), TextContent("适合需求稳定的场景。")])
-second = Card([CardHeader("方案 B", "较高弹性"), TextContent("适合负载波动明显的场景。")])
-steps = Steps([StepsItem("确认范围", "先明确要解释的问题。"), StepsItem("比较方案", "展示相同口径的数据。"), StepsItem("得出结论", "说明影响选择的关键因素。")])
-```
-
-# Display component catalog
-
-Generated by `pnpm generate:openui-catalog` from the installed presentation library. Do not edit signatures by hand.
-
-Arguments are positional; use `null` to skip an optional argument. `$binding<T>` means a reactive `$variable`, not a literal. Component names and enum values are case-sensitive. Only `@Set`, `@Reset`, and `Action([...])` are supported as button actions. Ignore upstream references to forms or submission; every control is local to this block.
-
-## Layout
-
-### Stack
-
-```text
-Stack(children: any[], direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
-```
-
-### Tabs
-
-```text
-Tabs(items: TabItem[])
-```
-
-### TabItem
-
-```text
-TabItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[])
-```
-
-### Accordion
-
-```text
-Accordion(items: AccordionItem[])
-```
-
-### AccordionItem
-
-```text
-AccordionItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[])
-```
-
-### Steps
-
-```text
-Steps(items: StepsItem[])
-```
-
-### StepsItem
-
-```text
-StepsItem(title: string, details: string)
-```
-
-### Carousel
-
-```text
-Carousel(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[][], variant?: "card" | "sunk")
-```
-
-### Separator
-
-```text
-Separator(orientation?: "horizontal" | "vertical", decorative?: boolean)
-```
-
-### Modal
-
-```text
-Modal(title: string, open?: $binding<boolean>, children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[], size?: "sm" | "md" | "lg")
-```
-
-## Content
-
-### Card
-
-```text
-Card(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Buttons | IconButton | Steps | InlineHeader | EntityList | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock | Tabs | Carousel | Stack)[], variant?: "card" | "sunk" | "clear", direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
-```
-
-### CardHeader
-
-```text
-CardHeader(title?: string, subtitle?: string)
-```
-
-### TextContent
-
-```text
-TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" | "large-heavy")
-```
-
-### MarkDownRenderer
-
-```text
-MarkDownRenderer(textMarkdown: string, variant?: "clear" | "card" | "sunk")
-```
-
-### Callout
-
-```text
-Callout(variant: "info" | "warning" | "error" | "success" | "neutral", title: string, description: string, visible?: $binding<boolean>)
-```
-
-### TextCallout
-
-```text
-TextCallout(variant?: "neutral" | "info" | "warning" | "success" | "danger", title?: string, description?: string)
-```
-
-### Image
-
-```text
-Image(alt: string, src?: string)
-```
-
-### ImageBlock
-
-```text
-ImageBlock(src: string, alt?: string)
-```
-
-### ImageGallery
-
-```text
-ImageGallery(images: {src: string, alt?: string, details?: string}[])
-```
-
-### CodeBlock
-
-```text
-CodeBlock(language: string, codeString: string)
-```
-
-### InlineHeader
-
-```text
-InlineHeader(heading: string, description?: string)
-```
-
-## Tables
-
-### Table
-
-```text
-Table(columns: Col[])
-```
-
-### Col
-
-```text
-Col(label: string, data: any, type?: "string" | "number" | "action")
-```
-
-## Charts (2D)
-
-### BarChart
-
-```text
-BarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### LineChart
-
-```text
-LineChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### AreaChart
-
-```text
-AreaChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
-```
-
-### RadarChart
-
-```text
-RadarChart(labels: string[], series: Series[])
-```
-
-### HorizontalBarChart
-
-```text
-HorizontalBarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string)
-```
-
-### Series
-
-```text
-Series(category: string, values: number[])
-```
-
-## Charts (1D)
-
-### PieChart
-
-```text
-PieChart(labels: string[], values: number[], variant?: "pie" | "donut", appearance?: "circular" | "semiCircular")
-```
-
-### RadialChart
-
-```text
-RadialChart(labels: string[], values: number[])
-```
-
-### SingleStackedBarChart
-
-```text
-SingleStackedBarChart(labels: string[], values: number[])
-```
-
-### Slice
-
-```text
-Slice(category: string, value: number)
-```
-
-## Charts (Scatter)
-
-### ScatterChart
-
-```text
-ScatterChart(datasets: ScatterSeries[], xLabel?: string, yLabel?: string)
-```
-
-### ScatterSeries
-
-```text
-ScatterSeries(name: string, points: Point[])
-```
-
-### Point
-
-```text
-Point(x: number, y: number, z?: number)
-```
-
-## Local controls
-
-### FormControl
-
-```text
-FormControl(label: string, input: Input | TextArea | Select | DatePicker | Slider | CheckBoxGroup | RadioGroup | Chips | OptionCards, hint?: string)
-```
-
-### Label
-
-```text
-Label(text: string)
-```
-
-### Input
-
-```text
-Input(name: string, placeholder?: string, type?: "text" | "email" | "password" | "number" | "url", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### TextArea
-
-```text
-TextArea(name: string, placeholder?: string, rows?: number, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### Select
-
-```text
-Select(name: string, items: SelectItem[], placeholder?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>, size?: "small" | "medium" | "large")
-```
-
-### SelectItem
-
-```text
-SelectItem(value: string, label: string)
-```
-
-### DatePicker
-
-```text
-DatePicker(name: string, mode?: "single" | "range", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<any>)
-```
-
-### Slider
-
-```text
-Slider(name: string, variant: "continuous" | "discrete", min: number, max: number, step?: number, defaultValue?: number[], label?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<number[]>)
-```
-
-### CheckBoxGroup
-
-```text
-CheckBoxGroup(name: string, items: CheckBoxItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<Record<string, boolean>>)
-```
-
-### CheckBoxItem
-
-```text
-CheckBoxItem(label: string, description: string, name: string, defaultChecked?: boolean)
-```
-
-### RadioGroup
-
-```text
-RadioGroup(name: string, items: RadioItem[], defaultValue?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
-```
-
-### RadioItem
-
-```text
-RadioItem(label: string, description: string, value: string)
-```
-
-### SwitchGroup
-
-```text
-SwitchGroup(name: string, items: SwitchItem[], variant?: "clear" | "card" | "sunk", value?: $binding<Record<string, boolean>>)
-```
-
-### SwitchItem
-
-```text
-SwitchItem(label?: string, description?: string, name: string, defaultChecked?: boolean)
-```
-
-### Chips
-
-```text
-Chips(name: string, type?: "single" | "multiple", items?: ChipItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
-```
-
-### ChipItem
-
-```text
-ChipItem(value: string, label: string, icon?: Icon, disabled?: boolean)
-```
-
-### OptionCards
-
-```text
-OptionCards(name: string, type?: "single" | "multiple", items?: OptionCard[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
-```
-
-### OptionCard
-
-```text
-OptionCard(value: string, title: string, subtitle?: string, topContent?: Icon | Image, disabled?: boolean)
-```
-
-## Buttons
-
-### Button
-
-```text
-Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", type?: "normal" | "destructive", size?: "extra-small" | "small" | "medium" | "large")
-```
-
-### Buttons
-
-```text
-Buttons(buttons: Button[], direction?: "row" | "column")
-```
-
-### IconButton
-
-```text
-IconButton(name: string, icon: Icon, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", size?: "extra-small" | "small" | "medium" | "large", shape?: "square" | "circle")
-```
-
-## Data Display
-
-### TagBlock
-
-```text
-TagBlock(tags: string[], size?: "sm" | "md" | "lg")
-```
-
-### Tag
-
-```text
-Tag(text: string, icon?: Icon, size?: "sm" | "md" | "lg", variant?: "neutral" | "info" | "success" | "warning" | "danger")
-```
-
-### Icon
-
-```text
-Icon(name: string, category?: string)
-```
-
-### EntityList
-
-```text
-EntityList(rows?: {left: string, right: string, rightVariant?: "text" | "number"}[], size?: "small" | "default", header?: {left: string, right: string, rightVariant?: "text" | "number"}, footer?: {left: string, right: string, rightVariant?: "text" | "number"})
-```
-
-### ListBlock
-
-```text
-ListBlock(items: ListItem[], variant?: "number" | "image", size?: "default" | "small")
-```
-
-### ListItem
-
-```text
-ListItem(title: string, subtitle?: string, image?: {src: string, alt: string}, actionLabel?: string, action?: ActionExpression)
-```
-
-## Cards
-
-### SnippetCardBlock
-
-```text
-SnippetCardBlock(items: SnippetCardItem[], layout?: "grid", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### SnippetCardItem
-
-```text
-SnippetCardItem(id?: string, lhs: IconText | ImageText, rhs?: Text | BoldText)
-```
-
-### OverviewCardBlock
-
-```text
-OverviewCardBlock(items: OverviewCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### OverviewCardItem
-
-```text
-OverviewCardItem(id?: string, top: IconText | ImageText | Text, bottom?: MetricIndicatorInline)
-```
-
-### ContextCardBlock
-
-```text
-ContextCardBlock(items: ContextCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### ContextCardItem
-
-```text
-ContextCardItem(id?: string, title: string | Tag, body?: string, bgColor?: "gray", bgImageSrc?: string, bgImageAlt?: string)
-```
-
-### CompositeCardBlock
-
-```text
-CompositeCardBlock(items: CompositeCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### CompositeCardItem
-
-```text
-CompositeCardItem(id?: string, header?: IconText | ImageText | ImageTextLarge | Text | Image, body?: (Text | BoldText | MetricIndicatorInline | IconText | Image | AreaChart | BarChart | LineChart | ListBlock | TagBlock | EntityList)[], footer?: {price?: BoldText | MetricIndicatorWithStrikethrough, button?: Button})
-```
-
-### VisualCardBlock
-
-```text
-VisualCardBlock(items: VisualCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
-```
-
-### VisualCardItem
-
-```text
-VisualCardItem(body: BoldText, id?: string, bgImageSrc?: string, tag?: Tag, bgImageAlt?: string)
-```
-
-### Text
-
-```text
-Text(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
-```
-
-### BoldText
-
-```text
-BoldText(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
-```
-
-### IconText
+### 筛选行李清单
 
-```text
-IconText(icon: Icon, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical")
+```setsuna-ui v1 packing
+const [unpacked, setUnpacked] = state("unpacked", false);
+const [query, setQuery] = state("query", "");
+const items = [{name: "身份证", packed: true}, {name: "充电器", packed: false}];
+const matches = items.filter(item => (!unpacked || !item.packed) && item.name.toLowerCase().includes(query.trim().toLowerCase()));
+view("packing", <Stack>
+  <TextInput label="搜索物品" value={query} onChange={setQuery} />
+  <Toggle label="只看未打包" checked={unpacked} onChange={setUnpacked} />
+  {matches.map(item => <Text key={item.name}>{item.name}</Text>)}
+</Stack>);
 ```
 
-### ImageText
+### 关键指标与进度
 
-```text
-ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number)
+```setsuna-ui v1 batch
+view("batch", <Stack>
+  <Row><Text>批量导入</Text><Badge variant="info">进行中</Badge></Row>
+  <Grid columns={2}>
+    <MetricIndicatorInline value="4" subtext="并行任务" />
+    <MetricIndicatorWithStrikethrough value="12 s" previousValue="18 s" subtext="单批耗时" />
+  </Grid>
+  <Progress label="已导入 75 / 100 个文件" value={75} max={100} />
+</Stack>);
 ```
 
-### ImageTextLarge
+### 有序步骤与可选详情
 
-```text
-ImageTextLarge(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean)
+```setsuna-ui v1 import-guide
+view("guide", <Stack>
+  <Steps>
+    <StepsItem title="准备 CSV">第一行填写列名。</StepsItem>
+    <StepsItem title="核对预览">确认分隔符和列顺序。</StepsItem>
+  </Steps>
+  <Separator />
+  <Accordion>
+    <AccordionItem title="编号开头的零消失了？">
+      <Callout variant="warning" title="编号列请用文本格式">数字格式会去掉前导零。</Callout>
+    </AccordionItem>
+  </Accordion>
+</Stack>);
 ```
 
-### MetricIndicatorInline
+### 并列比较多组数据
 
-```text
-MetricIndicatorInline(value: string, subtext?: string, trend?: {direction: "up" | "down", value: number})
+```setsuna-ui v1 columns
+const rows = [{"周":"W1","新增":18,"解决":11},{"周":"W2","新增":14,"解决":19}];
+view("issues", <BarChart data={rows} x="周" series={["新增","解决"]} />);
 ```
 
-### MetricIndicatorWithStrikethrough
+### 长标签的排名
 
-```text
-MetricIndicatorWithStrikethrough(value: string, subtext?: string, previousValue?: string, trend?: {direction: "up" | "down", value: number})
+```setsuna-ui v1 ranking
+const rows = [{"任务":"依赖安装","秒":86},{"任务":"编译打包","秒":54},{"任务":"测试","秒":30}];
+view("rank", <HorizontalBarChart label="耗时（秒）" data={rows} x="任务" y="秒" />);
 ```
+
+### 总量随时间变化
+
+```setsuna-ui v1 volume
+const rows = [{"月":"01","GB":8},{"月":"02","GB":13},{"月":"03","GB":17}];
+view("volume", <AreaChart label="存储用量（GB）" data={rows} x="月" y="GB" />);
+```
+
+### 同一量表的多维比较
+
+```setsuna-ui v1 profiles
+const rows = [{"指标":"续航","A":8,"B":6},{"指标":"性能","A":6,"B":9},{"指标":"便携","A":9,"B":7}];
+view("profiles", <RadarChart label="评分（满分 10）" data={rows} x="指标" series={["A","B"]} />);
+```
+
+### 少量类别的占比
+
+```setsuna-ui v1 shares
+const rows = [{"来源":"搜索","访问":52},{"来源":"直接","访问":33},{"来源":"推荐","访问":15}];
+view("shares", <PieChart label="访问来源" data={rows} x="来源" y="访问" />);
+```
+
+### 用同心圆弧比较数量
+
+```setsuna-ui v1 rings
+const rows = [{"组":"A","完成":23},{"组":"B","完成":18},{"组":"C","完成":12}];
+view("groups", <RadialChart label="各组完成数" data={rows} x="组" y="完成" />);
+```
+
+### 两个数值变量的关系
+
+```setsuna-ui v1 correlation
+const rows = [{"并发":2,"耗时":95},{"并发":4,"耗时":55},{"并发":6,"耗时":43},{"并发":8,"耗时":48}];
+view("samples", <Scatter label="并发数与耗时（秒）" data={rows} x="并发" y="耗时" />);
+```
+
+### 紧凑展示构成
+
+```setsuna-ui v1 storage
+const rows = [{"类型":"文档","GB":5},{"类型":"图片","GB":12},{"类型":"视频","GB":25}];
+view("storage", <SegmentedBar label="存储构成（GB）" data={rows} x="类型" y="GB" />);
+```
+
+### 连续转动半径观察端点轨迹
+
+```setsuna-ui v1 rotation
+const [angle, setAngle] = state("angle", 45);
+view("controls", <Row>
+  <Slider label="旋转角度（°）" min={0} max={180} value={angle} onChange={setAngle} />
+  <Button label="复位" onClick={() => setAngle(45)} />
+</Row>);
+const a = angle * Math.PI / 180;
+const x = 160 + 90 * Math.cos(a);
+const y = 110 - 90 * Math.sin(a);
+view("rotation", <Diagram width={320} height={132} label="半圆上的端点">
+  <Path d="M70 110 A90 90 0 0 1 250 110" />
+  <Line x1={70} y1={110} x2={250} y2={110} />
+  <Label x={256} y={115}>0°</Label>
+  <Group>
+    <Line x1={160} y1={110} x2={x} y2={y} />
+    <Circle x={x} y={y} r={4} />
+  </Group>
+</Diagram>);
+```
+
+### 引用本轮已有图片并准备可编辑的追问
+
+```setsuna-ui v1 image-draft
+const images = resource("images");
+view("draft", <Stack>
+  <Image target={images[0].ref} />
+  <Compose text="保留这张图的构图，把背景换成浅灰色。" />
+</Stack>);
+```
+
+## 组件目录
+
+| JSX 组件 | 允许的属性 |
+| --- | --- |
+| Stack | gap |
+| Row | gap |
+| Card | gap |
+| Grid | gap, columns |
+| CardHeader | title, subtitle |
+| Callout | title, variant |
+| Separator | — |
+| Steps | — |
+| StepsItem | title |
+| Accordion | — |
+| AccordionItem | title |
+| MetricIndicatorInline | value, subtext |
+| MetricIndicatorWithStrikethrough | value, subtext, previousValue |
+| Tabs | label, value, options, onChange |
+| Text | — |
+| Badge | variant |
+| Table | data, onSelect |
+| Progress | value, max, label |
+| Button | label, onClick |
+| Slider | label, value, min, max, step, onChange |
+| NumberInput | label, value, min, max, step, onChange |
+| TextInput | label, value, onChange |
+| Toggle | label, checked, onChange |
+| Select | label, value, options, onChange |
+| BarChart | label, data, x, y, onSelect, series |
+| HorizontalBarChart | label, data, x, y, onSelect, series |
+| LineChart | label, data, x, y, onSelect, series |
+| AreaChart | label, data, x, y, onSelect, series |
+| RadarChart | label, data, x, y, onSelect, series |
+| PieChart | label, data, x, y, onSelect |
+| RadialChart | label, data, x, y, onSelect |
+| Scatter | label, data, x, y, onSelect |
+| SegmentedBar | label, data, x, y |
+| Diagram | width, height, label |
+| Group | — |
+| Line | x1, y1, x2, y2, color, fill, onClick |
+| Path | d, color, fill, onClick |
+| Circle | x, y, r, color, fill, onClick |
+| Label | x, y, color, fill, onClick |
+| Image | target, label |
+| Compose | text |
+| SendMessage | label, text |

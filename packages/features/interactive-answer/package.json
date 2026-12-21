@@ -1,0 +1,43 @@
+{
+  "name": "@setsuna-desktop/feature-interactive-answer",
+  "version": "0.1.0",
+  "description": "Isolated programmable answers in Setsuna conversations.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./contracts": {
+      "types": "./dist/contracts/index.d.ts",
+      "default": "./dist/contracts/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime/index.d.ts",
+      "default": "./dist/runtime/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderer/index.d.ts",
+      "default": "./dist/renderer/index.js"
+    }
+  },
+  "dependencies": {
+    "@setsuna-desktop/contracts": "workspace:*",
+    "@setsuna-desktop/feature-core": "workspace:*",
+    "@setsuna-desktop/renderer-contracts": "workspace:*",
+    "react": "^18.3.1",
+    "@setsuna-desktop/renderer-ui": "workspace:*",
+    "@openuidev/react-ui": "0.18.1",
+    "@babel/parser": "7.29.8",
+    "@babel/generator": "7.29.7",
+    "@babel/types": "7.29.8",
+    "quickjs-emscripten-core": "0.32.0",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "marked": "^17.0.1",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "devDependencies": {
+    "@types/babel__generator": "7.27.0"
+  }
+}

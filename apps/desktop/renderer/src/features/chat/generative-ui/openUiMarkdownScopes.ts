@@ -1,11 +1,10 @@
 import type { ExtraProps } from 'react-markdown';
-import type { OpenUiContentPart } from './openUiContent.js';
 
 type Element = NonNullable<ExtraProps['node']>;
 export type OpenUiMarkdownRoot = { type: 'root'; children: Element['children'] };
 
 /** Keep one Markdown document for references while isolating top-level display blocks. */
-export function separateOpenUiDisplayScopes(tree: OpenUiMarkdownRoot, blocks: Extract<OpenUiContentPart, { kind: 'openui' }>[]): void {
+export function separateOpenUiDisplayScopes(tree: OpenUiMarkdownRoot, blocks: { offset: number }[]): void {
   const indices = new Map(blocks.map((block, index) => [block.offset, index]));
   const children: Element['children'] = [];
   let prose: Element['children'] = [];

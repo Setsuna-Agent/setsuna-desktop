@@ -28,6 +28,7 @@ import { mergeRuntimeProviderMetadata } from './runtime-provider-metadata.js';
 type TurnThinkingOptions = Pick<ModelRequest, 'thinking' | 'reasoningEffort'>;
 
 export type RuntimeSamplingModelContext = {
+  toolContext?: { responseFormats?: string[] };
   messages: RuntimeMessage[];
   modelRequest: Pick<ModelRequest, 'model' | 'providerId' | 'maxOutputTokens'>;
   snapshot: RuntimeModelRequestStepSnapshot;
@@ -81,6 +82,7 @@ export class RuntimeModelSampler {
       id: assistantMessageId,
       turnId,
       role: 'assistant',
+      ...(step.toolContext?.responseFormats ? { responseFormats: [...step.toolContext.responseFormats] } : {}),
       content: '',
       createdAt: this.options.clock.now().toISOString(),
       status: 'streaming',

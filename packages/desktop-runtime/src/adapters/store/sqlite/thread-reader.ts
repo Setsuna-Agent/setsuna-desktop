@@ -29,6 +29,13 @@ export class SqliteThreadReader {
     });
   }
 
+  projectThread<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T) {
+    return this.read(threadId, () => {
+      const thread = this.fullThread(threadId);
+      return thread ? structuredClone(select(thread)) : null;
+    });
+  }
+
   getFileChangePreview(threadId: string, input: RuntimeFileChangePreviewInput) {
     return this.read(threadId, () => {
       const thread = this.fullThread(threadId);

@@ -246,7 +246,10 @@ describe('PR diff completeness', () => {
     const repositories = new PullRequestRepositories({ listProjects: async () => ({ projects: saved ? [{ id: 'p1', name: 'Fixture', path: cwd, createdAt: '2026-09-14', updatedAt: '2026-09-14' }] : [] }) });
     expect((await repositories.list()).repositories).toMatchObject([{ id: 'owner/repo', remotes: ['origin', 'upstream'], projects: [{ id: 'p1' }] }]);
     expect(await repositories.root('owner/repo')).toBe(await realpath(cwd));
+    expect(await repositories.belongsToProject('owner/repo', 'another')).toBe(false);
+    expect(await repositories.belongsToProject('Owner/Repo', 'p1')).toBe(true);
     await git(cwd, ['remote', 'remove', 'origin']); await git(cwd, ['remote', 'remove', 'upstream']);
+    expect(await repositories.belongsToProject('owner/repo', 'p1')).toBe(false);
     await expect(repositories.root('owner/repo', undefined, true)).rejects.toMatchObject({ code: 'PR_NOT_FOUND' });
     saved = false;
     await expect(repositories.root('owner/repo')).rejects.toMatchObject({ code: 'PR_NOT_FOUND' });

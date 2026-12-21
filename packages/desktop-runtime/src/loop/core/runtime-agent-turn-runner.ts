@@ -315,6 +315,7 @@ export class RuntimeAgentTurnRunner {
         // Receive child results between model steps even while the parent still has tools to run.
         conversationMessages.push(...await collaboration.collectPendingChildren(threadId, turnId, signal, { wait: false }));
         const stepContext = await this.options.samplingContexts.build({
+          acceptedResponseFormats: options.acceptedResponseFormats,
           loadedToolNames,
           contextTokenCalibration,
           conversationSeq,

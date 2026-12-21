@@ -142,6 +142,7 @@ export class AgentLoop {
       runCompactHooks: (input) => this.hooks.runCompactHooks(input),
     });
     this.samplingContexts = new RuntimeSamplingContextBuilder({
+      interactiveAnswersAvailable: options.interactiveAnswersAvailable,
       approvalGate: options.approvalGate,
       attachmentStore: options.attachmentStore,
       clock: options.clock,
@@ -369,19 +370,8 @@ export class AgentLoop {
       if (active || hasQueuedInput) {
         // 防御 renderer/SSE 短暂不同步：即使客户端误走普通发送入口，也必须进入
         // 跨轮次队列。线程因错误暂停时也先恢复旧项，避免新输入越过 FIFO。
-        const queued = await this.queuedTurns.enqueue(threadId, {
-          attachments: input.attachments,
-          clientId: input.clientId,
-          input: input.input, editorContext: input.editorContext,
-          kind: 'message',
-          modelSelection: input.modelSelection,
-          skillIds: input.skillIds,
-          skillReferences: input.skillReferences,
-          thinking: input.thinking,
-          thinkingEffort: input.thinkingEffort,
-        });
-        // turn.input_queued 已经持久化后必须返回成功；否则客户端恢复草稿重试会制造重复项。
-        return queued;
+        // Keep the submitted turn intact when a concurrent sender won the active slot.
+        return this.queuedTurns.enqueue(threadId, { ...input, kind: 'message' });
       }
       const run = await this.turnRuns.createRegular(threadId, input);
       this.observeRun(threadId, run.turnId, 'regular', run.done);
