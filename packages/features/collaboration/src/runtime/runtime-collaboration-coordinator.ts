@@ -2,7 +2,7 @@ import type { RuntimeConfigState, RuntimeEvent, RuntimeMessage, RuntimeThread, R
 import type { FeatureProjectionStore } from '@setsuna-desktop/feature-core/runtime';
 import {
   collaborationSpawnResultEnvelope, cloneCollaborationState, isTerminalCollaborationTaskStatus,
-  collaborationAgentIdentity, collaborationEnabledForConfig, isCollaborationDispatchTool, isCollaborationRoleName, type CollaborationTurnExecutionPolicy,
+  builtinCollaborationRoleText, collaborationAssignedFiles, collaborationAgentIdentity, collaborationEnabledForConfig, isCollaborationDispatchTool, isCollaborationRoleName, type CollaborationTurnExecutionPolicy,
   type CollaborationControl, type CollaborationExecution, type CollaborationRuntimeHost, type CollaborationState,
   type CollaborationStateSnapshot, type CollaborationTask, type CollaborationToolExecutionContext,
   type CollaborationDispatchDetails, type CollaborationDispatchTool, type CollaborationToolExecutionResult,
@@ -15,7 +15,7 @@ import {
   errorMessage, optionalString, recordInput, requiredString,
 } from './collaboration-input.js';
 import { CollaborationLedger } from './collaboration-ledger.js';
-import { childAgentOutput, executionOutput, resultPage, resultSummary, COLLABORATION_RESULT_PAGE_CHARS } from './collaboration-results.js';
+import { childAgentOutput, executionOutput, resultDetails, resultPage, resultSummary, COLLABORATION_RESULT_PAGE_CHARS } from './collaboration-results.js';
 import { buildCollaborationHandoff, parentTurnContext } from './collaboration-handoff.js';
 import { collaborationToolDefinitions, isCollaborationToolName } from './collaboration-tools.js';
 import { listCollaborationAgentProfiles, resolveCollaborationAgentConfiguration } from './collaboration-agent-configuration.js';
@@ -169,7 +169,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     }
     const role = optionalString(input, ['role']) || 'default';
     if (!isCollaborationRoleName(role)) throw new Error('Invalid agent role. Use list_agent_profiles.');
-    const requestedName = optionalString(input, ['name']).slice(0, 24);
+    const requestedName = agentRequestName(input, role, context);
     return { task: spawnPrompt(input), target: { role, ...(requestedName && { name: requestedName }) } };
   }
 
@@ -190,6 +190,21 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     if (name === 'read_agent_result') return this.readAgentResult(input, context);
     if (name === 'list_agent_profiles') {
       const parent = await this.requireRoot(context.threadId);
+      if (input.view === 'tasks') {
+        const { state } = await this.readState(parent.id);
+        const latest = new Map(state.executions.map(entry => [entry.taskId, entry]));
+        const tasks = state.tasks.map(task => {
+          const execution = latest.get(task.id);
+          return {
+            childThreadId: task.childThreadId, role: task.configuration?.role, displayName: task.identity.displayName,
+            title: task.title, status: task.status, turnId: execution?.turnId, assignedFiles: task.assignedFiles,
+            ...(isTerminalCollaborationTaskStatus(task.status)
+              ? { delivery: execution?.delivery, error: execution?.error?.slice(0, 240) }
+              : { overlaps: assignmentOverlaps(task, state) }),
+          };
+        });
+        return toolResult('list_agent_profiles', parent.id, parent.id, { status: 'completed', tasks });
+      }
       return toolResult('list_agent_profiles', parent.id, parent.id, await listCollaborationAgentProfiles(
         this.options.host, parent, await this.agentSettings(), context.interfaceLanguage ?? 'zh-CN',
       ));
@@ -231,7 +246,8 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
   }
 
   private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
-    const prompt = spawnPrompt(input);
+    const assignedFiles = collaborationAssignedFiles(input.assigned_files ?? []);
+    const prompt = spawnPrompt(input, assignedFiles);
     const contextMode = input.context_mode ?? 'fresh';
     if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
     const parent = await this.requireRoot(context.threadId);
@@ -245,12 +261,13 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       parentThreadId: parent.id, memoryMode: parent.memoryMode, modelBinding: configuration.modelBinding,
     }, { parentFeatureId: parent.featureId, parentTurnId: context.turnId, prompt });
     const createdAt = this.options.host.now().toISOString();
-    const modelIdentity = collaborationAgentIdentity(role, optionalString(input, ['name']),
+    const modelIdentity = collaborationAgentIdentity(role, agentRequestName(input, role.name, context),
       state.tasks.map((task) => task.identity.displayName), context.toolCallId ?? avatarSeedForThread(child.id));
     // Capture appearance for every UI projection, without sending image bytes to the model.
     const identity = { ...modelIdentity, ...(role.avatar ? { avatar: collaborationAgentAvatarCodec.parse(role.avatar) } : {}) };
     const task: CollaborationTask = {
       id: this.options.host.id('task'), childThreadId: child.id, title: child.title, objective: prompt,
+      ...(assignedFiles.length ? { assignedFiles } : {}),
       identity, configuration, status: 'queued', createdAt, updatedAt: createdAt,
     };
     const execution = this.newExecution(task.id, this.options.host.id('turn'), context.turnId);
@@ -258,6 +275,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     await this.options.host.retainAttachments(parent.id, child.id, handoff.attachments);
     await this.startExecution(task, execution, prompt, context, { featureId: child.featureId, index: state.tasks.length }, true, handoff);
     const modelData = {
+      ...(assignedFiles.length ? { assignedFiles, overlaps: assignmentOverlaps(task, state) } : {}),
       tool: 'spawn_agent', senderThreadId: parent.id, childThreadId: child.id, newThreadId: child.id,
       taskId: task.id, turnId: execution.turnId, title: task.title, objective: prompt, identity: modelIdentity, status: 'running', contextMode,
       role: configuration.role, model: configuration.modelBinding, thinking: configuration.thinking, reasoningEffort: configuration.reasoningEffort,
@@ -410,7 +428,12 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       || (limit as number) < 2 || (limit as number) > COLLABORATION_RESULT_PAGE_CHARS) throw new Error('Invalid result page range.');
     const output = executionOutput(child, execution);
     if ((offset as number) > output.length) throw new Error('Result offset exceeds output length.');
-    return toolResult('read_agent_result', context.threadId, child.id, { turnId, status: execution.status, ...resultPage(output, offset as number, limit as number) });
+    const task = state.tasks.find(entry => entry.id === execution.taskId)!;
+    return toolResult('read_agent_result', context.threadId, child.id, {
+      turnId, status: execution.status, title: task.title, role: task.configuration?.role,
+      displayName: task.identity.displayName, ...(offset === 0 ? resultDetails(child, execution, output) : {}),
+      ...resultPage(output, offset as number, limit as number),
+    });
   }
 
   private async closeAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
@@ -482,8 +505,28 @@ function receiverId(input: Record<string, unknown>): string {
   return requiredString(input, ['thread_id', 'threadId', 'receiver_thread_id', 'receiverThreadId'], 'thread_id');
 }
 
-function spawnPrompt(input: Record<string, unknown>): string {
-  const prompt = requiredString(input, ['prompt', 'task', 'input'], 'prompt');
+function agentRequestName(input: Record<string, unknown>, role: string, context: CollaborationToolExecutionContext) {
+  const explicit = optionalString(input, ['name']);
+  if (explicit) return explicit.slice(0, 24);
+  const title = optionalString(input, ['title']);
+  const roleName = role === 'default' ? '' : builtinCollaborationRoleText(role, context.interfaceLanguage ?? 'zh-CN')?.displayName ?? role;
+  return [roleName, title].filter(Boolean).join(' · ').slice(0, 24);
+}
+
+function assignmentOverlaps(task: CollaborationTask, state: CollaborationState) {
+  if (!task.assignedFiles?.length) return [];
+  return state.tasks.flatMap(other => {
+    if (other.id === task.id || isTerminalCollaborationTaskStatus(other.status)) return [];
+    const files = task.assignedFiles!.filter(file => other.assignedFiles?.some(path =>
+      file === path || file.startsWith(path + '/') || path.startsWith(file + '/')));
+    return files.length ? [{ childThreadId: other.childThreadId, files }] : [];
+  });
+}
+
+// The approval, initial child turn and recorded objective must contain the same assignment.
+function spawnPrompt(input: Record<string, unknown>, files = collaborationAssignedFiles(input.assigned_files ?? [])): string {
+  const task = requiredString(input, ['prompt', 'task', 'input'], 'prompt');
+  const prompt = files.length ? `${task}\n${JSON.stringify({ assigned_files: files })}` : task;
   if (prompt.length > 32_000) throw new Error('Child task prompt exceeds 32000 characters.');
   return prompt;
 }

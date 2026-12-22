@@ -2,6 +2,35 @@ import { describe, expect, it, vi } from 'vitest';
 import { context, createHarness, deferred, thread } from './collaboration-harness.js';
 
 describe('collaboration dispatch and ownership', () => {
+  it('preserves child assignments across event projection and reports only the requested execution', async () => {
+    const h = createHarness();
+    const spawn = async (title: string, files: string[]) => JSON.parse((await h.coordinator.execute('spawn_agent', {
+      prompt: 'Inspect the code.', title, role: 'explorer', assigned_files: files,
+    }, context())).content);
+    const first = await spawn('Search', ['src/api']);
+    const second = await spawn('Tests', ['src/api/test.ts', 'src/api2/index.ts']);
+    const approval = await h.coordinator.describeDispatch('spawn_agent', {
+      prompt: 'Inspect the code.', title: 'Search', role: 'explorer', assigned_files: ['src/api'],
+    }, context());
+    expect(approval.task).toContain('src/api');
+    expect(first.objective).toBe(approval.task);
+    expect(first.identity.displayName).toContain('Search');
+    expect(second.overlaps).toEqual([{ childThreadId: first.childThreadId, files: ['src/api/test.ts'] }]);
+    await h.finish(first.childThreadId, 'completed', JSON.stringify({
+      summary: 'Looked up permissions', findings: ['Denied'], verification: ['Unit tests'], changedFiles: ['unconfirmed'],
+    }));
+    const tasks = await h.coordinator.execute('list_agent_profiles', { view: 'tasks' }, context());
+    expect(tasks.data.tasks).toMatchObject([
+      { status: 'completed', delivery: 'pending', assignedFiles: ['src/api'] },
+      { status: 'running', overlaps: [] },
+    ]);
+    const result = await h.coordinator.execute('read_agent_result', {
+      thread_id: first.childThreadId, turn_id: first.turnId,
+    }, context());
+    expect(result.data).toMatchObject({ role: 'explorer', summary: 'Looked up permissions', findings: ['Denied'],
+      verification: ['Unit tests'], changedFiles: [] });
+  });
+
   it('starts the follow-up if the active receiver becomes idle while a resume message is delivered', async () => {
     const h = createHarness();
     const child = await h.spawn();
