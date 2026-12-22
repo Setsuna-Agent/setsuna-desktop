@@ -1,7 +1,9 @@
 import { displayAnswer } from '../jsx/display.js';
 import type { Frame, ResourceMap } from '../jsx/protocol.js';
 import { AnswerWorker } from '../session/worker.js';
+import { answerClasses, answerStyles } from '../components/answerStyles.js';
 import { Tree } from '../components/Tree.js';
+import Chart from '../components/Chart.js';
 import styles from '../components/answer.css?inline';
 
 export async function renderAnswerSnapshot(source: string, readResources: () => Promise<ResourceMap>) {
@@ -17,7 +19,13 @@ export async function renderAnswerSnapshot(source: string, readResources: () => 
       if (!output) return null;
       frame = output.frame;
     }
-    return { content: <div className="setsuna-answer"><Tree frame={frame} /></div>, styles };
+    const classes = answerClasses(frame);
+    const scope = classes ? crypto.randomUUID() : undefined;
+    const utilities = scope ? await answerStyles(classes, scope) : '';
+    return {
+      content: <div className="setsuna-answer"><Tree frame={frame} scope={scope} chart={props => <Chart {...props} />} /></div>,
+      styles: styles + utilities,
+    };
   } catch {
     return null;
   } finally { worker?.dispose(); }

@@ -31,13 +31,13 @@ function requestUserInputTool(language?: RuntimeInterfaceLanguage): RuntimeToolD
   const text = runtimeText(language);
   return {
     name: REQUEST_USER_INPUT_TOOL_NAME,
-    description: text('Pause and ask the user for structured choices or form values. Use only when the answer materially changes the result. Never request passwords, API keys, tokens, or other secrets.', "暂停并请用户提供结构化选项或表单值。仅在答案会实质影响结果时使用。不得索要密码、API key、token 或其他秘密。"),
+    description: text('Ask the user one question per field, shown one at a time. Use only when the answer materially changes the result. Never request passwords, API keys, tokens, or other secrets.', '向用户逐题提问，每个字段对应一道题。仅在答案会实质影响结果时使用。不得索要密码、API key、token 或其他秘密。'),
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        title: { type: 'string', description: text('Short form title.', "简短的表单标题。") },
-        message: { type: 'string', description: text('Why this input is needed.', "说明为何需要这些信息。") },
+        title: { type: 'string', description: text('Optional short topic for this group of questions.', '可选的简短主题。') },
+        message: { type: 'string', description: text('Briefly explain why the answers are needed. Put the questions in fields.', '简述提问原因。具体问题分别写在 fields 中。') },
         fields: {
           type: 'array',
           minItems: 1,
@@ -47,8 +47,8 @@ function requestUserInputTool(language?: RuntimeInterfaceLanguage): RuntimeToolD
             additionalProperties: false,
             properties: {
               id: { type: 'string', description: text('Stable field id using letters, digits, underscore, or hyphen.', "稳定的字段 ID，只使用字母、数字、下划线或连字符。") },
-              label: { type: 'string' },
-              description: { type: 'string' },
+              label: { type: 'string', description: text('One concise, self-contained question.', '一个简短、可独立回答的问题。') },
+              description: { type: 'string', description: text('Optional context for this question only.', '仅补充本题需要的上下文。') },
               type: { type: 'string', enum: ['text', 'textarea', 'number', 'integer', 'boolean', 'select', 'multiselect'] },
               required: { type: 'boolean' },
               default: {},
@@ -62,6 +62,7 @@ function requestUserInputTool(language?: RuntimeInterfaceLanguage): RuntimeToolD
               max_items: { type: 'integer', minimum: 1 },
               options: {
                 type: 'array',
+                description: text('Provide concrete choices. The app adds Other with inline text input for select and multiselect.', '只列具体选项。单选和多选均由应用自动提供可直接填写的「其他」。'),
                 minItems: 2,
                 maxItems: MAX_OPTIONS,
                 items: {
@@ -122,7 +123,8 @@ export class UserInputToolHost implements ToolHost {
     if (!request?.tools.some((tool) => tool.name === REQUEST_USER_INPUT_TOOL_NAME)) return null;
     return [
       text('Use request_user_input only when missing user input materially changes the result and cannot be safely inferred.', "仅在缺失信息会实质影响结果且无法合理推断时，才使用 request_user_input。"),
-      text('Keep forms short, provide concrete options when possible, and never ask for passwords, API keys, tokens, or other secrets.', "保持表单简短，尽可能提供具体选项，不得索要密码、API key、token 或其他秘密。"),
+      text('Ask one distinct question per field. Prefer concrete choices. The app adds an inline Other answer, so omit Other options and separate follow-up fields for them.', '每个字段只问一个不同的问题，优先提供具体选项。应用会自动提供可填写的「其他」，不要重复添加该选项或另设补充题。'),
+      text('Never ask for passwords, API keys, tokens, or other secrets.', '不得索要密码、API key、token 或其他秘密。'),
       text('Set auto_resolution_ms only for non-blocking questions where continuing with explicit defaults is acceptable.', "仅对可以按明确默认值继续工作的非阻塞问题设置 auto_resolution_ms。"),
     ].join(' ');
   }

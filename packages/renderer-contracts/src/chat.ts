@@ -27,7 +27,7 @@ export type ChatAnswerProps = {
   readOnly?: boolean;
   renderCompose?(label: string, text: string, disabled: boolean): ReactNode;
   renderSendMessage?(label: string, text: string, disabled: boolean): ReactNode;
-  renderImage(id: string): ReactNode;
+  renderImage(...ids: string[]): ReactNode;
 };
 
 /** Thinking defaults supplied by the conversation's owning feature. */

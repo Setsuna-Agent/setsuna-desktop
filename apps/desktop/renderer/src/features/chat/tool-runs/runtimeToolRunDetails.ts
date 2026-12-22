@@ -1,15 +1,25 @@
 import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
 import type { Translate } from '../../../shared/i18n/I18nProvider.js';
+import type { ToolRunGroup } from './runtime-tool-run-types.js';
 import {
   genericToolRunDiagnostic,
   isFileOperationRun,
   isShellRun,
   toolRunGroupKind,
+  toolRunGroupRuns,
   toolRunSummary,
 } from './RuntimeToolRunPresentation.js';
+import { readSkillReference } from './runtimeToolRunPresentationUtils.js';
 import { isPendingRuntimeToolApproval } from './runtimeToolRunState.js';
 
-/** Counts include every call; only calls with distinct information need child entries. */
+/** The expanded heading already names each skill unless an approval takes its place. */
+export function mixedToolRunDetailGroups(groups: ToolRunGroup[], t: Translate): ToolRunGroup[] {
+  if (groups.some((group) => toolRunGroupRuns(group).some(isPendingRuntimeToolApproval))) return groups;
+  return groups.filter((group) => toolRunGroupRuns(group).some((run) =>
+    run.status !== 'success' || !readSkillReference(run) || toolRunHasDetails(run, undefined, t)));
+}
+
+/** Only calls with distinct information need child entries. */
 export function genericToolRunDetailRuns(runs: RuntimeToolRun[], t: Translate): RuntimeToolRun[] {
   return runs.filter((run) => isPendingRuntimeToolApproval(run)
     || Boolean(toolRunSummary(run, t).target)

@@ -28,8 +28,8 @@
 @import './drag-feedback.css';
 @import './wheel-picker.css';
 @import './table.css';
+@import './progress.css';
 @import './markdown.css';
-@import './openui.css';
 
 /* Every shared surface inherits the host's single semantic palette. */
 
@@ -41,21 +41,6 @@
   overflow: hidden !important;
   clip-path: inset(50%) !important;
   white-space: nowrap !important;
-}
-
-.sd-progress-ring {
-  display: inline-block;
-  flex-shrink: 0;
-  vertical-align: middle;
-}
-
-.sd-progress-ring__track {
-  stroke: var(--app-border-strong);
-}
-
-.sd-progress-ring__value {
-  stroke: var(--app-primary);
-  transition: stroke-dasharray 180ms ease;
 }
 
 .sd-spinner {
@@ -97,8 +82,5 @@
   }
   .sd-skeleton {
     animation: none;
-  }
-  .sd-progress-ring__value {
-    transition: none;
   }
 }

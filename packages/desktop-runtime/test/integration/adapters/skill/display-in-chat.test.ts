@@ -7,7 +7,7 @@ import { FileSkillRegistry } from '../../../../src/adapters/skill/file-skill-reg
 import { SkillManagementToolHost } from '../../../../src/adapters/tool/skill-management-tool-host.js';
 
 it.each(['zh-CN', 'en-US'] as const)('makes the unified display and interactive JSX examples available through read_skill in %s', async (language) => {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'setsuna-openui-skill-'));
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'setsuna-answer-skill-'));
   try {
     const registry = new FileSkillRegistry(path.resolve('skills'), dataDir, {
       getLanguage: async () => language,
@@ -20,8 +20,8 @@ it.each(['zh-CN', 'en-US'] as const)('makes the unified display and interactive 
     const skill = await registry.getSkill('display-in-chat');
     expect(skill?.kind).toBe('builtin');
     expect(skill?.enabled).toBe(true);
-    const examples = locateAnswerFences(skill!.content, true);
-    expect(examples.every(example => example.closed && example.id)).toBe(true);
+    const examples = skill!.content.split(/^### /mu).flatMap(locateAnswerFences);
+    expect(examples.every(example => example.closed)).toBe(true);
     expect(examples.some(example => example.content.includes('<Table') && !example.content.includes('state('))).toBe(true);
     expect(examples.some(example => example.content.includes('state('))).toBe(true);
     const host = new SkillManagementToolHost(registry);

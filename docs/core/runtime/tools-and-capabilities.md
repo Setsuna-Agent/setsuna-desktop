@@ -356,6 +356,8 @@ Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行
 `UserInputToolHost` 暴露 `request_user_input`：
 
 - Text、multiline、number、boolean、single/multi-select。
+- 每个字段对应一道独立问题。`message` 说明提问原因，`label` 写题目，`options` 只列具体选项。
+- 内置提问卡片提供可填写的「其他」。普通选择仍返回选项 ID 或 ID 数组。自填单选返回 `{ other: string }`，自填多选返回 `{ selected: string[], other: string }`。自填内容不能为空，在多选中计为一项。插件和 MCP 的枚举仍限于原选项。
 - 自管理 approval lifecycle，避免 strict policy 再套一层 generic approval。
 - 可选 60–240 秒 auto resolution。
 - 超时只使用字段显式 default。

@@ -1,5 +1,5 @@
 import type { RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
-import type { AssistantRunTimelineBlock, AssistantWorkItem } from './chatAssistantTimeline.js';
+import type { AssistantRunTimelineBlock, AssistantWorkItem, AssistantWorkThinkingSegment } from './chatAssistantTimeline.js';
 import { interleaveGuidanceByMessageOrder, type GuidanceTimelineEntry } from './chatGuidanceTimeline.js';
 
 export type AssistantWorkTimelineBlock = Extract<AssistantRunTimelineBlock, { type: 'work' }>;
@@ -21,6 +21,7 @@ export type AssistantGuidanceTimelinePlanNode =
 
 export type AssistantGuidanceTimelinePlan = {
   nodes: AssistantGuidanceTimelinePlanNode[];
+  currentThinking?: AssistantWorkThinkingSegment;
   placeholderGuidance: RuntimeMessage[];
 };
 
@@ -28,11 +29,13 @@ export function createAssistantGuidanceTimelinePlan({
   blocks,
   guidanceMessages,
   messageOrderIds,
+  showThinkingInTranscript,
   turnActive,
 }: {
   blocks: AssistantRunTimelineBlock[];
   guidanceMessages: RuntimeMessage[];
   messageOrderIds: string[];
+  showThinkingInTranscript?: boolean;
   turnActive: boolean;
 }): AssistantGuidanceTimelinePlan {
   const blockIndexById = new Map(blocks.map((block, index) => [block.id, index]));
@@ -40,6 +43,7 @@ export function createAssistantGuidanceTimelinePlan({
   const firstWorkBlockIndex = blocks.findIndex(isAssistantWorkBlock);
   const nodes: AssistantGuidanceTimelinePlanNode[] = [];
   let consumedGuidanceIds = new Set<string>();
+  let currentThinking: AssistantWorkThinkingSegment | undefined;
   let blockIndex = 0;
 
   while (blockIndex < blocks.length) {
@@ -63,7 +67,11 @@ export function createAssistantGuidanceTimelinePlan({
         turnActive,
       });
       consumedGuidanceIds = result.consumedGuidanceIds;
-      nodes.push(result.plan);
+      const { entries } = result.plan;
+      if (turnActive && blockIndex === blocks.length) {
+        currentThinking = currentThinkingAtEnd(entries, showThinkingInTranscript);
+      }
+      nodes.push({ ...result.plan, entries: mergeAdjacentToolRuns(entries, currentThinking, showThinkingInTranscript) });
       continue;
     }
 
@@ -79,6 +87,7 @@ export function createAssistantGuidanceTimelinePlan({
 
   return {
     nodes,
+    currentThinking,
     placeholderGuidance: firstWorkBlockIndex < 0 ? (guidanceByBlockIndex.get(-1) ?? []) : [],
   };
 }
@@ -140,16 +149,39 @@ function createWorkHistoryPlan({
       type: 'workHistory',
       active: turnActive,
       blocks,
-      entries: mergeAdjacentToolRuns(entries),
+      entries,
       hasFollowingContent,
     },
   };
 }
 
-function mergeAdjacentToolRuns(entries: AssistantWorkHistoryPlanEntry[]): AssistantWorkHistoryPlanEntry[] {
+/** 只提取会消失或收进工具详情的末尾思考。tool.preview 可能先于同段 message.completed 到达。 */
+function currentThinkingAtEnd(entries: AssistantWorkHistoryPlanEntry[], retain = false): AssistantWorkThinkingSegment | undefined {
+  const tail = entries.at(-1);
+  const tools = tail?.type === 'workItem' && tail.item.type === 'toolRuns' ? tail.item : undefined;
+  const index = entries.length - (tools ? 2 : 1);
+  const entry = entries[index];
+  if (entry?.type !== 'workItem' || entry.item.type !== 'thinking' || !entry.item.segment.active) return;
+  const thinking = entry.item.segment;
+  if (tools && tools.segment.id !== thinking.segment.id) return;
+  const previous = entries[index - 1];
+  if (retain && !(previous?.type === 'workItem' && previous.item.type === 'toolRuns')) return;
+  return thinking;
+}
+
+function mergeAdjacentToolRuns(
+  entries: AssistantWorkHistoryPlanEntry[],
+  currentThinking?: AssistantWorkThinkingSegment,
+  retainThinking = false,
+): AssistantWorkHistoryPlanEntry[] {
   const merged: AssistantWorkHistoryPlanEntry[] = [];
   let batch: RuntimeToolRun[] | undefined;
   for (const entry of entries) {
+    if (entry.type === 'workItem' && entry.item.type === 'thinking' && entry.item.segment === currentThinking) {
+      // 保留的思考结束后仍是两批工具之间的边界，临时思考则不能拆开同一批调用。
+      if (retainThinking) batch = undefined;
+      continue;
+    }
     if (entry.type !== 'workItem' || entry.item.type !== 'toolRuns') {
       batch = undefined;
       merged.push(entry);

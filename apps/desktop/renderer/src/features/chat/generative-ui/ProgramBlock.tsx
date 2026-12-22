@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { CircleAlert, RotateCw } from 'lucide-react';
+import { LayoutGrid, RotateCw } from 'lucide-react';
 import type { RuntimeGeneratedMessageAttachment, RuntimeMessage, RuntimeThreadTurnStatus } from '@setsuna-desktop/contracts';
 import type { ChatAnswerProps } from '@setsuna-desktop/renderer-contracts/chat';
 import { AnswerServiceContext } from './answerService.js';
-import { IconButton } from '@setsuna-desktop/renderer-ui';
+import { Button, Card } from '@setsuna-desktop/renderer-ui';
 import { useResolvedThemeMode } from '../../../shared/preferences/useThemeTransition.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { ChatMessageImageGallery } from '../conversation/ChatMessageImageGallery.js';
@@ -17,19 +17,24 @@ export const AnswerSurface = createContext<{
   renderSendMessage?: ChatAnswerProps['renderSendMessage'];
 } | null>(null);
 
-function AnswerImage({ turnId, target }: { turnId: string; target: string }) {
+function AnswerImages({ turnId, targets }: { turnId: string; targets: string[] }) {
   const host = useContext(AnswerSurface);
-  const image = host?.image?.(turnId, target);
-  return host?.threadId && image
-    ? <ChatMessageImageGallery attachments={[image]} threadId={host.threadId} variant="assistant" /> : null;
+  if (!host?.threadId || !host.image) return null;
+  const attachments = targets.flatMap(target => host.image?.(turnId, target) ?? []);
+  return <ChatMessageImageGallery attachments={attachments} threadId={host.threadId} variant="assistant" />;
 }
 
 export function ProgramUnavailable({ retry }: { retry?: () => void }) {
   const { t } = useI18n();
-  const label = t(retry ? 'chat.answer.retry' : 'chat.answer.unavailable');
-  return retry
-    ? <IconButton label={label} title={label} onClick={retry}><RotateCw size={16} /></IconButton>
-    : <span role="img" title={label} aria-label={label}><CircleAlert size={16} /></span>;
+  return <Card size="compact" className="my-3 flex-row items-center gap-3 px-4">
+    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+      <LayoutGrid size={18} />
+    </span>
+    <span role="status" className="min-w-0 flex-1 text-sm font-medium">{t('chat.answer.unavailable')}</span>
+    {retry && <Button size="small" icon={<RotateCw aria-hidden="true" size={14} />} onClick={retry}>
+      {t('chat.answer.retry')}
+    </Button>}
+  </Card>;
 }
 
 export function ProgramBlock({ message, id, code, closed }: {
@@ -42,8 +47,8 @@ export function ProgramBlock({ message, id, code, closed }: {
   const service = useContext(AnswerServiceContext);
   const { turnId } = message;
   const status = turnId && host?.status(turnId);
-  const renderImage = useCallback((target: string) =>
-    turnId ? <AnswerImage turnId={turnId} target={target} /> : null, [turnId]);
+  const renderImage = useCallback((...targets: string[]) =>
+    turnId ? <AnswerImages turnId={turnId} targets={targets} /> : null, [turnId]);
   const fallback = useMemo(() => <ProgramUnavailable retry={() => setAttempt(value => value + 1)} />, []);
   if (status === 'cancelled') return null;
   if (!service || status === 'failed' || message.status === 'error' ||

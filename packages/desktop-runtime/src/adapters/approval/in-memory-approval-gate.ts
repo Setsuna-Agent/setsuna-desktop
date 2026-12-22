@@ -87,7 +87,7 @@ export class InMemoryApprovalGate implements ApprovalGate {
     if (!approval) throw new Error(`Approval not found: ${approvalId}`);
     if (approval.status !== 'pending') return approval;
     validateElicitationAnswer(approval, input);
-    validateUserInputAnswer(approval.userInput, input);
+    validateUserInputAnswer(approval, input);
 
     const next: RuntimeApprovalRequest = {
       ...approval,

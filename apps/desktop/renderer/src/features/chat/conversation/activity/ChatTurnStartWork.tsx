@@ -17,10 +17,10 @@ export function ChatTurnStartWork({
   pluginUses: RuntimePluginUse[];
   segments: RuntimeMessage[];
 }) {
-  const records = <>
+  const records = pluginUses.length || hookUses.length ? <>
     <RuntimePluginUses plugins={pluginUses} />
     <RuntimeHookRuns runs={hookUses.map(({ run }) => run)} />
-  </>;
+  </> : null;
   if (active) return <ActiveWorkPlaceholder segments={segments}>{records}</ActiveWorkPlaceholder>;
   return <WorkHistoryPanel active={false} defaultExpanded hasDetails><WorkHistoryDetails>{records}</WorkHistoryDetails></WorkHistoryPanel>;
 }

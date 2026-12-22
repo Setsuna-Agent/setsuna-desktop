@@ -11,6 +11,14 @@ const forbiddenNodes = new Set(['Import', 'ImportExpression', 'MetaProperty', 'N
   'ThisExpression', 'WithStatement', 'JSXFragment', 'RegExpLiteral', 'DebuggerStatement',
   'AwaitExpression', 'YieldExpression', 'ClassExpression', 'ClassDeclaration']);
 
+// A static field name does not resolve a binding. Still check the value in
+// shorthand properties, computed keys, and the object in a member expression.
+function isFieldName(node: t.Identifier, parent: t.Node) {
+  if (t.isObjectProperty(parent) || t.isObjectMethod(parent)) return !parent.computed && parent.key === node;
+  return (t.isMemberExpression(parent) || t.isOptionalMemberExpression(parent)) &&
+    !parent.computed && parent.property === node;
+}
+
 function lower(node: t.JSXElement, values: t.Node[]) {
   const tag = node.openingElement.name;
   if (!t.isJSXIdentifier(tag) || !Object.hasOwn(catalog, tag.name)) throw Error('tag');
@@ -20,7 +28,7 @@ function lower(node: t.JSXElement, values: t.Node[]) {
     const key = prop.name.name;
     const value = prop.value == null ? t.booleanLiteral(true) :
       t.isJSXExpressionContainer(prop.value) ? prop.value.expression : prop.value;
-    if (key !== 'key' && !Object.hasOwn(catalog[tag.name], key)) throw Error('unknown prop');
+    if (key !== 'key' && key !== 'className' && !Object.hasOwn(catalog[tag.name], key)) throw Error('unknown prop');
     if (used.has(key) || !t.isExpression(value) || t.isJSXElement(value)) throw Error('prop');
     used.add(key);
     return t.objectProperty(t.stringLiteral(key), value);
@@ -57,18 +65,20 @@ function compile(source: string) {
       continue;
     }
     if (!t.isExpressionStatement(stmt) || !t.isCallExpression(stmt.expression) ||
-      !t.isIdentifier(stmt.expression.callee, { name: 'view' }) || source[stmt.end! - 1] !== ';') throw Error('statement');
+      !t.isIdentifier(stmt.expression.callee, { name: 'view' })) throw Error('statement');
     top.add(stmt.expression);
   }
   const last = program.body.at(-1);
-  if (!t.isExpressionStatement(last) || !/^[\s]*$/.test(source.slice(last.end!))) throw Error('last view');
+  if (!t.isExpressionStatement(last)) throw Error('last view');
 
   let count = 0;
   function visit(node: t.Node, parent: t.Node, depth: number): t.Node {
     if (++count > 12000 || depth > 64 || forbiddenNodes.has(node.type) ||
       (t.isFunction(node) && (node.async || node.generator))) throw Error('syntax');
     if (t.isIdentifier(node)) {
-      if (node.name.startsWith('__') || forbidden.has(node.name)) throw Error('reserved');
+      if (node.name.startsWith('__')) throw Error('reserved');
+      if (isFieldName(node, parent)) return node;
+      if (forbidden.has(node.name)) throw Error('reserved');
       if (['state', 'view', 'resource', 'clock'].includes(node.name) &&
          !(t.isCallExpression(parent) && parent.callee === node && top.has(parent))) throw Error('top level');
     }
@@ -129,8 +139,8 @@ export function viewEnds(source: string, committed: number, attempted: number) {
   const start = source.slice(committed).search(/\bview\s*\(/);
   if (start < 0) return ends;
   const offset = Math.max(committed + start, attempted);
-  for (const match of source.slice(offset).matchAll(/\)\s*;[ \t]*\n/g)) {
-    ends.push(offset + match.index! + match[0].lastIndexOf(';') + 1);
+  for (const match of source.slice(offset).matchAll(/(\)(?:[ \t]*;)?)[ \t]*\r?\n/g)) {
+    ends.push(offset + match.index! + match[1].length);
   }
   return ends.slice(-16);
 }

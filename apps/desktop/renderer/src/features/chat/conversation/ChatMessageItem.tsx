@@ -41,7 +41,7 @@ import {
 } from './chatAssistantGuidanceTimeline.js';
 import {
   createAssistantRunTimeline,
-  shouldShowAssistantTrailingLoading,
+  shouldShowAssistantWaiting,
   type AssistantRunTimelineBlock,
 } from './chatAssistantTimeline.js';
 import { memoryCitationEntriesFromMessages } from './chatMemoryCitations.js';
@@ -249,11 +249,13 @@ function AssistantRunItem({
   const streaming = status === 'streaming' || active;
   const details = useContext(ChatTurnDetailsContext);
   const turn = !streaming && completedTurn?.status !== 'in_progress' ? completedTurn : undefined;
+  // 重启后恢复的提问仍在等待回答，此时可能已经没有 activeTurnId。
+  const showFooter = !belongsToActiveTurn && !item.segments.some((segment) => segment.toolRuns?.some(isPendingRuntimeUserInput));
   const lastSegment = item.segments[item.segments.length - 1];
-  const footerMessage = {
+  const footerMessage = showFooter ? {
     ...(lastSegment ?? item.segments[0]),
     content: messenger ? messengerReplySegments(item).map(messengerReplyContent).join('\n\n') : assistantRunCopyText(item, t, locale),
-  } as RuntimeMessage;
+  } as RuntimeMessage : undefined;
   return (
     <article data-message-id={chatDisplayItemRenderKey(item)} className={['chat-bubble-item', 'chat-bubble-item--assistant', streaming ? 'chat-bubble-item--active' : '', selectionMode ? 'chat-bubble-item--selecting' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')}>
       {selectionMode && onToggleSelection ? <MessageSelectionControl disabled={selectionDisabled} checked={selected} label={t('chat.selection.selectReply')} onChange={(checked) => onToggleSelection(item.id, checked)} /> : null}
@@ -263,7 +265,7 @@ function AssistantRunItem({
           <AssistantRunContent active={active} contextCompactionActive={contextCompactionActive} item={item} onAnswerApproval={onAnswerApproval} onFileChangesAction={onFileChangesAction} onOpenFileReview={onOpenFileReview} onWorkHistoryExpandedChange={onWorkHistoryExpandedChange} hookUses={hookUses} pluginUses={pluginUses} showThinkingInTranscript={showThinkingInTranscript} />
           {details && turn && <details.Summary turnId={turn.id} segments={item.segments} disabled={Boolean(activeTurnId) || selectionMode} />}
         </>}
-        footer={belongsToActiveTurn ? undefined : <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode}
+        footer={footerMessage && <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode}
           turnActions={details && turn && <details.Footer turn={turn} segments={item.segments} />} message={footerMessage}
           forkMessageId={messenger ? null : item.messageIds.at(-1)} onDelete={onStartDelete ? () => onStartDelete(item.id) : undefined}
           onExport={onStartExport ? () => onStartExport(item.id) : undefined} timePosition={messenger ? 'none' : 'after-actions'} />}
@@ -357,8 +359,7 @@ function AssistantRunContent({
     && status !== 'error'
     && !hasWorkBlock
     && !hasAnchoredTimelineContent;
-  // 工具行本身已经提供实时进度，只有模型继续处理且没有活动工具时才显示尾部等待反馈。
-  const showTrailingLoading = !hasActiveThinking && shouldShowAssistantTrailingLoading({
+  const showWaiting = !showActiveWorkPlaceholder && !hasActiveThinking && shouldShowAssistantWaiting({
     active,
     hasRenderableContent,
     status,
@@ -372,9 +373,10 @@ function AssistantRunContent({
         blocks: timelineBlocks,
         guidanceMessages: assistantGuidanceMessages,
         messageOrderIds: item.messageIds,
+        showThinkingInTranscript,
         turnActive: workHistoryState.active,
       }),
-    [active, assistantGuidanceMessages, item.messageIds, timelineBlocks, workHistoryState.active],
+    [assistantGuidanceMessages, item.messageIds, showThinkingInTranscript, timelineBlocks, workHistoryState.active],
   );
   const guidanceBeforeFirstBlock = timelinePlan.placeholderGuidance;
   const leadingGuidance = guidanceBeforeFirstBlock.length ? <GuidanceMessageList handledMessageIds={guidanceMessageIds} markerMode="handled" messages={guidanceBeforeFirstBlock} /> : null;
@@ -421,7 +423,7 @@ function AssistantRunContent({
   return (
     <div className="chat-assistant-run">
       {showActiveWorkPlaceholder ? (
-        <ActiveWorkPlaceholder segments={displaySegments} showLoading={!showTrailingLoading}>
+        <ActiveWorkPlaceholder segments={displaySegments}>
           {leadingGuidance}
         </ActiveWorkPlaceholder>
       ) : leadingGuidance}
@@ -432,6 +434,7 @@ function AssistantRunContent({
         onAnswerApproval,
         onWorkHistoryExpandedChange,
         plan: timelinePlan,
+        showWaiting,
         isPersistentToolResult: (run) =>
           resolveRuntimeFeatureToolResult(
             resolveFeatureToolResult,
@@ -449,7 +452,6 @@ function AssistantRunContent({
           <ChatMessageAttachments attachments={toolAttachments} variant="assistant" />
         </div>
       ) : null}
-      {showTrailingLoading ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : null}
       {fileChanges ? (
         <div className="chat-assistant-run__segment">
           <FileChangesSummaryCard
@@ -511,7 +513,7 @@ function PlanCard({ message }: { message: RuntimeMessage }) {
       ? t('chat.plan.accepted')
       : t('chat.plan.dismissed');
   const body = message.content.trim()
-    ? <MarkdownRenderer allowOpenUi sourceMessage={message} content={message.content} streaming={streaming} />
+    ? <MarkdownRenderer sourceMessage={message} content={message.content} streaming={streaming} />
     : streaming
       ? <AssistantLoadingIndicator label={t('chat.plan.drafting')} />
       : null;
@@ -569,6 +571,7 @@ function renderAssistantTimelinePlan({
   onAnswerApproval,
   onWorkHistoryExpandedChange,
   plan,
+  showWaiting,
   isPersistentToolResult,
   t,
   workHistoryDefaultExpanded,
@@ -580,6 +583,7 @@ function renderAssistantTimelinePlan({
   onAnswerApproval: AnswerApprovalHandler;
   onWorkHistoryExpandedChange: WorkHistoryExpandedChangeHandler;
   plan: AssistantGuidanceTimelinePlan;
+  showWaiting: boolean;
   isPersistentToolResult: (run: RuntimeToolRun) => boolean;
   t: Translate;
   workHistoryDefaultExpanded: boolean;
@@ -611,9 +615,14 @@ function renderAssistantTimelinePlan({
     if (nodes.length) sections.push({ type: 'content', id: node.block.id, children: nodes });
   });
 
+  const thinking = plan.currentThinking;
+  const activity = thinking
+    ? <ChatThinkingDisclosure key={thinking.id} active content={thinking.content} scrollStateKey={thinking.id} />
+    : showWaiting ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : null;
   return (
     <ChatWorkHistoryTimeline
       active={active}
+      activity={activity}
       defaultExpanded={workHistoryDefaultExpanded}
       itemId={itemId}
       onExpandedChange={onWorkHistoryExpandedChange}
@@ -754,7 +763,7 @@ function assistantTimelineNode(
   if (block.type === 'content') {
     return (
       <div className="chat-assistant-run__segment" key={block.id} data-segment-id={block.segment.id}>
-        <MarkdownRenderer allowOpenUi
+        <MarkdownRenderer
           sourceMessage={block.segment}
           content={block.content}
           legacyThinkingTags={block.segment.streamParts === undefined}
@@ -835,7 +844,7 @@ function assistantWorkItemNodes(
   }
   if (item.type === 'content') {
     return [
-      <MarkdownRenderer allowOpenUi
+      <MarkdownRenderer
         sourceMessage={item.segment.segment}
         key={item.segment.id}
         content={item.segment.content}

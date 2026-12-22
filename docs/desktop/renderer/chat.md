@@ -10,7 +10,7 @@
 | 取回排队内容、粘贴长文、调用截图 | [队列展示与取回](#队列展示与取回) · [粘贴](#长文本粘贴) · [截图与贴图](../screenshots.md) |
 | 历史翻页、查找或跳转到某条消息 | [历史分页](#历史分页与文件变更) · [在对话中查找](#在对话中查找) · [消息导航](#消息导航) |
 | 模型菜单、思考强度或上下文用量不对 | [模型与模式](#模型与思考强度) · [模型设置](settings-and-capabilities.md#provider-settings) |
-| 文件链接、代码块、图片或结构化内容异常 | [Markdown](#markdown) · [链接和图片](#链接和图片) · [OpenUI](#openui-展示块) |
+| 文件链接、代码块、图片或结构化内容异常 | [Markdown](#markdown) · [链接和图片](#链接和图片) · [可编程回答](#可编程回答) |
 | 消息有重复、顺序异常或滚动位置跳动 | [消息与时间线](#message-display-与-timeline) · [流式显示与滚动](#streaming-与滚动) |
 | 模型在等审批，或工具结果展示异常 | [工具调用](#tool-runs) · [各功能提供的结果视图](#feature-tool-results-与-plugin-usage) |
 
@@ -208,6 +208,8 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
 - 新消息、delta、工具卡高度变化后的锚点。
 - Thread 切换后的重置。
 
+等待点和临时思考在内容末尾靠左显示，共用同一行。工具执行时隐藏等待点并保留行高，思考可以独立展开。同一消息的工具预览先于思考结束到达时，临时思考不会拆开连续工具批次。开启保留思考后，完成的记录仍按原顺序展示。
+
 展开的思考面板同时观察正文与视口尺寸，跟随 Markdown 分批显示、代码和图片异步渲染后的实际高度。尺寸与滚动通知合并到同一个 animation frame，原始文本 delta 不再触发同步布局读写。内容变化触发的滚动不会解除跟随；用户上滚、键盘向上翻页或拖动滚动条时暂停，回到底部后恢复。思考结束沿用同一视口，保留阅读位置；首次展开已完成的历史思考从开头阅读。
 
 `ChatWorkspaceScroll` 负责主滚动容器：流式增长由持续的 animation frame 平滑追踪，新的 delta 只更新终点。用户上滚立即停止跟随，向下回到距离底部 56px 内或点击回到底部才恢复；减少动态效果偏好和线程初始定位直接到达目标。补入较早记录后，按当前可见消息及其视口内偏移恢复阅读位置。
@@ -244,7 +246,7 @@ Thread 首屏以最新 160 条底层记录为目标，`getThreadPage` 在不超�
 
 聊天页保留各轮的请求次数、上下文预算、模型和 Skill 信息。分页快照与之后的 `turn.step_snapshot` 更新都会省去每次请求携带的完整消息 ID 列表。带 Skill 的步骤只保留在对话中能定位到的最后一条输入，供时间线定位。完整输入列表可从原始事件和未分页的线程快照读取。
 
-[ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 默认使用尾部 80 个显示项和活跃轮次。向上翻页、选择、查找或定位历史时可使用完整的已加载记录。超过 12 个显示项时，[useVirtualChatRows](../../../apps/desktop/renderer/src/features/chat/conversation/navigation/useVirtualChatRows.ts) 通过 TanStack Virtual 按稳定的消息键测量动态高度，挂载视口附近的消息，并保留首尾项、编辑器、活动回复、待处理工具、交互过的 OpenUI 消息和定位目标。分页锚点和待恢复的阅读书签分别保留。`usePinnedChatScroll` 负责底部跟随与用户手势。长消息、工作记录和工具详情的展开选择保存在当前对话中，行离开视口再回来时恢复。
+[ChatTranscript](../../../apps/desktop/renderer/src/features/chat/conversation/ChatTranscript.tsx) 默认使用尾部 80 个显示项和活跃轮次。向上翻页、选择、查找或定位历史时可使用完整的已加载记录。超过 12 个显示项时，[useVirtualChatRows](../../../apps/desktop/renderer/src/features/chat/conversation/navigation/useVirtualChatRows.ts) 通过 TanStack Virtual 按稳定的消息键测量动态高度，挂载视口附近的消息，并保留首尾项、编辑器、活动回复、待处理工具和定位目标。分页锚点和待恢复的阅读书签分别保留。`usePinnedChatScroll` 负责底部跟随与用户手势。长消息、工作记录和工具详情的展开选择保存在当前对话中，行离开视口再回来时恢复。
 
 活跃轮次保留所有已加载的助手片段，新增工具调用不会挤掉前面的正文或重置已展开的工具组。
 历史轮次的单个助手组默认展示最后 160 个片段，仍在运行或等待审批的工具片段继续保留，展开历史后恢复完整展示。
@@ -281,7 +283,9 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 - File mutation preview 和统计。
 - Background process / result summary。
 
-待回答的 `request_user_input` 表单按真实工具位置独立放在对话时间线上，不进入工作记录或工具的折叠详情。收起工作记录、其他工具更新时保留已填答案。审批解决后恢复为普通工具历史，不再保留可提交的表单。
+待回答的 `request_user_input` 在工具实际发生的位置显示[提问卡片](../../../apps/desktop/renderer/src/features/chat/tool-runs/RuntimeUserInputActions.tsx)，独立于可折叠的工作记录。等待回答时隐藏所在回复的消息操作栏，重启后恢复的提问也遵循这条规则。
+
+[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。收起工作记录、其他工具更新或切换设计画布与侧栏时保留题号和答案。审批解决后恢复为普通工具历史。
 
 结构化用户输入的 schema 可以持久化，用户答案不写 approval event；答案只在 normal tool result 中回到模型上下文。UI 和 runtime 都要验证字段。
 
@@ -349,47 +353,26 @@ Markdown 内联代码只将单一路径作为文件候选，命令、Git 状态�
 
 新回答中的通用卡片、表格、图表和计算器使用顶层 `setsuna-ui v1 <id>` 围栏，里面写 `view("region", JSX);`。组件和示例见[内置 display-in-chat 技能](../../../skills/display-in-chat/SKILL.md)和[技术方案](../../designs/current/interactive-answers.md)。普通文字仍走 Markdown。讲解源码使用的普通 `jsx`、用户消息、思考、引用及列表中的示例不会运行。
 
-助手可见正文中的顶层 `setsuna-ui` 围栏直接渲染，省略版本和块名时默认使用 v1 并按位置区分块。历史消息、编辑后重新生成的回答和导出都按正文识别。旧 OpenUI 与 JSX 可以在同一篇回答中独立渲染，无需修改存档。
+助手可见正文中的顶层 `setsuna-ui` 围栏直接渲染，省略版本和块名时默认使用 v1 并按位置区分块。历史消息、编辑后重新生成的回答和导出都按正文识别。[AnswerMarkdownDocument](../../../apps/desktop/renderer/src/features/chat/generative-ui/AnswerMarkdownDocument.tsx) 在同一棵 Markdown 树上解析跨块引用和脚注，只对末尾的普通文字做流式修复。
 
 发送、排队和编辑后重新生成都通过 `acceptedResponseFormats` 告知 Runtime 当前客户端的能力。Runtime 写入的 `responseFormats` 只用于授权宿主能力。缺少它的回答仍可展示卡片、切换标签和进行自包含计算，无法读取线程资源、读写保存值、填入草稿或发送消息。
 
 [程序块](../../../apps/desktop/renderer/src/features/chat/generative-ui/ProgramBlock.tsx)沿用 Markdown 文档分区。[会话](../../../packages/features/interactive-answer/src/renderer/session/session.ts)可见后，[编译器](../../../packages/features/interactive-answer/src/renderer/jsx/compiler.ts)校验以完整 `view` 语句结束的前缀，围栏真闭合后校验整段。
 
-- [纯展示](../../../packages/features/interactive-answer/src/renderer/jsx/display.ts)从语法树读取字面量、常量和 JSX，直接构造受限组件树。OpenUI 负责标签切换、折叠和图表交互。此路径不创建 Worker，不执行模型 JavaScript，也不读取运行时状态或资源。
+- [纯展示](../../../packages/features/interactive-answer/src/renderer/jsx/display.ts)从语法树读取字面量、常量和 JSX，直接构造受限组件树。共享控件负责标签切换、折叠、轮播和弹窗，ECharts 负责图表交互。此路径不创建 Worker，不执行模型 JavaScript，也不读取运行时状态或资源。
 - 状态、表达式计算、时钟、回调和宿主能力由独立 Worker 中的 [QuickJS](../../../packages/features/interactive-answer/src/renderer/worker/engine.ts)处理。先出现纯展示区域、后追加计算时，Worker 从完整前缀建立回调表。已提交帧会保留到下一帧校验成功。
-- 两条路径共用[组件目录及校验](../../../packages/features/interactive-answer/src/renderer/jsx/protocol.ts)和 [React 适配器](../../../packages/features/interactive-answer/src/renderer/components/Tree.tsx)。卡片、标签、表格、步骤、切换面板和[图表](../../../packages/features/interactive-answer/src/renderer/components/Chart.tsx)使用 `@openuidev/react-ui`。输入和按钮由宿主管理。
+- 两条路径共用[组件目录及校验](../../../packages/features/interactive-answer/src/renderer/jsx/protocol.ts)和 [React 适配器](../../../packages/features/interactive-answer/src/renderer/components/Tree.tsx)。卡片、选择、表格、步骤、切换面板和按钮复用 [renderer-ui](../../../packages/renderer-ui/src/) 的 beUI 组件。[图表](../../../packages/features/interactive-answer/src/renderer/components/Chart.tsx)按需加载 ECharts 的 SVG 渲染器和用到的图表模块，字段和点数由[数据校验](../../../packages/features/interactive-answer/src/renderer/jsx/data.ts)统一约束。表单提交和单元格编辑只触发程序内的回调。
+- 所有 JSX 标签都可以用 `className`。有类名时，[样式收集器](../../../packages/features/interactive-answer/src/renderer/components/answerStyles.ts)按需加载 Tailwind CSS v4，按当前帧生成作用于本块及其面板的样式。HTML 和 PNG 导出使用相同的主题和编译过程。
 - 同轮追问可能把已经生成的回答归入 `commentary`。有效组件继续展示并保留本地交互。读取已保存参数、保存、写草稿和发送消息只在最终回答及轮次完成后开放，写操作还需当前视图允许操作。
-- 已识别的组件块即使校验失败也不按源码显示。无效围栏只保留不可用标记，加载或渲染失败可单独重新加载该块。取消后静默卸载。普通代码示例仍由 Markdown 展示。
+- 组件更新失败时保留最近一次通过校验的只读内容。重新打开消息时，纯展示读取器可以恢复出错前已完整的展示区域。失败卡片里的「重新加载」只重试当前块，不会重新提问。无效围栏不展示源码，取消后静默卸载。普通代码示例仍由 Markdown 展示。
 
-Markdown 导出保留原始文本。HTML 和 PNG 导出也按上述规则分流，计算使用初值及已记录的资源，移除动作和事件，展开标签与折叠内容。新旧格式共用[离屏渲染](../../../apps/desktop/renderer/src/features/chat/export/componentExport.tsx)，完成图表布局后保留静态 DOM、SVG 和主题。
+Markdown 导出保留原始文本。HTML 和 PNG 导出也按上述规则分流，计算使用初值及已记录的资源，移除动作和事件，展开标签与折叠内容。通过[离屏渲染](../../../apps/desktop/renderer/src/features/chat/export/componentExport.tsx)，完成图表布局后保留静态 DOM、SVG 和主题。
 
 在完成的交互回答块上打开上下文菜单，可保存已修改的直接绑定数值、布尔值和固定选项索引，或重置参数。自由文本只在会话中使用。`Compose` 只填入空白草稿。
 
 `<SendMessage label="分析方案" text={question} />` 让用户点击后在当前对话里发送追问。按钮仅在回答完成且可交互时出现，悬停可查看将发送的正文。表单正在重新计算、正文为空或含结构化引用、消息正在提交时不可点击。它沿用当前模型与思考设置，保留输入框的草稿、附件、Skill 和目标模式。Agent 忙碌时按普通消息排队。[发送按钮](../../../apps/desktop/renderer/src/features/chat/generative-ui/AnswerSendButton.tsx)和输入框共用[提交与回显流程](../../../apps/desktop/renderer/src/features/chat/hooks/useChatSendPresentation.ts)。
 
-运行时环境变量 `SETSUNA_DISABLE_INTERACTIVE_ANSWERS=1` 停止协商新格式并停用脚本执行。纯展示 JSX 和旧 OpenUI 仍可阅读。更改后重启应用。相关验证使用 `pnpm test:unit packages/features/interactive-answer` 和 `pnpm test:integration interactive-answer queued-turn-inputs`。
-
-## OpenUI 展示块
-
-历史助手正文、工作记录中的可见回复和计划正文仍支持顶层 `openui` 和 `openui-lang` 围栏。`MarkdownRenderer.allowOpenUi` 默认关闭；思考详情、普通文档、用户消息、引用、列表及外层代码围栏中的示例不会激活组件。持久化仍使用原始消息文本和既有 SSE 链路，不新增事件或跨进程协议。
-
-`splitOpenUiContent` 在 Markdown 修复和逐字平滑之前读取原始围栏，避免合成的结束符把未完成程序当成完整 UI。每块独立持有 OpenUI 状态；真实围栏闭合后即使整条回复仍在生成，也会启用本地交互。后续文字追加不重挂载该块；OpenUI 不参与 Markdown 离屏卸载，避免滚动丢失搜索和切换状态。离开消息导致卸载后，再打开从程序初始状态恢复。
-
-`Input`、`TextArea` 的 DOM id 与 `FormControl` 标签关联使用稳定的块级前缀，不改写字段名或 `$` 状态绑定；不同块使用相同字段名时，标签仍聚焦本块控件，流式追加也不重置输入状态。
-
-包含展示块的正文由 `OpenUiMarkdownDocument` 保留在同一棵 Markdown 解析树中，完成引用链接、图片引用和脚注解析后才拆分样式作用域。跨块引用、脚注编号与回链共用文档上下文，迟到的定义不会重挂载已交互的 OpenUI 块；仅末尾普通文本参与流式修复和平滑。
-
-旧协议保留 80 个组件及子组件，包含 9 类图表、表格、卡片、图片、布局、折叠、标签页、轮播和本地输入控件。`Form`、`EditableTable` 从 schema 和组件目录中移除；没有 `toolProvider` 或 `onAction`，本地状态操作无法调用 Agent 工具或业务提交。`Query` / `Mutation`、无效、未完成及超过 100,000 字符的程序回退为代码块。模型生成指导统一使用 JSX，旧语法样例保留在[历史兼容测试](../../../apps/desktop/renderer/test/unit/features/chat/generative-ui/fixtures/)中。
-
-组件边界记录渲染异常，包括上游默认忽略的流式异常；成功解析不会清除同一源码的失败，新源码到达后允许重试。图片、图库、图文、列表缩略图和卡片背景通过 `useWorkspaceImageSources` 复用 Markdown 的路径校验、文件确认与预览桥接，只有 HTTP(S) URL 能进入实际图片字段。主进程 `renderer-image-policy` 在页面加载前同步注册文件图片请求限制，除内置 renderer 资源外禁止直接加载本地图片，覆盖第三方内部 Markdown 等额外入口；无目录扫描或新增就绪等待。
-
-`OpenUiBlock` 是局部 lazy / Suspense 边界，OpenUI JS、图表和 CSS 只在出现展示块时加载，不进入 runtime/main 启动链路。ThemeProvider 使用独立作用域和宿主主题 token；映射位于 `renderer-ui/openui-theme`，与独立应用的 `@setsuna/app/openui` 共用。组件目录与 ThemeProvider 统一从 `@openuidev/react-ui` 主入口导入：上游 `genui-lib` 子入口独立打包主题上下文，会使日期面板、Modal 等 body portal 丢失当前主题。Vite 仅对 `@openuidev/react-lang` 选择其同 API 的 native 入口，避开 web 入口自动挂载 devtools 和远程 CDN 加载；这不是切换应用的 React 平台。
-
-OpenUI 的下拉菜单、日期面板及 tooltip 会 portal 到 `body`，不在 `.chat-openui` 内。`openui.css` 沿用共享控件的缩放约定：定位层抵消 `body` 的页面缩放，内容层恢复应用密度；下拉宽度和可用高度从 Radix 的视口像素换回 CSS 像素。规则仅匹配 OpenUI 的顶层 portal，日历内部已有定位容器的菜单保留自身坐标系。
-
-旧格式的 HTML 导出只激活最终答复中完整的顶层 OpenUI 围栏，复用 `openUiMarkdownScopes` 保持跨块引用与脚注，每条消息使用独立的脚注与回链命名空间，沿用 `openUiValidation` 的完整性和无远端操作边界。`export/openUiExport` 按需加载组件，在屏幕外以程序初始状态完成真实渲染与图表布局，再保留静态 DOM、SVG、组件样式和作用域主题 token；结束后卸载根节点并清理订阅。导出目录复用展示组件，仅将分页表格改为全部行，标签页、折叠区和轮播改为完整展开，打开的 Modal 改为原地静态内容，控件冻结为初始值，不保留应用中的临时交互状态。无效程序保留源码，用户消息中的示例不激活组件；Markdown 导出保留原始 OpenUI 围栏。
-
-验证入口：`test/unit/features/chat/generative-ui/`，覆盖消息边界、真实解析器与 Skill 示例兼容、本地交互、流式完成、错误回退和无外部动作；Markdown 现有行为继续由 `test/unit/features/chat/markdown/` 覆盖。
+运行时环境变量 `SETSUNA_DISABLE_INTERACTIVE_ANSWERS=1` 停止协商新格式并停用脚本执行。纯展示 JSX 仍可阅读。更改后重启应用。相关验证使用 `pnpm test:unit packages/features/interactive-answer` 和 `pnpm test:integration interactive-answer queued-turn-inputs`。
 
 ## Mentions 与附件
 

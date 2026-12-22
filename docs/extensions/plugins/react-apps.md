@@ -71,11 +71,7 @@ SDK 构建时携带共享 UI 的编译产物、类型和 CSS，生成只引用 S
 
 状态订阅、action 和 runtime request helper 直接包装现有 `setsunaUI`，没有额外存储、权限或全局服务注册。应用可安装其他浏览器兼容的 registry packages；worker extension 仍使用独立、自包含的 Node 源码。
 
-### 可选 OpenUI
-
-`@setsuna/app/openui` 提供 `OpenUiProvider`，组件直接从 `@openuidev/react-ui` 导入。只有使用该入口的应用才需要按[OpenUI 指南](../../../plugins/app-builder/skills/create-plugin-in-chat/references/openui.md)声明依赖；默认 SDK 入口不加载 OpenUI JS/CSS，也不为普通应用安装图表依赖。Provider 自动加载组件样式，通过既有 bridge 订阅深浅主题，颜色、字体和圆角映射由 `renderer-ui/openui-theme` 与聊天共用。`useAppThemeMode` 读取 bridge 已应用的本地主题，避免依赖身份不变的数据快照或重新挂载页面。
-
-独立应用使用 React props 和本地状态处理筛选、切换，不引入聊天 DSL 执行器。SDK 不增加 Agent 回调、业务写入或 runtime 权限，浮层使用 iframe 的本地缩放。构建器的 `openui-guide` 资源提供中英文接入说明和可编译示例。
+卡片、选择器、表格和弹窗等控件直接从 `@setsuna/app` 导入。需要图表时，在独立项目中声明 `echarts`，按需导入使用的类型，主题通过 `useAppThemeMode()` 读取。图表实例随容器尺寸更新，卸载时调用 `dispose()`。
 
 ## 安装、更新和打开
 
@@ -131,7 +127,7 @@ React `invokeAction(id, payload)` 的参数进入 worker 的 `input.payload`；`
 - [`packages/desktop-runtime/src/adapters/plugin-app/`](../../../packages/desktop-runtime/src/adapters/plugin-app/) 源码、依赖、独立编译和缓存生命周期。
 - [`packages/desktop-runtime/src/adapters/plugin/plugin-ui-document-reader.ts`](../../../packages/desktop-runtime/src/adapters/plugin/plugin-ui-document-reader.ts) 可信源码与缓存读取。
 - [`scripts/build-electron.ts`](../../../scripts/build-electron.ts) 发布独立编译进程，随包提供 Vite 及原生编译器依赖。
-- [`packages/desktop-runtime/test/integration/plugin-react-app.test.ts`](../../../packages/desktop-runtime/test/integration/plugin-react-app.test.ts) 使用锁定的本地依赖 fixture，验证真实 TypeScript/Vite、发布 ASAR compiler、Electron 隔离页、重复快照后的草稿保留、项目依赖隔离、多文件/package/路由、worker 数据持久化、权限、缓存完整性和更新失败回滚。只编译安装场景与一次类型错误更新，不编译 OpenUI 文档展示页，也不为成功更新事务重复全量构建。
+- [`packages/desktop-runtime/test/integration/plugin-react-app.test.ts`](../../../packages/desktop-runtime/test/integration/plugin-react-app.test.ts) 使用锁定的本地依赖 fixture，验证真实 TypeScript/Vite、发布 ASAR compiler、Electron 隔离页、重复快照后的草稿保留、项目依赖隔离、多文件/package/路由、worker 数据持久化、权限、缓存完整性和更新失败回滚。只编译安装场景与一次类型错误更新。
 - [`packages/desktop-runtime/test/adapters/plugin/file-plugin-app-updates.test.ts`](../../../packages/desktop-runtime/test/adapters/plugin/file-plugin-app-updates.test.ts) 在编译进程和 SDK 产物边界使用 fixture，保留真实 Bundle 信任校验、索引、磁盘缓存和更新事务，验证成功更新替换页面、清理旧缓存、保留用户数据，以及新产物准备后激活失败时的回滚与清理。
 - [`packages/renderer-ui/test/`](../../../packages/renderer-ui/test/) 在控件所属层验证弹窗/下拉交互与焦点恢复、Markdown 内容过滤和链接回调，不在应用安装集成测试中重复构建控件展示页。
 - [`packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts`](../../../packages/desktop-runtime/test/integration/plugin-react-app-startup.test.ts) 安装应用但工具链挂起/失败时的核心健康检查和耗时比较。

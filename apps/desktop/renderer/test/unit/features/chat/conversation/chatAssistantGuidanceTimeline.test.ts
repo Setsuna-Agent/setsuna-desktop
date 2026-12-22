@@ -7,6 +7,38 @@ import { createAssistantRunTimeline, type AssistantRunTimelineBlock } from '../.
 import { createChatDisplayItems } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
 
 describe('createAssistantGuidanceTimelinePlan', () => {
+  it('keeps tool batches stable when a tool preview arrives before reasoning completes', () => {
+    const first = toolMessage('first', 'read');
+    const next: RuntimeMessage = {
+      ...assistantMessage('next', ''), status: 'streaming',
+      streamParts: [{ type: 'reasoning', content: 'Checking the next file' }],
+    };
+    const preview: RuntimeMessage = {
+      ...next, toolRuns: [{ id: 'search', name: 'run_shell_command', status: 'running', phase: 'preparing' }],
+    };
+    const completed: RuntimeMessage = { ...next, ...toolMessage('next', 'search') };
+    const project = (message: RuntimeMessage, showThinkingInTranscript: boolean) => {
+      const plan = createAssistantGuidanceTimelinePlan({
+        blocks: createAssistantRunTimeline([first, message], [], { showThinkingInTranscript }),
+        guidanceMessages: [], messageOrderIds: [first.id, message.id], turnActive: true, showThinkingInTranscript,
+      });
+      const work = plan.nodes[0];
+      if (work?.type !== 'workHistory') throw new Error('Expected work history');
+      return {
+        thinking: plan.currentThinking?.content,
+        history: work.entries.map((entry) => entry.type === 'workItem' && entry.item.type === 'toolRuns'
+          ? entry.item.toolRuns.map((run) => run.id)
+          : entry.type === 'workItem' ? entry.item.type : entry.type),
+      };
+    };
+
+    expect(project(next, false)).toEqual({ thinking: 'Checking the next file', history: [['read']] });
+    expect(project(preview, false)).toEqual({ thinking: 'Checking the next file', history: [['read', 'search']] });
+    expect(project(completed, false)).toEqual({ thinking: undefined, history: [['read', 'search']] });
+    expect(project(preview, true)).toEqual({ thinking: 'Checking the next file', history: [['read'], ['search']] });
+    expect(project(completed, true)).toEqual({ thinking: undefined, history: [['read'], 'thinking', ['search']] });
+  });
+
   it('preserves guidance order as tool-only followups arrive and the turn completes', () => {
     const before = [
       userMessage('user_initial', 'initial prompt'),

@@ -1,34 +1,34 @@
 import { TextField, TextArea } from '@setsuna-desktop/renderer-ui';
 import type {
   RuntimeStructuredInputField as RuntimeStructuredInputFieldSchema,
+  RuntimeStructuredInputOption,
   RuntimeStructuredInputValue,
+  RuntimeUserInputValue,
 } from '@setsuna-desktop/contracts';
 import { useId } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { Checkbox, SelectField } from '../../../shared/ui/primitives.js';
 
-export function RuntimeStructuredInputField({
-  field,
-  name,
-  onChange,
-  required,
-  value,
-}: {
+type StructuredInputProps = {
   field: RuntimeStructuredInputFieldSchema;
   name: string;
   onChange(value: RuntimeStructuredInputValue): void;
   required: boolean;
   value: RuntimeStructuredInputValue | undefined;
-}) {
+};
+
+export function structuredInputChoices(field: RuntimeStructuredInputFieldSchema): RuntimeStructuredInputOption[] | undefined {
+  if (field.type === 'array') return field.items?.anyOf ?? field.items?.enum?.map((item) => ({ const: item, title: item }));
+  return field.oneOf ?? field.enum?.map((item, index) => ({ const: item, title: field.enumNames?.[index] ?? item }));
+}
+
+export function RuntimeStructuredInputField(props: StructuredInputProps) {
+  const { field, name, onChange, required, value } = props;
   const { t } = useI18n();
   const fieldId = useId();
   const labelId = `${fieldId}-label`;
   const label = field.title || name;
-  const choices: Array<{ const: string; title: string; description?: string }> | undefined = field.oneOf
-    ?? field.enum?.map((item, index) => ({ const: item, title: field.enumNames?.[index] ?? item }));
-  const arrayChoices: Array<{ const: string; title: string; description?: string }> | undefined = field.items?.anyOf
-    ?? field.items?.enum?.map((item) => ({ const: item, title: item }));
-  const selectedArrayValues = Array.isArray(value) ? value : [];
+  const choices = structuredInputChoices(field);
   const selectedDescriptions = choices
     ?.filter((choice) => value === choice.const)
     .map((choice) => choice.description)
@@ -46,50 +46,7 @@ export function RuntimeStructuredInputField({
           name={name}
           onChange={onChange}
         />
-      ) : field.type === 'number' || field.type === 'integer' ? (
-        <TextField
-          id={fieldId}
-          name={name}
-          type="number"
-          required={required}
-          min={field.minimum}
-          max={field.maximum}
-          step={field.type === 'integer' ? 1 : 'any'}
-          value={typeof value === 'number' ? value : ''}
-          onChange={(event) => onChange(event.currentTarget.value === '' ? '' : Number(event.currentTarget.value))}
-        />
-      ) : field.type === 'array' ? (
-        <div
-          aria-labelledby={labelId}
-          className="chat-tool-run__elicitation-multi-select"
-          role="group"
-        >
-          {(arrayChoices ?? []).map((choice, index) => {
-            const checked = selectedArrayValues.includes(choice.const);
-            const selectionLimitReached = field.maxItems !== undefined && selectedArrayValues.length >= field.maxItems;
-            return (
-              <Checkbox
-                checked={checked}
-                className="chat-tool-run__elicitation-multi-select-option"
-                disabled={!checked && selectionLimitReached}
-                id={`${fieldId}-${index}`}
-                key={choice.const}
-                name={name}
-                required={required && selectedArrayValues.length === 0 && index === 0}
-                value={choice.const}
-                onChange={(nextChecked) => onChange(nextChecked
-                  ? [...selectedArrayValues, choice.const]
-                  : selectedArrayValues.filter((item) => item !== choice.const))}
-              >
-                <span className="chat-tool-run__elicitation-multi-select-copy">
-                  <span>{choice.title}</span>
-                  {choice.description ? <small>{choice.description}</small> : null}
-                </span>
-              </Checkbox>
-            );
-          })}
-        </div>
-      ) : choices?.length ? (
+      ) : field.type === 'string' && choices?.length ? (
         <SelectField
           aria-labelledby={labelId}
           id={fieldId}
@@ -101,33 +58,62 @@ export function RuntimeStructuredInputField({
           <option value="" disabled={required}>{t(required ? 'toolRun.input.choose' : 'toolRun.input.notSelected')}</option>
           {choices.map((choice) => <option key={choice.const} value={choice.const}>{choice.title}</option>)}
         </SelectField>
-      ) : field.multiline ? (
-        <TextArea
-          id={fieldId}
-          name={name}
-          required={required}
-          minLength={field.minLength}
-          maxLength={field.maxLength}
-          placeholder={field.placeholder}
-          value={typeof value === 'string' ? value : ''}
-          onChange={(event) => onChange(event.currentTarget.value)}
-        />
       ) : (
-        <TextField
-          id={fieldId}
-          name={name}
-          type={inputType(field.format)}
-          required={required}
-          minLength={field.minLength}
-          maxLength={field.maxLength}
-          placeholder={field.placeholder}
-          value={typeof value === 'string' ? value : ''}
-          onChange={(event) => onChange(event.currentTarget.value)}
-        />
+        <RuntimeStructuredInputControl {...props} fieldId={fieldId} labelId={labelId} choices={choices} />
       )}
       {selectedDescriptions?.length ? <small>{selectedDescriptions.join(t('toolRun.input.descriptionJoiner'))}</small> : null}
     </div>
   );
+}
+
+/** MCP 表单和逐题卡片共用原生输入约束、数值转换和多选上限。 */
+export function RuntimeStructuredInputControl({
+  field, name, onChange, required, value, fieldId, labelId, disabled, choices = [],
+}: StructuredInputProps & { fieldId: string; labelId: string; disabled?: boolean; choices?: RuntimeStructuredInputOption[] }) {
+  const input = { id: fieldId, name, required, disabled, 'aria-labelledby': labelId };
+  if (field.type === 'number' || field.type === 'integer') {
+    return <TextField {...input} type="number" min={field.minimum} max={field.maximum}
+      step={field.type === 'integer' ? 1 : 'any'} value={typeof value === 'number' ? value : ''}
+      onChange={(event) => onChange(event.currentTarget.value === '' ? '' : Number(event.currentTarget.value))} />;
+  }
+  if (field.type === 'array') {
+    const selected = Array.isArray(value) ? value : [];
+    const atLimit = field.maxItems !== undefined && selected.length >= field.maxItems;
+    return (
+      <div aria-labelledby={labelId} className="chat-tool-run__elicitation-multi-select" role="group">
+        {choices.map((choice, index) => {
+          const checked = selected.includes(choice.const);
+          return (
+            <Checkbox
+              checked={checked}
+              className="chat-tool-run__elicitation-multi-select-option"
+              disabled={disabled || (!checked && atLimit)}
+              id={`${fieldId}-${index}`}
+              key={choice.const}
+              name={name}
+              required={required && selected.length === 0 && index === 0}
+              value={choice.const}
+              onChange={(nextChecked) => onChange(nextChecked
+                ? [...selected, choice.const]
+                : selected.filter((item) => item !== choice.const))}
+            >
+              <span className="chat-tool-run__elicitation-multi-select-copy">
+                <span>{choice.title}</span>
+                {choice.description ? <small>{choice.description}</small> : null}
+              </span>
+            </Checkbox>
+          );
+        })}
+      </div>
+    );
+  }
+  const text = {
+    ...input, minLength: field.minLength, maxLength: field.maxLength, placeholder: field.placeholder,
+    value: typeof value === 'string' ? value : '',
+  };
+  return field.multiline
+    ? <TextArea {...text} onChange={(event) => onChange(event.currentTarget.value)} />
+    : <TextField {...text} type={inputType(field.format)} onChange={(event) => onChange(event.currentTarget.value)} />;
 }
 
 export function structuredInputDefaults(
@@ -142,9 +128,9 @@ export function structuredInputDefaults(
   ));
 }
 
-export function compactStructuredInputValues(
-  values: Record<string, RuntimeStructuredInputValue>,
-): Record<string, RuntimeStructuredInputValue> {
+export function compactStructuredInputValues<T extends RuntimeUserInputValue>(
+  values: Record<string, T>,
+): Record<string, T> {
   return Object.fromEntries(Object.entries(values).filter(([, value]) =>
     value !== '' && (!Array.isArray(value) || value.length > 0),
   ));

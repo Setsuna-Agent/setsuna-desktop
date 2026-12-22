@@ -37,7 +37,9 @@ it.each([
       fence,
       'const hours = [{hour:"18:00",temp:-1}];',
       'view("weather", <Card><Tabs options={["Now","Later"]}><Text>Cloudy</Text><Table data={hours}/></Tabs></Card>);',
-      '```', '', '```setsuna-ui v1 broken', 'view("bad", <Unknown />);', '```', '',
+      '```', '', '```setsuna-ui v1 broken',
+      'const rows = [{state:"Sunny", window:"Morning"}];',
+      'view("outlook", <Table data={rows}/>)', 'view("bad", <Unknown />);', '```', '',
       '```setsuna-ui v1 duplicate', 'view("a", <Text>Ambiguous</Text>);', '```', '',
       '```setsuna-ui v1 duplicate', 'view("b", <Text>Ambiguous</Text>);', '```', '', 'End of forecast',
     ].join('\n');
@@ -50,20 +52,22 @@ it.each([
     const reply = (streaming: boolean) => <RendererKernelProvider runtime={runtime}><ToastProvider>
       <AnswerServiceContext.Provider value={answers}>
       <AnswerSurface.Provider value={{ threadId: thread.id, surface: 'main', status: () => 'completed' }}>
-        <MarkdownRenderer allowOpenUi legacyThinkingTags={false} streaming={streaming} content={content}
+        <MarkdownRenderer legacyThinkingTags={false} streaming={streaming} content={content}
           sourceMessage={streaming ? { ...thread.messages[0], status: 'streaming', phase: undefined } : thread.messages[0]} />
       </AnswerSurface.Provider>
       </AnswerServiceContext.Provider>
     </ToastProvider></RendererKernelProvider>;
     const view = render(reply(true));
-    // The first block loads the real chart library through React.lazy.
+    // The first block loads the answer renderer through React.lazy.
     const later = await view.findByRole('tab', { name: 'Later' }, { timeout: 8000 });
-    fireEvent.mouseDown(later, { button: 0 });
+    fireEvent.click(later);
     await view.findByText('18:00');
     view.rerender(reply(false));
     expect(view.getByText('18:00')).toBeTruthy();
-    fireEvent.mouseDown(view.getByRole('tab', { name: 'Now' }), { button: 0 });
+    fireEvent.click(view.getByRole('tab', { name: 'Now' }));
     await view.findByText('Cloudy');
+    // A malformed later view can only leave a verified, inert display prefix.
+    expect(await view.findByText('Sunny')).toBeTruthy();
     expect(view.getByText('End of forecast')).toBeTruthy();
     expect(view.container.textContent).not.toMatch(/view\(|Ambiguous/);
     expect(call).not.toHaveBeenCalled();

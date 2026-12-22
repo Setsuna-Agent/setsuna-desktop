@@ -8,7 +8,7 @@
 | 请求怎样进入 Agent，在哪里调模型、调工具、存对话？ | `packages/desktop-runtime` 持有本地服务、执行循环和存储适配。[Runtime](runtime/README.md) |
 | 内置功能如何声明依赖、取得宿主能力、在关闭时释放资源？ | `packages/feature-core` 定义装配和生命周期。[Feature Core](feature-core/README.md) |
 | 聊天或设置页面在哪里给功能留出位置？ | `packages/renderer-contracts` 定义插槽契约，`packages/renderer-ui` 提供通用控件和主题。[界面扩展](../designs/current/renderer-plugin-runtime.md) · [共享 UI](../desktop/renderer/shared-ui-and-styles.md) |
-| 插件中的 React 应用从哪里取得宿主接口和控件？ | [`packages/app-sdk`](../../packages/app-sdk/src/index.ts) 导出 `@setsuna/app`，通过[受限桥](../../packages/app-sdk/src/bridge.ts)调用获准的能力。[自定义应用](../extensions/plugins/react-apps.md) · [可选 OpenUI](../extensions/plugins/react-apps.md#可选-openui) |
+| 插件中的 React 应用从哪里取得宿主接口和控件？ | [`packages/app-sdk`](../../packages/app-sdk/src/index.ts) 导出 `@setsuna/app`，通过[受限桥](../../packages/app-sdk/src/bridge.ts)调用获准的能力。[自定义应用](../extensions/plugins/react-apps.md) |
 
 ## Core 与 Feature 的判断线
 

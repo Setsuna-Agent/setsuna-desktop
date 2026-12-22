@@ -2,7 +2,7 @@ import type { RuntimeMessage } from '@setsuna-desktop/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   createAssistantRunTimeline,
-  shouldShowAssistantTrailingLoading,
+  shouldShowAssistantWaiting,
 } from '../../../../../src/features/chat/conversation/chatAssistantTimeline.js';
 
 describe('createAssistantRunTimeline', () => {
@@ -322,19 +322,19 @@ describe('createAssistantRunTimeline', () => {
     expect(createAssistantRunTimeline(segments).filter((block) => block.type === 'work').map((block) => block.active)).toEqual([true]);
   });
 
-  it('does not add a trailing loader while an active tool already reports progress', () => {
+  it('resumes waiting after approval but defers to running tools and pending decisions', () => {
     const base = {
       active: true,
       hasRenderableContent: true,
       status: 'streaming' as const,
     };
 
-    expect(shouldShowAssistantTrailingLoading({ ...base, toolRuns: [] })).toBe(true);
-    expect(shouldShowAssistantTrailingLoading({
+    expect(shouldShowAssistantWaiting({ ...base, toolRuns: [] })).toBe(true);
+    expect(shouldShowAssistantWaiting({
       ...base,
       toolRuns: [{ id: 'call_running', name: 'exec_command', status: 'running' }],
     })).toBe(false);
-    expect(shouldShowAssistantTrailingLoading({
+    expect(shouldShowAssistantWaiting({
       ...base,
       toolRuns: [{
         id: 'call_pending',
@@ -343,7 +343,7 @@ describe('createAssistantRunTimeline', () => {
         approvalStatus: 'pending',
       }],
     })).toBe(false);
-    expect(shouldShowAssistantTrailingLoading({
+    expect(shouldShowAssistantWaiting({
       ...base,
       toolRuns: [{
         id: 'call_approved',

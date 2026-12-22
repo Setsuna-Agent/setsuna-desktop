@@ -1,6 +1,6 @@
 import type { FeatureOperationTransport } from '@setsuna-desktop/feature-core/operation';
 import * as api from '../../contracts/index.js';
-import { accepts, resolveInput, type ElementNode, type Frame, type QueuedInput, type ResourceMap, type Scalar } from '../jsx/protocol.js';
+import { accepts, resolveInput, type ElementNode, type Frame, type InputValue, type QueuedInput, type ResourceMap } from '../jsx/protocol.js';
 import { displayAnswer } from '../jsx/display.js';
 import { viewEnds } from '../jsx/compiler.js';
 import { AnswerWorker } from './worker.js';
@@ -87,6 +87,8 @@ export class AnswerSession {
     }
     if (!closed && (!source.includes('\n', from) ||
       !viewEnds(source, this.committed.length || this.displayEnd, this.attempted).length)) return;
+    // A failed streaming candidate must not block a later complete view.
+    if (this.snapshot.failed) this.publish({ frame: this.snapshot.frame });
     this.dirty = true;
     if (closed) { clearTimeout(this.timer); this.timer = undefined; void this.pump(); }
     else this.timer ??= setTimeout(() => { this.timer = undefined; void this.pump(); }, 50);
@@ -130,14 +132,14 @@ export class AnswerSession {
       approved: this.approved, seconds: this.seconds });
   };
 
-  dispatch(frame: Frame, node: ElementNode, handler: number, value: Scalar) {
+  dispatch(frame: Frame, node: ElementNode, handler: number, value: InputValue) {
     if (!this.visible || this.snapshot.failed) return;
     const { props } = node;
     if (props.onChange !== undefined && !accepts(node, value)) return;
     const key = props.onChange === handler ? frame.bindings[handler] : undefined;
     const event = { frame, node, handler, value, key };
     const last = this.events.at(-1);
-    if (last?.node === node && props.onChange !== undefined) this.events[this.events.length - 1] = event;
+    if (last?.node === node && props.onChange !== undefined && node.tag !== 'EditableTable') this.events[this.events.length - 1] = event;
     else if (this.events.length < 32) this.events.push(event);
     else return;
     // The visible input can be ahead of the guest's computed message until the next frame.
@@ -170,6 +172,7 @@ export class AnswerSession {
     this.busy = true;
     clearTimeout(this.tick);
     const epoch = this.epoch;
+    const closed = this.closed;
     try {
       // A complete display prefix is usable immediately. If later views add
       // computation, the VM must receive the whole program and own its callbacks.
@@ -218,7 +221,8 @@ export class AnswerSession {
       this.ready = true;
       this.committed = reply.committed;
       this.state = reply.frame.state;
-      if (event?.key && typeof event.value !== 'string' && this.state[event.key] === event.value) {
+      // Text and multi-select labels stay local, including when bound directly to state.
+      if (event?.key && (typeof event.value === 'number' || typeof event.value === 'boolean') && this.state[event.key] === event.value) {
         this.approved[event.key] = event.value;
       }
       for (const key of Object.keys(this.approved)) if (this.state[key] !== this.approved[key]) delete this.approved[key];
@@ -226,7 +230,20 @@ export class AnswerSession {
     } catch {
       if (epoch === this.epoch) {
         this.pause();
-        this.publish({ failed: true });
+        // The closing fence can arrive while a streaming candidate is in flight.
+        if (!closed && this.closed) {
+          this.dirty = true;
+          void this.pump();
+          return;
+        }
+        // Retain verified output without callbacks or host actions. On a fresh
+        // mount only the literal reader may recover a complete display prefix.
+        let frame = this.snapshot.frame;
+        if (!frame && this.closed) {
+          const prefix = displayAnswer(this.source, false);
+          if (prefix.type === 'display') frame = prefix.frame;
+        }
+        this.publish({ failed: true, frame });
       }
     } finally {
       if (epoch === this.epoch) {

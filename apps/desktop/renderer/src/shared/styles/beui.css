@@ -2,70 +2,7 @@
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
-
-/* Setsuna already owns theme persistence; Tailwind's dark variant follows it. */
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-
-@theme inline {
-  --color-background: var(--app-bg);
-  --color-foreground: var(--app-text);
-  --color-card: var(--app-surface);
-  --color-card-foreground: var(--app-text);
-  --color-popover: var(--app-surface);
-  --color-popover-foreground: var(--app-text);
-  --color-primary: var(--app-primary-fill);
-  --color-primary-foreground: var(--app-primary-text);
-  --color-secondary: var(--app-surface-muted);
-  --color-secondary-foreground: var(--app-text-secondary);
-  --color-muted: var(--app-surface-muted);
-  --color-muted-foreground: var(--app-text-muted);
-  --color-border: var(--app-border);
-  --color-input: var(--app-border);
-  --color-ring: var(--app-primary);
-  --color-destructive: var(--app-danger);
-  --color-page: var(--app-bg);
-  --color-canvas: var(--app-window-bg);
-  --color-surface: var(--app-surface);
-  --color-inset: var(--app-surface-subtle);
-  --color-hover: var(--desktop-agent-control-hover-bg);
-  --color-hover-2: var(--desktop-agent-control-active-bg);
-  --color-field: var(--app-surface-muted);
-  --color-line: var(--app-border);
-  --color-line-strong: var(--app-border-strong);
-  --color-ink: var(--app-text);
-  --color-ink-2: var(--app-text-secondary);
-  --color-ink-3: var(--app-text-subtle);
-  --color-accent: var(--app-primary);
-  --color-accent-ink: var(--app-primary);
-  --color-accent-tint: var(--app-accent-subtle);
-  --color-green: var(--app-success);
-  --color-green-tint: var(--app-success-bg);
-  --color-orange: var(--app-warning);
-  --color-orange-tint: var(--app-warning-bg);
-  --color-red: var(--app-danger);
-  --color-red-tint: var(--app-danger-bg);
-
-  --shadow-hairline: var(--app-shadow-hairline);
-  --shadow-btn: var(--app-shadow-button);
-  --shadow-card: var(--app-shadow-surface);
-  --shadow-raised: var(--app-shadow-raised);
-  --shadow-overlay: var(--app-shadow-overlay);
-  --shadow-inset-field: var(--app-shadow-inset-field);
-
-  --font-sans: var(--app-font-family);
-  --font-mono: var(--app-code-font-family);
-  --font-weight-medium: var(--app-font-weight, 500);
-
-  /* Component geometry follows the host tokens; OS window clipping is separate. */
-  --radius-chip: var(--app-radius-xs);
-  --radius-control: var(--app-radius-control);
-  --radius-card: var(--app-radius-lg);
-  --radius-window: var(--app-window-radius);
-
-  --ease-out-strong: var(--app-ease-out);
-  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-link: var(--app-ease-out);
-}
+@import '@setsuna-desktop/renderer-ui/theme.css';
 
 ::selection {
   color: var(--app-text);

@@ -49,6 +49,11 @@
   border-bottom: 0;
 }
 
+.sd-table__row[tabindex] {
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
 .sd-table__row:hover {
   background: color-mix(in srgb, var(--app-surface-muted) 50%, transparent);
 }

@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, measureElement, useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type SyntheticEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { isActiveToolRun } from '@setsuna-desktop/contracts';
 import { chatDisplayItemRenderKey, type ChatDisplayItem } from '../chatMessageDisplay.js';
 
@@ -7,11 +7,10 @@ type Row = { index: number; item: ChatDisplayItem; style?: CSSProperties };
 const initialRowCount = 12;
 
 export function useVirtualChatRows({
-  items, scrollRef, threadId, messenger, editingMessageId, activeAssistantItemId, historyId, readingId, targetId, searchRows, showEmptyStarter,
+  items, scrollRef, messenger, editingMessageId, activeAssistantItemId, historyId, readingId, targetId, searchRows, showEmptyStarter,
 }: {
   items: ChatDisplayItem[];
   scrollRef: RefObject<HTMLDivElement>;
-  threadId: string | null;
   messenger: boolean;
   editingMessageId: string | null;
   activeAssistantItemId: string | null;
@@ -43,23 +42,15 @@ export function useVirtualChatRows({
     });
     return indices;
   }, [activeAssistantItemId, editingMessageId, items]);
-  // OpenUI owns its form and tab state. Retain only blocks the reader has
-  // interacted with, so scanning history never pins every OpenUI response.
-  const interactiveRows = useMemo(() => new Set<string>(), [threadId]);
-  const retainOpenUi = useCallback(({ target }: SyntheticEvent) => {
-    if (!(target instanceof Element)) return;
-    const id = target.closest('.chat-openui')?.closest<HTMLElement>('[data-message-id]')?.dataset.messageId;
-    if (id) interactiveRows.add(id);
-  }, [interactiveRows]);
   const [jump, setJump] = useState<{ id: string; onReached(): void }>();
   const rangeExtractor = useCallback((range: Parameters<typeof defaultRangeExtractor>[0]) => {
     const indices = new Set([...defaultRangeExtractor(range), ...pinned]);
-    for (const id of [historyId, readingId, targetId, jump?.id, ...interactiveRows, ...(searchRows ?? [])]) {
+    for (const id of [historyId, readingId, targetId, jump?.id, ...(searchRows ?? [])]) {
       const index = id ? indexById.get(id) : undefined;
       if (index !== undefined) indices.add(index);
     }
     return [...indices].sort((a, b) => a - b);
-  }, [historyId, indexById, interactiveRows, jump?.id, pinned, readingId, searchRows, targetId]);
+  }, [historyId, indexById, jump?.id, pinned, readingId, searchRows, targetId]);
 
   const gap = messenger ? 12 : 14;
   const enabled = !showEmptyStarter && items.length > initialRowCount;
@@ -139,7 +130,7 @@ export function useVirtualChatRows({
   }), [indexById, virtualizer]);
   return {
     rows, gap, measure: virtual ? virtualizer.measureElement : undefined,
-    navigation: virtual ? navigation : undefined, retainOpenUi,
+    navigation: virtual ? navigation : undefined,
     cancelScroll() {
       virtualizer.cancelScroll();
       if (jump) setJump(undefined);

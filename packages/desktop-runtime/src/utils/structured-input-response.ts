@@ -1,11 +1,12 @@
-import type {
-  AnswerRuntimeApprovalInput,
-  RuntimeApprovalRequest,
-  RuntimeMcpElicitationField,
-  RuntimeMcpElicitationSchema,
-  RuntimeMcpElicitationValue,
-  RuntimeUserInputRequest,
-  RuntimeUserInputResponse,
+import {
+  REQUEST_USER_INPUT_TOOL_NAME,
+  type AnswerRuntimeApprovalInput,
+  type RuntimeApprovalRequest,
+  type RuntimeStructuredInputField,
+  type RuntimeStructuredInputSchema,
+  type RuntimeStructuredInputValue,
+  type RuntimeUserInputResponse,
+  type RuntimeUserInputValue,
 } from '@setsuna-desktop/contracts';
 import type { ToolExecutionResult } from '../ports/tool-host.js';
 
@@ -38,11 +39,16 @@ export function validateElicitationAnswer(approval: RuntimeApprovalRequest, inpu
     }
     return;
   }
-  validateStructuredInputContent(approval.elicitation.requestedSchema, response.content ?? {}, 'Elicitation', true);
+  validateStructuredInputContent(approval.elicitation.requestedSchema, response.content ?? {}, {
+    label: 'Elicitation', enforceRequired: true,
+  });
 }
 
-export function validateUserInputAnswer(request: RuntimeUserInputRequest | undefined, input: AnswerRuntimeApprovalInput): void {
-  if (!request) {
+export function validateUserInputAnswer(
+  { toolName, userInput }: Pick<RuntimeApprovalRequest, 'toolName' | 'userInput'>,
+  input: AnswerRuntimeApprovalInput,
+): void {
+  if (!userInput) {
     if (input.userInputResponse) throw new Error('User input response is not valid for this approval.');
     return;
   }
@@ -57,12 +63,11 @@ export function validateUserInputAnswer(request: RuntimeUserInputRequest | undef
     }
     return;
   }
-  validateStructuredInputContent(
-    request.requestedSchema,
-    response.values ?? {},
-    'User input',
-    response.action === 'submit',
-  );
+  validateStructuredInputContent(userInput.requestedSchema, response.values ?? {}, {
+    label: 'User input',
+    enforceRequired: response.action === 'submit',
+    allowOther: toolName === REQUEST_USER_INPUT_TOOL_NAME && response.action === 'submit',
+  });
 }
 
 function userInputActionMatchesDecision(
@@ -76,10 +81,9 @@ function userInputActionMatchesDecision(
 }
 
 function validateStructuredInputContent(
-  schema: RuntimeMcpElicitationSchema,
-  content: Record<string, RuntimeMcpElicitationValue>,
-  label: string,
-  enforceRequired: boolean,
+  schema: RuntimeStructuredInputSchema,
+  content: Record<string, RuntimeUserInputValue>,
+  { label, enforceRequired, allowOther }: { label: string; enforceRequired: boolean; allowOther?: boolean },
 ): void {
   if (enforceRequired) {
     for (const name of schema.required ?? []) {
@@ -91,15 +95,28 @@ function validateStructuredInputContent(
   for (const [name, value] of Object.entries(content)) {
     const field = schema.properties[name];
     if (!field) throw new Error(`Unknown ${label.toLowerCase()} field '${name}'.`);
-    validateStructuredInputField(name, field, value, label);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      validateStructuredInputField(name, field, value, label);
+      continue;
+    }
+    // 插件、MCP 和超时默认值仍必须满足原枚举。自填文本与预设选项 ID 分开校验。
+    if (!allowOther || typeof value.other !== 'string' || !value.other.trim()) {
+      throw new Error(`${label} field '${name}' has an invalid custom answer.`);
+    }
+    if (field.type === 'string' && (field.oneOf?.length || field.enum?.length) && Object.keys(value).length === 1) continue;
+    if (field.type !== 'array' || !Array.isArray(value.selected) || Object.keys(value).length !== 2) {
+      throw new Error(`${label} field '${name}' has an invalid custom answer.`);
+    }
+    validateStructuredInputField(name, field, value.selected, label, 1);
   }
 }
 
 function validateStructuredInputField(
   name: string,
-  field: RuntimeMcpElicitationField,
-  value: RuntimeMcpElicitationValue,
+  field: RuntimeStructuredInputField,
+  value: RuntimeStructuredInputValue,
   label: string,
+  otherCount = 0,
 ): void {
   if (field.type === 'boolean') {
     if (typeof value !== 'boolean') throw fieldTypeError(label, name, 'a boolean');
@@ -114,8 +131,9 @@ function validateStructuredInputField(
   }
   if (field.type === 'array') {
     if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) throw fieldTypeError(label, name, 'a string array');
-    if (field.minItems !== undefined && value.length < field.minItems) throw new Error(`${label} field '${name}' has too few selections.`);
-    if (field.maxItems !== undefined && value.length > field.maxItems) throw new Error(`${label} field '${name}' has too many selections.`);
+    const count = value.length + otherCount;
+    if (field.minItems !== undefined && count < field.minItems) throw new Error(`${label} field '${name}' has too few selections.`);
+    if (field.maxItems !== undefined && count > field.maxItems) throw new Error(`${label} field '${name}' has too many selections.`);
     const allowed = new Set(field.items?.enum ?? field.items?.anyOf?.map((item) => item.const) ?? []);
     if (allowed.size && value.some((item) => !allowed.has(item))) throw new Error(`${label} field '${name}' contains an invalid selection.`);
     return;

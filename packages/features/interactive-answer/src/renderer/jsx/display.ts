@@ -2,7 +2,7 @@ import * as t from '@babel/types';
 import { byteLength } from '../../contracts/format.js';
 import { compileAnswer } from './compiler.js';
 import { readLiteral } from './literal.js';
-import { validateFrame, type ElementNode, type Frame } from './protocol.js';
+import { callbacks, catalog, validateFrame, type ElementNode, type Frame } from './protocol.js';
 
 type Display =
   | { type: 'pending' | 'program' }
@@ -36,11 +36,11 @@ export function displayAnswer(source: string, final: boolean, committed = 0, att
   function element(node: t.CallExpression): ElementNode {
     const [tag, attrs, , ...args] = node.arguments;
     if (!t.isStringLiteral(tag) || !t.isObjectExpression(attrs)) throw Error('element');
-    if (['Image', 'Compose', 'SendMessage'].includes(tag.value)) throw program;
+    if (catalog[tag.value]?.target || catalog[tag.value]?.targets || ['Compose', 'SendMessage'].includes(tag.value)) throw program;
     const props = Object.fromEntries(attrs.properties.map(attr => {
       if (!t.isObjectProperty(attr) || !t.isStringLiteral(attr.key)) throw Error('attribute');
       const key = attr.key.value;
-      if (['onClick', 'onChange', 'onSelect'].includes(key)) {
+      if (callbacks.includes(key)) {
         if (t.isNumericLiteral(attr.value)) throw Error('callback');
         throw program;
       }

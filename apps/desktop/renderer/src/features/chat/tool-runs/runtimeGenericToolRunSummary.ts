@@ -30,6 +30,8 @@ export function genericToolRunSummary(runs: RuntimeToolRun[], t: Translate): { t
   if (skill) {
     // While the next chunk is loading, its preceding chunk already knows the display name.
     const name = skill.name || runs.map(readSkillReference).find((entry) => entry?.name)?.name || skill.id;
+    // A skill can span several read requests. Page count is not a usage count.
+    if (status === 'success') return { title: t('toolRun.action.useNamedSkillDone', { name }) };
     action = t('toolRun.action.readNamedSkill', { name });
   }
   if (status === 'pending_approval') {

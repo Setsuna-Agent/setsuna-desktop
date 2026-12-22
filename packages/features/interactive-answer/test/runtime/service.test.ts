@@ -89,6 +89,32 @@ it('only exposes generated images from the authorized turn to a visible assistan
   await expect(service.read(source)).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
 });
 
+it('restores only approved checkbox, rating and option values from a mixed form', async () => {
+  const { service, thread, restart } = fixture();
+  const form = `const [ok,check]=state("ok",false);
+    const [stars,rate]=state("stars",1);
+    const [plan,pick]=state("plan",0);
+    const [page,turn]=state("page",1);
+    const tiers=["A","B"];
+    const [tags,choose]=state("tags",[]);
+    view("main", <Stack>
+      <Checkbox label="Enabled" checked={ok} onChange={check}/>
+      <StarRating label="Score" max={3} value={stars} onChange={rate}/>
+      <OptionCards label="Tier" options={tiers} value={plan} onChange={pick}/>
+      <Pagination value={page} totalPages={tiers.length} onChange={turn}/>
+      <Chips label="Tags" options={["A","B"]} value={tags} onChange={choose}/>
+    </Stack>);`;
+  thread.messages[1].content = thread.messages[1].content.replace(code, form);
+  const save = { ...block, requestId: randomUUID(), expectedRevision: 0,
+    digest: createHash('sha256').update(form).digest('hex') };
+  const values = { ok: true, stars: 3, plan: 1, page: 2 };
+  for (const invalid of [{ stars: 4 }, { plan: 2 }, { page: 3 }, { ok: 1 }, { tags: 0 }]) {
+    await expect(service.update({ ...save, values: { ...values, ...invalid } })).rejects.toMatchObject({ code: 'REVISION_CONFLICT' });
+  }
+  await service.update({ ...save, values });
+  expect((await restart().read(source)).blocks[0].values).toEqual(values);
+});
+
 it('validates dependent bounds against the values a future session would restore', async () => {
   const { service, thread } = fixture();
   const dynamic = `const [limit,setLimit]=state("limit",10);

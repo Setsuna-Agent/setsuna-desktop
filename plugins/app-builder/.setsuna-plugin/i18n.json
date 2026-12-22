@@ -15,8 +15,7 @@
     "内置应用": "Built-in apps",
     "创作": "Creation",
     "create-plugin-in-chat": "Create Built-in Apps in Chat",
-    "React 项目与组件用法": "React projects and components guide",
-    "OpenUI 展示组件用法": "OpenUI presentation components guide"
+    "React 项目与组件用法": "React projects and components guide"
   },
   "zh-CN": {
     "create-plugin-in-chat": "对话创建内置应用"

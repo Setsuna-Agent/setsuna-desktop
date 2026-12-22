@@ -73,6 +73,13 @@
   border-radius: 50%;
 }
 
+.chat-prompt__stop-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
 .chat-prompt .chat-prompt__submit:disabled {
   opacity: 1;
 }

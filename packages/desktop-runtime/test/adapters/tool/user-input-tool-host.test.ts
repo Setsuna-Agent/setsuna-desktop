@@ -19,26 +19,28 @@ describe('user input tool host', () => {
     await expect(fixture.approvals.listApprovals()).resolves.toEqual({ approvals: [] });
   });
 
-  it('declares explicit string types for enum-constrained tool inputs', async () => {
+  it('accepts written choices without bypassing option IDs or selection limits', async () => {
     const fixture = createFixture();
-
-    await expect(fixture.host.listTools({ threadId: 'thread_1' })).resolves.toEqual([
-      expect.objectContaining({
-        name: REQUEST_USER_INPUT_TOOL_NAME,
-        inputSchema: expect.objectContaining({
-          properties: expect.objectContaining({
-            fields: expect.objectContaining({
-              items: expect.objectContaining({
-                properties: expect.objectContaining({
-                  type: { type: 'string', enum: ['text', 'textarea', 'number', 'integer', 'boolean', 'select', 'multiselect'] },
-                  format: { type: 'string', enum: ['date', 'date-time', 'email', 'uri'] },
-                }),
-              }),
-            }),
-          }),
-        }),
-      }),
-    ]);
+    const options = [{ value: 'md', label: 'Markdown' }, { value: 'pdf', label: 'PDF' }];
+    const running = fixture.host.runTool(REQUEST_USER_INPUT_TOOL_NAME, {
+      message: 'Choose export formats.',
+      fields: [
+        { id: 'primary', label: 'Primary format', type: 'select', required: true, options },
+        { id: 'copies', label: 'Additional formats', type: 'multiselect', options, min_items: 2, max_items: 2 },
+      ],
+    }, executionContext());
+    const approval = await fixture.approvals.waitForPendingApproval();
+    const submit = (other: string, selected: string[]) => fixture.approvals.answerApproval(approval.id, {
+      decision: 'approve',
+      userInputResponse: { action: 'submit', values: { primary: { other }, copies: { selected, other: 'HTML' } } },
+    });
+    await expect(submit('  ', ['md'])).rejects.toThrow('invalid custom answer');
+    await expect(submit('Text', ['unknown'])).rejects.toThrow('invalid selection');
+    await expect(submit('Text', ['md', 'pdf'])).rejects.toThrow('too many selections');
+    await submit('Text', ['md']);
+    await expect(running).resolves.toMatchObject({
+      data: { action: 'submit', values: { primary: { other: 'Text' }, copies: { selected: ['md'], other: 'HTML' } } },
+    });
   });
 
   it('publishes an audited structured form and returns the submitted values to the model', async () => {

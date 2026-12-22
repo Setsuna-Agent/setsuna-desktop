@@ -85,7 +85,6 @@ export function usePinnedChatScroll({ contentRef, scrollSignal, showEmptyStarter
       if (!immediate) return;
       cancelScheduledScroll();
     }
-    cancelSmoothScroll();
     const token = ++scrollScheduleTokenRef.current;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let previousTime = performance.now();
@@ -95,25 +94,30 @@ export function usePinnedChatScroll({ contentRef, scrollSignal, showEmptyStarter
       const node = scrollRef.current;
       if (!node || !shouldStickToBottomRef.current) return;
       const target = Math.max(0, node.scrollHeight - node.clientHeight);
-      const distance = target - node.scrollTop;
+      const top = node.scrollTop;
+      const distance = target - top;
+      // 工具状态和思考增量也会触发跟随。已贴底时不重写位置，忽略页面缩放带来的亚像素误差。
+      if (Math.abs(distance) < 1) {
+        lastScrollTopRef.current = top;
+        setShowScrollBottom(false);
+        return;
+      }
       const elapsed = Math.max(1, now - previousTime);
       previousTime = now;
       const progress = 1 - Math.exp(-elapsed / followScrollTimeConstantMs);
-      const nextTop = immediate || reducedMotion.matches || Math.abs(distance) <= 1
+      const step = Math.max(1, Math.abs(distance) * progress);
+      const nextTop = immediate || reducedMotion.matches || Math.abs(distance) <= step + 1
         ? target
-        : node.scrollTop + Math.sign(distance) * Math.max(1, Math.abs(distance) * progress);
+        : top + Math.sign(distance) * step;
       setScrollPosition(nextTop, 'auto');
       lastScrollTopRef.current = node.scrollTop;
       setShowScrollBottom(false);
-      if (Math.abs(target - node.scrollTop) > 1) {
+      if (nextTop !== target && Math.abs(target - node.scrollTop) >= 1) {
         scrollFrameRef.current = window.requestAnimationFrame(tick);
-      } else {
-        setScrollPosition(target, 'auto');
-        lastScrollTopRef.current = node.scrollTop;
       }
     };
     scrollFrameRef.current = window.requestAnimationFrame(tick);
-  }, [cancelScheduledScroll, cancelSmoothScroll, setScrollPosition, showEmptyStarter]);
+  }, [cancelScheduledScroll, setScrollPosition, showEmptyStarter]);
 
   const syncScrollBottomState = useCallback((movingTowardBottom = false) => {
     const node = scrollRef.current;
@@ -170,11 +174,12 @@ export function usePinnedChatScroll({ contentRef, scrollSignal, showEmptyStarter
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     onScrollIntent?.();
+    cancelSmoothScroll();
     userScrollIntentRef.current = false;
     shouldStickToBottomRef.current = true;
     setShowScrollBottom(false);
     schedulePinnedScroll(behavior !== 'smooth');
-  }, [onScrollIntent, schedulePinnedScroll]);
+  }, [cancelSmoothScroll, onScrollIntent, schedulePinnedScroll]);
 
   const scrollToOffset = useCallback((top: number, behavior: ScrollBehavior = 'smooth') => {
     cancelScheduledScroll();

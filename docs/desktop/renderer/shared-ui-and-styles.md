@@ -48,7 +48,7 @@ Skill 列表、详情、命令菜单和聊天引用统一通过 `shared/ui/Skill
 
 厂商和模型选择共用 `Dropdown` 的搜索框、滚动列表与键盘交互。滚动条使用菜单右侧留白，搜索框与列表行共用内容宽度。各功能提供候选项和筛选规则，设置页的模型字段通过 `SettingsViewUi.ModelPicker` 接入。
 
-共用样式读取宿主 token，OpenUI 通过 [openui-theme.ts](../../../packages/renderer-ui/src/openui-theme.ts) 映射基础字号和字体。页面缩放已处理应用密度，组件无需再乘一次比例。控件用法、反馈和无障碍约定见[界面设计规范](../../design.md)。
+共用样式读取宿主 token。页面缩放已处理应用密度，组件无需再乘一次比例。控件用法、反馈和无障碍约定见[界面设计规范](../../design.md)。
 
 ## Chat prompt
 
@@ -108,7 +108,7 @@ Skill 列表、详情、命令菜单和聊天引用统一通过 `shared/ui/Skill
 - `tokens.css`：颜色、间距、字体、圆角、层级等 token。
 - `base.css`：reset、字体和 root 基础。
 - `scrollbars.css`：全局原生滚动条固定宽/高 `8px`；亮色模式默认 `#E4E4E5`、hover/active `#585A5B`，暗色模式默认 `#585A5B`、hover/active `#8A8C8D`。颜色不透明且不随强调色变化；由 `base.css` 引入，同一份规则也注入 Pierre 的 Shadow DOM。终端与 `ScrollOverlay` 的自绘滑块复用相同 token，不用透明边框缩小可见厚度。
-- `beui.css`：Tailwind 语义色、字体和圆角到宿主 token 的映射，不定义第二套主题。
+- `beui.css` 引入 Tailwind 和 [共享主题](../../../packages/renderer-ui/src/styles/theme.css)。桌面端、App SDK 与对话 JSX 复用语义色、字体和圆角到宿主 token 的映射。
 - `packages/renderer-ui/src/styles/index.css`：通用控件样式唯一入口，按 controls、select、overlays、media、toast 拆分；只在 `main.tsx` 导入一次。
 - `primitives.css`：宿主页面标题、Panel、状态徽章和滚动条，不重复定义基础表单控件。
 - `brand-icons.css`：共用品牌图标。

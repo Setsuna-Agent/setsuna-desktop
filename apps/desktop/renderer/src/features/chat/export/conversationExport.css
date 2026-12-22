@@ -72,10 +72,9 @@ img { max-width: 100%; height: auto; border-radius: 8px; }
 .chat-markdown th { background: var(--question); font-weight: 600; }
 .diagram { margin: 24px 0; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); overflow-x: auto; }
 .diagram img { display: block; margin: 0 auto; border-radius: 0; }
-.conversation-openui { margin: 20px 0; max-width: 100%; }
-.conversation-openui svg { max-width: 100%; }
-.conversation-openui-sections { display: flex; flex-direction: column; gap: 24px; }
-.conversation-openui-sections > section > h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.conversation-answer { margin: 20px 0; max-width: 100%; }
+.conversation-answer svg { max-width: 100%; }
+.conversation-answer .answer-chart svg { height: auto; }
 
 :root[data-export-format="png"] .chat-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 :root[data-export-format="png"] .chat-markdown table { display: table; width: 100%; table-layout: fixed; }

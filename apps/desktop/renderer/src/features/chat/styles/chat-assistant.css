@@ -335,6 +335,21 @@
   max-width: 100%;
 }
 
+/* 与工具摘要等高，等待和思考交替时不推挤消息。 */
+.chat-work-history__activity {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 24px;
+  margin-top: 8px;
+}
+
+.chat-work-history__activity .chat-assistant-loading__dots {
+  width: 16px;
+  gap: 2px;
+  color: var(--app-text-subtle);
+}
+
 .chat-work-history__summary {
   --chat-work-history-divider: color-mix(in srgb, var(--app-border) 48%, transparent);
 

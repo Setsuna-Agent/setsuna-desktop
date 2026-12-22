@@ -1,0 +1,10 @@
+/* Standalone exports only need the utilities used by the static answer tree.
+   Interactive controls become plain values and tab panels are expanded. */
+@import '../../../shared/styles/beui.css' source(none);
+@import '../../../../../../../packages/renderer-ui/src/styles/form.css';
+@import '../../../../../../../packages/renderer-ui/src/styles/table.css';
+@import '../../../../../../../packages/renderer-ui/src/styles/progress.css';
+@source '../../../../../../../packages/renderer-ui/src/presentation';
+@source '../../../../../../../packages/renderer-ui/src/collections/content.tsx';
+@source '../../../../../../../packages/renderer-ui/src/collections/aspect-ratio.tsx';
+@source '../../../../../../../packages/features/interactive-answer/src/renderer/components';
