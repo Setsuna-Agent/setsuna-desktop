@@ -63,6 +63,9 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
 `visibleToModel: false` 过滤。核心工具 schema 常驻，MCP、扩展和配置管理工具通过 `search_tools`
 与常驻工具一起按名称、动作、对象及来源检索。完整名称或唯一结果默认加载，多个候选只预览。
+中英文查询在本机解析。工作区限定词优先匹配本地工具，代码查询中的标识符按搜索内容处理。
+命令行先匹配本轮可用的命令工具，再处理普通关键词。只读意图结合工具名和 MCP 读写标注降低误选风险。
+排序无法判定执行权限，调用时仍要检查实时可用性、路径和审批。
 `load: false` 仅预览，`load: true` 选择首项。返回的 `loaded` 记录实际选择，只有选中的定义进入后续采样。
 已加载名称由 turn 持有，
 在本轮跨 router 重建和上下文压缩保留。精确名称只返回对应工具，关键词按相关性匹配。
@@ -88,6 +91,9 @@ MCP 的 `tools/list` 故障只随相关搜索返回 `diagnostics`。资源和模
 
 `search_text` 和工作区搜索共用 `WorkspaceSearchEngine`。按 `path` 限定范围，`context_lines` 最多五行，
 `include_enclosing_symbol` 可在前 24 行查找可能的外层声明，结果以 `~` 标记。该提示基于缩进和声明语法。
+在 `run_code` 中读取 `data.matches`，无匹配时为空数组。每项包含 `path`、`line`、`column`、`snippet` 和 `snippetStartColumn`。
+列号从 1 开始，按 UTF-16 代码单元计算。长行保留命中点附近约 320 个字符，命中在片段中的下标为 `column - snippetStartColumn`。
+可选的 `enclosingSymbol` 包含声明行号和文本，找不到时省略。
 可用 shell 时也可用 `rg` 和 `rg --files`。缺少沙箱 shell 的内部只读任务另有 `find_files`。
 
 模型侧说明区分文件发现与目录列举：`rg --files` 搭配 `-g` 定位源码，直接子目录或空目录
@@ -174,9 +180,17 @@ transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模
 `ALL_TOOLS` 提供允许目录，`store/load` 显式保留线程内 JSON，普通变量不跨次保留。
 生成压缩摘要时只从模型可见的工具消息提取结果正文。界面预览仅用于显示，嵌套调用的原始输出不会借此进入摘要。
 
-命令返回的 `data` 包含状态、进程 ID、退出码、信号、两路输出及截断计数。普通非零退出仍记录失败，脚本应检查 `exitCode`。
+命令返回的 `data` 包含状态、进程 ID、退出码、信号、两路输出及截断计数。运行中 `terminationReason` 为 `null`。
+结束后先检查 `terminationReason`，再检查 `exitCode`。普通退出为 `exit`，外部信号为 `signal`，超时为 `timeout`，主动停止为 `stopped`。
+进程可能捕获信号并以 0 退出。普通非零退出和超时仍记录失败，程序可直接读取回执。
+取消当前调用会中断等待，下一轮可以读取上轮已取消进程的 `cancelled` 回执。
+`list_shell_processes` 的 `data.processes` 提供状态快照。停止工具和空输入续读共用同一份未读输出。
 独立无匹配搜索另有 `noMatches`。工具故障或拒绝继续抛异常。超出 Worker 预算时先省略较大的输出流，
 用 `omittedBytes` 标记缺失量，结果有 `result_id` 时可分页补读。范围读文件的 `text` 保留原始换行，`content` 保留带行号的展示正文。
+
+捕获工具异常时，可从 `error.data` 读取已知冲突或限流信息。文件冲突包含 `reason`、`applied` 和 `recovery`。
+多处匹配时，`editIndex` 为从 0 开始的替换项下标，`candidateLines` 给出原文件前两处行号。
+内置网络搜索的 HTTP 429 返回 `status: "rate_limited"`，有可靠等待时间时附带 `retryAfterSeconds`，不会自动重试。
 
 程序支持 UTF-8 的 `TextEncoder` 和 `TextDecoder`、`atob`、`btoa` 与 `createZip()`。
 归档通过 `add(path, textOrBytes)` 添加条目，`toBytes()` 返回字节。单个归档最多 512 项，内容和成品各限 8 MiB。
@@ -322,7 +336,8 @@ Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行
 
 未设置 `persist` 的前台命令默认超时为 2 分钟，模型可通过 `timeout`（或 `exec_command` 的 `timeout_ms`）指定最长 1 小时；任务结束时仍清理本轮在运行的临时进程。
 异步命令结束后释放进程和计时器，内存中最多保留 30 分钟的终态，最多 128 条和 32 MiB 未读输出。
-按线程及工作区隔离，刷新进程列表不会消费输出。重复读取可确认同一退出状态，日志仅交付一次。过期后先核对副作用再决定是否执行。
+按线程及工作区隔离，刷新进程列表不会消费输出。工具和运行中心停止进程后仍保留终态。
+取消一次续读不会终止原有的后台服务。重复读取可确认同一退出状态，日志仅交付一次。过期后先核对副作用再决定是否执行。
 
 ## Structured user input
 
