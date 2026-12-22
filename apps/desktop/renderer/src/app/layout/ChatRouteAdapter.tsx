@@ -218,7 +218,8 @@ export function ChatRouteAdapter({
     starterProjectSelection,
     starterLocationSelection: starterLocation.selection,
     activeTurnId: runtime.activeTurnId,
-    activeWorkspace,
+    // New chats need the project's resolved defaults, including models inherited from another project.
+    activeWorkspace: runtime.currentThread ? activeWorkspace : activeProject,
     canClearContext: Boolean(runtime.currentThread?.messages.length),
     composerKey,
     attachmentStore,

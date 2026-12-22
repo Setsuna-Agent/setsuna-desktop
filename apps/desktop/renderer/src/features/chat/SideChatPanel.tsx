@@ -198,6 +198,7 @@ export function SideChatPanel({
           config={config}
           contextCompacting={sideChat.contextCompacting}
           currentThread={sideChat.currentThread}
+          parentThread={parentThread}
           draft={sideChat.draft}
           draftSkillReferences={sideChat.draftSkillReferences}
           draftSendIntent={sideChat.draftSendIntent}

@@ -87,6 +87,7 @@ export function ChatWorkspace({
   conversationOverviewVisibility = 'auto',
   contextCompacting = false,
   currentThread,
+  parentThread,
   draft,
   draftSkillReferences,
   draftSendIntent,
@@ -148,6 +149,7 @@ export function ChatWorkspace({
   conversationOverviewVisibility?: ConversationOverviewVisibility;
   contextCompacting?: boolean;
   currentThread: RuntimeThread | null;
+  parentThread?: RuntimeThread | null;
   draft: string;
   draftSkillReferences?: RuntimeSkillReference[];
   draftSendIntent?: ChatComposerSendIntent;
@@ -340,6 +342,7 @@ export function ChatWorkspace({
             config={config}
             defaultThinking={defaultThinking}
             currentThread={historyThread}
+            parentThread={parentThread}
             draft={draft}
             draftSkillReferences={draftSkillReferences}
             draftSendIntent={draftSendIntent}
