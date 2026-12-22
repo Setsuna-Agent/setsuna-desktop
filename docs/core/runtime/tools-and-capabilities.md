@@ -63,7 +63,8 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
 `visibleToModel: false` 过滤。核心工具 schema 常驻，MCP、扩展和配置管理工具通过 `search_tools`
 与常驻工具一起按名称、动作、对象及来源检索。完整名称或唯一结果默认加载，多个候选只预览。
-中英文查询在本机解析。工作区限定词优先匹配本地工具，代码查询中的标识符按搜索内容处理。
+中英文查询在本机解析，分句处理否定范围，区分条件筛选、列举和按编号读取。
+工作区限定词优先匹配本地工具，代码查询中的标识符按搜索内容处理。UUID 不参与工具描述匹配。
 命令行先匹配本轮可用的命令工具，再处理普通关键词。只读意图结合工具名和 MCP 读写标注降低误选风险。
 排序无法判定执行权限，调用时仍要检查实时可用性、路径和审批。
 `load: false` 仅预览，`load: true` 选择首项。返回的 `loaded` 记录实际选择，只有选中的定义进入后续采样。
@@ -190,7 +191,8 @@ transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模
 
 捕获工具异常时，可从 `error.data` 读取已知冲突或限流信息。文件冲突包含 `reason`、`applied` 和 `recovery`。
 多处匹配时，`editIndex` 为从 0 开始的替换项下标，`candidateLines` 给出原文件前两处行号。
-内置网络搜索的 HTTP 429 返回 `status: "rate_limited"`，有可靠等待时间时附带 `retryAfterSeconds`，不会自动重试。
+内置网络搜索的 HTTP 429 在 `error.data` 返回 `service`、`capability`、`status: "rate_limited"` 和
+`httpStatus: 429`，有可靠等待时间时附带 `retryAfterSeconds`，不会自动重试。
 
 程序支持 UTF-8 的 `TextEncoder` 和 `TextDecoder`、`atob`、`btoa` 与 `createZip()`。
 归档通过 `add(path, textOrBytes)` 添加条目，`toBytes()` 返回字节。单个归档最多 512 项，内容和成品各限 8 MiB。
@@ -393,6 +395,8 @@ renderer 通过只读 tool-result catalog 渲染卡片。打开文件和创建�
 
 - 工具 schema、输入校验、Tavily keyless 协议、结果归一化和格式化都位于 Bundle 的 `extension/` 内，runtime 不再包含搜索专用 ToolHost 或 client。
 - `ExtensionToolHost` 根据受控 marketplace manifest 保留稳定的 `web_search` 名称；卸载后 worker 和工具立即从模型能力面消失。
+- 插件 1.2.3 直接提供结构化限流回执。对于仍抛出文本异常的内置市场旧副本，worker 在单次请求返回
+  HTTP 429 时从该请求的响应体或 `Retry-After` 头提取重试时间。无需覆盖用户的插件副本。
 - Bundle 通过通用 `ctx.network.request` 访问精确 allowlist origin，不读取或保存 API key；匿名额度由外部服务限流，不保证无限调用。
 - host-managed HTTP 请求复用 runtime 的系统代理链路，并支持 turn cancel、30 秒超时和 512 KiB 响应上限。
 - 只接收有界的 HTTP(S) 标题、URL、摘要和发布时间，去重后最多返回 10 条。
