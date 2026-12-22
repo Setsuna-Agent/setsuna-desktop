@@ -24,6 +24,7 @@ export type ProjectWorkflowScript = {
   requirements?: {
     requires?: string[];
     optionalFlags?: Record<string, string[]>;
+    sideEffects?: string[];
     writesTestData?: boolean;
   };
 };

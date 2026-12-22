@@ -340,11 +340,13 @@ function scriptRequirements(value: unknown): ProjectWorkflowScript['requirements
   const resources = (list: unknown) => Array.isArray(list)
     ? list.filter((item): item is string => typeof item === 'string' && /^[\w.:/@-]{1,96}$/u.test(item)).slice(0, 8) : [];
   const requires = resources(value.requires);
+  const sideEffects = resources(value.sideEffects);
   const flags = isRecord(value.optionalFlags) ? Object.entries(value.optionalFlags) : [];
   const optionalFlags = Object.fromEntries(flags.filter(([flag]) => /^--[\w-]{1,48}$/u.test(flag))
     .map(([flag, list]) => [flag, resources(list)] as const).filter(([, list]) => list.length).slice(0, 4));
   const result = {
     ...(requires.length ? { requires } : {}),
+    ...(sideEffects.length ? { sideEffects } : {}),
     ...(Object.keys(optionalFlags).length ? { optionalFlags } : {}),
     ...(typeof value.writesTestData === 'boolean' ? { writesTestData: value.writesTestData } : {}),
   };

@@ -192,14 +192,18 @@ HTTP 尝试开始计时，在 `model.*` / `provider.*` 中从模型调用开始�
       "verify:api": {
         "requires": ["mysql"],
         "optionalFlags": { "--http": ["localhost:3000"] },
-        "writesTestData": true
+        "writesTestData": true,
+        "sideEffects": ["creates:temporary-account", "cleanup:temporary-account"]
       }
     }
   }
 }
 ```
 
-这些声明只随同名脚本展示，不授予权限，也不触发服务探测或脚本试跑。未声明的条件保持未知。
+这些声明只随同名脚本展示，不授予权限，也不触发服务探测或脚本试跑。`requires` 描述默认依赖，
+`optionalFlags` 描述指定选项的额外依赖，`sideEffects` 用简短标识列出数据写入等副作用。
+`<scripts missing_requirements="unknown">` 表明缺失的条件未知，执行前仍需核对项目说明。
+运行时只读取脚本所属清单中的声明，不自动解释仓库内任意文档。
 同层证据冲突时返回 unresolved，不替模型猜 package manager。
 
 输出包含：

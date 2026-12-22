@@ -27,7 +27,7 @@ export function runtimeProjectWorkflowPrompt(workflow: ProjectWorkflow, language
       : '',
     workflow.scripts.length
       ? [
-          '  <scripts>',
+          '  <scripts missing_requirements="unknown">',
           ...workflow.scripts.map((script) => [
             `    <script name="${xmlAttribute(script.name)}" cwd="${xmlAttribute(script.cwd)}" source_path="${xmlAttribute(script.sourcePath)}" truncated="${String(script.truncated)}">`,
             script.invocation ? `      <invocation>${xmlText(script.invocation)}</invocation>` : '',

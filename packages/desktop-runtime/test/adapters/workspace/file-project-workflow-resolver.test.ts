@@ -20,7 +20,8 @@ describe('FileProjectWorkflowResolver', () => {
       packageManager: 'pnpm@7.33.7',
       setsuna: { scriptRequirements: {
         test: { requires: ['mysql'], writesTestData: true },
-        'test:unit': { requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] }, writesTestData: false },
+        'test:unit': { requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] },
+          sideEffects: ['writes:temp-files', '<unsafe>'], writesTestData: false },
       } },
       scripts: {
         build: 'tsc -b',
@@ -40,7 +41,7 @@ describe('FileProjectWorkflowResolver', () => {
 
     expect(workflow?.scripts.find(script => script.name === 'test')?.requirements).toBeUndefined();
     expect(workflow?.scripts.find(script => script.name === 'test:unit')?.requirements).toEqual({
-      requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] }, writesTestData: false,
+      requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] }, sideEffects: ['writes:temp-files'], writesTestData: false,
     });
     expect(workflow?.packageManager).toEqual({
       name: 'pnpm',
