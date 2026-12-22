@@ -61,12 +61,15 @@ export function applyTextEdits(content: string, request: TextEditRequest, label:
     const replacementText = newText.replace(/\n/g, () => ending);
     let offset = 0;
     let matches = 0;
+    let firstMatch = 0;
     while (offset <= normalized.length - oldText.length) {
       const start = normalized.indexOf(oldText, offset);
       if (start < 0) break;
+      if (!matches) firstMatch = start;
       matches += 1;
       if (!request.replaceAll && matches > 1) {
-        return { ok: false, error: `edits[${editIndex}] 在 ${label} 中匹配了多处；请提供更精确的上下文。` };
+        const line = (at: number) => 1 + (normalized.slice(0, at).match(/\n/g)?.length ?? 0);
+        return { ok: false, error: `edits[${editIndex}] 在 ${label} 中匹配了多处（前两处位于第 ${line(firstMatch)}、${line(start)} 行），请提供更精确的上下文。` };
       }
       const originalStart = originalOffset(start, crlfOffsets);
       const originalEnd = originalOffset(start + oldText.length, crlfOffsets);

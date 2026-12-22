@@ -69,7 +69,7 @@ describe('model-driven workspace search', () => {
     }
   });
 
-  it('routes ordinary and sandboxed review searches through shell, with a direct fallback when necessary', async () => {
+  it('allows scoped code search with and without a sandboxed shell', async () => {
     for (const [readOnly, supported] of [[false, false], [false, true], [true, true], [true, false]]) {
       const { host, fixtureRoot, projectDir } = await createHost({
         shellSandboxCapability: () => ({ supported, provider: supported ? 'macos-seatbelt' : '', reason: '' }),
@@ -81,22 +81,24 @@ describe('model-driven workspace search', () => {
           permissionProfile: readOnly ? 'read-only' : 'workspace-write',
           sandboxWorkspaceWrite: undefined, signal: new AbortController().signal,
         };
-        await writeFile(path.join(projectDir, 'source.txt'), 'needle\n');
+        await writeFile(path.join(projectDir, 'source.txt'), 'export function outer() {\n  // omitted\n  use(needle);\n  return needle;\n}\n');
         const router = await RuntimeToolRouter.create({ toolHost: host, context, orchestrator: null, approvalPolicy: 'on-request' });
         const names = router.tools.map((tool) => tool.name);
         const fallback = readOnly && !supported;
-        for (const name of ['find_files', 'search_text']) {
-          expect(names.includes(name)).toBe(fallback);
-          expect(router.canRouteTool(name)).toBe(fallback);
-        }
+        expect(names.includes('find_files')).toBe(fallback);
+        expect(names).toContain('search_text');
+        expect(router.canRouteTool('search_text')).toBe(true);
         expect(names.includes('exec_command')).toBe(!fallback);
         const prompt = await router.systemPrompt();
         expect(prompt).toContain(fallback ? 'search_text' : 'rg --files');
-        if (fallback) {
-          expect((await host.runTool('search_text', { query: 'needle' }, context)).content).toContain('source.txt');
-        } else {
-          expect(prompt).not.toContain('search_text');
-        }
+        const hit = await host.runTool('search_text', { query: 'needle', include_enclosing_symbol: true }, context);
+        expect(hit.content).toContain('source.txt:1: export function outer');
+        expect(hit.content).toContain('source.txt:3:');
+        expect(hit.content).not.toContain('omitted');
+        const withContext = await host.runTool('search_text', { query: 'needle', context_lines: 2 }, context);
+        const rows = [...withContext.content.matchAll(/source\.txt[:-](\d+)[:-]/gu)].map(match => Number(match[1]));
+        expect(rows.slice(0, 5)).toEqual([1, 2, 3, 4, 5]);
+        expect(new Set(rows).size).toBe(rows.length);
       } finally {
         await host.shutdown();
         await rm(fixtureRoot, { recursive: true, force: true });

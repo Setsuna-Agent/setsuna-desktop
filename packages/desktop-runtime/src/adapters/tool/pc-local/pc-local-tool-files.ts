@@ -132,6 +132,7 @@ export async function searchText(
 
   const maxResults = boundedInteger(args?.max_results, DEFAULT_SEARCH_RESULTS, 1, MAX_SEARCH_RESULTS);
   const contextLines = boundedInteger(args?.context_lines, 0, 0, MAX_SEARCH_CONTEXT_LINES);
+  const symbol = args?.include_enclosing_symbol === true;
   const regex = args?.regex !== false;
   const scopePath = args?.path ? resolveReadablePath(args.path, state) : state.root;
   if (deniedSandboxRuleForPath(scopePath, state)) {
@@ -147,7 +148,7 @@ export async function searchText(
     query,
     regex,
     caseSensitive: Boolean(args?.case_sensitive),
-    contextLines,
+    contextLines: symbol ? 24 : contextLines,
     maxResults,
     includeIgnored: Boolean(args?.include_ignored),
     excludeRoots: appliesSandboxDenyRules ? state.sandboxWorkspaceWrite?.deniedRoots : [],
@@ -155,6 +156,8 @@ export async function searchText(
     signal,
   });
   const includeIgnored = Boolean(args?.include_ignored);
+  // Only emit context rows once. A row that also matches keeps its own column and match marker.
+  const rendered = new Set(response.matches.map(match => `${match.path}:${match.lineNumber}`));
   const matcherLabel = `${regex ? 'regex ' : ''}${JSON.stringify(query)}`;
   const ignoredNote = includeIgnored ? ' (including ignored paths)' : '';
   const details = response.scannedFiles === undefined
@@ -163,9 +166,8 @@ export async function searchText(
   return okResult(
     truncateText([
       `Text search for ${matcherLabel}${ignoredNote} under ${formatPath(scopePath, state.root)}: ${response.matches.length} match${response.matches.length === 1 ? '' : 'es'}`,
-      response.matches.map((match) => formatSearchMatch({
-        ...match, path: formatAccessiblePath(path.resolve(searchRoot, match.path), state),
-      })).join('\n') || '(no matches)',
+      response.matches.map(match => formatSearchMatch(match, formatAccessiblePath(path.resolve(searchRoot, match.path), state),
+        contextLines, symbol, rendered)).join('\n') || '(no matches)',
       response.truncated ? `Showing first ${maxResults} matches.` : '',
       details,
     ].filter(Boolean).join('\n'), MAX_TEXT_BYTES),
@@ -335,14 +337,46 @@ export function normalizeReadRange(args: ToolArguments = {}): FileReadRange | nu
   };
 }
 
-function formatSearchMatch(match: WorkspaceTextSearchMatch): string {
+// This is a bounded hint from the same authorized search, not an index or an extra file read.
+function nearbyDeclaration(match: WorkspaceTextSearchMatch) {
+  let indent = match.line.search(/\S/u);
+  for (let index = match.before.length - 1; index >= 0; index -= 1) {
+    const line = match.before[index]!;
+    const depth = line.search(/\S/u);
+    if (depth < 0 || depth >= indent) continue;
+    indent = depth;
+    const declaration = line.trim();
+    if (/^(?:(?:export|default|public|private|protected|static|async|abstract)\s+)*(?:(?:class|interface|function|def|fn|func|struct|enum|trait)\s+|(?:const|let)\s+\w+\s*=.*=>)/u.test(declaration)) {
+      return { line: match.beforeStart + index, text: declaration.slice(0, 240) };
+    }
+  }
+}
+
+function formatSearchMatch(
+  match: WorkspaceTextSearchMatch, file: string, contextLines: number, symbol: boolean, rendered: Set<string>,
+): string {
   const lines: string[] = [];
-  match.before.forEach((line, index) => {
-    lines.push(`${match.path}-${match.beforeStart + index}-${line}`);
+  const declaration = symbol && nearbyDeclaration(match);
+  const addContext = (row: number, text: string) => {
+    const id = `${match.path}:${row}`;
+    if (rendered.has(id)) return;
+    rendered.add(id);
+    lines.push(text);
+  };
+  if (declaration && match.lineNumber - declaration.line > contextLines) {
+    addContext(declaration.line, `~ ${file}:${declaration.line}: ${declaration.text}`);
+  }
+  const skip = Math.max(0, match.before.length - contextLines);
+  match.before.slice(skip).forEach((line, index) => {
+    const row = match.beforeStart + skip + index;
+    addContext(row, `${file}-${row}-${line}`);
   });
-  lines.push(`${match.path}:${match.lineNumber}:${match.column}: ${match.line}`);
-  match.after.forEach((line, index) => {
-    lines.push(`${match.path}-${match.lineNumber + index + 1}-${line}`);
-  });
+  lines.push(`${file}:${match.lineNumber}:${match.column}: ${match.line}`);
+  for (const [index, line] of match.after.slice(0, contextLines).entries()) {
+    const row = match.lineNumber + index + 1;
+    // The next match will print itself and the rest of its own trailing context.
+    if (rendered.has(`${match.path}:${row}`)) break;
+    addContext(row, `${file}-${row}-${line}`);
+  }
   return lines.join('\n');
 }

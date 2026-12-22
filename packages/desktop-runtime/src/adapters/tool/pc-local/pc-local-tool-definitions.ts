@@ -77,7 +77,7 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
     ),
     localTool(
       'search_text',
-      text('Search text in workspace files with the runtime-managed ripgrep engine, respecting ignore files and common generated paths by default. Issue independent search_text calls together in one response so the runtime can execute them in parallel.', "使用运行时管理的 ripgrep 搜索工作区文件内容，默认遵循忽略文件及常见生成路径规则。独立的 search_text 调用应在同一回复中一起发出，供运行时并行执行。"),
+      text('Locate code or text in workspace files with the runtime-managed ripgrep engine, respecting ignore files and common generated paths by default. Issue independent search_text calls together in one response so the runtime can execute them in parallel.', "使用运行时管理的 ripgrep 搜索工作区代码和文本，默认遵循忽略文件及常见生成路径规则。独立的 search_text 调用应在同一回复中一起发出，供运行时并行执行。"),
       {
         query: {
           type: 'string',
@@ -94,6 +94,10 @@ export function localToolDefinitions(language?: RuntimeInterfaceLanguage): Local
         case_sensitive: {
           type: 'boolean',
           description: text('Use case-sensitive matching. Defaults to false.', "是否区分大小写。默认 false。"),
+        },
+        include_enclosing_symbol: {
+          type: 'boolean',
+          description: text('Include a likely enclosing declaration from the preceding 24 lines when recognizable.', '尝试从前 24 行中定位所在函数或类型的声明。'),
         },
         context_lines: {
           type: 'integer',

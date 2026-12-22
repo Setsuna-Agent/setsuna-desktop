@@ -41,8 +41,11 @@ it('projects conversation data without internal prompts, reasoning, attachments 
   expect(detailed.content).not.toContain('SECRET');
 });
 
-it('keeps the cursor through a filtered page and advertises history reads in a plugin-free read-only turn', async () => {
-  const listMessages = vi.fn().mockResolvedValue({ total: 4, nextBefore: 2, messages: [message('user', 'hidden', { visibility: 'model' })] });
+it('skips filtered pages without losing the next visible cursor and advertises history reads in a plugin-free read-only turn', async () => {
+  const listMessages = vi.fn()
+    .mockResolvedValueOnce({ total: 4, nextBefore: 2, messages: [message('user', 'hidden', { visibility: 'model' })] })
+    .mockResolvedValueOnce({ total: 4, nextBefore: null, messages: [message('user', 'first'), message('assistant', 'second')] })
+    .mockResolvedValueOnce({ total: 4, nextBefore: null, messages: [message('user', 'first')] });
   const host = new ThreadReadToolHost({ listMessages });
   const context = { threadId: 'current', turnId: 'turn', features: { plugins: false }, readOnly: true,
     environment: { id: 'workspace', workspaceRoot: '/workspace', cwd: '/workspace', workspaceRoots: ['/workspace'] }, permissionProfile: 'read-only' as const,
@@ -53,8 +56,9 @@ it('keeps the cursor through a filtered page and advertises history reads in a p
   expect(router.catalogToolDefinitions.find((tool) => tool.name === 'read_thread')?.source).toBeUndefined();
   expect((await router.toolRuntimeMetadata()).find((tool) => tool.name === 'read_thread')).toMatchObject({ source: 'host', supportsParallel: true });
   expect((await host.runTool('read_thread', { thread_id: 'source', before: 3, limit: 1 }, context)).data)
-    .toMatchObject({ messages: [], next_before: 2 });
-  expect(listMessages).toHaveBeenCalledExactlyOnceWith('source', { before: 3, limit: 1 });
+    .toMatchObject({ messages: [{ content: 'second' }], next_before: 1 });
+  expect((await host.runTool('read_thread', { thread_id: 'source', before: 1, limit: 1 }, context)).data)
+    .toMatchObject({ messages: [{ content: 'first' }], next_before: null });
 });
 
 it('rejects unsafe identifiers, invalid paging and cancelled reads before accessing storage', async () => {

@@ -45,7 +45,7 @@ export function pcLocalToolPrompt(
     );
   }
 
-  if (advertised.has('search_text')) {
+  if (advertised.has('search_text') && !advertised.has('exec_command') && !advertised.has('run_shell_command')) {
     lines.push(
       text('- Shell execution is unavailable in this turn. Use search_text for content search; it uses the runtime-managed ripgrep path and shared ignore policy.', "- 本轮无法使用 shell。内容搜索使用 search_text，它使用运行时管理的 ripgrep 路径和统一的忽略规则。"),
       text('- search_text treats query as a regular expression by default. Set regex to false only for an exact literal search.', "- search_text 默认把 query 当作正则表达式。仅在需要字面量精确搜索时设 regex 为 false。"),
