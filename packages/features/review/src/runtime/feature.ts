@@ -99,7 +99,7 @@ export const reviewRuntimeFeature = defineRuntimeFeature({
     context.dependencies.routes.register(
       context.scope,
       startAgentReview,
-      async (input) => (await control.start(input)).response,
+      async (input) => (await control.start(input, 'subagent')).response,
     );
     context.dependencies.routes.register(
       context.scope,

@@ -27,6 +27,16 @@ export type CollaborationActiveTask = Readonly<{
   turnId: string;
 }>;
 
+/** Prepared by the review runtime. Never decoded from model tool arguments. */
+export type CollaborationReview = Readonly<{
+  inputMessageId: string;
+  displayText: string;
+  prompt: string;
+  developerInstructions: string;
+  language: RuntimeInterfaceLanguage;
+  modelBinding?: RuntimeThreadModelBinding;
+}>;
+
 export type CollaborationSubagentTurnInput = Readonly<{
   name?: string;
   prompt: string;
@@ -36,6 +46,7 @@ export type CollaborationSubagentTurnInput = Readonly<{
   skillIds?: readonly string[];
   attachments?: RuntimeMessage['attachments'];
   configuration?: CollaborationAgentConfiguration;
+  review?: CollaborationReview;
   /** Set only by the authenticated UI operation, never by model tool arguments. */
   userInitiated?: boolean;
 }>;
@@ -106,6 +117,8 @@ export interface CollaborationRuntimeHost {
 export interface CollaborationControl {
   readonly available: boolean;
   shutdown(): void;
+  /** The user's review command authorizes exactly one read-only reviewer. */
+  startReview(review: CollaborationReview, context: CollaborationToolExecutionContext): Promise<void>;
   /** Includes interactive turns where dispatch requires an explicit user decision. */
   enabled(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): boolean;
   toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): readonly RuntimeToolDefinition[];
@@ -153,6 +166,7 @@ export function createNoopCollaborationControl(): CollaborationControl {
   return Object.freeze({
     available: false,
     shutdown: () => undefined,
+    startReview: unavailable,
     enabled: () => false,
     toolDefinitions: () => [],
     isToolName: () => false,

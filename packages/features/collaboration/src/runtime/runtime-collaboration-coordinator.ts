@@ -4,6 +4,7 @@ import {
   collaborationSpawnResultEnvelope, cloneCollaborationState, isTerminalCollaborationTaskStatus,
   builtinCollaborationRoleText, collaborationAssignedFiles, collaborationAgentIdentity, collaborationEnabledForConfig, isCollaborationDispatchTool, isCollaborationRoleName, type CollaborationTurnExecutionPolicy,
   type CollaborationControl, type CollaborationExecution, type CollaborationRuntimeHost, type CollaborationState,
+  type CollaborationAgentConfiguration, type CollaborationAgentSummary, type CollaborationReview,
   type CollaborationStateSnapshot, type CollaborationTask, type CollaborationToolExecutionContext,
   type CollaborationDispatchDetails, type CollaborationDispatchTool, type CollaborationToolExecutionResult,
   type CollaborationAgentSettings, type CollaborationUserAction, type CollaborationActionResult,
@@ -247,23 +248,40 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     }
   }
 
-  private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
-    const assignedFiles = collaborationAssignedFiles(input.assigned_files ?? []);
-    const prompt = spawnPrompt(input, assignedFiles);
-    const contextMode = input.context_mode ?? 'fresh';
-    if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
-    const parent = await this.requireRoot(context.threadId);
-    const { role, configuration } = await resolveCollaborationAgentConfiguration(
-      this.options.host, parent, await this.agentSettings(), input, context.interfaceLanguage ?? 'zh-CN',
-    );
+  async startReview(review: CollaborationReview, context: CollaborationToolExecutionContext): Promise<void> {
+    await this.dispatch(context.threadId, async () => {
+      this.assertRunning(context);
+      const parent = await this.requireRoot(context.threadId);
+      const name = review.language === 'zh-CN' ? '审查' : 'Reviewer';
+      // The review command owns the model and policy. A model-authored spawn cannot opt into this path.
+      await this.launchAgent(parent, context, {
+        name, title: review.displayText.slice(0, 80), prompt: review.displayText, contextMode: 'fresh',
+        role: { name: 'default' }, configuration: { role: 'default', instructions: '', modelBinding: review.modelBinding },
+        review,
+      });
+    });
+  }
+
+  private async launchAgent(parent: RuntimeThread, context: CollaborationToolExecutionContext, {
+    role, configuration, name, title, prompt, contextMode, assignedFiles = [], review,
+  }: {
+    role: CollaborationAgentSummary;
+    configuration: CollaborationAgentConfiguration;
+    name: string;
+    title: string;
+    prompt: string;
+    contextMode: 'fresh' | 'snapshot';
+    assignedFiles?: readonly string[];
+    review?: CollaborationReview;
+  }) {
     const { state } = await this.readState(context.threadId);
     this.assertRunning(context);
     const child = await this.options.host.createThread({
-      title: collaborationTitle(input, prompt), projectId: parent.projectId, workspaceId: parent.workspaceId,
+      title, projectId: parent.projectId, workspaceId: parent.workspaceId,
       parentThreadId: parent.id, memoryMode: parent.memoryMode, modelBinding: configuration.modelBinding,
     }, { parentFeatureId: parent.featureId, parentTurnId: context.turnId, prompt });
     const createdAt = this.options.host.now().toISOString();
-    const modelIdentity = collaborationAgentIdentity(role, agentRequestName(input, role.name, context),
+    const modelIdentity = collaborationAgentIdentity(role, name,
       state.tasks.map((task) => task.identity.displayName), context.toolCallId ?? avatarSeedForThread(child.id));
     // Capture appearance for every UI projection, without sending image bytes to the model.
     const identity = { ...modelIdentity, ...(role.avatar ? { avatar: collaborationAgentAvatarCodec.parse(role.avatar) } : {}) };
@@ -273,9 +291,26 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       identity, configuration, status: 'queued', createdAt, updatedAt: createdAt,
     };
     const execution = this.newExecution(task.id, this.options.host.id('turn'), context.turnId);
-    const handoff = buildCollaborationHandoff(parent, context.turnId, execution.turnId, createdAt, contextMode);
+    const handoff = buildCollaborationHandoff(parent, context.turnId, execution.turnId, createdAt, contextMode, review?.inputMessageId);
     await this.options.host.retainAttachments(parent.id, child.id, handoff.attachments);
-    await this.startExecution(task, execution, prompt, context, { featureId: child.featureId, index: state.tasks.length }, true, handoff);
+    await this.startExecution(task, execution, prompt, context, { featureId: child.featureId, index: state.tasks.length }, true,
+      { ...handoff, ...(review ? { review } : {}) });
+    return { child, task, execution, state, modelIdentity, identity };
+  }
+
+  private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
+    const assignedFiles = collaborationAssignedFiles(input.assigned_files ?? []);
+    const prompt = spawnPrompt(input, assignedFiles);
+    const contextMode = input.context_mode ?? 'fresh';
+    if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
+    const parent = await this.requireRoot(context.threadId);
+    const { role, configuration } = await resolveCollaborationAgentConfiguration(
+      this.options.host, parent, await this.agentSettings(), input, context.interfaceLanguage ?? 'zh-CN',
+    );
+    const { child, task, execution, state, modelIdentity, identity } = await this.launchAgent(parent, context, {
+      role, configuration, name: agentRequestName(input, role.name, context), title: collaborationTitle(input, prompt),
+      prompt, contextMode, assignedFiles,
+    });
     const overlaps = assignedFiles.length ? await assignmentOverlaps(state, context.environment?.workspaceRoot) : undefined;
     const modelData = {
       ...(overlaps ? { assignedFiles, overlaps: overlaps(task) } : {}),

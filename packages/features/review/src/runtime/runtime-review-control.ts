@@ -25,7 +25,7 @@ export class RuntimeReviewControl implements ReviewControl {
     return updateReviewModelSettings(this.settings, this.host, input);
   }
 
-  async prepare(input: StartReviewInput) {
+  async prepare(input: StartReviewInput, mode: 'subagent' | 'inline' = 'subagent') {
     if (!await this.host.hasThread(input.threadId)) {
       throw new FeatureOperationFailure({
         code: 'THREAD_NOT_FOUND',
@@ -47,11 +47,13 @@ export class RuntimeReviewControl implements ReviewControl {
       input.language ?? 'en-US',
       modelSelection,
       input.modelSelection,
+      mode,
     );
   }
 
-  async start(input: StartReviewInput) {
-    const request = await this.prepare(input);
+  // The desktop command opts into delegation. Legacy REST and AppServer callers request inline delivery.
+  async start(input: StartReviewInput, mode: 'subagent' | 'inline' = 'inline') {
+    const request = await this.prepare(input, mode);
     try {
       return Object.freeze({
         request,

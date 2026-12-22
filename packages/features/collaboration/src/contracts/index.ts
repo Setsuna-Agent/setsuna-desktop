@@ -58,6 +58,7 @@ export {
 export type {
   CollaborationActiveTask,
   CollaborationControl,
+  CollaborationReview,
   CollaborationRendererStateController,
   CollaborationRendererStateService,
   CollaborationRendererStateSnapshot,

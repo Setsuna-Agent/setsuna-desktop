@@ -82,14 +82,20 @@ it('edits a persisted review in place, preserving review policy/model and valida
     expect(toolNames).toEqual(expect.arrayContaining(['exec_command', 'read_file']));
     expect(toolNames).not.toContain('write_file');
     expect(toolNames).not.toContain('apply_patch');
-    expect(completed.messages.filter((message) => message.role === 'user')).toEqual([
+    expect(completed.messages.filter((message) => message.role === 'user' && message.visibility !== 'model')).toEqual([
       expect.objectContaining({ id: original.id, inputKind: 'review', content }),
     ]);
+    expect(completed.messages).toContainEqual(expect.objectContaining({
+      promptSource: 'collaboration', visibility: 'model', turnId: regenerated.turnId,
+      content: expect.stringContaining('Response from edited_review.'),
+    }));
     expect(completed.messages.some((message) => message.turnId === following.turnId)).toBe(false);
     expect(completed.messages.filter((message) => message.reviewMode).map((message) => message.reviewMode?.kind)).toEqual(['entered', 'exited']);
     expect(completed.turns).toContainEqual(expect.objectContaining({ id: regenerated.turnId, taskKind: 'review', status: 'completed' }));
     expect(completed.modelBinding).toEqual(before.modelBinding);
-    expect(completed.messages).toContainEqual(expect.objectContaining({ role: 'assistant', content: 'Response from edited_review.' }));
+    expect(completed.messages).toContainEqual(expect.objectContaining({
+      role: 'assistant', turnId: regenerated.turnId, phase: 'final_answer', content: 'Response from conversation.',
+    }));
   } finally {
     await harness.close();
     await Promise.all(providers.map((provider) => provider.close()));
