@@ -446,6 +446,12 @@ async function createWindow(): Promise<void> {
       registerDesktopIpc({
         interfaceLanguage: () => interfaceLanguage,
         readAttachmentImage: (threadId, assetId) => currentRuntimeHost.readAttachmentImage(threadId, assetId),
+        resolveWorkspaceRoot: async (projectId, rootId) => {
+          const query = new URLSearchParams({ projectId });
+          if (rootId) query.set('rootId', rootId);
+          const root = await currentRuntimeHost.request<{ path: string }>({ path: `/v1/workspace/root?${query}` });
+          return root.path;
+        },
         nativeBridge: currentDesktopNativeBridgeServer,
         onActiveKeyboardShortcutBindingsChange: (bindings, senderId) => {
           activeKeyboardShortcutBindings.set(senderId, new Set(bindings));

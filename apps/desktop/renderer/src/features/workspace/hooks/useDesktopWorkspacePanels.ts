@@ -393,7 +393,7 @@ export function useDesktopWorkspacePanels({
   }, [addPanelToDesktopSlot, canRunTerminalAction, closeWorkspaceMenus, createTerminalPanel, openTerminalSessionForPanel, t, terminalRoot]);
 
   const openDesktopPanel = useCallback(
-    (slot: DesktopPanelSlot, type: DesktopPanelType) => {
+    (slot: DesktopPanelSlot, type: DesktopPanelType, terminalRootId?: string) => {
       if (type === 'file' || type === 'design' || type === 'commit-message') return;
       if (type === 'conversation-debug' && conversationDebugEnabled !== true) return;
       if (type === 'review' && !activeProject) return;
@@ -428,7 +428,7 @@ export function useDesktopWorkspacePanels({
                     ? createChangesPanel()
                     : type === 'files'
                       ? createFilesPanel()
-                      : createTerminalPanel();
+                      : { ...createTerminalPanel(), rootId: terminalRootId };
       addPanelToDesktopSlot(
         type === 'files'
           ? fileWorkspacePanelTargetSlot(slot, sidePanelSlot, bottomPanelSlot)

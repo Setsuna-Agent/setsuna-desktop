@@ -10,6 +10,7 @@ import type { DesktopStorageCleanupCategory, DesktopStorageCleanupResult, Deskto
 import type { SandboxDialogSession } from './desktop/sandbox-dialogs.js';
 import type { PluginUiDocument, PluginUiDocumentInput } from './desktop/plugin-ui-documents.js';
 import type { DocumentPreviewReadResult } from './workspace/document-preview.js';
+import type { WorkspaceFileTarget } from './workspace.js';
 import type { DesktopConversationExportInput, DesktopConversationExportPreviewResult, DesktopConversationExportResult } from './desktop/conversation-export.js';
 export * from './desktop/conversation-export.js';
 import type {
@@ -203,6 +204,7 @@ export type SetsunaDesktopBridge = {
     /** Resolve an OS drop back into this workspace; foreign files and directories return null. */
     resolveWorkspaceFileDrop(workspaceRoot: string, file: File): Promise<string | null>;
     copyWorkspaceFilePath(workspaceRoot: string, filePath: string): Promise<DesktopOpenPathResult>;
+    copyWorkspaceFile(file: WorkspaceFileTarget): Promise<DesktopOpenPathResult>;
     revealWorkspaceFile(workspaceRoot: string, filePath: string): Promise<DesktopOpenPathResult>;
   createWorkspaceFilePreview(workspaceRoot: string, filePath: string, options?: { htmlContent?: string; sandbox?: boolean }): Promise<DesktopWorkspaceFilePreviewResult>;
     releaseWorkspaceFilePreview(previewId: string): Promise<boolean>;

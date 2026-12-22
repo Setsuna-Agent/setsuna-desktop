@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { composeRendererMessages } from '@setsuna-desktop/feature-core/renderer';
-import type { WorkspaceProject } from '@setsuna-desktop/contracts';
+import { workspaceTargetRootId, type DesktopRuntimeClient, type WorkspaceProject, type WorkspaceProjectTarget } from '@setsuna-desktop/contracts';
 import { createNoopSideConversationRendererService } from '@setsuna-desktop/feature-side-conversation/contracts';
 import { SideConversationFeatureServiceBoundary } from '../../../../../src/composition/SideConversationFeatureBoundary.js';
 import type { DesktopReviewBridge, DesktopReviewState } from '@setsuna-desktop/feature-review/contracts';
@@ -16,7 +16,7 @@ import { AppWorkspaceToolbar } from '../../../../../src/app/layout/AppWorkspaceT
 import { ReviewFeatureHostBoundary } from '../../../../../src/composition/review-feature-adapter.js';
 import { BottomToolsPanel } from '../../../../../src/features/workspace/BottomToolsPanel.js';
 import { useDesktopWorkspacePanels, useSidePanelTransition } from '../../../../../src/features/workspace/hooks/useDesktopWorkspacePanels.js';
-import type { ProjectWorkspaceState } from '../../../../../src/features/workspace/hooks/useProjectWorkspace.js';
+import { useProjectWorkspace, type ProjectWorkspaceState } from '../../../../../src/features/workspace/hooks/useProjectWorkspace.js';
 import type { MainView } from '../../../../../src/app/types.js';
 import type { ThreadWorkspaceStatus } from '../../../../../src/features/workspace/hooks/useThreadWorkspace.js';
 import type { ChatComposerTargetIdentity } from '../../../../../src/features/chat/hooks/useChatComposerSession.js';
@@ -31,6 +31,7 @@ const messageCatalog = composeRendererMessages(hostMessages, [{ module: reviewRe
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
   Object.defineProperty(window, 'setsunaDesktop', { configurable: true, value: undefined });
@@ -480,6 +481,77 @@ it.each([
   view.rerender({ targetIdentity: 'thread:A', project });
   await waitFor(() => expect(view.result.current.terminalSessionsByPanelId[panelId]?.sessionId).toBe(remainingSession));
   expect(terminal.open).toHaveBeenCalledTimes(2);
+});
+
+function renderWorkspaceToolbar() {
+  const project = { id: 'project', name: 'Repo', path: '/repo', createdAt: '', updatedAt: '',
+    roots: [{ id: 'main', path: '/repo' }, { id: 'child', path: '/agent' }] };
+  const copyWorkspaceFile = vi.fn().mockResolvedValue({ ok: true });
+  Object.defineProperty(window, 'setsunaDesktop', { configurable: true, value: {
+    desktop: { copyWorkspaceFile }, workspaceApps: { list: vi.fn().mockResolvedValue([]) },
+  } });
+  const client = {
+    readProjectFile: async (target: WorkspaceProjectTarget, path: string) => ({
+      projectId: project.id, rootId: workspaceTargetRootId(target), path, content: 'saved',
+      size: 5, revision: 'original', preview: { kind: 'text' }, truncated: false,
+    }),
+  } as DesktopRuntimeClient;
+  let workspace!: ProjectWorkspaceState;
+  let panels!: ReturnType<typeof useDesktopWorkspacePanels>;
+  function Workspace() {
+    panels = useDesktopWorkspacePanels({
+      activeProject: project, activeView: 'chat', conversationDebugEnabled: false,
+      targetIdentity: 'thread:A', workspaceStatus: 'ready', setError: vi.fn(),
+    });
+    workspace = useProjectWorkspace({ client, project, activeProjectId: project.id,
+      rootId: panels.sideActivePanel?.rootId ?? 'main', onOpenFilePanel: panels.openFilePanel });
+    return <AppWorkspaceToolbar workspacePanels={panels} projectWorkspace={workspace}
+      workspaceMaximized={false} onToggleMaximized={vi.fn()} />;
+  }
+  render(<Workspace />, {
+    wrapper: ({ children }) => <I18nProvider initialLocale="zh-CN" messageCatalog={messageCatalog}>
+      <ToastProvider><ReviewFeatureHostBoundary>{children}</ReviewFeatureHostBoundary></ToastProvider>
+    </I18nProvider>,
+  });
+  return { get workspace() { return workspace; }, get panels() { return panels; }, copyWorkspaceFile };
+}
+
+it('copies an inactive tab’s draft or its saved file without selecting the same path in another root', async () => {
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const view = renderWorkspaceToolbar();
+  await act(async () => { await view.workspace.openRootFile('same.txt', undefined, 'child'); });
+  act(() => view.workspace.fileDraft.updateContent(''));
+  await act(async () => { await view.workspace.openRootFile('same.txt', undefined, 'main'); });
+  act(() => view.workspace.fileDraft.updateContent('main draft'));
+
+  fireEvent.contextMenu(screen.getByTitle('agent/same.txt'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '复制文件内容' }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  fireEvent.contextMenu(screen.getByTitle('agent/same.txt'));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '复制文件' }));
+  expect(view.copyWorkspaceFile).toHaveBeenCalledExactlyOnceWith({ projectId: 'project', rootId: 'child', path: 'same.txt' });
+  expect(view.workspace.fileDraft.content).toBe('main draft');
+  expect(view.workspace.isFileDirty('same.txt', 'child')).toBe(true);
+});
+
+it('keeps the right-clicked page URL if a background tab navigates while its menu is open', async () => {
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const view = renderWorkspaceToolbar();
+  const url = 'https://example.org/original';
+  act(() => view.panels.openBrowserPanel(url));
+  const page = view.panels.sideActivePanel!;
+  act(() => view.panels.updateDesktopPanel(page.id, { title: 'Original page' }));
+  act(() => view.panels.openBrowserPanel('https://example.org/other'));
+  const active = view.panels.sideActivePanel!.id;
+  fireEvent.contextMenu(screen.getByTitle('Original page'));
+  await screen.findByRole('menuitem', { name: '复制链接' });
+  act(() => view.panels.updateDesktopPanel(page.id, {
+    title: 'Redirected', browser: { ...page.browser!, url: 'https://example.org/redirect' },
+  }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '复制链接' }));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith(url);
+  expect(view.panels.sideActivePanel!.id).toBe(active);
 });
 
 it.each(['/repo', 'C:\\repo'])('passes root-relative paths to native file actions for %s', async (mainPath) => {

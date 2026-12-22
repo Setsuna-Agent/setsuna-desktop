@@ -170,13 +170,14 @@ async function resolveWorkspacePath(
   targetPathValue: unknown,
   kind: WorkspacePathKind,
 ): Promise<WorkspacePathResolution> {
-  const workspaceRoot = String(workspaceRootValue ?? '').trim();
-  const targetPath = String(targetPathValue ?? '').trim();
+  // Whitespace can distinguish two entries. Validate blank input without changing the filesystem path.
+  const workspaceRoot = String(workspaceRootValue ?? '');
+  const targetPath = String(targetPathValue ?? '');
   const pathLabel = kind === 'directory' ? 'Directory' : kind === 'file' ? 'File' : 'Entry';
-  if (!workspaceRoot || !path.isAbsolute(workspaceRoot)) {
+  if (!path.isAbsolute(workspaceRoot)) {
     return { ok: false, error: 'Workspace root must be an absolute path.' };
   }
-  if (!targetPath || path.isAbsolute(targetPath)) {
+  if (!targetPath.trim() || path.isAbsolute(targetPath)) {
     return { ok: false, error: `${pathLabel} path must be relative to the workspace.` };
   }
 

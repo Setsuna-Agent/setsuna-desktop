@@ -5,7 +5,7 @@ import {
   WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES,
   getDocumentPreviewFormat,
   workspaceFileKey,
-  workspaceTarget,
+  workspaceProjectRoots,
   type WorkspaceEntry,
   type WorkspaceEntryCreateInput,
   type WorkspaceEntrySearchItem,
@@ -48,8 +48,7 @@ import type { WorkspaceFileTreeState } from './hooks/useWorkspaceFileTree.js';
 import { FILE_PREVIEW_MIN_WIDTH, useWorkspaceFilePanelLayout } from './hooks/useWorkspaceFilePanelLayout.js';
 import type { SearchWorkspaceEntries } from './hooks/useWorkspaceBreadcrumbDirectory.js';
 import { useWorkspaceEntryDrag } from './hooks/useWorkspaceEntryDrag.js';
-import { useWorkspaceImageCopy } from './hooks/useWorkspaceImageCopy.js';
-import { isWorkspaceImagePath } from './media/workspaceImageClipboard.js';
+import { useWorkspaceFileCopy } from './hooks/useWorkspaceFileCopy.js';
 import { workspaceEntryParent } from './workspaceEntryPaths.js';
 import { FILE_TREE_MIN_WIDTH, FILE_TREE_MAX_WIDTH, normalizeProjectTreePath } from './workspaceFileTree.js';
 import type { WorkspaceFileDraftState } from './hooks/useWorkspaceFileDraft.js';
@@ -182,7 +181,7 @@ export function WorkspacePanel({
   onRevealFile: (filePath: string) => void;
 }) {
   const { t } = useI18n();
-  const copyImage = useWorkspaceImageCopy();
+  const fileCopyActions = useWorkspaceFileCopy(fileDraft, workspaceFilePreview);
   const {
     tree, expandedPaths, loadingDirectoryPaths, treeError, treeQuery, treeSearching,
     treeTruncated, treeWidth, query, toggleDirectory, updateTreeQuery,
@@ -242,8 +241,7 @@ export function WorkspacePanel({
       filePath: filePreview.path,
       textTarget: window.setsunaDesktop?.windowControls?.executeTextEdit
         ? captureTextContextMenuTarget(event.nativeEvent) : null,
-      image: filePreview.preview?.kind === 'image'
-        ? { filePath: filePreview.path, dataUrl: `data:${filePreview.preview.mimeType};base64,${filePreview.preview.base64}` } : undefined,
+      copy: fileCopyActions(filePreview),
       line: workspaceFileLineNumberFromEvent(event),
       selectedLines,
       x: event.clientX,
@@ -306,8 +304,9 @@ export function WorkspacePanel({
             event.preventDefault();
             event.stopPropagation();
             setContextMenu({ filePath: node.path, type: node.type, triggerId: `tree:${node.path}`, x: event.clientX, y: event.clientY,
-              image: !directory && activeProject && isWorkspaceImagePath(node.path)
-                ? { filePath: node.path, workspace: workspaceTarget(activeProject.id, activePanel.rootId) } : undefined,
+              copy: !directory && activeProject ? fileCopyActions({
+                projectId: activeProject.id, rootId: activePanel.rootId ?? workspaceProjectRoots(activeProject)[0]?.id, path: node.path,
+              }) : undefined,
             });
           }}
           onClick={() => (directory ? toggleDirectory(node.path) : openFileEntry(node.entry))}
@@ -565,7 +564,6 @@ export function WorkspacePanel({
           : onAddFileToConversation(workspaceFileMentionEntry(entryPath), selectedLines)}
         onClose={() => setContextMenu(null)}
         onCopyPath={onCopyFilePath}
-        onCopyImage={copyImage}
         entryActionsDisabled={treeSearching || entryOperationPending || !activeProject}
         onCreateEntry={(parentPath, type) => setEntryDialog({ mode: 'create', parentPath, type })}
         onRenameEntry={(entryPath, type) => setEntryDialog({ mode: 'rename', entry: {

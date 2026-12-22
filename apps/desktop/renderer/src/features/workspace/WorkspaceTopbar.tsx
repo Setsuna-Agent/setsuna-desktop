@@ -1,6 +1,7 @@
 import type { WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { ReactNode } from 'react';
 import { DesktopPanelHeader, type DesktopPanelPlacement } from './DesktopPanelHeader.js';
+import type { PanelTabMenu } from './PanelTabContextMenu.js';
 import type { DesktopPanelDropPlacement, DesktopPanelTab } from './model.js';
 
 export function WorkspaceTopbar({
@@ -11,6 +12,7 @@ export function WorkspaceTopbar({
   unsavedFilePath,
   isFileDirty,
   bottomPanelOpen,
+  getTabMenu,
   onClosePanel,
   onClosePanels,
   onOpenOverview,
@@ -27,6 +29,7 @@ export function WorkspaceTopbar({
   unsavedFilePath?: string | null;
   isFileDirty?: (path: string, rootId?: string) => boolean;
   bottomPanelOpen: boolean;
+  getTabMenu: PanelTabMenu;
   onClosePanel: (panelId: string) => void;
   onClosePanels: (panelIds: readonly string[]) => void;
   onOpenOverview: () => void;
@@ -52,6 +55,7 @@ export function WorkspaceTopbar({
         activePanel={activePanel.type}
         activePanelId={activePanel.id}
         bottomBarActive={bottomPanelOpen}
+        getTabMenu={getTabMenu}
         onClose={onToggleWorkspace}
         onClosePanel={onClosePanel}
         onClosePanels={onClosePanels}

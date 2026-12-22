@@ -347,10 +347,13 @@ export const WORKSPACE_TEXT_FILE_EDIT_MAX_BYTES = 8 * 1024 * 1024;
 /** Maximum image size returned by the workspace preview. */
 export const MAX_WORKSPACE_IMAGE_BYTES = 8 * 1024 * 1024;
 
-export type WorkspaceFileRead = {
+export type WorkspaceFileTarget = {
   projectId: string;
   rootId?: string;
   path: string;
+};
+
+export type WorkspaceFileRead = WorkspaceFileTarget & {
   content: string;
   size: number;
   modifiedAt?: string;

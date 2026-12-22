@@ -126,7 +126,7 @@ function Preview({ currentFile, searchEntries, onOpenEntry = noop }: {
     fileDraft={{ content: '', editing: false, canEdit: false, dirty: false,
       error: null, errorMessage: null, preparing: false, saving: false, isSaving: () => false,
       save: async () => true, confirmDiscardChanges: async () => true, confirmDiscardAllChanges: async () => true,
-      hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: noop, isFileDirty: () => false, updateContent: noop, relocateEntry: noop }}
+      hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: noop, getDraftContent: noop, isFileDirty: () => false, updateContent: noop, relocateEntry: noop }}
     latestReviewSummary={null} latestReviewFindings={[]} reviewError={null} reviewFocusRequest={null}
     reviewLoading={false} reviewState={null} selectedWorkspaceApp={null} workspaceApps={[]}
     onAddFileToConversation={noop} onCopyFilePath={noop} onCreateEntry={async () => null}

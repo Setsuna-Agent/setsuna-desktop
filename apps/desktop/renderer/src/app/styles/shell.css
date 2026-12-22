@@ -230,6 +230,13 @@
   -webkit-app-region: no-drag;
 }
 
+/* Electron 的窗口拖拽区收不到外部点击。工作区菜单打开期间让顶栏空白处也能关闭菜单。 */
+.app-topbar:has(.app-topbar__workspace [data-overlay-open]) {
+  &, .app-topbar__route-slot {
+    -webkit-app-region: no-drag;
+  }
+}
+
 .app-topbar__right {
   grid-column: 2;
   position: relative;

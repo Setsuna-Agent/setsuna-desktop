@@ -16,6 +16,28 @@ afterEach(() => {
 });
 
 describe('DesktopPanelHeader tab context menu', () => {
+  it('dismisses on a blank header click and moves only the next right-clicked tab', async () => {
+    const user = userEvent.setup();
+    const onMovePanel = vi.fn();
+    const onClosePanels = vi.fn();
+    const onSelectPanel = vi.fn();
+    const { container } = render(createElement(DesktopPanelHeader, {
+      activePanel: 'browser', activePanelId: 'docs', placement: 'side',
+      panels: [{ id: 'docs', type: 'browser', title: 'Docs' }, { id: 'build', type: 'terminal', title: 'Build' }],
+      onClose: vi.fn(), onClosePanels, onMovePanel, onSelectPanel,
+    }));
+    await user.pointer({ target: screen.getByTitle('Docs'), keys: '[MouseRight]' });
+    await screen.findByRole('menu');
+    await user.click(container.querySelector<HTMLElement>('[data-desktop-panel-placement="side"]')!);
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    await user.pointer({ target: screen.getByTitle('Build'), keys: '[MouseRight]' });
+    await user.click(await screen.findByRole('menuitem', { name: '移到底栏' }));
+    expect(onMovePanel).toHaveBeenCalledExactlyOnceWith('build', 'bottom', null, 'after');
+    expect(onClosePanels).not.toHaveBeenCalled();
+    expect(onSelectPanel).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['关闭', ['file:b.ts']],
     ['关闭其他标签页', ['file:a.ts', 'file:c.ts']],
