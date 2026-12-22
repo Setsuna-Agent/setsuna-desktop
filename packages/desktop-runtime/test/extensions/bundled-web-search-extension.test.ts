@@ -1,5 +1,5 @@
 import { WEB_SEARCH_PLUGIN_ID, WEB_SEARCH_TOOL_NAME } from '@setsuna-desktop/contracts';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +19,9 @@ describe('bundled web-search extension', () => {
     let manager: ExtensionManager | undefined;
     try {
       await cp(path.resolve('plugins/web-search'), root, { recursive: true });
+      const manifest = path.join(root, '.setsuna-plugin', 'plugin.json');
+      const current = JSON.parse(await readFile(manifest, 'utf8'));
+      await writeFile(manifest, JSON.stringify({ ...current, version: '1.2.2' }));
       // Keep the registration intact and simulate a legacy client that only throws a message.
       await writeFile(path.join(root, 'extension', 'tavily-client.mjs'), `
         export const createTavilySearchClient = () => async ({ query }, network) => {
@@ -45,6 +48,13 @@ describe('bundled web-search extension', () => {
       }));
       await expect(search('other')).rejects.toThrow('Search failed');
       expect(calls).toBe(3);
+      await manager.shutdown();
+
+      // A modern plugin's own error must survive even when it also received an HTTP 429.
+      await writeFile(manifest, JSON.stringify(current));
+      manager = await webSearchManager(root, async () => new Response('busy', { status: 429 }), new Map());
+      await expect(new ExtensionToolHost(manager).runTool(WEB_SEARCH_TOOL_NAME, { query: 'body' }, { threadId: 'thread_1' }))
+        .rejects.toThrow('Search failed');
     } finally {
       await manager?.shutdown();
       await rm(root, { recursive: true, force: true });

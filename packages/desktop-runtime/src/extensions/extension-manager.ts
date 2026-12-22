@@ -17,7 +17,6 @@ import {
   parseRuntimeApiRequest,
   RUNTIME_EXTENSION_EVENT_NAMES,
   runtimePluginUiSecretFields,
-  WEB_SEARCH_PLUGIN_ID, WEB_SEARCH_TOOL_NAME,
 } from '@setsuna-desktop/contracts';
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -62,6 +61,7 @@ import {
 } from './extension-renderer-ui-policy.js';
 import { stateScope } from './extension-state-scope.js';
 import { normalizeExtensionToolResult } from './extension-tool-result.js';
+import { isLegacyWebSearch } from './legacy-web-search.js';
 import { allowsExtensionToolsForTurn } from './extension-tool-policy.js';
 import { projectRendererUiState } from './extension-renderer-ui.js';
 import { readExtensionRendererUiData } from './extension-renderer-ui-data.js';
@@ -249,7 +249,7 @@ export class ExtensionManager implements ExtensionRuntime {
         'tool.execute',
         {
           name: tool.localName, input,
-          captureRateLimit: active.plugin.id === WEB_SEARCH_PLUGIN_ID && name === WEB_SEARCH_TOOL_NAME,
+          legacyWebSearch: isLegacyWebSearch(active.plugin, name),
           context: safeWorkerContext({
             ...context,
             interfaceLanguage: context.interfaceLanguage ?? await this.options.getLanguage?.() ?? 'en-US',

@@ -10,12 +10,13 @@ import type {
   HostToExtensionWorkerMessage,
 } from './extension-worker-protocol.js';
 import { MAX_EXTENSION_PROTOCOL_LINE_BYTES as MAX_PROTOCOL_LINE_BYTES, protocolRecord } from './extension-worker-protocol.js';
+import { runLegacyWebSearch } from './legacy-web-search.js';
 
 type ToolHandler = (input: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 type EventHandler = (payload: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 type UiActionHandler = (input: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 
-type ExtensionHandlerContext = Record<string, unknown> & {
+export type ExtensionHandlerContext = Record<string, unknown> & {
   signal: AbortSignal;
   runtime: { request(input: unknown): Promise<unknown> };
   secrets?: { get(name: string): Promise<string | null> };
@@ -217,37 +218,8 @@ async function executeTool(requestId: string, params: unknown, signal: AbortSign
   const tool = tools.get(name);
   if (!tool) throw new Error(`Unknown extension tool: ${name}`);
   const context = handlerContext(requestId, record.context, signal);
-  if (!record.captureRateLimit || !context.network) return tool.execute(record.input, context);
-
-  // Older installed search bundles throw plain text. Keep evidence local to this
-  // invocation so concurrent searches cannot inherit each other's retry time.
-  const request = context.network.request;
-  let requests = 0;
-  let limited: ExtensionNetworkResponse | undefined;
-  context.network.request = async (...args) => {
-    requests++;
-    const response = await request(...args);
-    if (response.status === 429) limited = response;
-    return response;
-  };
-  try {
-    return await tool.execute(record.input, context);
-  } catch (error) {
-    if (!limited || requests !== 1 || signal.aborted) throw error;
-    return { failure: await rateLimitFailure(limited) };
-  }
-}
-
-async function rateLimitFailure(response: ExtensionNetworkResponse) {
-  const payload = protocolRecord(await response.json().catch(() => null));
-  const seconds = protocolRecord(payload?.error)?.retry_after_seconds;
-  const hint = response.headers['retry-after']?.trim();
-  const delay = typeof seconds === 'number' && Number.isFinite(seconds) ? seconds
-    : hint && /^\d+$/u.test(hint) ? Number(hint) : (Date.parse(hint ?? '') - Date.now()) / 1000;
-  return {
-    status: 'rate_limited', httpStatus: 429,
-    ...(Number.isFinite(delay) ? { retryAfterSeconds: Math.max(1, Math.ceil(delay)) } : {}),
-  };
+  const execute = () => tool.execute(record.input, context);
+  return record.legacyWebSearch ? runLegacyWebSearch(context, execute) : execute();
 }
 
 async function dispatchEvent(requestId: string, params: unknown, signal: AbortSignal): Promise<unknown> {
