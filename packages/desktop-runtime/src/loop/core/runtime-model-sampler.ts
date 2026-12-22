@@ -144,6 +144,7 @@ export class RuntimeModelSampler {
       usageContext: { threadId, turnId, source: 'conversation' },
       messages: modelRequestMessages(step.messages),
       tools: requestTools,
+      toolAdditions: requestTools === step.tools ? step.toolRouter?.toolAdditions : undefined,
       toolChoice: requestToolChoice,
       stepSnapshot: modelRequestSnapshot,
       ...thinkingOptions,

@@ -1,4 +1,4 @@
-import type { RuntimePluginSummary, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import { pluginMentionText, type RuntimePluginSummary, type RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { ThreadInventories, TurnDiscovery } from '../../../src/loop/tools/deferred-tools.js';
 import type { ToolOrchestrator } from '../../../src/loop/tools/tool-orchestrator.js';
@@ -19,15 +19,24 @@ describe('RuntimeToolRouter', () => {
     const plugins = { listPlugins: async () => ({ plugins: [installedAppBuilder(), installedPluginBuilder()] }) };
     const toolHost = new RuntimeApiToolHost({ request: async () => ({ ok: true, status: 200, data: {} }) }, plugins);
     const runToolCall = vi.fn(async () => ({ content: 'done', processed: true, status: 'success' as const }));
+    const inventories = new ThreadInventories();
     const router = await RuntimeToolRouter.create({
-      toolHost, pluginStore: plugins, context: runtimeToolContext(), selectedPluginIds: [id],
+      toolHost, pluginStore: plugins, context: runtimeToolContext(), selectedPluginIds: [id], discovery: inventories.begin('thread'),
       approvalPolicy: 'on-request', orchestrator: { runToolCall } as unknown as ToolOrchestrator,
     });
     expect(router.tools.map((tool) => tool.name)).toContain('read_runtime_api');
-    expect(router.catalogToolDefinitions[0].source?.plugins?.map((plugin) => plugin.id)).toEqual([id]);
+    expect(router.catalogToolDefinitions[0].source?.plugins?.map((plugin) => plugin.id)).toEqual(['app-builder', 'plugin-builder']);
     await router.runToolCall({ id: 'read', name: 'read_runtime_api', arguments: '{}' }, { path: '/v1/projects' });
     const invocation = runToolCall.mock.calls[0] as unknown as Parameters<ToolOrchestrator['runToolCall']>;
     expect(invocation[4]?.plugin?.id).toBe(id);
+
+    const discovery = inventories.begin('thread');
+    discovery.restore([{ id: 'input', role: 'user', turnId: 'one', status: 'complete', createdAt: '',
+      content: pluginMentionText({ id, name: id }) }], 'two');
+    const next = await RuntimeToolRouter.create({
+      toolHost, pluginStore: plugins, discovery, context: runtimeToolContext(), approvalPolicy: 'on-request', orchestrator: null,
+    });
+    expect(JSON.stringify(next.tools)).toBe(JSON.stringify(router.tools));
   });
 
   it('loads explicitly selected plugin tools without search while preserving permission and lifecycle filters', async () => {
@@ -95,7 +104,7 @@ describe('RuntimeToolRouter', () => {
     };
     const lookup: RuntimeToolDefinition = {
       name: 'mcp__service_42__lookup', description: 'Find items',
-      inputSchema: { type: 'object', properties: { branchRef: { type: 'string' } } },
+      inputSchema: { type: 'object', properties: { branchRef: { type: 'string' }, job_ref: { type: 'string' } } },
       source: { kind: 'mcp', id: 'service-42', name: 'Repository service' },
     };
     const catalog: RuntimeToolDefinition[] = [{ name: 'configure_skill', description: 'Skills', inputSchema: { type: 'object' } }];
@@ -122,6 +131,7 @@ describe('RuntimeToolRouter', () => {
     const found = JSON.parse(router.searchTools({ query: 'GitHub' }));
     expect(found.tools).toMatchObject([{ name: lookup.name, source: { plugins: [{ id: 'github', name: 'GitHub' }] } }]);
     expect(router.searchTools({ query: 'branchRef' })).toContain(lookup.name);
+    expect(router.searchTools({ query: 'job_ref' })).toContain(lookup.name);
     expect(router.tools.find((tool) => tool.name === lookup.name)?.inputSchema).toEqual(lookup.inputSchema);
 
     options.pluginStore.listPlugins.mockResolvedValue({ plugins: [] });
@@ -132,51 +142,79 @@ describe('RuntimeToolRouter', () => {
     expect(filtered.searchTools({ query: 'lookup' })).not.toContain(lookup.name);
   });
 
-  it('keeps read-only discovery and local commands separate from remote mutations', async () => {
+  it.each(['mcp', 'extension'] as const)('uses %s read-only metadata regardless of the words in the tool name', async kind => {
+    const source = { kind, id: 'pipeline', name: 'Pipeline' };
     const tools = [
-      'search_text', 'exec_command', 'edit', 'write_file', 'mcp__forge__create_branch',
-      'mcp__forge__update_issue_status', 'mcp__forge__issue_write', 'mcp__forge__list_issues',
-      'mcp__forge__search_code', 'mcp__forge__create_or_update_file', 'mcp__forge__issue_read', 'mcp__forge__search_issues',
-    ].map(name => ({ name, description: '', inputSchema: { type: 'object' } }));
+      { name: 'get_release_status', source: { ...source, readOnlyHint: true } },
+      { name: 'get_deploy_status', source: { ...source, readOnlyHint: true } },
+      { name: 'get_merge_status', source: { ...source, readOnlyHint: true } },
+      { name: 'read_status', source: { ...source, readOnlyHint: false } },
+      { name: 'status', source },
+    ].map(tool => ({ ...tool, name: `${kind}__pipeline__${tool.name}`, description: 'Read status', inputSchema: { type: 'object' } }));
     const router = await RuntimeToolRouter.create({
       approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
-      toolHost: { listTools: async () => tools, runTool: async () => ({ content: '' }) },
+      toolHost: { listTools: async () => tools, runTool: async () => ({ content: '' }),
+        toolRuntimeProfile: () => kind === 'extension' ? { plugin: { id: source.id, name: source.name } } : null },
     });
-    const find = (query: string) => JSON.parse(router.searchTools({ query, load: false, limit: 5 }))
-      .tools.map((tool: RuntimeToolDefinition) => tool.name);
-    expect(find('git -C repo status --branch')).toEqual(['exec_command']);
-    expect(find('不使用 Forge，只看本地 git status')[0]).toBe('exec_command');
-    expect(find('不要执行 git status，只搜工作区代码')[0]).toBe('search_text');
-    expect(find('搜索当前项目代码')[0]).toBe('search_text');
-    expect(find('在本地代码中查找 create_or_update_file 的引用')[0]).toBe('search_text');
-    expect(find('禁止编辑本地文件')).not.toContain('edit');
-    expect(find('搜索Forge代码')[0]).toBe('mcp__forge__search_code');
-    expect(find('不用工作区副本，去 Forge 找代码')[0]).toBe('mcp__forge__search_code');
-    expect(find('Skip Forge and search the local code')[0]).toBe('search_text');
-    expect(find('筛选 Forge 上标题含重试的未关闭工单，只看 issue')[0]).toBe('mcp__forge__search_issues');
-    expect(find('在 Forge 查一下工单 #35 的标题和状态')[0]).toBe('mcp__forge__issue_read');
-    expect(find('搜索 Forge 上包含 #35 的工单')[0]).toBe('mcp__forge__search_issues');
-    expect(find('Forge 工单清单，不需要按关键词过滤')[0]).toBe('mcp__forge__list_issues');
-    const readOnly = find('List Forge issues, don’t write anything');
-    expect(readOnly[0]).toBe('mcp__forge__list_issues');
-    expect(readOnly.filter((name: string) => /create|update|write|edit/u.test(name))).toEqual([]);
-    expect(find('分别编辑工作区文件，不要上传到 Forge')[0]).toBe('edit');
-    expect(find('编辑Forge文件')[0]).toBe('mcp__forge__create_or_update_file');
+    const result = JSON.parse(router.searchTools({ query: 'status', readOnly: true, source: 'Pipeline', limit: 5, load: true }));
+    expect(result.loaded).toEqual([]);
+    expect(result.tools.map((tool: RuntimeToolDefinition) => tool.name).sort()).toEqual(
+      [tools[0].name, tools[1].name, tools[2].name, tools[4].name].sort());
+    expect(JSON.parse(router.searchTools({ query: tools[3].name, readOnly: true })).tools).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: tools[4].name, readOnly: true })).loaded).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: tools[2].name, readOnly: true })).loaded).toEqual([tools[2].name]);
+    expect(JSON.parse(router.searchTools({ query: tools[3].name })).loaded).toEqual([tools[3].name]);
   });
 
-  it('loads the requested resource even if its ID appears in an unrelated tool example', async () => {
-    const id = '00000000-0000-4000-8000-000000000000';
+  it('keeps the full catalog available to the caller and resolves ambiguity only by explicit selection', async () => {
     const tools = [
-      { name: 'mcp__notes__fetch', description: 'Fetch a page by ID.' },
-      { name: 'mcp__notes__get_users', description: `Get users by ID, for example ${id}.` },
+      { name: 'search_text', description: '查找代码' },
+      { name: 'edit', description: '编辑文件' }, { name: 'delete_file', description: 'Delete files' },
+      { name: 'exec_command', description: 'Run shell commands, including Git' },
+      { name: 'mcp__board__update_card', description: 'Change a card' },
+      { name: 'mcp__board__card_info', description: 'Read a card' },
     ].map(tool => ({ ...tool, inputSchema: { type: 'object' } }));
     const router = await RuntimeToolRouter.create({
       approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
       toolHost: { listTools: async () => tools, runTool: async () => ({ content: '' }) },
     });
-    const load = (query: string) => JSON.parse(router.searchTools({ query, load: true })).loaded;
-    expect(load(`Read the content of Notes page with ID ${id}`)).toEqual(['mcp__notes__fetch']);
-    expect(load(`查询 Notes 用户 ID ${id} 的资料`)).toEqual(['mcp__notes__get_users']);
+    const search = (query: string, options = {}) => JSON.parse(router.searchTools({ query, limit: 5, ...options }));
+    const names = (query: string) => search(query, { source: 'local' }).tools.map((tool: RuntimeToolDefinition) => tool.name);
+    expect(names('找个能编辑本地文件的工具')).toContain('edit');
+    expect(names('find a tool to delete local files')).toContain('delete_file');
+    expect(names('git status')).toEqual(['exec_command']);
+    expect(names('在代码中查找 mcp__board__update_card')).toEqual(['search_text']);
+    const initial = JSON.stringify(router.tools);
+    for (const query of ['Board card #42 update', 'Board card #42 “update”']) {
+      const preview = search(query, { limit: 1, load: true });
+      expect(preview.tools).toHaveLength(1);
+      expect(preview.loaded).toEqual([]);
+      expect(JSON.stringify(router.tools)).toBe(initial);
+    }
+    expect(search('Board', { source: 'uninstalled' }).tools).toEqual([]);
+    expect(search('mcp__board__update_card').loaded).toEqual(['mcp__board__update_card']);
+    expect(router.tools.at(-1)?.name).toBe('mcp__board__update_card');
+  });
+
+  it('keeps parameter examples and partial keyword matches from selecting a lone capability', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const tool = { name: 'mcp__notes__lookup', description: `Get users by ID, for example ${id}.`, inputSchema: { type: 'object' },
+      source: { kind: 'mcp' as const, id: 'notes', name: 'Local' } };
+    const router = await RuntimeToolRouter.create({
+      approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
+      toolHost: { listTools: async () => [tool], runTool: async () => ({ content: '' }),
+        externalContext: async () => [{ id: 'failure', label: 'docs', content: '', discoveryFailure: {
+          server: 'docs', capability: 'tools/list', status: 'rate_limited', retryAfterSeconds: 30,
+        } }] },
+    });
+    await router.externalContext();
+    expect(JSON.parse(router.searchTools({ query: 'lookup', source: 'docs' })).diagnostics).toMatchObject([{ server: 'docs', retryAfterSeconds: 30 }]);
+    expect(JSON.parse(router.searchTools({ query: 'docs', source: 'notes' })).diagnostics).toBeUndefined();
+    expect(JSON.parse(router.searchTools({ query: id })).tools).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: 'search recipes', load: true })).loaded).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: 'lookup', source: 'local' })).tools).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: 'lookup mcp__removed__item', load: true })).loaded).toEqual([]);
+    expect(JSON.parse(router.searchTools({ query: 'lookup', source: 'notes' })).loaded).toEqual([tool.name]);
   });
 
   it('keeps preview and activation distinct across turns and never substitutes a revoked service', async () => {
@@ -188,21 +226,27 @@ describe('RuntimeToolRouter', () => {
       toolHost: { listTools: async () => catalog, runTool: async () => ({ content: '' }) },
     });
     const source = { kind: 'mcp' as const, id: 'forge', name: 'Forge' };
-    for (const tool of catalog) if (tool.name.startsWith('mcp__forge__')) tool.source = source;
+    for (const tool of catalog) {
+      if (tool.name.startsWith('mcp__forge__')) tool.source = source;
+      if (tool.name === 'search_text') tool.description = 'Search code or text in workspace files. 查找源码或搜索代码。';
+      if (tool.name === 'read_file') tool.description = '读取文件。';
+    }
     const initial = await step();
     const stable = initial.tools;
     for (const query of ['查找源码', '搜索代码', 'search code']) {
       expect(JSON.parse(initial.searchTools({ query })).tools[0].name).toBe('search_text');
     }
-    expect(initial.searchTools({ query: '读取文件' })).not.toContain('append_file');
+    expect(JSON.parse(initial.searchTools({ query: '读取文件' })).tools[0].name).toBe('read_file');
+    expect(initial.searchTools({ query: 'file', readOnly: true })).not.toContain('append_file');
     catalog.push({ name: 'mcp__archive__search_issues', description: '', inputSchema: { type: 'object' } });
     for (const tool of catalog) {
-      if (tool.source) tool.source = { ...source, plugins: [{ id: 'acct', name: 'LatePlugin' }] };
+      if (tool.source) tool.source = { ...source, readOnlyHint: tool.name !== 'mcp__forge__create_issue',
+        plugins: [{ id: 'acct', name: 'LatePlugin' }] };
     }
     const later = await step();
     expect(later.searchTools({ query: 'LatePlugin', load: false })).toContain('mcp__forge__');
     expect(later.tools).toEqual(stable);
-    const preview = JSON.parse(later.searchTools({ query: '查找 forge 工单，不要修改', load: false }));
+    const preview = JSON.parse(later.searchTools({ query: 'search issues', source: 'forge', readOnly: true, load: false }));
     expect(preview.tools[0].name).toBe('mcp__forge__search_issues');
     expect(preview.tools.map((tool: RuntimeToolDefinition) => tool.name)).not.toContain('mcp__forge__create_issue');
     expect(later.tools).toEqual(stable);

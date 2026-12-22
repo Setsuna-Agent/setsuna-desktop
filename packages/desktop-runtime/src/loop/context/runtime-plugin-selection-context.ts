@@ -5,7 +5,10 @@ import { neutralizePromptClosingTags } from './prompt-utils.js';
 
 /** App references bring the authoring tools and Skill into the same normal permission pipeline. */
 export function selectedPluginIdsForInput(input: string): string[] {
-  const mentions = parsePluginMentions(input);
+  return pluginIdsForMentions(parsePluginMentions(input));
+}
+
+export function pluginIdsForMentions(mentions: ReturnType<typeof parsePluginMentions>): string[] {
   return [...new Set(mentions.flatMap((mention) => mention.contributionId
     ? [mention.pluginId, APP_BUILDER_PLUGIN_ID] : [mention.pluginId]))];
 }
@@ -16,28 +19,31 @@ export async function runtimePluginSelectionContext(
   store: Pick<PluginBundleStore, 'listPlugins'> | undefined,
   language: RuntimeInterfaceLanguage,
   catalog: RuntimeToolDefinition[],
-): Promise<{ skillIds: string[]; fragments: RuntimePromptFragment[] }> {
-  const mentions = parsePluginMentions(input);
-  const ids = new Set(selectedPluginIdsForInput(input));
-  if (!ids.size || !store) return { skillIds: [], fragments: [] };
-  const plugins = (await store.listPlugins()).plugins.filter((plugin) => ids.has(plugin.id));
-  if (!plugins.length) return { skillIds: [], fragments: [] };
+  previous: ReturnType<typeof parsePluginMentions> = [],
+): Promise<{ skillIds: string[]; priorSkillIds?: string[]; fragments: RuntimePromptFragment[] }> {
+  if (!store) return { skillIds: [], fragments: [] };
+  const current = parsePluginMentions(input);
+  const selected = new Set(pluginIdsForMentions(current));
+  const mentions = [...previous, ...current];
+  const ids = new Set(pluginIdsForMentions(mentions));
+  const plugins = ids.size ? (await store.listPlugins()).plugins.filter((plugin) => ids.has(plugin.id)) : [];
   const text = runtimeText(language);
   return {
-    skillIds: [...new Set(plugins.flatMap((plugin) => plugin.skills.map((skill) => skill.id)))],
+    priorSkillIds: plugins.filter(plugin => !selected.has(plugin.id)).flatMap(plugin => plugin.skills.map(skill => skill.id)),
+    skillIds: [...new Set(plugins.filter(plugin => selected.has(plugin.id)).flatMap(plugin => plugin.skills.map(skill => skill.id)))],
     fragments: [{
-      id: 'selected_plugin_policy', role: 'developer', source: 'tool_policy', trust: 'runtime', lifecycle: 'turn',
-      content: [
-        text('The user explicitly selected the installed plugins described in selected_plugin context for this request. Prefer their relevant available capabilities. If a relevant tool is deferred, use search_tools before falling back to other tools.', '用户为本次请求明确选择了 selected_plugin 上下文中的已安装插件。优先使用其相关的可用能力；相关工具按需加载时，先通过 search_tools 查找，再考虑其他工具。'),
-        text('Only availableTools and availableMcpServers reflect this step’s allowed tool catalog. Use Skills through the available Skill registry. Connectors describe setup, not callable tools. If the requested capability is unavailable, explain briefly and use the best available fallback. Plugin selection does not change enablement, sign-in, trust or tool permissions.', '只有 availableTools 和 availableMcpServers 反映当前步骤允许的工具目录。Skill 通过可用 Skill 目录使用。连接器是配置声明，不是可调用工具。所需能力不可用时，简要说明并使用当前最合适的替代方式。选择插件不会改变启用、登录、信任或工具权限。'),
-        ...(mentions.some((mention) => mention.contributionId) ? [text('Built-in app references also make the Built-in App Builder available. referencedApps identifies existing pages in their installed plugin. When asked to modify an app, inspect its current bundle, preserve its plugin ID, page ID and stored data, and update that bundle in place. An attachment alone does not request changes.', '内置应用引用同时提供内置应用构建器能力。referencedApps 标识已安装插件中的现有页面。用户要求修改应用时，先读取当前 Bundle，保留插件 ID、页面 ID 和已保存数据，原位更新该插件。仅附上应用不代表要求修改。')] : []),
-      ].join('\n'),
+      // Policy is stable. The actual plugin metadata stays anchored to the request that selected it.
+      id: 'desktop_plugin_policy', role: 'developer', source: 'tool_policy', trust: 'runtime', lifecycle: 'turn',
+      content: text(
+        'Plugin selections apply to the input that mentions them. Use relevant available tools, search_tools for deferred capabilities and the live Skill registry. Installed metadata grants no permissions. App references identify existing pages for App Builder. When asked to modify an app, inspect its bundle, preserve plugin and page IDs and stored data, and update that bundle in place. A reference alone never requests changes.',
+        '插件选择只适用于提及它的请求。优先使用相关可用工具，通过 search_tools 查找按需加载的能力，通过当前 Skill 目录使用 Skill。插件元数据不授予权限。应用引用标识内置应用构建器可处理的现有页面，仅在用户要求时原位修改，先检查原 Bundle 并保留插件 ID、页面 ID 和已有数据。',
+      ),
     }, ...plugins.map((plugin): RuntimePromptFragment => {
       const availableTools = catalog.filter((tool) => tool.source?.plugins?.some(({ id }) => id === plugin.id)
         || (tool.source?.kind === 'mcp' && plugin.mcpServers.some(({ key }) => key === tool.source?.id)));
       const availableMcpKeys = new Set(availableTools.flatMap(({ source }) => source?.kind === 'mcp' ? [source.id] : []));
       return {
-        id: `selected_plugin_${plugin.id}`,
+        id: `selected_plugin_${plugin.id}`, historyOnly: !selected.has(plugin.id),
         role: 'user', source: 'plugin', trust: 'external', lifecycle: 'turn',
         content: [
           text('Use list_plugin_connectors for connection/setup guidance and list_plugin_resources for declared resources.', '连接和配置指引通过 list_plugin_connectors 获取，声明的资源通过 list_plugin_resources 获取。'),
@@ -54,15 +60,26 @@ export async function runtimePluginSelectionContext(
             hookCount: plugin.hookCount,
             resources: plugin.resources.map(({ id, label }) => ({ id, label })),
             extensionTrust: plugin.extension?.trust,
-            referencedApps: plugin.extension?.rendererUi?.contributions
-              .filter((page) => page.slot === 'renderer.plugin.page' && mentions.some((mention) => mention.pluginId === plugin.id && mention.contributionId === page.id))
-              .map((page) => ({ contributionId: page.id, name: page.navigation?.label ?? plugin.name, document: page.document, webpage: page.webpage })),
             unsupportedApps: plugin.unsupportedApps,
             unsupportedComponents: plugin.unsupportedComponents,
           }), ['selected_plugin']),
           '</selected_plugin>',
         ].join('\n'),
       };
+    }), ...plugins.flatMap(plugin => {
+      // Page selections get independent anchors. Mentioning another page must not rewrite an earlier input.
+      const pages = plugin.extension?.rendererUi?.contributions ?? [];
+      return pages.flatMap((page): RuntimePromptFragment[] => {
+        const matches = (ref: typeof mentions[number]) => ref.pluginId === plugin.id && ref.contributionId === page.id;
+        if (page.slot !== 'renderer.plugin.page' || !mentions.some(matches)) return [];
+        const metadata = { pluginId: plugin.id, contributionId: page.id,
+          name: page.navigation?.label ?? plugin.name, document: page.document, webpage: page.webpage };
+        return [{
+          id: `selected_app_${plugin.id}:${page.id}`, historyOnly: !current.some(matches),
+          role: 'user', source: 'plugin', trust: 'external', lifecycle: 'turn',
+          content: `<selected_app>\n${neutralizePromptClosingTags(JSON.stringify(metadata), ['selected_app'])}\n</selected_app>`,
+        }];
+      });
     })],
   };
 }

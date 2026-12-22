@@ -10,6 +10,8 @@ export type RuntimePromptFragment = {
   lifecycle: RuntimePromptManifestEntry['lifecycle'];
   content: string;
   sourcePath?: string;
+  /** Reconstruct an earlier selection only while its original input and exact content are present. */
+  historyOnly?: boolean;
   turnId?: string;
 };
 
@@ -61,6 +63,7 @@ export class PromptPlacements {
       if (fragment.role !== 'user' || fragment.lifecycle !== 'turn') continue;
       const key = createHash('sha256').update(fragment.id).update('\0').update(fragment.content).digest('hex');
       const anchor = previous?.get(key);
+      if (fragment.historyOnly && (!anchor || !valid.has(anchor))) continue;
       const fallback = fragment.source === 'tool_external_context' && lastVisible?.role === 'tool' ? lastVisible.id : latest.id;
       const target = anchor && valid.has(anchor) ? anchor : fallback;
       current.set(key, target);
@@ -93,6 +96,7 @@ export function compileRuntimePrompt({ fragments, conversationMessages, createdA
     };
     // Compaction may have removed the original anchor since the placement was resolved.
     const preferred = fragment.role === 'user' && placements?.get(fragment.id);
+    if (fragment.historyOnly && preferred && !toolIds.has(preferred) && !userIds.has(preferred)) continue;
     const followTool = preferred && toolIds.has(preferred);
     const anchor = preferred && !followTool && !userIds.has(preferred) ? inputs.at(-1)?.id : preferred;
     if (anchor) {

@@ -47,7 +47,7 @@ export function runtimeSkillCatalogPrompt(
     content: [
       '<skills_instructions>',
       '## Skills',
-      text('The entries below are routing metadata for every enabled Skill, not the Skill instructions themselves.', "以下条目是所有已启用 Skill 的路由元数据，不是 Skill 指令正文。"),
+      text('This catalog is a snapshot of Skill metadata. Check current availability before use.', '以下目录是 Skill 元数据快照，使用前请确认当前可用性。'),
       text('A Skill remains available even when it is not injected with full content.', "即使未注入完整正文，Skill 仍然可用。"),
       text('Skills activated for the current turn are provided separately in <skill> blocks.', "本轮激活的 Skill 在独立的 <skill> 块中提供。"),
       text('Use a Skill when the user explicitly selects it or the current request clearly falls within its description and needs its workflow. Do not infer applicability from keywords, file extensions, attachments or tool names alone; distinguish discussing a capability, quoting an example or declining an action from requesting its use. If no Skill is needed, answer directly.', '用户明确选择 Skill，或当前请求明确属于其描述范围且需要相应工作流时才使用。不要仅凭关键词、文件扩展名、附件或工具名称匹配；区分讨论能力、引用示例、拒绝操作与请求实际使用。不需要 Skill 时直接回答。'),

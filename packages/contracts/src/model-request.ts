@@ -23,6 +23,8 @@ export type ModelRequest = {
   /** Finalize image slots only after the provider has actually replayed the referenced checkpoint. */
   projectReplayImages?: (message: RuntimeMessage, replayedCheckpointIds: ReadonlySet<string>) => RuntimeMessage;
   tools?: RuntimeToolDefinition[];
+  /** Current authorized definitions keyed by their transient prompt message ID, never parsed from history. */
+  toolAdditions?: ReadonlyMap<string, RuntimeToolDefinition>;
   toolChoice?: RuntimeToolChoice;
   stepSnapshot?: RuntimeModelRequestStepSnapshot;
   maxOutputTokens?: number;

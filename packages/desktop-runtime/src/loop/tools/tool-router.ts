@@ -19,7 +19,7 @@ import type {
 import type { ToolResultStore } from '../../ports/tool-result-store.js';
 import type { PluginBundleStore } from '../../ports/plugin-bundle-store.js';
 import { assertSafeRuntimeId } from '../../security/runtime-id.js';
-import { DeferredTools, isDeferred, SEARCH_TOOLS_TOOL_NAME, type TurnDiscovery } from './deferred-tools.js';
+import { DeferredTools, isDeferred, SEARCH_TOOLS_TOOL_NAME, TurnDiscovery } from './deferred-tools.js';
 import { withToolDiscoverySource } from './tool-discovery-source.js';
 import { CliPluginAttribution, isCliCommandTool } from './cli-plugin-attribution.js';
 import type {
@@ -118,6 +118,8 @@ export class RuntimeToolRouter {
   private readonly deferredTools: DeferredTools;
   private readonly promptTools: RuntimeToolDefinition[];
   private readonly cliPlugins: CliPluginAttribution;
+  /** Captured once per sampling step. Later searches cannot mutate an in-flight compaction. */
+  readonly toolAdditions: ReadonlyMap<string, RuntimeToolDefinition>;
 
   private constructor(
     private readonly options: RuntimeToolRouterOptions,
@@ -128,8 +130,12 @@ export class RuntimeToolRouter {
     this.catalogTools = catalogTools;
     this.catalogToolNames = new Set(catalogTools.map((tool) => tool.name));
     this.profiles = profiles;
-    this.deferredTools = new DeferredTools(catalogTools, options.discovery?.loaded ?? new Set(),
+    this.deferredTools = new DeferredTools(catalogTools, options.discovery ?? new TurnDiscovery(),
       new Set(options.context.features?.plugins === false ? [] : options.selectedPluginIds));
+    this.toolAdditions = new Map(options.programsEnabled
+      ? this.deferredTools.visibleIntegrations().map(({ name, description, inputSchema }) =>
+          [`deferred_tool_${name}`, { name, description, inputSchema }] as const)
+      : []);
     this.promptTools = options.discovery?.promptTools(catalogTools) ?? catalogTools;
     this.cliPlugins = new CliPluginAttribution(plugins);
   }
@@ -186,8 +192,8 @@ export class RuntimeToolRouter {
       ...this.deferredTools.definition(this.promptTools, this.options.discovery?.sourceRows),
       readToolResultDefinition(this.options.context.interfaceLanguage),
       ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'), this.catalogToolNames.has('write_file'))] : []),
-      // New integrations follow the stable core definitions in discovery order.
-      ...this.deferredTools.visibleIntegrations().map(({ source: _source, ...definition }) => definition),
+      // Hosts without a program runtime still need directly callable schemas.
+      ...(this.options.programsEnabled ? [] : this.deferredTools.visibleIntegrations().map(({ source: _source, ...definition }) => definition)),
     ];
   }
 
@@ -230,7 +236,7 @@ export class RuntimeToolRouter {
 
   async externalContext() {
     // The generic resource entry keeps MCP discovery diagnostics reachable without requesting server instructions.
-    const tools = this.advertisedTools();
+    const tools = [...this.advertisedTools(), ...this.toolAdditions.values()];
     const resources = this.catalogTools.find(tool => tool.name === 'list_mcp_resources');
     if (resources && !tools.some(tool => tool.name === resources.name)) tools.push(resources);
     const contexts = await this.options.toolHost.externalContext?.(this.options.context, { tools }) ?? [];
@@ -328,7 +334,8 @@ export class RuntimeToolRouter {
   searchTools(input: unknown, advertisedNames?: readonly string[]): string {
     const query = isPlainRecord(input) && typeof input.query === 'string' ? input.query.trim() : '';
     const current = this.shellReplacement(query) ?? query;
-    const names = advertisedNames ?? this.advertisedTools().map(tool => tool.name);
+    const names = [...(advertisedNames ?? this.advertisedTools().map(tool => tool.name))];
+    for (const tool of this.toolAdditions.values()) names.push(tool.name);
     const normalized = current !== query && isPlainRecord(input) ? { ...input, query: current } : input;
     return this.deferredTools.search(normalized, names, this.failures);
   }

@@ -103,14 +103,15 @@ export class RuntimePromptContextAssembler {
     const environment = toolContext.environment;
     const permissionToolNames = catalogTools ?? tools;
     const pluginContext = await runtimePluginSelectionContext(skillActivationText,
-      config?.features?.plugins === false ? undefined : this.options.pluginStore, language, catalogTools ?? tools);
+      config?.features?.plugins === false ? undefined : this.options.pluginStore, language, catalogTools ?? tools, discovery?.priorMentions);
     throwIfAborted(toolContext.signal);
     const [skillContext, memoryMessages, projectInstructions, projectWorkflow, toolPrompt, toolExternalContext, threadReferences] = await Promise.all([
       abortable(this.skillContext(
         [...new Set([...skillIds, ...pluginContext.skillIds])],
         config,
         language,
-        { defaultSkillIds: thread.defaultSkillIds, builtinSkillIds },
+        { defaultSkillIds: thread.defaultSkillIds, builtinSkillIds,
+          priorSkillIds: [...(discovery?.priorSkillIds ?? []), ...(pluginContext.priorSkillIds ?? [])] },
         skillCatalogContextWindowTokens,
         tools,
         discovery,
@@ -148,6 +149,12 @@ export class RuntimePromptContextAssembler {
         ...(projectWorkflow ? [projectWorkflowFragment(projectWorkflow, language)] : []),
         ...projectInstructions.map((source, index) => projectInstructionFragment(source, index, language)),
         ...memoryMessages.map(memoryFragment),
+        // Each definition shares the existing placement and token budget machinery. The first
+        // applicable input or completed result batch anchors it, including nested run_code searches.
+        ...Array.from(toolRouter?.toolAdditions ?? [], ([id, tool]): RuntimePromptFragment => ({
+          id, role: 'user', source: 'tool_external_context', trust: 'external', lifecycle: 'turn',
+          content: `<deferred_tool>\n${JSON.stringify(tool).replaceAll('<', '\\u003c')}\n</deferred_tool>`,
+        })),
         ...toolExternalContextFragments(toolExternalContext, config, language),
         ...skillContext.fragments,
         ...pluginContext.fragments,
@@ -184,17 +191,23 @@ export class RuntimePromptContextAssembler {
       language,
     });
     let remainingBytes = positiveSetting(config?.desktopSettings?.skillPromptMaxBytes) ?? DEFAULT_SKILL_PROMPT_MAX_BYTES;
+    // Allocate current selections first without changing the order at a shared historical anchor.
+    const included = new Set<string>();
+    for (const skill of [...injections].sort((a, b) => Number(!!a.historyOnly) - Number(!!b.historyOnly))) {
+      const bytes = Buffer.byteLength(skill.content.trim(), 'utf8');
+      if (bytes > remainingBytes) continue;
+      remainingBytes -= bytes;
+      included.add(skill.id);
+    }
     const selectedSkillFragments = injections.map((skill): RuntimePromptFragment => {
       const content = skill.content.trim();
-      const contentBytes = Buffer.byteLength(content, 'utf8');
-      const includeContent = contentBytes <= remainingBytes;
-      if (includeContent) remainingBytes -= contentBytes;
+      const includeContent = included.has(skill.id);
       const pathAttribute = skill.path ? ` path="${escapeSkillAttribute(skill.path)}"` : '';
       const contentVersion = skill.contentVersion ?? 'unversioned';
       const contentVersionAttribute = ` content_version="${escapeSkillAttribute(contentVersion)}"`;
       const dependencyGuidance = skillMcpDependencyGuidance(skill, language);
       return {
-        id: `skill_${skill.id}`,
+        id: `skill_${skill.id}`, historyOnly: skill.historyOnly,
         role: 'user',
         source: 'skill',
         trust: 'user',
@@ -226,7 +239,7 @@ export class RuntimePromptContextAssembler {
         }] : []),
         ...selectedSkillFragments,
       ],
-      selectedSkills: injections.map((skill) => ({
+      selectedSkills: injections.filter(skill => !skill.historyOnly).map((skill) => ({
         id: skill.id,
         name: skill.name,
         ...(skill.path ? { path: skill.path } : {}),

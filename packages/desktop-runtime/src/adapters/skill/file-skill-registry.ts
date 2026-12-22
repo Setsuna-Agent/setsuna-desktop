@@ -203,19 +203,21 @@ export class FileSkillRegistry implements SkillRegistry, PluginSkillRegistry {
     const explicitSkillIds = new Set(skillIds.filter(Boolean));
     const defaultSkillIds = new Set(activation?.defaultSkillIds ?? []);
     const builtinSkillIds = new Set(activation?.builtinSkillIds);
-    const resolvedSkills = skills.map((parsed) => ({ parsed, detail: toDetail(parsed, state) }));
+    const previous = new Set(activation?.priorSkillIds);
+    const resolvedSkills = skills.map((parsed) => {
+      const detail = toDetail(parsed, state);
+      const active = explicitSkillIds.has(detail.id) || defaultSkillIds.has(detail.id)
+        || (detail.kind === 'builtin' && builtinSkillIds.has(detail.id));
+      return { parsed, detail, active };
+    });
     return {
       availableSkills: resolvedSkills
         .filter(({ detail }) => detail.enabled)
         .map(({ parsed }) => toSummary(parsed, state)),
-      // Discovery advertises metadata; only explicit selections and defaults inject a workflow.
       selectedInjections: resolvedSkills
-        .filter(({ detail }) => detail.enabled && (
-          explicitSkillIds.has(detail.id)
-          || defaultSkillIds.has(detail.id)
-          || (detail.kind === 'builtin' && builtinSkillIds.has(detail.id))
-        ))
-        .map(({ parsed, detail }) => ({
+        .filter(({ detail, active }) => detail.enabled && (active || previous.has(detail.id)))
+        .map(({ parsed, detail, active }) => ({
+          ...(!active ? { historyOnly: true } : {}),
           id: detail.id,
           name: detail.name,
           contentVersion: detail.contentVersion,

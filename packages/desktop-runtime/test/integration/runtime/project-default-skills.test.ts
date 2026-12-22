@@ -58,7 +58,10 @@ it('captures followed project skills and keeps them active across turns and rest
   await skillRegistry.updateSkill(original.id, { enabled: false });
   await agentLoop.sendTurn(thread.id, { input: 'Another question' });
   expect(modelClient.messages.some((message) => message.id === `skill_${original.id}`)).toBe(false);
-  expect(modelClient.messages.some((message) => message.id === `skill_${replacement.id}`)).toBe(false);
+  const previous = modelClient.messages.findIndex(message => message.id === `skill_${replacement.id}`);
+  expect(previous).toBeGreaterThanOrEqual(0);
+  expect(previous).toBeLessThan(modelClient.messages.findIndex(message => message.content === 'Follow-up question'));
+  expect((await threadStore.getThread(thread.id))?.turns?.at(-1)?.stepSnapshots?.[0]?.snapshot.selectedSkills).toEqual([]);
 });
 
 class CapturingModelClient implements ModelClient {

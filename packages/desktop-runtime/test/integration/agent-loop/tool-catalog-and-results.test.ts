@@ -20,7 +20,8 @@ import type {
   ToolExecutionContext,
   ToolHost,
 } from '../../../src/ports/tool-host.js';
-import { CapturingToolHost, ContextWindowConfigStore, mkDataDir, SingleToolCallModelClient } from '../../support/agent-loop/shared.js';
+import { CapturingToolHost, ContextWindowConfigStore, mkDataDir, SingleToolCallModelClient, TestConfigStore } from '../../support/agent-loop/shared.js';
+import { RemoteCompactionModelClient } from '../../support/agent-loop/compaction.js';
 import { installedAppBuilder } from '../../support/app-builder.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
 
@@ -34,7 +35,8 @@ describe('agent loop tool catalog and stored results', () => {
       extension: { apiVersion: 1 as const, runtime: 'node-worker' as const, capabilities: ['ui' as const], trust: 'trusted' as const,
         rendererUi: { schemaVersion: 2 as const, actions: [], contributions: [{ id: 'table.page', slot: 'renderer.plugin.page' as const,
           navigation: { label: 'My table' }, document: { htmlResourceId: 'html', actionIds: [] } }] } } };
-    const pluginStore = { listPlugins: async () => ({ plugins: [builder, app] }) };
+    const installed = [builder, app];
+    const pluginStore = { listPlugins: async () => ({ plugins: installed }) };
     const modelClient = new SingleToolCallModelClient({
       id: 'read_projects', name: 'read_runtime_api', arguments: '{"path":"/v1/projects"}',
     });
@@ -59,6 +61,9 @@ describe('agent loop tool catalog and stored results', () => {
     });
     if (referenceKind === 'design') {
       await loop.sendTurn(thread.id, { input: 'Continue on the canvas.' });
+      expect(modelClient.requests.at(-1)?.tools).toEqual(modelClient.requests[0].tools);
+      installed.splice(0, 1);
+      await loop.sendTurn(thread.id, { input: 'Continue after uninstall.' });
       expect(modelClient.requests.at(-1)?.tools?.map((tool) => tool.name)).not.toContain('read_runtime_api');
     }
     const saved = await threadStore.getThread(thread.id);
@@ -67,10 +72,11 @@ describe('agent loop tool catalog and stored results', () => {
     }]);
   });
 
-  it.each(['search_tools', 'run_code'])('preserves the catalog prefix after %s discovers a tool and across follow-ups', async (method) => {
+  it.each(['search_tools', 'run_code'])('keeps the full prompt prefix when %s discovers a tool and run_code calls it', async (method) => {
     const ids = new RandomIdGenerator();
     const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
     const thread = await threadStore.createThread({ title: 'MCP discovery' });
+    const builder = installedAppBuilder();
     const requests: ModelRequest[] = [];
     const hostCalls: string[] = [];
     const tool: RuntimeToolDefinition = {
@@ -81,8 +87,9 @@ describe('agent loop tool catalog and stored results', () => {
     const modelClient: ModelClient = { stream: async function* (request) {
       requests.push(request);
       if (requests.length <= 2) {
-        const name = requests.length === 1 ? method : tool.name;
-        const args = name === 'run_code' ? { code: 'await tools.search_tools({query:"Notebook"}); print("ready");' } : { query: 'Notebook' };
+        const name = requests.length === 1 ? method : 'run_code';
+        const args = requests.length === 2 ? { code: 'print((await tools.mcp__docs__search({query:"notes"})).content);' }
+          : name === 'run_code' ? { code: 'await tools.search_tools({query:"Notebook"}); print("ready");' } : { query: 'Notebook' };
         yield { type: 'tool_calls', toolCalls: [{ id: `call_${requests.length}`, name, arguments: JSON.stringify(args) }] };
         yield { type: 'done', finishReason: 'tool_calls' };
       } else {
@@ -92,29 +99,44 @@ describe('agent loop tool catalog and stored results', () => {
     } };
     const loop = new AgentLoop({ threadStore, modelClient, eventBus: new InMemoryEventBus(), clock: systemClock, ids,
       toolProgramRuntime: new QuickJsToolProgramRuntime(),
-      pluginStore: { listPlugins: async () => ({ plugins: [{
+      pluginStore: { listPlugins: async () => ({ plugins: [builder, {
         id: 'notebook', name: 'Notebook', description: 'Find shared knowledge', installedAt: '',
         skills: [], hooks: [], hookCount: 0, resources: [],
         mcpServers: [{ key: 'docs', label: 'Document service', owned: true, transport: 'streamableHttp' }],
       }] }) },
-      toolHost: { listTools: async () => [tool], runTool: async (name) => { hostCalls.push(name); return { content: 'Requested document.' }; } },
+      toolHost: {
+        listTools: async () => [{ name: 'read_runtime_api', description: 'Read API', inputSchema: { type: 'object' } }, tool],
+        toolRuntimeProfile: name => name === 'read_runtime_api' ? { plugin: { id: builder.id, name: builder.name } } : {},
+        runTool: async (name) => { hostCalls.push(name); return { content: 'Requested document.' }; },
+      },
     });
     loop.registerAppServerDynamicTools(thread.id, [
       { name: 'external', toolName: 'external', description: 'Static app tool', inputSchema: { type: 'object' } },
     ], 'client');
-    await loop.sendTurn(thread.id, { input: 'Find my document.' });
+    await loop.sendTurn(thread.id, { input: `${pluginMentionText(builder)} Find my document.` });
+    expect(requests[0].tools?.map(item => item.name)).not.toContain('read_runtime_api');
+    expect([...requests[0].toolAdditions!.values()].map(item => item.name)).toEqual(['read_runtime_api']);
     expect(requests[0]?.tools?.map((item) => item.name)).toContain('search_tools');
     expect(requests[0]?.tools?.map((item) => item.name)).not.toContain(tool.name);
     expect(requests[0]?.tools?.find((item) => item.name === 'search_tools')?.description).toContain('Notebook');
     const definition = { name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
-    expect(requests[1]?.tools).toEqual([...requests[0].tools!, definition]);
+    expect([...requests[1].toolAdditions!.values()]).toContainEqual(definition);
+    const schema = (request: ModelRequest) => request.messages.filter(message => message.content.includes(JSON.stringify(definition)));
+    expect(schema(requests[0])).toHaveLength(0);
+    expect(schema(requests[1])).toHaveLength(1);
+    expect(requests[1].messages.at(-1)).toBe(schema(requests[1])[0]);
     if (method === 'run_code') expect(requests[1].messages.filter(item => item.toolName === 'search_tools')).toHaveLength(0);
-    expect(requests[2]?.tools).toContainEqual(definition);
+    expect(schema(requests[2])).toHaveLength(1);
     expect(hostCalls).toEqual([tool.name]);
     await loop.sendTurn(thread.id, { input: 'Summarize it.' });
     expect(requests[3].tools).toEqual(requests[2].tools);
-    expect(requests[3].messages.map(({ role, content }) => ({ role, content })).slice(0, requests[2].messages.length))
-      .toEqual(requests[2].messages.map(({ role, content }) => ({ role, content })));
+    for (const [index, previous] of requests.slice(0, -1).entries()) {
+      const next = requests[index + 1];
+      const prefix = (request: ModelRequest) => JSON.stringify([
+        request.tools, request.messages.slice(0, previous.messages.length).map(({ role, content, toolCalls }) => ({ role, content, toolCalls })),
+      ]);
+      expect(prefix(next)).toBe(prefix(previous));
+    }
     const history = (await threadStore.getThread(thread.id))!.messages;
     expect(history.at(-1)?.content).toBe('Found the requested document.');
 
@@ -130,9 +152,38 @@ describe('agent loop tool catalog and stored results', () => {
     });
     await loop.sendTurn(thread.id, { input: 'Continue with another provider.' });
     expect(requests[4].messages.some(item => item.toolName === method)).toBe(true);
-    expect(requests[4].tools).toEqual(requests[2].tools);
+    expect(requests[4].tools).toEqual(requests[0].tools);
+    expect(schema(requests[4])).toHaveLength(1);
     await loop.shutdown();
   });
+
+  it('sends manual native compaction the same authorized additions as sampling', async () => {
+    const ids = new RandomIdGenerator();
+    const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const thread = await threadStore.createThread({ title: 'Compact discoveries' });
+    const tool = { name: 'mcp__atlas__tiles', description: 'Find tiles', inputSchema: { type: 'object' } };
+    const sampled = new SingleToolCallModelClient({ id: 'lookup', name: 'search_tools', arguments: JSON.stringify({ query: tool.name }) });
+    const native = new RemoteCompactionModelClient();
+    const config = await new ContextWindowConfigStore(128_000).getConfig();
+    config.providers[0]!.provider = 'openai-responses';
+    const configStore = new TestConfigStore(config);
+    const loop = new AgentLoop({
+      ids, threadStore, configStore, clock: systemClock, eventBus: new InMemoryEventBus(),
+      toolHost: { listTools: async () => [tool], runTool: async () => { throw new Error('unexpected execution'); } },
+      toolProgramRuntime: new QuickJsToolProgramRuntime(),
+      modelClient: { stream: sampled.stream.bind(sampled), compactConversation: native.compactConversation.bind(native) },
+    });
+    await loop.sendTurn(thread.id, { input: 'Look up the tool.' });
+    await loop.sendTurn(thread.id, { input: 'Continue.' });
+    await loop.compactThreadContext(thread.id);
+    const prior = sampled.requests.at(-1)!;
+    expect([...prior.toolAdditions!.values()]).toEqual([tool]);
+    expect(native.compactRequests[0].toolAdditions).toEqual(prior.toolAdditions);
+    expect(native.compactRequests[0].tools).toEqual(prior.tools);
+    expect(native.compactRequests[0].messages.some(message => prior.toolAdditions!.has(message.id))).toBe(true);
+    await loop.shutdown();
+  });
+
   it('persists CLI plugin attribution while preserving host name ownership', async () => {
     const ids = new RandomIdGenerator();
     const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);

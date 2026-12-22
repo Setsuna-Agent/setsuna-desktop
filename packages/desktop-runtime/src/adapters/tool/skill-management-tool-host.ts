@@ -175,11 +175,11 @@ export class SkillManagementToolHost implements ToolHost {
     const advertised = request ? new Set(request.tools.map((tool) => tool.name)) : null;
     const lines: string[] = [];
     if (toolIsAdvertised(advertised, listSkillsToolName)) {
-      lines.push(text('Use list_skills to discover needed Skills or descriptions omitted from the prompt catalog. It returns metadata only; use read_skill to load a relevant workflow.', '需要的 Skill 或描述被提示词目录省略时，通过 list_skills 查找。它只返回元数据；相关工作流的正文通过 read_skill 加载。'));
+      lines.push(text('The prompt catalog can omit new Skills. Search list_skills for live metadata and current versions before concluding a Skill is unavailable.', '提示词目录可能缺少新启用的 Skill。判断能力不可用前，通过 list_skills 检索最新元数据和版本。'));
     }
     if (toolIsAdvertised(advertised, readSkillToolName)) {
       lines.push(
-        text('Every enabled Skill is advertised separately as routing metadata. Metadata visibility does not mean the full Skill instructions have been loaded.', "所有已启用 Skill 都会单独公布路由元数据。能看到元数据不代表已加载完整指令。"),
+        text('Skill metadata alone does not load the instructions.', "看到 Skill 元数据不代表已加载完整指令。"),
         text('When the current task clearly needs a Skill within the catalog’s stated scope, call read_skill with its skill_id and current content_version if its instructions are not loaded. Read every chunk through complete=true before acting, and restart from offset 0 if the catalog version changes.', '当前任务明确需要目录描述范围内的 Skill、且尚未加载其指令时，调用 read_skill，提供 skill_id 和当前 content_version。行动前读取所有分块直到 complete=true；目录版本变化后从 offset 0 重读。'),
       );
     }

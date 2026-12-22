@@ -58,6 +58,7 @@ describe('RuntimePromptContextAssembler', () => {
             { id: 'disabled', name: 'Disabled Skill', kind: 'user', enabled: false },
           ],
           selectedInjections: [
+            { id: 'previous', name: 'Previous Skill', content: '12345', historyOnly: true },
             {
               id: 'explicit',
               name: 'Explicit Skill',

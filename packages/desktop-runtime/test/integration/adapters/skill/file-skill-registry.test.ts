@@ -560,8 +560,13 @@ describe('file skill registry', () => {
           id: 'documents.documents', plugin: { id: 'documents', name: 'Word 文档处理', icon: 'documents' },
         })]));
 
+      // An earlier explicit selection stays with its original input, never as a new activation.
+      const previous = modelClient.messages.map(({ role, content }) => ({ role, content }));
       await loop.sendTurn(thread.id, { input: '现在解释一下 HTTPS API。' });
-      expect(injectedIds()).toEqual(defaultInjections);
+      expect(modelClient.messages.slice(0, previous.length).map(({ role, content }) => ({ role, content }))).toEqual(previous);
+      expect(modelClient.messages.slice(previous.length).some(message => message.id.startsWith('skill_'))).toBe(false);
+      expect((await threadStore.getThread(thread.id))?.turns?.at(-1)?.stepSnapshots?.[0]?.snapshot.selectedSkills.map(skill => skill.id).sort())
+        .toEqual(defaultInjections.map(id => id.slice('skill_'.length)));
     } finally {
       await loop.shutdown();
       await threadStore.close();

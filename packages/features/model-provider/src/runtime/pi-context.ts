@@ -7,6 +7,7 @@ import {
   type ModelRequest,
   type RuntimeJsonValue,
   type RuntimeMessage,
+  type RuntimeToolDefinition,
   type RuntimeProviderReplayBlock,
   type RuntimeProviderMetadataSource,
 } from '@setsuna-desktop/contracts';
@@ -177,10 +178,30 @@ export function providerReplayDecisions(
     });
 }
 
+// Pi collapses later system messages into the initial prompt on unsupported transports.
+// Keep the run_code representation unless this model explicitly supports in-band declarations.
+function supportsToolAdditions(model: Model<PiApi> | undefined): boolean {
+  const compat = model?.compat;
+  if (!compat?.supportsMidConvoSystemMessages) return false;
+  switch (model?.api) {
+    case 'openai-responses': return ('supportsAdditionalTools' in compat && compat.supportsAdditionalTools === true)
+      || ('supportsToolSearch' in compat && compat.supportsToolSearch === true);
+    case 'anthropic-messages': return 'supportsMidConvoToolChanges' in compat && compat.supportsMidConvoToolChanges === true;
+    case 'openai-completions': return 'supportsMidConvoToolAdditions' in compat && compat.supportsMidConvoToolAdditions === true;
+    default: return false;
+  }
+}
+
+function piTool(tool: RuntimeToolDefinition): Tool {
+  return { name: tool.name, description: tool.description, parameters: tool.inputSchema };
+}
+
 export function toPiContext(
   request: ModelRequest,
   replayContext: PiReplayContext,
+  model?: Model<PiApi>,
 ): Context {
+  const additions = request.tools?.length && supportsToolAdditions(model) ? request.toolAdditions : undefined;
   const messages: Message[] = [];
   const replayToolCallIds = new Map<string, string>();
   const replayedCheckpointIds = new Set<string>();
@@ -196,6 +217,11 @@ export function toPiContext(
       continue;
     }
     if (message.role === 'user') {
+      const tool = message.visibility === 'model' && additions?.get(message.id);
+      if (tool) {
+        messages.push({ role: 'system', content: '', toolsAdded: [piTool(tool)], timestamp: 0 });
+        continue;
+      }
       const userMessage = toPiUserMessage(message);
       if (userMessage) messages.push(userMessage);
       continue;
@@ -226,15 +252,7 @@ export function toPiContext(
   return {
     ...(systemPrompt ? { systemPrompt } : {}),
     messages,
-    ...(request.tools?.length
-      ? {
-          tools: request.tools.map((tool): Tool => ({
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.inputSchema,
-          })),
-        }
-      : {}),
+    ...(request.tools?.length ? { tools: request.tools.map(piTool) } : {}),
   };
 }
 

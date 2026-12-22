@@ -53,7 +53,7 @@ export function compatToolDefinitions(language?: RuntimeInterfaceLanguage): Runt
     },
     {
       name: 'exec_command',
-      description: text('Run a shell command in the active local project.', "在当前本地项目中运行 shell 命令。"),
+      description: text('Run shell commands, including Git, in the active local project.', "在当前本地项目中执行 Git 等 shell 命令。"),
       inputSchema: {
         type: 'object',
         additionalProperties: false,
