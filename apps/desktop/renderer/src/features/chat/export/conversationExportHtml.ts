@@ -7,27 +7,28 @@ import { renderMermaidDiagram } from '@setsuna-desktop/renderer-ui';
 import type { AppLocale } from '../../../shared/i18n/I18nProvider.js';
 import type { ConversationExportDocument, ConversationExportPart } from './conversationExportContent.js';
 import { namespaceMarkdownReferences } from './conversationExportAnchors.js';
-import { splitOpenUiContent, type OpenUiContentPart } from '../generative-ui/openUiContent.js';
-import { separateOpenUiDisplayScopes, type OpenUiMarkdownRoot } from '../generative-ui/openUiMarkdownScopes.js';
+import { scanAnswerFences } from '@setsuna-desktop/feature-interactive-answer/contracts';
+import { separateAnswerScopes, type AnswerMarkdownRoot } from '../generative-ui/answerMarkdownScopes.js';
 import styles from './conversationExport.css?inline';
+import answerStyles from './answerExport.css?inline';
 
 export async function conversationExportHtml(content: ConversationExportDocument, locale: AppLocale, format: 'html' | 'png' = 'html', answers?: ChatAnswerService | null): Promise<string> {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   const signal = new AbortController().signal;
   const sections: string[] = [];
-  const openUiStyles = new Set<string>();
+  const sheets = new Set<string>();
   for (const [index, entry] of content.entries.entries()) {
     const parts: ConversationExportPart[] = entry.parts ?? [entry];
     const bodies: string[] = [];
     for (const [partIndex, part] of parts.entries()) {
       const prefix = `message-${index + 1}${partIndex ? '-part-' + (partIndex + 1) : ''}`;
       const rendered = await renderMarkdown(part.content, theme, signal, entry.role === 'assistant', prefix, part.owner, answers);
-      for (const sheet of rendered.openUiStyles) openUiStyles.add(sheet);
+      for (const sheet of rendered.sheets) sheets.add(sheet);
       bodies.push(rendered.html);
     }
     sections.push(`<section class="message message--${entry.role}">
 <h2 class="message__role">${escapeHtml(entry.heading)}</h2>
-<div class="message__body chat-markdown">${bodies.join('\n')}</div>
+<div class="message__body">${bodies.join('\n')}</div>
 </section>`);
   }
   return `<!doctype html>
@@ -37,7 +38,7 @@ export async function conversationExportHtml(content: ConversationExportDocument
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>${escapeHtml(content.title)}</title>
-<style>${styles}\n${[...openUiStyles].join('\n')}</style>
+<style>${styles}\n${[...sheets].join('\n')}</style>
 </head>
 <body><main><header class="document-header"><h1>${escapeHtml(content.title)}</h1></header>
 ${sections.join('\n')}
@@ -45,65 +46,48 @@ ${sections.join('\n')}
 </html>\n`;
 }
 
-async function programSnapshot(source: string, theme: 'light' | 'dark', owner?: ChatAnswerSource, answers?: ChatAnswerService | null) {
+async function programSnapshot(source: string, owner?: ChatAnswerSource, answers?: ChatAnswerService | null) {
   try {
     const result = await answers?.snapshot(owner, source);
     if (!result) return null;
     const { renderComponentExport } = await import('./componentExport.js');
-    return await renderComponentExport(theme, result.content, result.styles);
+    return renderComponentExport(result.content, `${answerStyles}\n${result.styles}`);
   } catch { return null; }
 }
 
 const exportComponents: Components = { div: ({ node, children, ...props }) => {
-  const index = node?.properties.dataOpenuiBlock;
-  const attributes: HTMLAttributes<HTMLDivElement> & { 'data-export-openui'?: number } =
-    typeof index === 'number' ? { 'data-export-openui': index } : props;
+  const index = node?.properties.dataAnswerBlock;
+  const attributes: HTMLAttributes<HTMLDivElement> & { 'data-export-answer'?: number } =
+    typeof index === 'number' ? { 'data-export-answer': index } : props;
   return createElement('div', attributes, children);
 } };
 
-async function renderMarkdown(content: string, theme: 'light' | 'dark', signal: AbortSignal, allowOpenUi: boolean, anchorPrefix: string, owner?: ConversationExportPart['owner'], answers?: ChatAnswerService | null): Promise<{ html: string; openUiStyles: Set<string> }> {
+async function renderMarkdown(content: string, theme: 'light' | 'dark', signal: AbortSignal, assistant: boolean, anchorPrefix: string, owner?: ConversationExportPart['owner'], answers?: ChatAnswerService | null): Promise<{ html: string; sheets: Set<string> }> {
   const source = content.replace(/\r\n?/gu, '\n');
-  const blocks = allowOpenUi ? splitOpenUiContent(source, true).filter(
-    (part): part is Exclude<OpenUiContentPart, { kind: 'markdown' }> =>
-      part.kind === 'unavailable' || (part.kind === 'openui' && (!!part.programId || part.closed)),
-  ) : [];
+  const blocks = assistant ? scanAnswerFences(source) : [];
   const template = document.createElement('template');
   template.innerHTML = renderToStaticMarkup(createElement(ReactMarkdown, {
     skipHtml: true,
     components: exportComponents,
     remarkPlugins: [remarkGfm],
-    rehypePlugins: [() => (tree: OpenUiMarkdownRoot) => separateOpenUiDisplayScopes(tree, blocks)],
+    rehypePlugins: [() => (tree: AnswerMarkdownRoot) => separateAnswerScopes(tree, blocks)],
     urlTransform: (url, key) => key === 'src' && /^data:image\/(png|jpeg|gif|webp);base64,/iu.test(url)
       ? url : defaultUrlTransform(url),
   }, source));
   // Scope Markdown references before adding components and their independently scoped SVG IDs.
   namespaceMarkdownReferences(template.content, anchorPrefix);
-  const openUiStyles = new Set<string>();
-  for (const placeholder of template.content.querySelectorAll('[data-export-openui]')) {
-    const block = blocks[Number(placeholder.getAttribute('data-export-openui'))];
-    if (!block) continue;
-    if (block.kind === 'unavailable' || !block.closed) {
-      placeholder.remove();
-      continue;
-    }
-    const snapshot = block.programId ? await programSnapshot(block.content, theme,
-      owner?.programs.includes(block.content) ? owner : undefined, answers) :
-      await (await import('./openUiExport.js')).renderOpenUiExport(block.content, theme);
+  const sheets = new Set<string>();
+  for (const placeholder of template.content.querySelectorAll('[data-export-answer]')) {
+    const block = blocks[Number(placeholder.getAttribute('data-export-answer'))];
+    const snapshot = block && !('rejected' in block) && block.closed
+      ? await programSnapshot(block.content, owner?.programs.includes(block.content) ? owner : undefined, answers)
+      : null;
     if (snapshot) {
-      for (const sheet of snapshot.styles) if (sheet) openUiStyles.add(sheet);
+      sheets.add(snapshot.styles);
       placeholder.replaceWith(snapshot.element);
-    } else if (block.programId) {
-      // A failed answer component is not a source example. Preserve the surrounding prose.
-      placeholder.remove();
     } else {
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      code.className = 'language-openui';
-      code.textContent = block.content;
-      pre.appendChild(code);
-      placeholder.className = 'chat-markdown';
-      placeholder.removeAttribute('data-export-openui');
-      placeholder.appendChild(pre);
+      // Never publish an incomplete or failed program as source in the saved answer.
+      placeholder.remove();
     }
   }
   for (const code of template.content.querySelectorAll('pre > code.language-mermaid')) {
@@ -122,7 +106,7 @@ async function renderMarkdown(content: string, theme: 'light' | 'dark', signal: 
       // Match the chat renderer: preserve the source of malformed diagrams.
     }
   }
-  return { html: template.innerHTML, openUiStyles };
+  return { html: template.innerHTML, sheets };
 }
 
 function escapeHtml(value: string): string {

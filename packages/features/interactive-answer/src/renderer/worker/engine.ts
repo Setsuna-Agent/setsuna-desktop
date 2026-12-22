@@ -3,7 +3,7 @@ import variant from '@jitl/quickjs-singlefile-browser-release-sync';
 import { DefaultIntrinsics, newQuickJSWASMModuleFromVariant, type QuickJSRuntime } from 'quickjs-emscripten-core';
 import { byteLength } from '../../contracts/format.js';
 import { compileAnswer } from '../jsx/compiler.js';
-import { validateFrame, type Frame, type Reply, type Run } from '../jsx/protocol.js';
+import { callbacks, validateFrame, type Frame, type Reply, type Run } from '../jsx/protocol.js';
 
 // The only input to the guest is JSON. In particular there is no native callback, console,
 // module loader, clock, network, tool dispatcher or reference to the renderer in this VM.
@@ -42,9 +42,26 @@ const bootstrap = `(program => {
       return [value,set];
     }
     function h(tag, props, site, ...children) {
+      // Rebuild chart callback arguments from guest data. No event object or
+      // host record crosses the boundary, even for a multi-dataset scatter.
+      if (own(props, "data") && own(props, "onClick") && props.onClick !== undefined) {
+        const click = props.onClick;
+        if (typeof click !== "function" || props.onSelect !== undefined) throw Error("callback");
+        delete props.onClick;
+        props.onSelect = tag !== "ScatterChart" ? i => click(props.data[i], i) : index => {
+          for (let i = 0; i < props.data.length; i++) {
+            const group = props.data[i];
+            if (index < group.data.length) return click(group.data[index], group.name, i, index);
+            index -= group.data.length;
+          }
+        };
+      }
       let interactive = false;
       for (const k of Object.keys(props)) {
-        const callback = ["onChange","onClick","onSelect"].includes(k);
+        // JSX treats an undefined optional prop as absent. Required props
+        // are still checked on the resulting frame.
+        if (props[k] === undefined) { delete props[k]; continue; }
+        const callback = ${JSON.stringify(callbacks)}.includes(k);
         if (callback !== (typeof props[k] === "function")) throw Error("callback");
         if (!callback) continue;
         interactive = true;

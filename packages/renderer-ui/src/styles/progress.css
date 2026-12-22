@@ -1,0 +1,18 @@
+.sd-progress-ring {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.sd-progress-ring__track {
+  stroke: var(--app-border-strong);
+}
+
+.sd-progress-ring__value {
+  stroke: var(--app-primary);
+  transition: stroke-dasharray 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-progress-ring__value { transition: none; }
+}

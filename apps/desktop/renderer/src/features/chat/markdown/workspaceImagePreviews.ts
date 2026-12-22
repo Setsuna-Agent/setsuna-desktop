@@ -86,7 +86,6 @@ export function imageHttpUrl(value: string): string | undefined {
   try {
     const url = new URL(value);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
-    // OpenUI also interpolates these URLs in unquoted CSS url(...).
-    return url.href.replace(/[()'"\\]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+    return url.href;
   } catch { return undefined; }
 }

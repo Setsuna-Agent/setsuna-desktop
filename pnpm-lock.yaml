@@ -5,7 +5,6 @@ overrides:
   '@electron/get@3>global-agent': ^4.1.3
   '@electron/get@5>undici': ^7.30.1
   '@modelcontextprotocol/sdk>@hono/node-server': ^2.1.6
-  '@openuidev/react-headless>@ag-ui/core': ^1.0.5
   '@xmldom/xmldom@0.8': ^0.8.15
   axios@1: ^1.20.0
   body-parser@2: ^2.4.0
@@ -69,9 +68,6 @@ importers:
       '@fontsource/jetbrains-mono': ^5.2.8
       '@lobehub/icons-static-svg': 1.95.1
       '@napi-rs/canvas': 1.2.1
-      '@openuidev/react-headless': 0.18.1
-      '@openuidev/react-lang': 1.0.1
-      '@openuidev/react-ui': 0.18.1
       '@pierre/diffs': 1.3.3
       '@setsuna-desktop/contracts': workspace:*
       '@setsuna-desktop/feature-approval-review': workspace:*
@@ -175,9 +171,6 @@ importers:
       '@fontsource/inter': 5.3.0
       '@fontsource/jetbrains-mono': 5.3.0
       '@lobehub/icons-static-svg': 1.95.1
-      '@openuidev/react-headless': 0.18.1_d7kkqth4rfqpq6dwogyaccc2nu
-      '@openuidev/react-lang': 1.0.1_5yfq6773nza3rwxfv535ygh6mq
-      '@openuidev/react-ui': 0.18.1_mho2t4eipj57ejmys6n3bftbp4
       '@pierre/diffs': 1.3.3_kb2o4prpunoi53axqtcko4q7qi_nnrd3gsncyragczmpvfhocinkq
       '@setsuna-desktop/contracts': link:packages/contracts
       '@setsuna-desktop/feature-approval-review': link:packages/features/approval-review
@@ -262,14 +255,12 @@ importers:
 
   packages/app-sdk:
     specifiers:
-      '@openuidev/react-ui': 0.18.1
       '@setsuna-desktop/renderer-ui': workspace:*
       '@types/react': ^18.3.17
       react: 18.3.1
       react-dom: 18.3.1
       react-router-dom: 7.18.7
     devDependencies:
-      '@openuidev/react-ui': 0.18.1_yne4ouk5knixa3432ee74x3gcu
       '@setsuna-desktop/renderer-ui': link:../renderer-ui
       '@types/react': 18.3.31
       react: 18.3.1
@@ -613,29 +604,31 @@ importers:
       '@babel/parser': 7.29.8
       '@babel/types': 7.29.8
       '@jitl/quickjs-singlefile-browser-release-sync': 0.32.0
-      '@openuidev/react-ui': 0.18.1
       '@setsuna-desktop/contracts': workspace:*
       '@setsuna-desktop/feature-core': workspace:*
       '@setsuna-desktop/renderer-contracts': workspace:*
       '@setsuna-desktop/renderer-ui': workspace:*
       '@types/babel__generator': 7.27.0
+      echarts: 6.1.0
       marked: ^17.0.1
       quickjs-emscripten-core: 0.32.0
       react: ^18.3.1
+      tailwindcss: ^4.1.8
       zod: 4.6.7
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/parser': 7.29.8
       '@babel/types': 7.29.8
       '@jitl/quickjs-singlefile-browser-release-sync': 0.32.0
-      '@openuidev/react-ui': 0.18.1_yne4ouk5knixa3432ee74x3gcu
       '@setsuna-desktop/contracts': link:../../contracts
       '@setsuna-desktop/feature-core': link:../../feature-core
       '@setsuna-desktop/renderer-contracts': link:../../renderer-contracts
       '@setsuna-desktop/renderer-ui': link:../../renderer-ui
+      echarts: 6.1.0
       marked: 17.0.6
       quickjs-emscripten-core: 0.32.0_f2vlxqlrinffkof7xg5i7f5fmq
       react: 18.3.1
+      tailwindcss: 4.3.3
       zod: 4.6.7
     devDependencies:
       '@types/babel__generator': 7.27.0
@@ -1035,16 +1028,6 @@ importers:
       tailwind-merge: 3.6.0
 
 packages:
-
-  /@ag-ui/core/1.0.5_zod@4.6.7:
-    resolution: {integrity: sha512-W7xg7E/bVco3svYxZCp3CMqJ6/fB15U7yAaMS3mhLCwwlJXFzZJ/bGwMqnNrx6Afmj1WmnjFKzliYds+KFXMMQ==}
-    peerDependencies:
-      zod: ^3.25.18 || ^4.0.0
-    peerDependenciesMeta:
-      zod:
-        optional: true
-    dependencies:
-      zod: 4.6.7
 
   /@antfu/install-pkg/2.1.0:
     resolution: {integrity: sha512-sdg9NxU3zR4Mnawfbc/x6GB5Wf17WYud5qOuEuxXjaKpYpMkISSJEjItGebXJ2bQ4DIcly4NYH23mtkGJjvKUw==}
@@ -1479,6 +1462,7 @@ packages:
   /@babel/runtime/7.29.7:
     resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
     engines: {node: '>=6.9.0'}
+    dev: true
 
   /@babel/template/7.29.7:
     resolution: {integrity: sha512-puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfng1N9LyOyXvo+m+Gg==}
@@ -1549,9 +1533,6 @@ packages:
   /@chevrotain/utils/13.2.0:
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
     dev: false
-
-  /@date-fns/tz/1.5.0:
-    resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
   /@earendil-works/pi-ai/1.9.1:
     resolution: {integrity: sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ==}
@@ -2222,12 +2203,14 @@ packages:
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
     dependencies:
       '@floating-ui/utils': 0.2.12
+    dev: false
 
   /@floating-ui/dom/1.8.0:
     resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/utils': 0.2.12
+    dev: false
 
   /@floating-ui/react-dom/2.1.9_nnrd3gsncyragczmpvfhocinkq:
     resolution: {integrity: sha512-JDjEFGCpImxDCA7JJKviA0M9+RtmJdj0m/NVU5IMgBK+AmZouAQQ7/+2GLH0GXXY0YMw9oXPB8hKdbPYg5QLYg==}
@@ -2238,9 +2221,11 @@ packages:
       '@floating-ui/dom': 1.8.0
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
+    dev: false
 
   /@floating-ui/utils/0.2.12:
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+    dev: false
 
   /@fontsource/geist-mono/5.3.0:
     resolution: {integrity: sha512-UtJ1BBBCVpMYdIcW7nEB45UAoAw5M53ZXs2t0ciPW+IokuAAIc56M8+kW5tXbRJCTpDw4XTtU7proT6NdQAHTg==}
@@ -2850,187 +2835,6 @@ packages:
     engines: {node: '>= 20.19.0'}
     dev: true
 
-  /@openuidev/devtools/0.3.0_mucqhttqp4roth46v27ykpwlaa:
-    resolution: {integrity: sha512-eT6+IUWNBL4k5JANAgKC03tQwutafBdTrAwTfVhhTherllk0R+5W/E4j64j1oBnNSlReRDwETyrGwyhHAwiMfA==}
-    peerDependencies:
-      '@openuidev/observability': '>=0.0.4 <0.1.0'
-      '@openuidev/react-lang': '>=1.0.0 <2.0.0'
-      react: ^18.3.1 || ^19.0.0
-      react-dom: ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@openuidev/react-lang':
-        optional: true
-    dependencies:
-      '@openuidev/observability': 0.0.4
-      '@openuidev/react-lang': 1.0.1_5yfq6773nza3rwxfv535ygh6mq
-      lucide-react: 0.575.0_react@18.3.1
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-
-  /@openuidev/lang-core/1.0.1_zod@4.6.7:
-    resolution: {integrity: sha512-4vBa7FRM6C4v4aCvBAmAtTgFWiEQiNTazG9h4Xy9fC6P/p6+9kZu4RdTyLToBEvdxrYn/gDy/PakEH8PU3lUcw==}
-    requiresBuild: true
-    peerDependencies:
-      '@modelcontextprotocol/sdk': '>=1.0.0'
-      zod: ^3.25.0 || ^4.0.0
-    peerDependenciesMeta:
-      '@modelcontextprotocol/sdk':
-        optional: true
-    dependencies:
-      ci-info: 4.4.0
-      zod: 4.6.7
-
-  /@openuidev/observability/0.0.4:
-    resolution: {integrity: sha512-4fjIrWu3TqTlfDE/m7cG10CH1vV7wQk5GPwMOmXeF9vJtkg92dg4Bdk3AjKgud7H7Xypwwjgt52VcLGZCE2CJQ==}
-
-  /@openuidev/react-headless/0.18.1_d7kkqth4rfqpq6dwogyaccc2nu:
-    resolution: {integrity: sha512-JG1mZwltU6O/AoV61FLy3SpnURK0y5ZTRqZ7jgCsHakwLQ9QzN/GZ6sY6Yvkc96VP2qLyoMlae0HIyJzcRad/w==}
-    peerDependencies:
-      ai: ^6.0.0 || ^7.0.0
-      react: ^18.3.1 || ^19.0.0
-      zustand: ^4.5.5
-    peerDependenciesMeta:
-      ai:
-        optional: true
-    dependencies:
-      '@ag-ui/core': 1.0.5_zod@4.6.7
-      '@openuidev/observability': 0.0.4
-      react: 18.3.1
-      zustand: 4.5.7_ldrqq4ddkzwykih5vpyejmhynu
-    transitivePeerDependencies:
-      - zod
-
-  /@openuidev/react-lang/1.0.1_5yfq6773nza3rwxfv535ygh6mq:
-    resolution: {integrity: sha512-jt5AKWyKe73BjD+bRC2kKerHCeAurI/D9KMQvbi736963D2lehpPGAvVGoxAN4MG6sM/7OOlfWvErQBPPPx30A==}
-    peerDependencies:
-      '@modelcontextprotocol/sdk': '>=1.0.0'
-      react: '*'
-      react-dom: '*'
-      zod: ^3.25.0 || ^4.0.0
-    peerDependenciesMeta:
-      '@modelcontextprotocol/sdk':
-        optional: true
-      react-dom:
-        optional: true
-    dependencies:
-      '@openuidev/devtools': 0.3.0_mucqhttqp4roth46v27ykpwlaa
-      '@openuidev/lang-core': 1.0.1_zod@4.6.7
-      '@openuidev/observability': 0.0.4
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      zod: 4.6.7
-
-  /@openuidev/react-ui/0.18.1_mho2t4eipj57ejmys6n3bftbp4:
-    resolution: {integrity: sha512-bJndk7QWU/A1MlISg8hwmO2gOiZyWtRdcT7CkchF+cMAzUcFCXEdtDK9umgJbDvMV1WsTBWpfht3CzDkbXN7cQ==}
-    peerDependencies:
-      '@openuidev/react-headless': '>=0.14.0 <0.19.0'
-      '@openuidev/react-lang': '>=1.0.0 <2.0.0'
-      react: ^18.3.1 || ^19.0.0
-      react-dom: ^18.0.0 || ^19.0.0
-      zod: ^3.25.0 || ^4.0.0
-      zustand: ^4.5.5
-    dependencies:
-      '@floating-ui/react-dom': 2.1.9_nnrd3gsncyragczmpvfhocinkq
-      '@openuidev/react-headless': 0.18.1_d7kkqth4rfqpq6dwogyaccc2nu
-      '@openuidev/react-lang': 1.0.1_5yfq6773nza3rwxfv535ygh6mq
-      '@radix-ui/react-accordion': 1.2.20_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-aspect-ratio': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-checkbox': 1.3.11_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-dialog': 1.1.23_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-dropdown-menu': 2.1.24_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-label': 2.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-radio-group': 1.4.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-select': 2.3.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-separator': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slider': 1.4.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-switch': 1.3.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-tabs': 1.1.21_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-toggle-group': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-tooltip': 1.2.16_vitgto2gdbp2yheeta5gcvyuty
-      '@tanstack/react-table': 8.21.3_nnrd3gsncyragczmpvfhocinkq
-      clsx: 2.1.1
-      d3-scale: 4.0.2
-      d3-selection: 3.0.0
-      d3-shape: 3.2.0
-      date-fns: 4.4.0
-      lodash-es: 4.18.1
-      lucide-react: 0.562.0_react@18.3.1
-      react: 18.3.1
-      react-day-picker: 9.14.0_react@18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      react-markdown: 10.1.0_ldrqq4ddkzwykih5vpyejmhynu
-      react-syntax-highlighter: 16.1.2_react@18.3.1
-      rehype-katex: 7.0.1
-      remark-breaks: 4.0.0
-      remark-emoji: 5.0.2
-      remark-gfm: 4.0.1
-      remark-math: 6.0.0
-      tiny-invariant: 1.3.3
-      unist-util-visit: 5.1.0
-      zod: 4.6.7
-      zustand: 4.5.7_ldrqq4ddkzwykih5vpyejmhynu
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - supports-color
-    dev: true
-
-  /@openuidev/react-ui/0.18.1_yne4ouk5knixa3432ee74x3gcu:
-    resolution: {integrity: sha512-bJndk7QWU/A1MlISg8hwmO2gOiZyWtRdcT7CkchF+cMAzUcFCXEdtDK9umgJbDvMV1WsTBWpfht3CzDkbXN7cQ==}
-    peerDependencies:
-      '@openuidev/react-headless': '>=0.14.0 <0.19.0'
-      '@openuidev/react-lang': '>=1.0.0 <2.0.0'
-      react: ^18.3.1 || ^19.0.0
-      react-dom: ^18.0.0 || ^19.0.0
-      zod: ^3.25.0 || ^4.0.0
-      zustand: ^4.5.5
-    dependencies:
-      '@floating-ui/react-dom': 2.1.9_nnrd3gsncyragczmpvfhocinkq
-      '@openuidev/react-headless': 0.18.1_d7kkqth4rfqpq6dwogyaccc2nu
-      '@openuidev/react-lang': 1.0.1_5yfq6773nza3rwxfv535ygh6mq
-      '@radix-ui/react-accordion': 1.2.20_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-aspect-ratio': 1.1.15_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-checkbox': 1.3.11_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-dialog': 1.1.23_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-dropdown-menu': 2.1.24_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-label': 2.1.15_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-radio-group': 1.4.7_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-select': 2.3.7_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-separator': 1.1.15_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-slider': 1.4.7_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-switch': 1.3.7_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-tabs': 1.1.21_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-toggle-group': 1.1.19_ni4ai4tw6t6pbk57fqv5advvty
-      '@radix-ui/react-tooltip': 1.2.16_ni4ai4tw6t6pbk57fqv5advvty
-      '@tanstack/react-table': 8.21.3_nnrd3gsncyragczmpvfhocinkq
-      clsx: 2.1.1
-      d3-scale: 4.0.2
-      d3-selection: 3.0.0
-      d3-shape: 3.2.0
-      date-fns: 4.4.0
-      lodash-es: 4.18.1
-      lucide-react: 0.562.0_react@18.3.1
-      react: 18.3.1
-      react-day-picker: 9.14.0_react@18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      react-markdown: 10.1.0_ldrqq4ddkzwykih5vpyejmhynu
-      react-syntax-highlighter: 16.1.2_react@18.3.1
-      rehype-katex: 7.0.1
-      remark-breaks: 4.0.0
-      remark-emoji: 5.0.2
-      remark-gfm: 4.0.1
-      remark-math: 6.0.0
-      tiny-invariant: 1.3.3
-      unist-util-visit: 5.1.0
-      zod: 4.6.7
-      zustand: 4.5.7_ldrqq4ddkzwykih5vpyejmhynu
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - supports-color
-
   /@peculiar/asn1-schema/2.8.0:
     resolution: {integrity: sha512-7YT0U/ze0tF2QOBbE15gKZwy5tvgGyLRiRHLzhlbOpf7BT032oBSd0haZqXn5W6l26WLlu3dyxzjM+2638/z2Q==}
     dependencies:
@@ -3151,9 +2955,11 @@ packages:
 
   /@radix-ui/number/1.1.3:
     resolution: {integrity: sha512-Road2bidD0uu/1BGDOWNdPI06g0lIRy6IF9GZcIrDK2KGItfor8IQwQa+yM2ERgHM1MmHxaxpTzk0/Jp42lNfA==}
+    dev: false
 
   /@radix-ui/primitive/1.1.7:
     resolution: {integrity: sha512-rqWnm76nYT8HoNNqEjpgJ7Pw/DrBj5iBTrmEPo6HTX5+VJyBNOqTdv4g89G63HuR5g0AaENoAcH7Is5fF2kZ8Q==}
+    dev: false
 
   /@radix-ui/react-accessible-icon/1.1.15_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-WTQwcAvQf5sOcuUyi90lKPbhwcvQ+j55cjrSmeaN+L2vKU3DooOvlKw2MDeiJ5IkV5N905KW0/fGojKOBhD11A==}
@@ -3199,34 +3005,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-accordion/1.2.20_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-jDhG9FvAEnlhnjrsINbNXcUa4G+L1KqSkJSunkbKEzFRcAb52jvM0PjPxPRvhe1HNc5F5yc0yzzWeeqlH4yBIg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collapsible': 1.1.20_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-collection': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-alert-dialog/1.1.23_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-VAYOiQRqj3GPpYJE0I9J+X8Ip05cyVlNdKOFeiGS2Ou1HHGfpl0BxOyZm6nmVDyU+W+NF3/XLzmjHmVGydhwgA==}
@@ -3268,26 +3047,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-arrow/1.1.15_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-v4zggRcjadnI+ClKDuijlQEW4tw3NoaeHc/PwpKnLoLLKNUG4InLegkstooLcRIUWCs+8L22dGURCVuFfOKfnA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-aspect-ratio/1.1.15_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-fy+dyVR+90nelK8rqIznFlxzx7uPcGbhxH8Nfr2bHb4UfSe+e3hklOC0luK0hDwVwnRX7xTRySpsrQVeW+/oNQ==}
@@ -3306,26 +3066,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-aspect-ratio/1.1.15_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-fy+dyVR+90nelK8rqIznFlxzx7uPcGbhxH8Nfr2bHb4UfSe+e3hklOC0luK0hDwVwnRX7xTRySpsrQVeW+/oNQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-avatar/1.2.6_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-4ULOTJ/mqy2hT9GlWa/MFHxHSvH3nJzHnZM1waNsc5Bonv7i70aNenghXmD97S6OJ81ekXONGGt4nT1r0PfEdA==}
@@ -3374,32 +3115,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-checkbox/1.3.11_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-Gnptr9pDDQxD3hgq2dtPbtrp/c2qH1mBwIzw3X/ivrMb2e1t0jMTi606fVEqFPaQR1ggXIVQWKj3P2WW9v7zGQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-size': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-collapsible/1.1.20_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-mcGesGplBnzN2sbvJETzpCNfSMyPnb29q1GRLU+Ib7bJrpIG2ywmRoh2V5VbA2uNvKikKUlVbAPks7JDjz4A8Q==}
@@ -3425,33 +3141,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-collapsible/1.1.20_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-mcGesGplBnzN2sbvJETzpCNfSMyPnb29q1GRLU+Ib7bJrpIG2ywmRoh2V5VbA2uNvKikKUlVbAPks7JDjz4A8Q==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-collection/1.1.15_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-9W+B9NPF0NaaPh/1NJd3+KqsnlLqU9H7T2rvww+fp+T/evVXdNAyYcnfRQZFOjkR1ajQp3yORlqnI8soawLvNA==}
@@ -3473,29 +3163,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-collection/1.1.15_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-9W+B9NPF0NaaPh/1NJd3+KqsnlLqU9H7T2rvww+fp+T/evVXdNAyYcnfRQZFOjkR1ajQp3yORlqnI8soawLvNA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-compose-refs/1.1.5_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-+48PbAAbq3didjJxa+OaWY2ZwgAKsNiRGyeHKszblZMQ+kcpd9pAaT11cMkGEie0vsOi3QdeTE6d5Fe3Gn61kA==}
@@ -3508,6 +3176,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-context-menu/2.3.7_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-CtXP35dxaB5T3zXSd+E3uHe/QpXcpYnZmxp6OaIbfthtfW4wyb77M23BG+bwIJDtsMwEP/YssdsmNyZu7jhWew==}
@@ -3543,6 +3212,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-dialog/1.1.23_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-Ksw4WeROkO4rC9k/onilX/Ao2Cr1ku1unMNH+XSCcP4jSXYu7HDsg9n4ojMjVb22XpYjAQ9qfrFlVbru1vXDUA==}
@@ -3575,40 +3245,7 @@ packages:
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
       react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-
-  /@radix-ui/react-dialog/1.1.23_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-Ksw4WeROkO4rC9k/onilX/Ao2Cr1ku1unMNH+XSCcP4jSXYu7HDsg9n4ojMjVb22XpYjAQ9qfrFlVbru1vXDUA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-dismissable-layer': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-focus-guards': 1.1.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-focus-scope': 1.1.16_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-portal': 1.1.17_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      aria-hidden: 1.2.6
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-    dev: true
+    dev: false
 
   /@radix-ui/react-direction/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-5pzg4FGQNpExhnhT2zlrP1wZFaYCd1K0nYWoFAdcYoYK868IEigqMX3B3f8yIoRlAhAeDWciLI6ZdCKHF9P4Vg==}
@@ -3621,6 +3258,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-dismissable-layer/1.1.19_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-8g4pfOL9HoKKLWGiypT+dphVqjFfmcXO5GBnhsG6zI+lxAx/8feQpr+1LSN8Re3hiZ+XkLNS4O9ztK11/LzQ6w==}
@@ -3643,30 +3281,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-dismissable-layer/1.1.19_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-8g4pfOL9HoKKLWGiypT+dphVqjFfmcXO5GBnhsG6zI+lxAx/8feQpr+1LSN8Re3hiZ+XkLNS4O9ztK11/LzQ6w==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-effect-event': 0.0.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-dropdown-menu/2.1.24_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-geq8l2rJkxvkXsT9RMgtUE3P8pITFpTsvYpbySi1IH4fZEABD/Gp85myayFgxk0ktljGMJnCbeFkyTusvSvv7g==}
@@ -3691,32 +3306,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-dropdown-menu/2.1.24_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-geq8l2rJkxvkXsT9RMgtUE3P8pITFpTsvYpbySi1IH4fZEABD/Gp85myayFgxk0ktljGMJnCbeFkyTusvSvv7g==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-menu': 2.1.24_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-focus-guards/1.1.6_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-RNOJjfZMTyBM6xYmV3IVGXkPjIhcBAuv48POevAXwrGJhkWZ9p1rFoIS1JFooPuT193AZmRsCPhpoVJxx6OPoQ==}
@@ -3729,6 +3319,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-focus-scope/1.1.16_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-wmRZ2WWLvmt6KHy2rNPOdPUjwq5xOHY02+m+udwJTn0aNIox/rkskAvJTyTLGhPK6KgrUjlJUJpgmx/+wFiFIQ==}
@@ -3749,28 +3340,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-focus-scope/1.1.16_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-wmRZ2WWLvmt6KHy2rNPOdPUjwq5xOHY02+m+udwJTn0aNIox/rkskAvJTyTLGhPK6KgrUjlJUJpgmx/+wFiFIQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-form/0.1.16_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-Q4TLEn2A7TAypxwmd6R9EwrlXDvkfYSDMrq9/887AXAGh+G1rH+kYJKSTv+Si9Y0JPKTwKYv6PviAJosysNimA==}
@@ -3835,6 +3405,7 @@ packages:
       '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-label/2.1.15_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-o/rdYEwZTTo5tjknnPeyQFU45kUC4i/XyeDPP+HGyi6XqpOP6Zf5Ya5vh/Yfe9Id5JiuWnnAx2XqIeD3UYZt0g==}
@@ -3853,26 +3424,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-label/2.1.15_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-o/rdYEwZTTo5tjknnPeyQFU45kUC4i/XyeDPP+HGyi6XqpOP6Zf5Ya5vh/Yfe9Id5JiuWnnAx2XqIeD3UYZt0g==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-menu/2.1.24_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-uW7RVuU6Lp/ZtfeY4b3kL32zccgEWvPv1+cf17ubYzHa9cL8AHokmk36cG/XEiH/smbQvumnieXX9j/e9RqJWA==}
@@ -3908,43 +3460,7 @@ packages:
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
       react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-
-  /@radix-ui/react-menu/2.1.24_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-uW7RVuU6Lp/ZtfeY4b3kL32zccgEWvPv1+cf17ubYzHa9cL8AHokmk36cG/XEiH/smbQvumnieXX9j/e9RqJWA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collection': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-dismissable-layer': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-focus-guards': 1.1.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-focus-scope': 1.1.16_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-popper': 1.3.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-portal': 1.1.17_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-roving-focus': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      aria-hidden: 1.2.6
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-    dev: true
+    dev: false
 
   /@radix-ui/react-menubar/1.1.24_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-eeVs0vf7cuqXaM0qLQCPcufImiJNVBXdJDLu7ZGYl2732UH23Qat/foNGrr6vYV3/DdTsBqASoggUFgH14OcZA==}
@@ -4121,35 +3637,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-popper/1.3.7_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-UsJrrd7w4wuKKTdvd/DNERVlwSlUcyXzjhyDwBk+3aPOsCjOY6ZSbxuw8E6lZTjjfP8Cpd0J8VVkrYUWyGYXyg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@floating-ui/react-dom': 2.1.9_nnrd3gsncyragczmpvfhocinkq
-      '@radix-ui/react-arrow': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-rect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-size': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/rect': 1.1.3
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-portal/1.1.17_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-vKQLcWypUnwZVvfV7UkGahH2g6ySe8M8R+zYBwPrv5byZ9QAW6cQVvNKo7GgmD+p8aYb6D9JBuvy8/WhOno2wQ==}
@@ -4169,27 +3657,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-portal/1.1.17_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-vKQLcWypUnwZVvfV7UkGahH2g6ySe8M8R+zYBwPrv5byZ9QAW6cQVvNKo7GgmD+p8aYb6D9JBuvy8/WhOno2wQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-presence/1.1.10_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-3wyzCQ6+ubRA+D4uv9m95JYLXxmOHp05qjrkjeA7uKHHtjpPggQzc6DAb0URl7j67oR0K2foO4ip27TiX037Bw==}
@@ -4208,26 +3676,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-presence/1.1.10_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-3wyzCQ6+ubRA+D4uv9m95JYLXxmOHp05qjrkjeA7uKHHtjpPggQzc6DAb0URl7j67oR0K2foO4ip27TiX037Bw==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-primitive/2.1.10_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-MucOnzh6hR5mid6VpkbglRAMYMjKLqRnGBbjXkzjK52fuQDd1qbkx78a5P40mkcnVXJdEVxm26E9OPAiUq7nBg==}
@@ -4246,26 +3695,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-primitive/2.1.10_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-MucOnzh6hR5mid6VpkbglRAMYMjKLqRnGBbjXkzjK52fuQDd1qbkx78a5P40mkcnVXJdEVxm26E9OPAiUq7nBg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-progress/1.1.16_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-5XnomAsoZZCY+KNTxbIghpGqPruZvKFNlvcAljVAOdDRDsH4/OZQxhtwo5wdtoDM5R6MhJBb2sPnDuRFep3lzg==}
@@ -4312,34 +3742,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-radio-group/1.4.7_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-cgYFEkntCxppHZgtSZ+7vh0wbZQ+IC7PPMw8DSnRG27B6kDd32/Zw0OJt7dGDigCoprMuWHjg2PvUn3PYvPFoQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-roving-focus': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-size': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-roving-focus/1.1.19_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-V9jI6hDjT7l3jsCQD9bLNvDLM3tH/gdbOTp7Tefp3hbbgCGQoK7tUvrWiRlcoBHIZ809ElXwNQwVo0B98LuTXQ==}
@@ -4368,36 +3771,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-roving-focus/1.1.19_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-V9jI6hDjT7l3jsCQD9bLNvDLM3tH/gdbOTp7Tefp3hbbgCGQoK7tUvrWiRlcoBHIZ809ElXwNQwVo0B98LuTXQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collection': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-is-hydrated': 0.1.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-scroll-area/1.2.18_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-Zn5Cd171wxsO3Dfg8HaW6RifTb9CYTKQJHs/G4+LN1GfmJpaQMZQyQxMprVPHpaz7QY4l9BxK2JwQuzHsXC8nA==}
@@ -4464,47 +3838,7 @@ packages:
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
       react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-
-  /@radix-ui/react-select/2.3.7_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-WFGImkmbzcfxeIwq/+4HvRN0pizBwbwQUED4I13ezQsDdfl38ZntN6TmR8XaSzPBqoCToe8rF75j6NPNDSzhbg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/number': 1.1.3
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collection': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-dismissable-layer': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-focus-guards': 1.1.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-focus-scope': 1.1.16_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-popper': 1.3.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-portal': 1.1.17_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-callback-ref': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-previous': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-visually-hidden': 1.2.11_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      aria-hidden: 1.2.6
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-      react-remove-scroll: 2.7.2_ldrqq4ddkzwykih5vpyejmhynu
-    dev: true
+    dev: false
 
   /@radix-ui/react-separator/1.1.15_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-jOLO4lssEzWpoDu7G+Ze4VjwMRUBt291pnZD0gmalREZipnTX3wadQo7Fy48GCTfe14/YRN6rw/rOJqrE85Wxw==}
@@ -4523,26 +3857,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-separator/1.1.15_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-jOLO4lssEzWpoDu7G+Ze4VjwMRUBt291pnZD0gmalREZipnTX3wadQo7Fy48GCTfe14/YRN6rw/rOJqrE85Wxw==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-slider/1.4.7_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-mTSLf1GC/C0moWjTbvCM6Qn/gBjvlFt1azuWF2v7MN5C3Zq2U2J2lN3ZEYkpujuOU5Ro7A28wkviSxaKnG0BYg==}
@@ -4571,36 +3886,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-slider/1.4.7_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-mTSLf1GC/C0moWjTbvCM6Qn/gBjvlFt1azuWF2v7MN5C3Zq2U2J2lN3ZEYkpujuOU5Ro7A28wkviSxaKnG0BYg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/number': 1.1.3
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-collection': 1.1.15_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-previous': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-size': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-slot/1.3.3_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-qx7oqnYbxnK9kYI9m317qmFmEgo6ywqWvbTogdj7cL9p3/yx4M48p7Rnw5z3H890cL/ow/EeWJsuTykeZVXP5Q==}
@@ -4614,6 +3900,7 @@ packages:
       '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-switch/1.3.7_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-48tB/4dn2UVLBCYhTu9AuR63IHl73l/qLbLgxd86noTUor4/K4LFDAcYjK+isP5313qxaFpjPVogE7+Y0/V3Kw==}
@@ -4637,31 +3924,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-switch/1.3.7_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-48tB/4dn2UVLBCYhTu9AuR63IHl73l/qLbLgxd86noTUor4/K4LFDAcYjK+isP5313qxaFpjPVogE7+Y0/V3Kw==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-size': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-tabs/1.1.21_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-UKxJlZid7FVtsk/WTxj4i4uSEgj2Au+KBbS7SQyTlzMhhn+86Cz3tISZdTa87bfEfcuvZezf2ZsxD4xuEKtkog==}
@@ -4687,33 +3950,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-tabs/1.1.21_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-UKxJlZid7FVtsk/WTxj4i4uSEgj2Au+KBbS7SQyTlzMhhn+86Cz3tISZdTa87bfEfcuvZezf2ZsxD4xuEKtkog==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-roving-focus': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-toast/1.2.23_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-ofhyAsYaocRGOs/n0XWdUOSVzEAG6BfrMVM8z0c0kLEWY38w/0WuMFPTJP/HVaZPYkMvHZoKIIhNcjbTCBILPg==}
@@ -4768,32 +4005,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-toggle-group/1.1.19_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-OtnwuSVjd1Ofi+AdnvhsjQdyuhCDwYs1w9RyB5BN/OavXOVQo42SYqQjwUnbPnaiPFBpQ9aX70dWeee+v2oBLA==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-direction': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-roving-focus': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-toggle': 1.1.18_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-toggle/1.1.18_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-7lonPlKfSacd20GlOBx2ltuVKz9oqWYZz+oMQyOltw6t1y2nyftj2ZmwwUHYn49kqfDWcp8dNZm5NgV+5Z+mug==}
@@ -4814,28 +4026,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-toggle/1.1.18_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-7lonPlKfSacd20GlOBx2ltuVKz9oqWYZz+oMQyOltw6t1y2nyftj2ZmwwUHYn49kqfDWcp8dNZm5NgV+5Z+mug==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-toolbar/1.1.19_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-Ph0IvtYw4VB12ZnZg+YtrGs8yJQsnizwo/zu0R4Y/nWugtJzA7Pg1eWeuDR9+LSqn+xjamss+UOSOJJJ4gx8jw==}
@@ -4891,38 +4082,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-tooltip/1.2.16_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-6EamKFRRnlpdadndbZ6LMwycfwkwPte1B42hs6QA0gYhjaOKqW4PZ4pjaW9UrlDX5eVt/OjncE7BFTPL5nmZhg==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/primitive': 1.1.7
-      '@radix-ui/react-compose-refs': 1.1.5_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-context': 1.2.2_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-dismissable-layer': 1.1.19_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-id': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-popper': 1.3.7_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-portal': 1.1.17_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-presence': 1.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@radix-ui/react-slot': 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-controllable-state': 1.2.6_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
-      '@radix-ui/react-visually-hidden': 1.2.11_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/react-use-callback-ref/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-R6OUY2e2fA6Yn6s+VSx5KBV6Nx8LQEhu+cz7LCej18rQ1HLyg9PSC9jP/ZNx0o6FAIK9c0F1kHylzSxKsdlkrQ==}
@@ -4935,6 +4095,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-controllable-state/1.2.6_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-uEQJGT97ZA/TgP/Hydw47lHu+/vQj6z/0jA+WeTbK1o9Rx45GImjpD0tc3W5ad3D6XTSR6e1yEO0FvGq6WQfVQ==}
@@ -4950,6 +4111,7 @@ packages:
       '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-effect-event/0.0.5_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-7cshFL8HGS/7HEiHH+9kL9HBwp2sa9yX18Knwek6KYWmXwM7pegMgta2AXMQKI+rq3JnfSj9x8wYqFMTdG1Jgg==}
@@ -4963,6 +4125,7 @@ packages:
       '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-escape-keydown/1.1.5_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-ge3ipobwSXTj4JyVtswQ7qZj0ZHdtbGuOno/LrgAAeSxtsJ6Vs4Gz5IkPH2bmqpjcLUFoqGhA/mueuIf63UXlA==}
@@ -4989,6 +4152,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-layout-effect/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-K20DkRkUwDnxEYMBPcg3Y6voLkEy5p5QQmszZgLngKKiC7dzBR/aEuK3w1qlx2JWDUNH6FluahYdgR3BP+QbYw==}
@@ -5001,6 +4165,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-previous/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-XoSLhbRbqxFtgJoi2fNHA3C6pDlY34x508vUpUGoFZfvePfHXHbE1lC4FYFMnJWgiCRroSTw6fOsXQoVS9RwZg==}
@@ -5013,6 +4178,7 @@ packages:
     dependencies:
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-rect/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-cSOCh6JlkmfjLyNcLiu2nB4v+nm+dkZ+Q5KHWk/soo4U7ZLiEQFKHK9/YmtBHjfCEaU43IBKQOc4/uJmCaiCTQ==}
@@ -5026,6 +4192,7 @@ packages:
       '@radix-ui/rect': 1.1.3
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-use-size/1.1.4_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-D3anSY15EJoxrihpsXI6SMrmmonnQtR2ni7arO+Lfdg3O95b9hNXxONk8jA5C8ANdF/h5HMAxejgs8PWJ6rlhw==}
@@ -5039,6 +4206,7 @@ packages:
       '@radix-ui/react-use-layout-effect': 1.1.4_ldrqq4ddkzwykih5vpyejmhynu
       '@types/react': 18.3.31
       react: 18.3.1
+    dev: false
 
   /@radix-ui/react-visually-hidden/1.2.11_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-NFS86RYYZb4/exihaESBGOpMJFz8MGLAfu3mOBSGByVnVPC9JPASfYubxd/8KbkQK0sYAv8lVQDEQukDX/qXvQ==}
@@ -5057,29 +4225,11 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
-
-  /@radix-ui/react-visually-hidden/1.2.11_vitgto2gdbp2yheeta5gcvyuty:
-    resolution: {integrity: sha512-NFS86RYYZb4/exihaESBGOpMJFz8MGLAfu3mOBSGByVnVPC9JPASfYubxd/8KbkQK0sYAv8lVQDEQukDX/qXvQ==}
-    peerDependencies:
-      '@types/react': '*'
-      '@types/react-dom': '*'
-      react: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-      react-dom: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-      '@types/react-dom':
-        optional: true
-    dependencies:
-      '@radix-ui/react-primitive': 2.1.10_vitgto2gdbp2yheeta5gcvyuty
-      '@types/react': 18.3.31
-      '@types/react-dom': 18.3.7_@types+react@18.3.31
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-    dev: true
+    dev: false
 
   /@radix-ui/rect/1.1.3:
     resolution: {integrity: sha512-JtyZR+mqgBibTo8xea3B6ZRmzZiM/YeVBtUkas6zMuXjAlfIFIW2FgqeM9eLyvEaYX66vr6DJMK+4U6LV0KhNw==}
+    dev: false
 
   /@react-symbols/icons/1.4.1_nnrd3gsncyragczmpvfhocinkq:
     resolution: {integrity: sha512-LJ9eiCJOoWrT4sjsamUBoSjbRkEeo6CYxqbEuicYib/cwwbN0ndTTGFx4at9D9CwEVdFxW/ZZfNrIdzjA4scIg==}
@@ -5334,7 +4484,6 @@ packages:
 
   /@silurus/ooxml/0.88.0_f5fn2wpfe2uiya5zr6vazx7hv4:
     resolution: {integrity: sha512-dhMs1/U5fB5bh/Hv8BNTgCsHVNOl+qkquohsROblku7jghsmd1BZAE//LR6omB7aCVLGJ3sp4IqzqdkgT5wicQ==}
-    dev: false
     patched: true
 
   /@sindresorhus/is/4.6.0:
@@ -5418,10 +4567,6 @@ packages:
     dependencies:
       defer-to-connect: 2.0.1
     dev: true
-
-  /@tabby_ai/hijri-converter/1.0.5:
-    resolution: {integrity: sha512-r5bClKrcIusDoo049dSL8CawnHR6mRdDwhlQuIgZRNty68q0x8k3Lf1BtPAMxRf/GgnHBnIO4ujd3+GQdLWzxQ==}
-    engines: {node: '>=16.0.0'}
 
   /@tailwindcss/node/4.3.3:
     resolution: {integrity: sha512-/T8IKEsf9VTU6tLjgC7+sv2mOPtQxzE2jMw7u4Tt40Tx+QSZxpzh95/H6cMKoja9XuW7iMdLJYBB0o9G1CaAgg==}
@@ -5582,17 +4727,6 @@ packages:
       vite: 6.4.5_654zwt7gtf6vnyyz42gsexq4hm
     dev: true
 
-  /@tanstack/react-table/8.21.3_nnrd3gsncyragczmpvfhocinkq:
-    resolution: {integrity: sha512-5nNMTSETP4ykGegmVkhjcS8tTLW6Vl4axfEGQN3v0zdHYbK4UfoqfPChclTrJ4EoK9QynqAu9oUf8VEmrpZ5Ww==}
-    engines: {node: '>=12'}
-    peerDependencies:
-      react: '>=16.8'
-      react-dom: '>=16.8'
-    dependencies:
-      '@tanstack/table-core': 8.21.3
-      react: 18.3.1
-      react-dom: 18.3.1_react@18.3.1
-
   /@tanstack/react-virtual/3.15.0_nnrd3gsncyragczmpvfhocinkq:
     resolution: {integrity: sha512-qGApCW2pcrz50lU5V4UR8PdtS6mNCH9vZq0POW64WFRn2SL/3YmqQEWuuHs1ejSUmuppi45oksqnuoygekHf6w==}
     peerDependencies:
@@ -5603,10 +4737,6 @@ packages:
       react: 18.3.1
       react-dom: 18.3.1_react@18.3.1
     dev: true
-
-  /@tanstack/table-core/8.21.3:
-    resolution: {integrity: sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg==}
-    engines: {node: '>=12'}
 
   /@tanstack/virtual-core/3.21.0:
     resolution: {integrity: sha512-O0MrvjOIoDo3tyRhYiMlIb0h1eOlHvpf6olbS61ZsXUOJXNrujJ+1/1psQa53nDPubfohlpvZ3disn4KyR7Wjg==}
@@ -5955,6 +5085,7 @@ packages:
 
   /@types/katex/0.16.8:
     resolution: {integrity: sha512-trgaNyfU+Xh2Tc+ABIb44a5AYUpicB3uwirOioeOkNPPbmgRNtcWyDeeFRzjPZENO9Vq8gvVqfhaaXWLlevVwg==}
+    dev: true
 
   /@types/keyv/3.1.4:
     resolution: {integrity: sha512-BQ5aZNSCpj7D6K2ksrRCTmKRLEpnPvWDiLPfoGyhZ++8YtiK9d/3DBKPJgry359X/P1PfruyYwvnvwFjuEiEIg==}
@@ -5979,9 +5110,6 @@ packages:
     resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
     dependencies:
       undici-types: 7.18.2
-
-  /@types/prismjs/1.26.6:
-    resolution: {integrity: sha512-vqlvI7qlMvcCBbVe0AKAb4f97//Hy0EBTaiW8AalRnG/xAN5zOiWWyrNqNXeq8+KAuvRewjCVY1+IPxk4RdNYw==}
 
   /@types/prop-types/15.7.15:
     resolution: {integrity: sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==}
@@ -6454,6 +5582,7 @@ packages:
     engines: {node: '>=10'}
     dependencies:
       tslib: 2.8.1
+    dev: false
 
   /aria-query/5.3.0:
     resolution: {integrity: sha512-b0P0sZPKtyu8HkeRAfCq0IfURZK+SuwMjY1UXGBU27wpAiTwQAIlq56IbIO+ytk/JjS1fMR14ee5WBBfKi5J6A==}
@@ -6770,6 +5899,7 @@ packages:
   /ci-info/4.4.0:
     resolution: {integrity: sha512-77PSwercCZU2Fc4sX94eF8k8Pxte6JAwL4/ICZLFjJLqegs7kCuAsqqj/70NQF6TvDpgFjkubQB2FW2ZZddvQg==}
     engines: {node: '>=8'}
+    dev: true
 
   /cliui/8.0.1:
     resolution: {integrity: sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ==}
@@ -6803,6 +5933,7 @@ packages:
   /clsx/2.1.1:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
     engines: {node: '>=6'}
+    dev: false
 
   /color-convert/2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
@@ -6981,6 +6112,7 @@ packages:
     engines: {node: '>=12'}
     dependencies:
       internmap: 2.0.3
+    dev: false
 
   /d3-axis/3.0.0:
     resolution: {integrity: sha512-IH5tgjV4jE/GhHkRV0HiVYPDtvfjHQlQfJHs0usq7M30XcSBvOotpmH1IgkcXsO/5gEQZD43B//fc7SRT5S+xw==}
@@ -7008,6 +6140,7 @@ packages:
   /d3-color/3.1.0:
     resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
     engines: {node: '>=12'}
+    dev: false
 
   /d3-contour/4.0.2:
     resolution: {integrity: sha512-4EzFTRIikzs47RGmdxbeUvLWtGedDUNkTcmzoeyg4sP/dvCexO47AaQL7VKy/gul85TOxw+IBgA8US2xwbToNA==}
@@ -7070,6 +6203,7 @@ packages:
   /d3-format/3.1.2:
     resolution: {integrity: sha512-AJDdYOdnyRDV5b6ArilzCPPwc1ejkHcoyFarqlPqT7zRYjhavcT3uSrqcMvsgh2CgoPbK3RCwyHaVyxYcP2Arg==}
     engines: {node: '>=12'}
+    dev: false
 
   /d3-geo/3.1.1:
     resolution: {integrity: sha512-637ln3gXKXOwhalDzinUgY83KzNWZRKbYubaG+fGVuc/dxO64RRljtCTnf5ecMyE1RIdtqpkVcq0IbtU2S8j2Q==}
@@ -7088,6 +6222,7 @@ packages:
     engines: {node: '>=12'}
     dependencies:
       d3-color: 3.1.0
+    dev: false
 
   /d3-path/1.0.9:
     resolution: {integrity: sha512-VLaYcn81dtHVTjEHd8B+pbe9yHWpXKZUC87PzoFmsFrJqgFwDe/qxfp5MlfsfM1V5E/iVt0MmEbWQ7FVIXh/bg==}
@@ -7096,6 +6231,7 @@ packages:
   /d3-path/3.1.0:
     resolution: {integrity: sha512-p3KP5HCf/bvjBSSKuXid6Zqijx7wIfNW+J/maPs+iwR35at5JCbLUT0LzF1cnjbCHWhqzQTIN2Jpe8pRebIEFQ==}
     engines: {node: '>=12'}
+    dev: false
 
   /d3-polygon/3.0.1:
     resolution: {integrity: sha512-3vbA7vXYwfe1SYhED++fPUQlWSYTTGmFmQiany/gdbiWgU/iEyQzyymwL9SkJjFFuCS4902BSzewVGsHHmHtXg==}
@@ -7136,10 +6272,12 @@ packages:
       d3-interpolate: 3.0.1
       d3-time: 3.1.0
       d3-time-format: 4.1.0
+    dev: false
 
   /d3-selection/3.0.0:
     resolution: {integrity: sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==}
     engines: {node: '>=12'}
+    dev: false
 
   /d3-shape/1.3.7:
     resolution: {integrity: sha512-EUkvKjqPFUAZyOlhY5gzCxCeI0Aep04LwIRpsZ/mLFelJiUfnK56jo5JMDSE7yyP2kLSb6LtF+S5chMk7uqPqw==}
@@ -7152,18 +6290,21 @@ packages:
     engines: {node: '>=12'}
     dependencies:
       d3-path: 3.1.0
+    dev: false
 
   /d3-time-format/4.1.0:
     resolution: {integrity: sha512-dJxPBlzC7NugB2PDLwo9Q8JiTR3M3e4/XANkreKSUxF8vvXKqm1Yfq4Q5dl8budlunRVlUUaDUgFt7eA8D6NLg==}
     engines: {node: '>=12'}
     dependencies:
       d3-time: 3.1.0
+    dev: false
 
   /d3-time/3.1.0:
     resolution: {integrity: sha512-VqKjzBLejbSMT4IgbmVgDjpkYrNWUYJnbCGo874u7MMKIWsILRX+OpX/gTk8MqjpT1A/c6HY2dCA77ZN0lkQ2Q==}
     engines: {node: '>=12'}
     dependencies:
       d3-array: 3.2.4
+    dev: false
 
   /d3-timer/3.0.1:
     resolution: {integrity: sha512-ndfJ/JxxMd3nw31uyKoY2naivF+r29V+Lc0svZxe1JvvIRmi8hUsrMvdOwgS1o6uBHmiz91geQ0ylPP0aj1VUA==}
@@ -7242,12 +6383,6 @@ packages:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
     engines: {node: '>= 12'}
     dev: true
-
-  /date-fns-jalali/4.1.0-0:
-    resolution: {integrity: sha512-hTIP/z+t+qKwBDcmmsnmjWTduxCg+5KfdqWQvb2X/8C9+knYY6epN/pfxdDuyVlSVeFz0sM5eEfwIUQ70U4ckg==}
-
-  /date-fns/4.4.0:
-    resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
 
   /dayjs/1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
@@ -7331,6 +6466,7 @@ packages:
 
   /detect-node-es/1.1.0:
     resolution: {integrity: sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ==}
+    dev: false
 
   /devlop/1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
@@ -7411,7 +6547,6 @@ packages:
     dependencies:
       tslib: 2.3.0
       zrender: 6.1.0
-    dev: true
 
   /ee-first/1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
@@ -7898,11 +7033,6 @@ packages:
   /fast-uri/3.1.9:
     resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
 
-  /fault/1.0.4:
-    resolution: {integrity: sha512-CJ0HCB5tL5fYTEA7ToAq5+kTwd++Borf1/bifxd9iT70QcXr4MRrO3Llf8Ifs70q+SJcGHFtnIE/Nw6giCtECA==}
-    dependencies:
-      format: 0.2.2
-
   /fdir/6.5.0_picomatch@4.0.5:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
     engines: {node: '>=12.0.0'}
@@ -8007,10 +7137,6 @@ packages:
       hasown: 2.0.4
       mime-types: 2.1.35
     dev: true
-
-  /format/0.2.2:
-    resolution: {integrity: sha512-wzsgA6WOq+09wrU1tsJ09udeR/YZRaeArL9e1wPbFg3GG2yDnC2ldKpxs4xunpFF9DgqCqOIra3bc1HWrJ37Ww==}
-    engines: {node: '>=0.4.x'}
 
   /formdata-polyfill/4.0.10:
     resolution: {integrity: sha512-buewHzMvYL29jdeQTVILecSaZKnt/RJWjoZCF5OW60Z67/GmSLBkOFM7qh1PI3zFNtJbaZL5eQu1vLfazOwj4g==}
@@ -8170,6 +7296,7 @@ packages:
   /get-nonce/1.0.1:
     resolution: {integrity: sha512-FJhYRoDaiatfEkUK8HKlicmu/3SGFD51q3itKDGoSTysQJBnfOcxU5GxnhE1E6soB76MbT0MBtnKJuXyAx+96Q==}
     engines: {node: '>=6'}
+    dev: false
 
   /get-proto/1.0.1:
     resolution: {integrity: sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==}
@@ -8328,6 +7455,7 @@ packages:
       '@types/hast': 3.0.5
       hastscript: 9.0.1
       web-namespaces: 2.0.1
+    dev: true
 
   /hast-util-from-html-isomorphic/2.0.0:
     resolution: {integrity: sha512-zJfpXq44yff2hmE0XmwEOzdWin5xwH+QIhMLOScpX91e/NSGPsAzNCvLQDIEPyO2TXi+lBmU6hjLIhV8MwP2kw==}
@@ -8336,6 +7464,7 @@ packages:
       hast-util-from-dom: 5.0.1
       hast-util-from-html: 2.0.3
       unist-util-remove-position: 5.0.0
+    dev: true
 
   /hast-util-from-html/2.0.3:
     resolution: {integrity: sha512-CUSRHXyKjzHov8yKsQjGOElXy/3EKpyX56ELnkHH34vDVw1N1XSQ1ZcAvTyAPtGqLTuKP/uxM+aLkSPqF/EtMw==}
@@ -8346,6 +7475,7 @@ packages:
       parse5: 7.3.0
       vfile: 6.0.3
       vfile-message: 4.0.3
+    dev: true
 
   /hast-util-from-parse5/8.0.3:
     resolution: {integrity: sha512-3kxEVkEKt0zvcZ3hCRYI8rqrgwtlIOFMWkbclACvjlDw8Li9S2hk/d51OI0nr/gIpdMHNepwgOKqZ/sy0Clpyg==}
@@ -8368,6 +7498,7 @@ packages:
     resolution: {integrity: sha512-Val9mnv2IWpLbNPqc/pUem+a7Ipj2aHacCwgNfTiK0vJKl0LF+4Ba4+v1oPHFpf3bLYmreq0/l3Gud9S5OH42g==}
     dependencies:
       '@types/hast': 3.0.5
+    dev: true
 
   /hast-util-parse-selector/4.0.0:
     resolution: {integrity: sha512-wkQCkSYoOGCRKERFWcxMVMOcYE2K1AaNLU8DXS9arxnLOUEWbOXKXiJUNzEpqZ3JOKpnha3jkFrumEjVliDe7A==}
@@ -8457,6 +7588,7 @@ packages:
       '@types/unist': 3.0.3
       hast-util-is-element: 3.0.0
       unist-util-find-after: 5.0.0
+    dev: true
 
   /hast-util-whitespace/3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
@@ -8471,12 +7603,6 @@ packages:
       hast-util-parse-selector: 4.0.0
       property-information: 7.2.0
       space-separated-tokens: 2.0.2
-
-  /highlight.js/10.7.3:
-    resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
-
-  /highlightjs-vue/1.0.0:
-    resolution: {integrity: sha512-PDEfEF102G23vHmPhLyPboFCD+BkMGu+GuJe2d9/eH4FsCwvgBpnc9n0pGE+ffKdph38s6foEZiEjdgHdzp+IA==}
 
   /hono/4.13.19:
     resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
@@ -8627,6 +7753,7 @@ packages:
   /internmap/2.0.3:
     resolution: {integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==}
     engines: {node: '>=12'}
+    dev: false
 
   /ip-address/10.7.6:
     resolution: {integrity: sha512-00LYkM6byILa9eQIx6qoaXCM40xTLd56AZ4vyaPW3YTyb49VZYPo5xsiAq4tuQ54GH4R7gVdYScJ1B7B77PuTg==}
@@ -9027,6 +8154,7 @@ packages:
 
   /lodash-es/4.18.1:
     resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
+    dev: false
 
   /lodash.merge/4.6.2:
     resolution: {integrity: sha512-0KpjqXRVvrYyCsX1swR/XTK0va6VQkQM6MNo7PqW77ByjAhoARA8EfrP1N4+KlKj8YS0ZUCtRT/YUuhyYDujIQ==}
@@ -9054,12 +8182,6 @@ packages:
     engines: {node: '>=8'}
     dev: true
 
-  /lowlight/1.20.0:
-    resolution: {integrity: sha512-8Ktj+prEb1RoCPkEOrPMYUN/nCggB7qAWe3a7OpMjWQkh3l2RD5wKRQ+o8Q8YuI9RG/xs95waaI/E6ym/7NsTw==}
-    dependencies:
-      fault: 1.0.4
-      highlight.js: 10.7.3
-
   /lru-cache/11.6.0:
     resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
     engines: {node: 20 || >=22}
@@ -9085,20 +8207,6 @@ packages:
     resolution: {integrity: sha512-6koYRhnM2N0GGZIdXzSeiNwguv1gt/FAjZOiPl76roBi3xKEXa4WmfpxgQwTTL4KipXjefrnf3oV4IsYhi4JFA==}
     peerDependencies:
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0-rc
-    dependencies:
-      react: 18.3.1
-
-  /lucide-react/0.562.0_react@18.3.1:
-    resolution: {integrity: sha512-82hOAu7y0dbVuFfmO4bYF1XEwYk/mEbM5E+b1jgci/udUBEE/R7LF5Ip0CCEmXe8AybRM8L+04eP+LGZeDvkiw==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-    dependencies:
-      react: 18.3.1
-
-  /lucide-react/0.575.0_react@18.3.1:
-    resolution: {integrity: sha512-VuXgKZrk0uiDlWjGGXmKV6MSk9Yy4l10qgVvzGn2AWBx1Ylt0iBexKOAoA6I7JO3m+M9oeovJd3yYENfkUbOeg==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
     dependencies:
       react: 18.3.1
 
@@ -9244,6 +8352,7 @@ packages:
       unist-util-remove-position: 5.0.0
     transitivePeerDependencies:
       - supports-color
+    dev: true
 
   /mdast-util-mdx-expression/2.0.1:
     resolution: {integrity: sha512-J6f+9hUp+ldTZqKRSg7Vw5V6MqjATc+3E4gf3CFNcuZNWD8XdyI6zQ8GqH7f8169MM6P7hMBRDVGnn7oHB9kXQ==}
@@ -9286,12 +8395,6 @@ packages:
       mdast-util-to-markdown: 2.1.2
     transitivePeerDependencies:
       - supports-color
-
-  /mdast-util-newline-to-break/2.0.0:
-    resolution: {integrity: sha512-MbgeFca0hLYIEx/2zGsszCSEJJ1JSCdiY5xQxRcLDDGa8EPvlLPupJ4DSajbMPAnC0je8jfb9TiUATnxxrHUog==}
-    dependencies:
-      '@types/mdast': 4.0.4
-      mdast-util-find-and-replace: 3.0.2
 
   /mdast-util-phrasing/4.1.0:
     resolution: {integrity: sha512-TqICwyvJJpBwvGAMZjj4J2n0X8QWp21b9l0o7eXyVJ25YNWYbJDVIyD1bZXE6WtV6RmKJVYmQAKWa0zWOABz2w==}
@@ -9464,6 +8567,7 @@ packages:
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1
       micromark-util-types: 2.0.2
+    dev: true
 
   /micromark-factory-destination/2.0.1:
     resolution: {integrity: sha512-Xe6rDdJlkmbFRExpTOmRj9N3MaWmbAgdpSrBQvCFqhezUn4AHqJHbaEnfbVYYiexVSs//tqOdY/DxhjdCiJnIA==}
@@ -10093,10 +9197,6 @@ packages:
       react-is: 17.0.2
     dev: true
 
-  /prismjs/1.30.0:
-    resolution: {integrity: sha512-DEvV2ZF2r2/63V+tK8hQvrR2ZGn10srHbXviTlcv7Kpzw8jWiNTqbVgjO3IY8RxrrOUF8VPMQQFysYYYv0YZxw==}
-    engines: {node: '>=6'}
-
   /proc-log/6.1.0:
     resolution: {integrity: sha512-iG+GYldRf2BQ0UDUAd6JQ/RwzaQy6mXmsk/IzlYyal4A4SNFw54MeH4/tLkF4I5WoWG9SQwuqWzS99jaFQHBuQ==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -10315,18 +9415,6 @@ packages:
       unpipe: 1.0.0
     dev: false
 
-  /react-day-picker/9.14.0_react@18.3.1:
-    resolution: {integrity: sha512-tBaoDWjPwe0M5pGrum4H0SR6Lyk+BO9oHnp9JbKpGKW2mlraNPgP9BMfsg5pWpwrssARmeqk7YBl2oXutZTaHA==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      react: '>=16.8.0'
-    dependencies:
-      '@date-fns/tz': 1.5.0
-      '@tabby_ai/hijri-converter': 1.0.5
-      date-fns: 4.4.0
-      date-fns-jalali: 4.1.0-0
-      react: 18.3.1
-
   /react-dom/18.3.1_react@18.3.1:
     resolution: {integrity: sha512-5m4nQKp+rZRb09LNH59GM4BxTh9251/ylbKIbpe7TpGxfJ+9kv6BLkLBXIjjspbgbnIBNqlI23tRnTWT0snUIw==}
     peerDependencies:
@@ -10410,6 +9498,7 @@ packages:
       react: 18.3.1
       react-style-singleton: 2.2.3_ldrqq4ddkzwykih5vpyejmhynu
       tslib: 2.8.1
+    dev: false
 
   /react-remove-scroll/2.7.2_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-Iqb9NjCCTt6Hf+vOdNIZGdTiH1QSqr27H/Ek9sv/a97gfueI/5h1s3yRi1nngzMUaOOToin5dI1dXKdXiF+u0Q==}
@@ -10428,6 +9517,7 @@ packages:
       tslib: 2.8.1
       use-callback-ref: 1.3.3_ldrqq4ddkzwykih5vpyejmhynu
       use-sidecar: 1.1.3_ldrqq4ddkzwykih5vpyejmhynu
+    dev: false
 
   /react-router-dom/7.18.7_ni4ai4tw6t6pbk57fqv5advvty:
     resolution: {integrity: sha512-EBWBKV1TjvScebAIvidowN0Bfh9Bg7p54IDBRVJkFXz0wBKTBblDNLxUvCewx/GdzTiC7VWV/MOjWqsLWEMygA==}
@@ -10477,20 +9567,7 @@ packages:
       get-nonce: 1.0.1
       react: 18.3.1
       tslib: 2.8.1
-
-  /react-syntax-highlighter/16.1.2_react@18.3.1:
-    resolution: {integrity: sha512-4dM0+mYtfnhgwYWAvFx56fgyjIYk2yFopfiICFvMDhRfeSGRNd+ngFALdPD9q7llyGAmiE6pzOSOwI8Lf9ca1w==}
-    engines: {node: '>= 16.20.2'}
-    peerDependencies:
-      react: '>= 0.14.0'
-    dependencies:
-      '@babel/runtime': 7.29.7
-      highlight.js: 10.7.3
-      highlightjs-vue: 1.0.0
-      lowlight: 1.20.0
-      prismjs: 1.30.0
-      react: 18.3.1
-      refractor: 5.0.0
+    dev: false
 
   /react/18.3.1:
     resolution: {integrity: sha512-wS+hAgJShR0KhEvPJArfuPVN1+Hz1t0Y6n5jLrGQbkb4urgPE/0Rve+1kMB1v/oWgHgm4WIcV+i7F2pTVj+2iQ==}
@@ -10519,14 +9596,6 @@ packages:
       util-deprecate: 1.0.2
     dev: true
 
-  /refractor/5.0.0:
-    resolution: {integrity: sha512-QXOrHQF5jOpjjLfiNk5GFnWhRXvxjUVnlFxkeDmewR5sXkr3iM46Zo+CnRR8B+MDVqkULW4EcLVcRBNOPXHosw==}
-    dependencies:
-      '@types/hast': 3.0.5
-      '@types/prismjs': 1.26.6
-      hastscript: 9.0.1
-      parse-entities: 4.0.2
-
   /regex-recursion/6.0.2:
     resolution: {integrity: sha512-0YCaSCq2VRIebiaUviZNs0cBz1kg5kVS2UKUfNIx8YVs1cN3AV7NTctO5FOKBA+UT2BPJIWZauYHPqJODG50cg==}
     dependencies:
@@ -10550,6 +9619,7 @@ packages:
       katex: 0.18.10
       unist-util-visit-parents: 6.0.2
       vfile: 6.0.3
+    dev: true
 
   /rehype-raw/7.0.0:
     resolution: {integrity: sha512-/aE8hCfKlQeA8LmyeyQvQF3eBiLRGNlfBJEvWH7ivp9sBqs7TNqBL5X3v157rM4IFETqDnIOO+z5M/biZbo9Ww==}
@@ -10572,13 +9642,6 @@ packages:
       hast-util-heading-rank: 3.0.0
       hast-util-to-string: 3.0.1
       unist-util-visit: 5.1.0
-
-  /remark-breaks/4.0.0:
-    resolution: {integrity: sha512-IjEjJOkH4FuJvHZVIW0QCDWxcG96kCq7An/KVH2NfJe6rKZU2AsHeB3OEjPNRxi4QC34Xdx7I2KGYn6IpT7gxQ==}
-    dependencies:
-      '@types/mdast': 4.0.4
-      mdast-util-newline-to-break: 2.0.0
-      unified: 11.0.5
 
   /remark-emoji/5.0.2:
     resolution: {integrity: sha512-IyIqGELcyK5AVdLFafoiNww+Eaw/F+rGrNSXoKucjo95uL267zrddgxGM83GN1wFIb68pyDuAsY3m5t2Cav1pQ==}
@@ -10611,6 +9674,7 @@ packages:
       unified: 11.0.5
     transitivePeerDependencies:
       - supports-color
+    dev: true
 
   /remark-parse/11.0.0:
     resolution: {integrity: sha512-FCxlKLNGknS5ba/1lmpYijMUzX2esxW5xQqjWxw2eHFfS2MSdaHVINFmhjo+qN1WhZhNimq0dZATN9pH0IDrpA==}
@@ -11228,9 +10292,6 @@ packages:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
     dev: false
 
-  /tiny-invariant/1.3.3:
-    resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
-
   /tinybench/2.9.0:
     resolution: {integrity: sha512-0+DUvqWMValLmha6lr4kD8iAMK1HzV0/aKnCtWb9v9641TnP/MFb7Pc2bxoxQjTXAErryXVgUOfv2YqNllqGeg==}
     dev: true
@@ -11311,7 +10372,6 @@ packages:
 
   /tslib/2.3.0:
     resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
-    dev: true
 
   /tslib/2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
@@ -11402,6 +10462,7 @@ packages:
     dependencies:
       '@types/unist': 3.0.3
       unist-util-is: 6.0.1
+    dev: true
 
   /unist-util-is/6.0.1:
     resolution: {integrity: sha512-LsiILbtBETkDz8I9p1dQ0uyRUWuaQzd/cuEeS1hoRSyW5E5XGmTzlwY1OrNzzakGowI9Dr/I8HVaw4hTtnxy8g==}
@@ -11418,6 +10479,7 @@ packages:
     dependencies:
       '@types/unist': 3.0.3
       unist-util-visit: 5.1.0
+    dev: true
 
   /unist-util-stringify-position/4.0.0:
     resolution: {integrity: sha512-0ASV06AAoKCDkS2+xw5RXJywruurpbC4JZSm7nr7MOt1ojAzvyyaO+UxZf18j8FCF6kmzCZKcAgN/yu2gm2XgQ==}
@@ -11492,6 +10554,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       tslib: 2.8.1
+    dev: false
 
   /use-sidecar/1.1.3_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-Fedw0aZvkhynoPYlA5WXrMCAMm+nSWdZt6lzJQ7Ok8S6Q+VsHmHpRWndVRJ8Be0ZbkfPc5LRYH+5XrzXcEeLRQ==}
@@ -11507,6 +10570,7 @@ packages:
       detect-node-es: 1.1.0
       react: 18.3.1
       tslib: 2.8.1
+    dev: false
 
   /use-sync-external-store/1.7.0_react@18.3.1:
     resolution: {integrity: sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==}
@@ -11514,6 +10578,7 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
     dependencies:
       react: 18.3.1
+    dev: true
 
   /utf8-byte-length/1.0.5:
     resolution: {integrity: sha512-Xn0w3MtiQ6zoz2vFyUVruaCL53O/DwUvkEeOvj+uulMm0BkUGYWmBYVyElqZaSLhY6ZD0ulfU3aBra2aVT4xfA==}
@@ -11919,7 +10984,6 @@ packages:
     resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
     dependencies:
       tslib: 2.3.0
-    dev: true
 
   /zustand/4.5.7_ldrqq4ddkzwykih5vpyejmhynu:
     resolution: {integrity: sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw==}
@@ -11939,6 +11003,7 @@ packages:
       '@types/react': 18.3.31
       react: 18.3.1
       use-sync-external-store: 1.7.0_react@18.3.1
+    dev: true
 
   /zwitch/2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}

@@ -1,7 +1,7 @@
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import type { SavedValues } from '../contracts/index.js';
-import { acceptsNumber } from '../contracts/numeric-input.js';
+import { acceptsNumber, acceptsRating } from '../contracts/numeric-input.js';
 
 function numericLiteral(node: t.Node | null | undefined) {
   if (t.isNumericLiteral(node)) return node.value;
@@ -13,6 +13,7 @@ function numericLiteral(node: t.Node | null | undefined) {
 // declarations independently of VM output. No execution, code generation or Babel plugins.
 export function inspectBindings(code: string) {
   const { program } = parse(code, { sourceType: 'script', strictMode: true, plugins: ['jsx'] });
+  const constants = new Map<string, t.Expression>();
   const defaults = new Map<string, { key: string; initial?: number }>();
   const setters = new Map<string, { key: string; value: string }>();
   const allowed = new Set<string>();
@@ -20,6 +21,7 @@ export function inspectBindings(code: string) {
   for (const stmt of program.body) {
     if (!t.isVariableDeclaration(stmt)) continue;
     for (const { id, init } of stmt.declarations) {
+      if (stmt.kind === 'const' && t.isIdentifier(id) && init) constants.set(id.name, init);
       if (!t.isCallExpression(init) || !t.isStringLiteral(init.arguments[0])) continue;
       const key = init.arguments[0].value;
       if (!t.isIdentifier(init.callee, { name: 'state' }) || !t.isArrayPattern(id)) continue;
@@ -29,6 +31,19 @@ export function inspectBindings(code: string) {
         defaults.set(value.name, { key, initial: numericLiteral(init.arguments[1]) });
       }
     }
+  }
+  // Match inline bounds and named constants without running any guest expressions.
+  const resolve = (node?: t.Node | null) => t.isIdentifier(node) ? constants.get(node.name) : node;
+  function arrayLength(node?: t.Node | null) {
+    const array = resolve(node);
+    if (t.isArrayExpression(array) && array.elements.every(item => item && !t.isSpreadElement(item))) return array.elements.length;
+  }
+  function staticNumber(node?: t.Node | null) {
+    const expr = resolve(node);
+    if (t.isMemberExpression(expr, { computed: false }) && t.isIdentifier(expr.property, { name: 'length' })) {
+      return arrayLength(expr.object);
+    }
+    return numericLiteral(expr);
   }
   t.traverseFast(program, node => {
     if (!t.isJSXOpeningElement(node) || !t.isJSXIdentifier(node.name)) return;
@@ -40,19 +55,35 @@ export function inspectBindings(code: string) {
     };
     const callback = prop('onChange');
     const binding = t.isIdentifier(callback) && setters.get(callback.name);
-    if (!binding || !t.isIdentifier(prop(tag === 'Toggle' ? 'checked' : 'value'), { name: binding.value })) return;
+    const checkable = tag === 'Toggle' || tag === 'Checkbox';
+    if (!binding || !t.isIdentifier(prop(checkable ? 'checked' : 'value'), { name: binding.value })) return;
     const { key } = binding;
-    if (tag === 'Toggle') {
+    if (checkable) {
       allowed.add(key);
       checks.push(values => !Object.hasOwn(values, key) || typeof values[key] === 'boolean');
     }
-    if (tag === 'Slider' || tag === 'NumberInput') {
+    if (tag === 'StarRating') {
+      const max = prop('max') === undefined ? 5 : staticNumber(prop('max'));
+      if (max === undefined) return;
+      allowed.add(key);
+      checks.push(values => !Object.hasOwn(values, key) || acceptsRating(values[key], max));
+    }
+    if (tag === 'Pagination') {
+      const total = staticNumber(prop('totalPages'));
+      if (!total || !Number.isInteger(total) || total < 1) return;
+      allowed.add(key);
+      checks.push(values => {
+        const value = values[key];
+        return value === undefined || typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= total;
+      });
+    }
+    if (tag === 'Slider' || tag === 'NumberInput' || tag === 'AdaptiveStepper') {
       // Check against the state that will actually be restored, including unsaved defaults.
       const limits = (['min', 'max', 'step'] as const).flatMap(key => {
         const attr = prop(key);
         if (attr === undefined) return [];
         const ref = t.isIdentifier(attr) ? defaults.get(attr.name) : undefined;
-        return [{ key, ref, literal: numericLiteral(attr) }];
+        return [{ key, ref, literal: staticNumber(attr) }];
       });
       const initial = defaults.get(binding.value)?.initial;
       allowed.add(key);
@@ -69,12 +100,13 @@ export function inspectBindings(code: string) {
         return acceptsNumber(tag, values[key] ?? initial, range);
       });
     }
-    const options = prop('options');
-    if ((tag === 'Tabs' || tag === 'Select') && t.isArrayExpression(options)) {
+    const count = arrayLength(prop('options'));
+    if (['Tabs', 'Select', 'RadioGroup', 'SegmentedControl', 'WheelPicker', 'OptionCards', 'Combobox',
+      'DropdownMenu', 'CommandPalette', 'Breadcrumb', 'FileTree', 'PreviewRail', 'Timeline'].includes(tag) && count !== undefined) {
       allowed.add(key);
       checks.push(values => {
         const value = values[key];
-        return value === undefined || typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < options.elements.length;
+        return value === undefined || typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < count;
       });
     }
   });

@@ -388,7 +388,7 @@ export function ChatTranscript({
     ? chatTurnNavigationTarget(renderedDisplayItems, turnNavigationRequest.turnId, hasEarlierMessages) : null,
   [hasEarlierMessages, navigatingToTurn, renderedDisplayItems, turnNavigationRequest]);
   const virtual = useVirtualChatRows({
-    items: renderedDisplayItems, scrollRef: scrollRefInternal, threadId, messenger, activeAssistantItemId, editingMessageId,
+    items: renderedDisplayItems, scrollRef: scrollRefInternal, messenger, activeAssistantItemId, editingMessageId,
     // The current page anchor and the bookmark we are paging towards can be far apart.
     historyId: historyScrollAnchorRef.current?.message?.id,
     readingId: readingPositionScope && chatReadingPosition(readingPositionScope)?.message?.id,
@@ -501,8 +501,6 @@ export function ChatTranscript({
                       className="chat-bubble-list"
                       ref={listRef}
                       style={{ rowGap: virtual.gap }}
-                      onFocusCapture={virtual.retainOpenUi}
-                      onClickCapture={virtual.retainOpenUi}
                     >
                       {renderedDisplayItems.length === 0 ? historyLoadingRow : null}
                       {virtual.rows.map(({ item, index, style }) => (

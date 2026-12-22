@@ -4,49 +4,24 @@
   margin-block: 12px;
   overflow-wrap: anywhere;
   isolation: isolate;
+  color: var(--app-text);
+  font: var(--app-font-weight) var(--app-markdown-font-size, 14px)/1.65 var(--app-font-family);
 }
 
-.setsuna-answer :is(.answer-layout, .answer-field) {
+.answer-stack {
   display: flex;
   flex-direction: column;
-  min-width: 0;
   gap: 12px;
 }
 
-/* Keep prose at the Markdown reading size and theme overrides local to JSX. */
-.setsuna-answer .answer-views {
-  --openui-font-variation-regular: normal;
-  --openui-font-variation-medium: normal;
-  --openui-text-body-default: var(--app-font-weight) 1em/1.65 var(--app-font-family);
-  --openui-text-body-default-letter-spacing: -0.015em;
-  --openui-border-interactive-selected: var(--app-primary);
-  --openui-sunk: var(--app-mono-chip-bg);
-  --openui-text-success-primary: var(--app-success);
-  --openui-text-alert-primary: var(--app-warning);
-  --openui-text-danger-primary: var(--app-danger);
-  --openui-text-info-primary: color-mix(in srgb, var(--app-info) 65%, var(--app-text));
-  --openui-success-background: var(--app-success-bg);
-  --openui-alert-background: var(--app-warning-bg);
-  --openui-danger-background: var(--app-danger-bg);
-  --openui-info-background: color-mix(in srgb, var(--app-info) 10%, transparent);
-  --openui-border-success-emphasis: var(--app-success);
-  --openui-border-alert-emphasis: var(--app-warning);
-  --openui-border-danger-emphasis: var(--app-danger);
-  --openui-border-info-emphasis: var(--app-info);
-  color: var(--app-text);
-  font: var(--app-font-weight) var(--app-markdown-font-size, 14px)/1.65 var(--app-font-family);
-  letter-spacing: var(--openui-text-body-default-letter-spacing);
-  gap: 16px;
-}
-
-.setsuna-answer .answer-layout > * { min-width: 0; max-width: 100%; }
-.setsuna-answer .answer-Row { flex-flow: row wrap; align-items: center; gap: 8px; }
-.setsuna-answer .answer-Row > :is(.answer-text, .answer-field, .answer-card, .answer-chart, .openui-metric-indicator) {
+.answer-views { gap: 16px; }
+.answer-row { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; }
+.answer-row > :is(.answer-text, .sd-form-field, .sd-form-row, .answer-card, .answer-chart, .answer-metric) {
   flex: 1 1 11em;
 }
 
-.setsuna-answer .answer-Grid {
-  /* Respect the requested column count and gap until fields would be too narrow. */
+.answer-grid {
+  /* Keep the requested column count until a field would become too narrow. */
   --answer-track: calc((100% + var(--answer-grid-gap)) / var(--answer-columns) - var(--answer-grid-gap));
   display: grid;
   align-items: start;
@@ -54,220 +29,46 @@
   gap: var(--answer-grid-gap);
 }
 
-.setsuna-answer .answer-panel {
-  box-sizing: border-box;
-  padding: 12px 16px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-container);
-  background: var(--app-surface);
-}
-
-/* Nested content shares the outer frame. Side-by-side cards stay distinct. */
-.setsuna-answer .answer-panel .answer-panel:not(:is(.answer-Grid, .answer-Row) > .answer-card) {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.setsuna-answer :is(.answer-Grid, .answer-Row) > .answer-card { align-self: stretch; }
-.setsuna-answer .answer-text { border: 0; white-space: pre-wrap; }
-
-.setsuna-answer .openui-header { gap: 4px; margin: 0; }
-.setsuna-answer .openui-header-top-left {
-  font: inherit;
-  font-size: 1.18em;
-  font-weight: var(--app-font-weight-semibold);
-  line-height: 1.35;
-  letter-spacing: -0.012em;
-}
-
-.setsuna-answer :is(.openui-header-bottom, .openui-metric-indicator__subtext,
-  .openui-metric-indicator__previous-value, .answer-chart figcaption, .answer-value span) {
-  font: inherit;
-  font-size: 0.93em;
-  font-weight: var(--app-font-weight-regular);
-  line-height: 1.5;
-  color: var(--app-text-muted);
-}
-
-.setsuna-answer .openui-metric-indicator__row {
-  align-items: baseline;
-  gap: 2px 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.setsuna-answer .openui-metric-indicator__main-value {
-  font: inherit;
-  font-size: 1.6em;
-  font-weight: var(--app-font-weight-semibold);
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
-}
-
-.setsuna-answer .openui-tag { width: fit-content; border-radius: var(--app-radius-sm); }
-.setsuna-answer .openui-callout { gap: 4px; padding-inline: 12px 0; }
-.setsuna-answer :is(.openui-callout-title, .openui-step-title, .openui-accordion-trigger) {
-  font: inherit;
-  font-weight: var(--app-font-weight-semibold);
-  letter-spacing: inherit;
-}
-
-.setsuna-answer .openui-steps-container { min-width: 0; }
-.setsuna-answer .openui-step-content { flex: 1; min-width: 0; gap: 4px; }
-.setsuna-answer .openui-step-title { color: var(--app-text); }
-.setsuna-answer .openui-step-details { align-items: stretch; gap: 8px; }
-.setsuna-answer .openui-step-number-inner { background: var(--app-mono-chip-bg); border: 0; }
-
-/* Size answer actions without changing buttons inside embedded host components. */
-:where(.setsuna-answer) :where(.answer-layout, .openui-step-details, .openui-tabs-content-inner,
-  .openui-accordion-content-wrapper) > .sd-button {
+:is(.answer-stack, .answer-row, .answer-grid, .answer-card) > * { min-width: 0; max-width: 100%; }
+:is(.answer-grid, .answer-row) > .answer-card { align-self: stretch; }
+:is(.answer-stack, .answer-row, .answer-grid, .answer-card, .setsuna-answer .sd-disclosure__body) > .sd-button:not(.sd-icon-button) {
   width: fit-content;
   max-width: 100%;
   white-space: normal;
 }
 
-.setsuna-answer .sd-button[aria-busy='true'] {
-  cursor: progress;
-  opacity: 1;
+.setsuna-answer .sd-disclosure > summary { padding-block: 6px; }
+
+/* Table cells grow past the single-line height for wrapped text and editors. */
+.setsuna-answer .sd-table { border-radius: var(--app-radius-control); }
+.answer-table .sd-table__scroller { max-height: 360px; }
+.setsuna-answer .sd-table__content { table-layout: auto; }
+.setsuna-answer .sd-table__content :is(th, td) {
+  height: 36px;
+  padding: 4px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.setsuna-answer .sd-button > .sd-spinner {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  border: 0;
-  border-radius: 0;
-  color: var(--app-text-secondary);
-  /* Three dots share the send icon's footprint. Only their opacity changes. */
-  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) center / 6px 100% repeat-x;
-  mask: linear-gradient(90deg, #0005 35%, #000 50%, #0005 65%) 100% 0 / 300% 100%;
-  animation: answer-action-dots 1.12s linear infinite;
-}
-
-@keyframes answer-action-dots {
-  0% { mask-position: 100% 0; }
-  85%, 100% { mask-position: 0 0; }
-}
-
-.setsuna-answer .answer-field {
-  gap: 6px;
-  color: var(--app-text-muted);
-  font-size: var(--app-ui-font-size);
-  line-height: 1.45;
-}
-
-.setsuna-answer .answer-field > .sd-field {
-  background: var(--app-segment-track-bg);
-  font-variant-numeric: tabular-nums;
-}
-
-.setsuna-answer .answer-field > .sd-field:not(:hover, :focus, .is-open, :disabled, [aria-invalid='true']) {
-  border-color: transparent;
-}
-
-.setsuna-answer .answer-field > .sd-field:is(:focus, .is-open) {
-  background: var(--app-surface);
-  border-color: var(--app-field-focus-border);
-}
-
-.setsuna-answer .answer-toggle {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--app-control-height);
-  gap: 12px;
-  color: var(--app-text);
-  cursor: pointer;
-}
-
-.setsuna-answer .answer-slider {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-}
-
-.setsuna-answer .answer-slider .sd-slider { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
-.setsuna-answer .answer-slider output {
-  grid-area: 1 / 2;
-  color: var(--app-text);
-  font-weight: var(--app-font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
-.setsuna-answer progress {
-  appearance: none;
-  width: 100%;
-  height: 6px;
-  border: 0;
-  border-radius: var(--app-radius-full);
-  overflow: hidden;
-  background: var(--app-border);
-  accent-color: var(--app-primary);
-}
-
-.setsuna-answer progress::-webkit-progress-bar { background: transparent; }
-.setsuna-answer progress::-webkit-progress-value { background: var(--app-primary); border-radius: inherit; }
-
-.setsuna-answer .openui-accordion { padding-bottom: 0; }
-.setsuna-answer .openui-accordion-header { font: inherit; }
-.setsuna-answer .openui-accordion-trigger { text-align: start; gap: 8px; }
-.setsuna-answer .openui-accordion-trigger-icon { flex-shrink: 0; color: var(--app-text-muted); }
-.setsuna-answer .openui-tabs { gap: 12px; }
-.setsuna-answer .openui-tabs-trigger:not([data-state='active']):hover { box-shadow: none; }
-.setsuna-answer .openui-tabs-trigger[data-state='active'] { font-weight: var(--app-font-weight-semibold); }
-.setsuna-answer :is(.openui-tabs-trigger, .openui-accordion-trigger):focus-visible {
-  outline: 2px solid var(--app-primary);
-  outline-offset: -2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .setsuna-answer .sd-button > .sd-spinner { animation: none; mask: none; }
-  .setsuna-answer .openui-accordion-content { animation: none; }
-  .setsuna-answer .openui-accordion-trigger-icon { transition: none; }
-  .setsuna-answer .openui-tabs-list { scroll-behavior: auto; }
-}
-
-.setsuna-answer .answer-chart { margin: 0; min-width: 0; }
-.setsuna-answer .answer-chart figcaption { margin-bottom: 8px; }
-.setsuna-answer .answer-diagram { display: block; width: 100%; max-height: 420px; }
-
-/* The table scrolls inside the answer in chat. Export keeps all rows. */
-.setsuna-answer .answer-table { max-height: 360px; }
-.setsuna-answer .openui-table-container { padding-block: 4px; }
-.setsuna-answer .openui-table {
-  display: table;
-  width: 100%;
-  margin: 0;
-  font: inherit;
-  letter-spacing: inherit;
-  font-variant-numeric: tabular-nums;
-}
-
-.setsuna-answer .openui-table :is(th, td) {
-  padding: 0.72em 12px;
+.setsuna-answer :is(.answer-card, .sd-tabs, .sd-disclosure) .answer-chart {
+  padding: 0;
   border: 0;
   background: transparent;
-  vertical-align: top;
-  white-space: normal;
-  overflow-wrap: break-word;
 }
 
-.setsuna-answer .openui-table th {
-  padding-block: 0.56em;
-  border-bottom: 1px solid var(--app-border);
-  white-space: nowrap;
+/* Both host-provided images share the slider's viewport and crop. */
+.answer-comparison-layer,
+.answer-comparison-layer :is(.chat-image-gallery-shell, .chat-image-gallery, .chat-message-image, .chat-message-image__content) {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  pointer-events: none;
 }
 
-.setsuna-answer .openui-table td.openui-table-align-right { text-align: right; white-space: nowrap; }
-.setsuna-answer .openui-table :is(th, td):first-child { padding-inline-start: 0; }
-.setsuna-answer .openui-table :is(th, td):last-child { padding-inline-end: 0; }
-.setsuna-answer .openui-table-head .openui-table-head-label {
-  font: inherit;
-  font-weight: var(--app-font-weight-semibold);
-  color: var(--app-text);
+/* Positioning utilities (including fixed) belong to this answer or its portalled panel. */
+[data-answer-scope] {
+  contain: layout paint;
+  overflow-clip-margin: 4px;
 }
-
-.setsuna-answer .openui-table-row:nth-child(even) { background: transparent; }
-.setsuna-answer .answer-selectable tbody tr:hover { background: var(--app-mono-chip-bg); cursor: pointer; }

@@ -1,10 +1,10 @@
 # Setsuna 对话内可编程界面技术方案
 
-**已接入桌面普通对话。** 本文记录 v1 的设计、示例与验收目标。实际支持的组件、字段和语言限制见[模型协议](../../../skills/display-in-chat/SKILL.md)，运行入口和停用方法见[可编程回答](../../desktop/renderer/chat.md#可编程回答)。历史消息中的 `openui` 和 `openui-lang` 仍按[原协议](../../desktop/renderer/chat.md#openui-展示块)工作。
+**已接入桌面普通对话。** 本文记录 v1 的设计、示例与验收目标。实际支持的组件、字段和语言限制见[模型协议](../../../skills/display-in-chat/SKILL.md)，运行入口和停用方法见[可编程回答](../../desktop/renderer/chat.md#可编程回答)。
 
 用户问“贷款 100 万，30 年，利率 3.5%，换成 4% 会怎样”，助手在回答里先给出可调参数，再画出余额曲线。用户在曲线生成前调到 4%，曲线首次出现时就应按 4% 计算。
 
-**核心决策**是让模型只学习一种 JSX 格式。客户端从纯展示 JSX 直接构建组件树。需要计算、状态或资源时，程序在隔离的 QuickJS 中执行。两条路径共用组件校验与 OpenUI 的 React 组件。React 持有真实控件。文件、PR 等业务卡片通过已有工具结果通道交付，业务 Feature 持有操作权限。
+**核心决策**是让模型只学习一种 JSX 格式。客户端从纯展示 JSX 直接构建组件树。需要计算、状态或资源时，程序在隔离的 QuickJS 中执行。两条路径共用组件校验和 React 渲染器，复用宿主 beUI 控件与 ECharts 图表。文件、PR 等业务卡片通过已有工具结果通道交付，业务 Feature 持有操作权限。
 
 | 读者关心的问题 | 从这里读 |
 | --- | --- |
@@ -27,11 +27,11 @@ flowchart TB
   end
   subgraph client["可信桌面 Renderer"]
     Stream["现有 SSE 与快照"] --> Doc["助手正文与围栏识别"]
-    Doc --> Prose["Markdown 与旧 OpenUI"]
+    Doc --> Prose["Markdown"]
     Doc --> Session["每个程序块的会话"]
     Session --> Parse["共享 JSX 解析与语法校验"]
     Parse -->|"纯展示"| Validate["组件树校验"]
-    Validate --> React["OpenUI 与宿主 React 组件"]
+    Validate --> React["beUI 控件与 ECharts 图表"]
     React -->|"局部输入"| Session
     React -->|"用户点击"| Chat["填入草稿或发送消息"]
   end
@@ -45,7 +45,7 @@ flowchart TB
   Session <-->|"显式保存与恢复"| Control
 ```
 
-- **普通回答**沿用现有 Markdown 快速路径。只在回放旧语法时调用 OpenUI Lang 的解析器。插件的 [UI Card](../../../packages/features/ui-card/src/renderer/feature.tsx) 继续要求已验证的插件来源。这些入口保持各自的权限边界。
+- **普通回答**沿用现有 Markdown 快速路径。插件的 [UI Card](../../../packages/features/ui-card/src/renderer/feature.tsx) 继续要求已验证的插件来源。这些入口保持各自的权限边界。
 - **可编程回答**在消息内运行。模型可以写公式、循环、数组变换、局部函数、条件渲染、事件处理和绘图逻辑。外部数据已经由工具取回，拖动滑块不会触发模型调用、IPC、网络请求或线程写入。
 - **边界**限定到对话区域。安装依赖、自由网页、常驻后台任务和任意 DOM 访问仍属于独立应用或插件。模型没有 Electron、文件、网络、终端、MCP 或供应商客户端对象。
 
@@ -140,7 +140,7 @@ view("result", <Stack>
 - [消息时间线](../../../apps/desktop/renderer/src/features/chat/conversation/chatAssistantTimeline.ts)在流式阶段按不同通道分段。发现 `setsuna-ui` 后，直接使用消息投影中已合并的可见正文解析围栏。思考内容保留原来的展示逻辑，永远不交给编译器。
 - [事件投影](../../../packages/contracts/src/thread-events.ts)允许 `message.completed.content` 替换增量正文。终态以持久化的可见正文为准，按完整 Markdown 重新解析。若最终文本与拼接文本不同，必须重新确认围栏和程序身份。只对完全相同的块或严格追加的同一前缀沿用输入。无法证明一致时清空旧绑定，旧帧不获得操作权。
 
-将 [OpenUI 围栏识别](../../../apps/desktop/renderer/src/features/chat/generative-ui/openUiContent.ts)中的顶层定位与[文档分区](../../../apps/desktop/renderer/src/features/chat/generative-ui/openUiMarkdownScopes.ts)提取为共享逻辑。用 Markdown 词法结果和源码偏移确认顶层代码节点，在平滑、转义和自动修复前处理。普通文字、OpenUI 和新格式保留各自的解释器，共用一棵 Markdown 文档树来解析引用及脚注。Runtime 复核终态时用相同的纯定位规则，不能用正则直接从任意正文抓出一段匹配。
+[围栏识别](../../../packages/features/interactive-answer/src/contracts/format.ts)用 Markdown 词法结果和源码偏移定位顶层代码节点，在平滑、转义和自动修复前处理。聊天和导出共用[文档分区](../../../apps/desktop/renderer/src/features/chat/generative-ui/answerMarkdownScopes.ts)，在同一棵 Markdown 文档树中解析引用和脚注。Runtime 复核终态时使用同一套定位规则。
 
 如果工作记录处于折叠状态，首个可操作帧通过[工作记录分段](../../../apps/desktop/renderer/src/features/chat/conversation/ChatMessageItem.tsx)里的独立可见位置呈现，不强制展开整段历史。展开与折叠时同一时刻只保留一个可交互实例。转入正文时移交原会话、焦点和输入缓冲。未知阶段的内容保持真实时间线顺序，不提前标记为最终回答。
 
@@ -149,10 +149,10 @@ view("result", <Stack>
 交互单位是一个完整的 `view`。用户不必等整条消息、整个程序甚至外层围栏结束。一个仍未写完的 JavaScript 表达式不会被补全后执行。
 
 1. 每个块保存源码、已提交的前缀和已检查的行末位置。发现新的 `view` 结束候选时合并 50 ms 内的更新，围栏闭合立即处理。关闭围栏时只要已提交部分不变，Markdown 解析器去掉的分隔符、缩进和换行都不会清除输入。
-2. 声明语句和未结束的 `view` 不会因普通分号反复触发解析。单次从新到旧最多尝试 16 个候选。只有 [Babel Parser](https://babeljs.io/docs/babel-parser) 在严格模式下确认前缀合法且最后一个顶层节点为 `view("字面量", …);` 时才提交。
+2. 流式阶段从新到旧最多尝试 16 个以右括号或右括号加分号结束的候选。只有 [Babel Parser](https://babeljs.io/docs/babel-parser) 在严格模式下确认前缀合法且最后一条语句为顶层 `view` 调用时才提交。允许省略分号和在程序末尾添加注释。API 调用位置的校验区分绑定与静态字段名，数据对象可使用 `state` 等同名字段。
 3. [共享编译器](../../../packages/features/interactive-answer/src/renderer/jsx/compiler.ts)检查顶层结构、调用位置、键、组件和属性，把 JSX 降为受控的 `__h` 节点。模型不能直接使用这个标识符。[纯展示读取器](../../../packages/features/interactive-answer/src/renderer/jsx/display.ts)只读取常量、有限字面量数据及 JSX 节点，并限制常量复用后的展开尺寸。形似组件的普通对象不能充当节点。帧通过目录校验后直接交给 React，这条路径无需 Worker、QuickJS、动态求值、状态或资源读取。
 4. 需要计算、状态、资源或回调时，Worker 独立重验完整前缀，用 [Babel Generator](https://babeljs.io/docs/babel-generator) 生成 JS，在隔离的 QuickJS 上下文中求值。输入为最近一次成功提交的状态和资源。流式纯展示区域之后可以追加计算，已有区域持续可见，直到新的整帧通过两侧校验。
-5. 真闭合时必须验证全部源码，禁止忽略最后一个 `view` 后的非法尾部。流式成功的前缀不赋予残缺程序长期执行权。无效、截断或越界的程序块保留独立位置和不可用标记，不把源码交给 Markdown。加载或渲染失败时可以单独重试，取消时静默卸载。其他块和正文照常显示。
+5. 真闭合时必须验证全部源码，禁止忽略最后一个 `view` 后的非法尾部。失败时停止执行、撤销交互和宿主动作，按只读方式保留最近通过校验的内容。没有历史帧时，只有纯展示读取器可以恢复完整的展示前缀，不能把失败的程序交给 Worker 部分执行。加载或渲染失败时可以单独重新加载该块，取消时静默卸载。其他块和正文照常显示。
 
 ### 何时允许交互
 
@@ -188,16 +188,23 @@ view("result", <Stack>
 
 ### 组件如何落到真实界面
 
-宿主为每种控件提供一个适配器，沿用 [renderer-ui](../../../packages/renderer-ui/src/) 与 [OpenUI 的主题映射](../../../packages/renderer-ui/src/openui-theme.ts)。JSX 编译结果直接进入这些适配器，无需再生成一遍 OpenUI Lang。卡片、表格、文本、标签、步骤、折叠区、标签页、指标、按钮和图表直接使用 `@openuidev/react-ui`。适配器只传白名单 props，保留宿主对输入、键盘、主题、无障碍和错误边界的控制。
+[JSX 适配器](../../../packages/features/interactive-answer/src/renderer/components/Tree.tsx)共用 [renderer-ui](../../../packages/renderer-ui/src/) 的 beUI 控件，同类卡片和选项组复用布局与输入处理。[图表](../../../packages/features/interactive-answer/src/renderer/components/Chart.tsx)按需加载 ECharts，使用 SVG 渲染和宿主主题色。适配器按组件目录传入属性。组件签名和中英文使用示例由 `pnpm generate:answer-catalog` 同步到内置技能。
+
+所有组件都支持 `className` 字符串。两条渲染路径只收集当前帧实际使用的类名，有样式时才加载 [Tailwind CSS 编译器](../../../packages/features/interactive-answer/src/renderer/components/tailwind.ts)。编译器使用 Tailwind v4 默认主题和 [beUI 语义主题](../../../packages/renderer-ui/src/styles/theme.css)，支持任意值、变体及随状态变化的类名。每块的 CSS 通过 `@scope` 应用到本块及它打开的面板。模型不能提供样式表、插件或通过 CSS 请求外部资源。静态导出用同一编译器生成独立的样式。
 
 | 组件族 | 可表达的内容 | 强制约束 |
 | --- | --- | --- |
-| `Stack / Row / Grid / Card / Tabs / Accordion / Steps` | 排列、分组、响应式分栏、切换 | 只接受预定义间距、密度和布局枚举。限制在消息边界内，禁止覆盖宿主区域。 |
-| `Text / Table / Badge / Progress / CardHeader / Callout / MetricIndicatorInline` | 文本、数组、进度、行选择 | 文字按纯文本处理。禁用原始 HTML、Markdown 二次解析、动态链接和任意富文本回调。 |
-| `Button / Slider / NumberInput / TextInput / Toggle / Select` | 局部事件及受控输入 | 每个事件有具体值类型。宿主校验上下界、步长、有限数、输入长度和选项集合。禁止密码、文件、自动提交和剪贴板接口。 |
-| `LineChart / AreaChart / BarChart / HorizontalBarChart / RadarChart / Scatter / PieChart / RadialChart / SegmentedBar` | 数据列、序列、坐标轴和选点 | 选点返回原始行号。横向柱图和分段条用于展示，已有带选点的横向柱图改用可点击的纵向柱图。宿主生成图表配置，不透传 ECharts option、tooltip HTML、formatter 函数或外部图标。 |
+| `Stack / Row / Grid / Card / Tabs / Accordion / Steps / Drawer / Masonry / AspectRatio` | 排列、分组、响应式分栏、切换 | 布局工具类在当前回答内生效。弹窗、抽屉和触发器由共享控件管理。 |
+| `Text / Table / Badge / Progress / CardHeader / Callout / MetricIndicatorInline` | 文本、数组、进度、行选择 | 表格可用 `sortable`、`pageSize` 排序和分页，选中时返回原始行号，导出保留全部行。普通文本直接显示。`MarkDownRenderer` 只允许文本排版，禁用 HTML、导航、媒体加载和图表执行。`CodeBlock` 展示转义后的代码。 |
+| `Button / Slider / NumberInput / TextInput / Toggle / Select` 等 | 局部事件及受控输入 | 每个事件有具体值类型。宿主校验上下界、步长、有限数、输入长度和选项集合。禁止密码、文件、自动提交和剪贴板接口。 |
+| `Breadcrumb / FileTree / Timeline / PreviewRail / AvatarGroup` | 浏览路径、里程碑、预览和成员 | 路径来自选项文字，禁止本地文件访问。头像只使用姓名生成。 |
+| `Combobox / DropdownMenu / CommandPalette / ReactionPicker / AdaptiveStepper / Pagination / ColorPicker` | 搜索、选项和数值调整 | 命令执行范围限于程序内的选择回调。取色器只编辑传入的颜色。 |
+| `SortableList / TodoList / AvailabilityScheduler` | 优先级、完成情况、每周时间段 | 排序必须保留原有条目，完成项是选项子集。同一天的时段不能重叠。 |
+| `Form / FormControl / EditableTable` | 本地提交和单元格编辑 | 表单只调用沙箱回调。可编辑表格限制为 400 个同结构的单元格，每次提交单个行号、列名和同类型值。任何操作均不自动发送消息或保存数据。 |
+| `LineChart / AreaChart / BarChart / HorizontalBarChart / RadarChart / Scatter / ScatterChart / PieChart / RadialChart / SegmentedBar` | 数据列、序列、坐标轴和选点 | `categoryKey` 指定分类，数值列可自动推断或通过 `dataKey`、`series` 选择。横向柱图点选保留方向。宿主仅传原始行号，沙箱从本地数据恢复 `onClick` 的行对象和分组信息。宿主生成图表配置，不透传 ECharts option、tooltip HTML、formatter 函数或外部图标。 |
+| `Sparkline / HeatCalendar / Funnel / Treemap / Sankey` | 趋势、活跃度、转化、占比和流向 | 日历按天去重，范围最多 366 天。桑基图的连线为正数流量，渲染前校验无环。 |
 | `Diagram / Group / Line / Path / Circle / Label` | 几何画图、算法演示、时间变化和点选 | 只接收有限坐标与有界绘图指令，由宿主绘制。禁止任意 SVG、外部引用、滤镜和着色器源码。 |
-| `Image` | 线程已授权资源的缩略图 | 接受本轮已登记的不透明资源引用。宿主复核线程和资源归属，禁止路径、data URL、任意 HTTP 请求及图片读取回传。 |
+| `Image / ImageGallery / ImageBlock / ImageText / ImageTextLarge / VisualCardItem / BeforeAfterSlider` | 线程已授权资源的缩略图 | 接受本轮已登记的不透明资源引用。宿主复核线程和资源归属，禁止路径、data URL、任意 HTTP 请求及图片读取回传。 |
 | `Compose / SendMessage` | 填入草稿和发送追问 | 宿主处理用户点击，程序无法自行触发发送。 |
 
 ## 执行隔离
@@ -251,7 +258,7 @@ QuickJS 的堆限制没有覆盖解析器、WASM 全部线性内存、结构化�
 
 保留交互与持久保存有不同的边界。会话表按最近使用情况回收，保留至多 32 份脱离 Worker 的状态，总计最多 1 MiB。焦点所在块不驱逐。完整退出或超过缓存预算后，未保存的交互回到初始值。用户可通过消息现有的按需操作菜单保存或重置某块的状态，模型无权自动开启持久化。
 
-保存采用保守规则。控件直接绑定到顶层 `state` 的 setter 时，编译器可取得稳定的状态键。只允许宿主核对过的有限数字、布尔、固定枚举索引和有界选项集合。保存值从可信控件最近一次确认的输入里提取，不接受虚拟机提交的任意状态包。带自由文本、来自外部资源的敏感字段以及无法确认来源的派生值不保存。金额也可能敏感，保存前由宿主明确列出本次字段，只有用户主动确认后入库。模型上下文、记忆、普通日志和默认导出均不读取这些值。
+保存采用保守规则。控件直接绑定到顶层 `state` 的 setter 时，编译器可取得稳定的状态键。只允许宿主核对过的有限数字、布尔和固定枚举索引。多选数组、日期、时间和表格编辑内容只留在本地交互状态中。保存值从可信控件最近一次确认的输入里提取，不接受虚拟机提交的任意状态包。带自由文本、来自外部资源的敏感字段以及无法确认来源的派生值不保存。金额也可能敏感，保存前由宿主明确列出本次字段，只有用户主动确认后入库。模型上下文、记忆、普通日志和默认导出均不读取这些值。
 
 ### 状态身份和写入规则
 
@@ -271,9 +278,9 @@ QuickJS 的堆限制没有覆盖解析器、WASM 全部线性内存、结构化�
 ### 生命周期和导出
 
 - **重开与重连**。复核最终源码和权限，先读快照再生成首个可操作帧。迟到快照只在用户尚未修改且版本相同的情况下应用。SSE 重连按原序号和 `resync` 替换，不能重放一次用户点击。
-- **重试、重写和分支**。不同消息、不同线程或不同摘要使用独立状态。分支复制的消息和缺少原轮次的历史消息可以本地计算和导出，不继承原轮次的图片、已保存参数或发送权限。程序文本被修改后取消旧资源及授权，不把用户粘贴的代码升级成模型产物。重新生成时使用新请求的能力声明。停用执行后，纯展示 JSX 和旧 OpenUI 仍可阅读。
+- **重试、重写和分支**。不同消息、不同线程或不同摘要使用独立状态。分支复制的消息和缺少原轮次的历史消息可以本地计算和导出，不继承原轮次的图片、已保存参数或发送权限。程序文本被修改后取消旧资源及授权，不把用户粘贴的代码升级成模型产物。重新生成时使用新请求的能力声明。停用执行后，纯展示 JSX 仍可阅读。
 - **删除与清空**。消费 `messages.deleted`、`messages.truncated` 的实际删除清单和 `thread.context_cleared`，撤销实例、回收资源并使相应投影失效。删除线程时清理其检查点。重置和消息删除只改变可见投影，不能承诺物理擦除追加式历史。外部写入不会因消息消失被重新发起。
-- **复制与导出**。Markdown 保留助手原始程序，复制到用户输入时仍为代码。HTML 和 PNG 沿用[静态导出链路](../../../apps/desktop/renderer/src/features/chat/export/conversationExportHtml.ts)，直接读取纯展示树，计算类内容使用初值和已有展示快照，再共用 OpenUI 离屏渲染并保留 SVG，冻结控件，移除事件、操作和脚本。禁止载入用户保存值、重新取数、外部写入或启动时钟。静态导出跳过无法生成快照的 JSX 组件块，保留其余内容。
+- **复制与导出**。Markdown 保留助手原始程序，复制到用户输入时仍为代码。HTML 和 PNG 沿用[静态导出链路](../../../apps/desktop/renderer/src/features/chat/export/conversationExportHtml.ts)，直接读取纯展示树，计算类内容使用初值和已有展示快照，在离屏渲染中带上共享样式并保留 SVG，展开标签页、折叠区、预览栏、轮播、抽屉和弹窗，用静态值替代输入，移除事件、操作和脚本。禁止载入用户保存值、重新取数、外部写入或启动时钟。静态导出跳过无法生成快照的 JSX 组件块，保留其余内容。
 - **压缩与诊断**。保留提供给模型的原始消息语义和供应商协议配对，遵循现有上下文预算。派生树和本地输入不添加到后续模型请求。调试仅记版本、阶段、错误码、字节数、节点数与耗时，禁止记录程序内容、输入值、原始异常、完整工具结果。
 
 ## 代码归属
@@ -284,7 +291,7 @@ QuickJS 的堆限制没有覆盖解析器、WASM 全部线性内存、结构化�
 | --- | --- |
 | [消息契约](../../../packages/contracts/src/threads.ts)与[线程投影](../../../packages/contracts/src/thread-events.ts) | 增加可选的通用回答格式标记，保持兼容读取。覆盖消息创建、分页、缓存、恢复和编辑使标记失效的路径。私有协议、数据字段和操作名留在 Feature。 |
 | [Runtime 上下文](../../../packages/desktop-runtime/src/loop/context/runtime-prompt-context-assembler.ts)与[基础指令](../../../packages/desktop-runtime/src/loop/context/runtime-base-instructions.ts) | 在同一采样步骤确定可用格式和指令，明确声明式展示与可编程交互的选择规则。新增双语协议参考，不向每轮加载全部目录。 |
-| [Chat 时间线](../../../apps/desktop/renderer/src/features/chat/conversation/ChatMessageItem.tsx)、[MarkdownRenderer](../../../apps/desktop/renderer/src/features/chat/markdown/MarkdownRenderer.tsx) | 传递可信消息身份、来源和阶段，按偏移映射只挂载一次。保留纯 Markdown 路径、现有 OpenUI 展示行为及失效回退。 |
+| [Chat 时间线](../../../apps/desktop/renderer/src/features/chat/conversation/ChatMessageItem.tsx)、[MarkdownRenderer](../../../apps/desktop/renderer/src/features/chat/markdown/MarkdownRenderer.tsx) | 传递可信消息身份、来源和阶段，按偏移映射只挂载一次。保留纯 Markdown 路径及失效回退。 |
 | [Renderer 契约](../../../packages/renderer-contracts/src/chat.ts)与[Renderer 装配](../../../apps/desktop/renderer/src/composition/renderer-feature-composition.ts) | 通过一个 `ChatAnswerService` 提供格式、视图和静态导出。缺少服务时，已识别的 JSX 块使用现有的不可用标记。 |
 | 新 Feature 的 `contracts` | 定义格式、块定位与摘要规范、状态 DTO、操作 codec、事件定义和版本迁移。纯定位逻辑复用同一 Markdown 词法实现，避免 Runtime 和 Renderer 分别解释围栏。 |
 | 新 Feature 的 `renderer` | `session` 持有调度和局部状态，`jsx` 持有解析、纯展示读取和组件目录，`worker` 持有代码生成与 QuickJS，`components` 持有类型适配器，`export` 输出静态树。Worker 协议留在 Renderer 内部。 |
@@ -330,15 +337,15 @@ QuickJS 的堆限制没有覆盖解析器、WASM 全部线性内存、结构化�
 | 沙箱和越权 | 用受控数据验证异常递归、内存耗尽、超大树、恶意资源引用和同形工具结果。作业可终止，宿主无越权请求、数据外传或审批绕过。 |
 | 状态恢复 | 显式保存后重启恢复相同版本。跨窗口并发保存有冲突结果。删除、截断、编辑、分支、清空和迟到响应不能复活状态。输入值不进入模型请求或导出。 |
 | Agent 与 MCP | 草稿不会自动发出或覆盖原输入。用户发送后进入正常队列。切换服务启用状态或工具范围后以最新策略为准。 |
-| 打包和启动 | macOS、Windows 正式包离线打开已有计算器。Worker 缺失、加载失败或永久挂起时，普通聊天、旧 OpenUI、runtime ready、`desktop.whenReady()`、首帧和 splash 揭示均不受阻。 |
+| 打包和启动 | macOS、Windows 正式包离线打开已有计算器。Worker 缺失、加载失败或永久挂起时，普通聊天、runtime ready、`desktop.whenReady()`、首帧和 splash 揭示均不受阻。 |
 
 行为验证按[仓库测试规范](../../development/writing-tests.md)选择能覆盖实际后果的入口。覆盖真实解析器、Worker 调度、事件恢复和业务副作用，避免样式或组件排列断言。实现后先执行[定向检查](../../development/testing.md#定向测试)，再按影响面执行 `pnpm typecheck`、`pnpm test`、`pnpm lint`。实际引入 Worker 和 WASM 后才需要正式打包验证。
 
 ### 性能、模型质量与停用
 
-- **启动**。Feature 初始化只注册轻量工厂和协议。消息块按需加载 JSX 编译器和 OpenUI，首次需要计算或动作时才创建 QuickJS Worker 并读取状态。比较新旧版本的[启动时序](../../architecture/runtime-flows.md#应用启动)与首屏依赖图。分别阻塞、失败和同时挂起多个外围任务，确认核心阶段没有新增等待。
+- **启动**。Feature 初始化只注册轻量工厂和协议。消息块按需加载 JSX 编译器，实时展示图表时才加载 ECharts，首次需要计算或动作时才创建 QuickJS Worker 并读取状态。比较新旧版本的[启动时序](../../architecture/runtime-flows.md#应用启动)与首屏依赖图。分别阻塞、失败和同时挂起多个外围任务，确认核心阶段没有新增等待。
 - **交互**。建议在两平台固定样本上分别统计冷加载、首次有效前缀到可操作帧、稳态输入到下一帧的 p50/p95、卡顿、峰值内存和回收。用本页 360 点样本作为基准，提出预热后首个区域 p95 不高于 150 ms、输入响应 p95 不高于 50 ms 的初始目标。单独报告模型生成耗时和冷加载成本，避免把本机测量当作所有设备的保证。
 - **生成质量**。准备明确需要交互、由模型判断、只需文字、仅展示代码和不支持场景的固定问题集。分别记录每个供应商的触发率、误触发率、首份程序可执行率、操作后结果正确率、额外输入输出 token 和首个可用区域耗时。以可核对的任务结果判定，语法通过不能代替业务正确。真实模型评测使用合成数据并单独计费。
-- **发布**。设置 `SETSUNA_DISABLE_INTERACTIVE_ANSWERS=1` 停用脚本执行和新格式协商，保留普通正文、纯展示 JSX、原始围栏及旧 OpenUI。
+- **发布**。设置 `SETSUNA_DISABLE_INTERACTIVE_ANSWERS=1` 停用脚本执行和新格式协商，保留普通正文、纯展示 JSX 和原始围栏。
 
 [设计索引](../README.md) · [聊天现有实现](../../desktop/renderer/chat.md) · [功能装配](../../architecture/feature-composition.md)

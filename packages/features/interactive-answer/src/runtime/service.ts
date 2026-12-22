@@ -62,8 +62,8 @@ export class AnswerService {
     const { images, content, updates } = snapshot;
     const { turnId } = input;
     if (!input.finished || !turnId) return { images, blocks: [] };
-    const blocks = locateAnswerFences(content, true).flatMap(fence => {
-      if (!fence.closed || !fence.id) return [];
+    const blocks = locateAnswerFences(content).flatMap(fence => {
+      if (!fence.closed) return [];
       const block = { ...input, turnId, blockId: fence.id, digest: hash(fence.content) };
       const saved = updates.find(item => matches(block, item));
       return [{ blockId: fence.id, digest: block.digest, revision: saved?.revision ?? 0, values: saved?.values ?? {} }];
@@ -83,7 +83,7 @@ export class AnswerService {
     for (let attempt = 0; attempt < 3; attempt++) {
       const snapshot = await this.current({ ...block, finished: true, images: false });
       if (!snapshot) continue;
-      const fence = locateAnswerFences(snapshot.content, true).find(f => f.id === input.blockId);
+      const fence = locateAnswerFences(snapshot.content).find(f => f.id === input.blockId);
       requireCurrent(fence?.closed && hash(fence.content) === input.digest);
       const update = snapshot.updates.find(item => matches(input, item));
       if (update?.requestId === input.requestId) {

@@ -49,7 +49,7 @@ export function conversationExportContent(thread: RuntimeThread, t: Translate, l
         parts = segments.map(message => {
           const content = copy([message]);
           if (message.status !== 'complete' || message.visibility === 'model' || !hasAnswerFence(message.content)) return { content };
-          const programs = locateAnswerFences(message.content, true).flatMap(f => f.closed && f.id ? [f.content] : []);
+          const programs = locateAnswerFences(message.content).flatMap(f => f.closed ? [f.content] : []);
           return { content, owner: { threadId: thread.id, turnId: message.turnId, messageId: message.id, programs } };
         });
         if (attachmentsText) parts.push({ content: attachmentsText });

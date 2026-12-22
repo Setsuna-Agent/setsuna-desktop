@@ -30,9 +30,6 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      // OpenUI's native entry has identical renderer exports without the automatic
-      // web devtools mount/CDN loader. Keep this scoped to OpenUI, not React itself.
-      { find: /^@openuidev\/react-lang$/, replacement: resolve(dirname(createRequire(import.meta.url).resolve('@openuidev/react-lang')), 'index.native.mjs') },
       // xterm 6's pre-minified ESM crashes on Vim's DECRQM after production
       // optimization. Its CJS build preserves the parser; keep CSS paths intact.
       // https://github.com/xtermjs/xterm.js/issues/5800
@@ -40,14 +37,13 @@ export default defineConfig({
       ...Object.entries({
         '@renderer': resolve(rootDir, 'apps/desktop/renderer/src'),
         '@setsuna-desktop/contracts': resolve(rootDir, 'packages/contracts/src/index.ts'),
-        '@setsuna-desktop/renderer-ui/theme.css?raw': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css?raw'),
-        '@setsuna-desktop/renderer-ui/theme.css': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css'),
         '@setsuna-desktop/feature-core': resolve(rootDir, 'packages/feature-core/src'),
         '@setsuna-desktop/renderer-contracts': resolve(rootDir, 'packages/renderer-contracts/src'),
         '@setsuna-desktop/renderer-ui/styles.css': resolve(rootDir, 'packages/renderer-ui/src/styles/index.css'),
+        '@setsuna-desktop/renderer-ui/theme.css?raw': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css?raw'),
+        '@setsuna-desktop/renderer-ui/theme.css': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css'),
         '@setsuna-desktop/renderer-ui/color': resolve(rootDir, 'packages/renderer-ui/src/color-picker/color.ts'),
         '@setsuna-desktop/renderer-ui/pointer-drag': resolve(rootDir, 'packages/renderer-ui/src/drag/track-pointer-drag.ts'),
-        '@setsuna-desktop/renderer-ui/openui-theme': resolve(rootDir, 'packages/renderer-ui/src/openui-theme.ts'),
         '@setsuna-desktop/renderer-ui': resolve(rootDir, 'packages/renderer-ui/src/index.ts'),
         ...createFeaturePackageSourceAliases(rootDir),
       }).map(([find, replacement]) => ({ find, replacement })),

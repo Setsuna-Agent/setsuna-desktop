@@ -26,7 +26,7 @@ async function digest(source: string) {
   return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const needsImages = (code: string) => /<Image\b|\bresource\b/.test(code);
+export const needsImages = (code: string) => /<(?:Image(?:Block|Gallery|Text(?:Large)?)?|VisualCardItem|BeforeAfterSlider)\b|\bresource\b/.test(code);
 
 export async function loadAnswer(transport: FeatureOperationTransport, location: api.Location, code: string, finished: boolean) {
   const { threadId, turnId, messageId, blockId } = location;

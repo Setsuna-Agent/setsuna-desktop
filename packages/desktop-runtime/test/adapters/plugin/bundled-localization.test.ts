@@ -43,7 +43,7 @@ describe('bundled content localization', () => {
     }
     expect(installed[0].tools?.map((tool) => tool.name)).toEqual(['read_runtime_api', 'configure_plugin', 'verify_plugin']);
     expect(installed[0].resources.map((resource) => resource.id)).toEqual([
-      'ui-design', 'ui-base', 'ui-patterns', 'ui-component-guide', 'ui-components', 'ui-icons', 'react-app-guide', 'openui-guide',
+      'ui-design', 'ui-base', 'ui-patterns', 'ui-component-guide', 'ui-components', 'ui-icons', 'react-app-guide',
     ]);
     for (const resource of installed[0].resources) {
       expect(await plugins.readResource('app-builder', resource.id)).toMatchObject({
@@ -69,9 +69,6 @@ describe('bundled content localization', () => {
     });
     expect(await plugins.readResource('app-builder', 'ui-design')).toMatchObject({
       text: await readFile(path.join(catalogRoot, 'app-builder/skills/create-plugin-in-chat/references/ui-design.en-US.md'), 'utf8'),
-    });
-    expect(await plugins.readResource('app-builder', 'openui-guide')).toMatchObject({
-      text: await readFile(path.join(catalogRoot, 'app-builder/skills/create-plugin-in-chat/references/openui.en-US.md'), 'utf8'),
     });
     await skills.updateSkill(skillId, { content: '# My builder', enabled: false });
     await installDefaultPlugins(root, marketplace);

@@ -8,6 +8,7 @@
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-container);
   background: var(--app-surface);
+  color: var(--app-text-secondary);
 }
 
 .setsuna-answer > .setsuna-answer-loading { margin-block: 0; }
@@ -23,7 +24,7 @@
   width: 100%;
   aspect-ratio: 1;
   border-radius: 3.5px;
-  background: var(--app-text-secondary);
+  background: currentColor;
   opacity: 0.18;
   animation: answer-loading-tile 1.8s ease-in-out infinite;
 }
@@ -35,7 +36,7 @@
 .setsuna-answer-loading .sd-skeleton {
   height: 8px;
   border-radius: var(--app-radius-full);
-  background: var(--app-border);
+  background: color-mix(in srgb, currentColor 18%, transparent);
 }
 
 .setsuna-answer-loading .answer-loading-title { width: min(42%, 126px); height: 10px; }
@@ -48,7 +49,7 @@
 
 @keyframes answer-loading-tile {
   0%, 55%, 100% { opacity: 0.18; transform: scale(0.92); }
-  25% { opacity: 0.76; transform: scale(1); }
+  25% { opacity: 0.42; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

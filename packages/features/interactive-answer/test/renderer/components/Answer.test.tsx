@@ -31,7 +31,7 @@ beforeEach(() => {
   });
 });
 
-it('switches OpenUI tabs and exports the complete display without launching a VM or reading thread data', async () => {
+it('switches local tabs and exports the complete display without launching a VM or reading thread data', async () => {
   const worker = vi.fn();
   vi.stubGlobal('Worker', worker);
   const call = vi.fn();
@@ -48,7 +48,7 @@ view("report", <Card>
     renderImage={() => null} transport={{ call }} /></ToastProvider>);
   const details = await screen.findByRole('tab', { name: '明细' });
   expect(screen.queryByText('Q2')).toBeNull();
-  fireEvent.mouseDown(details, { button: 0 });
+  fireEvent.click(details);
   await screen.findByText('Q2');
   const exported = await renderAnswerSnapshot(code, call);
   const html = renderToStaticMarkup(exported!.content);
@@ -56,6 +56,186 @@ view("report", <Card>
   expect(html).toContain('1800');
   expect(call).not.toHaveBeenCalled();
   expect(worker).not.toHaveBeenCalled();
+});
+
+it('keeps the original row identity when switching tabs, sorting and paging before selection', async () => {
+  const code = `const [tab, setTab] = state("tab", "Summary");
+const [row, setRow] = state("row", 0);
+const data = [{name:"West", total:200}, {name:"East", total:130}, {name:"North", total:10}, {name:"South", total:165}];
+view("report", <Tabs options={["Summary", "Regions"]} value={tab} onChange={setTab}>
+  <Text>Overview</Text>
+  <Table data={data} sortable pageSize={2} onSelect={setRow} />
+</Tabs>);
+view("selection", <Text>{tab + " / " + data[row].name + " / " + data[row].total}</Text>);`;
+  const call = async () => ({ images: [], blocks: [{ blockId: 'report', digest: hash(code), revision: 0, values: {} }] });
+  render(<ToastProvider><Answer threadId="regions" turnId="turn" messageId="m" blockId="report" surface="main"
+    mode="light" locale="en-US" code={code} closed finished fallback="invalid" renderImage={() => null}
+    transport={{ call } as unknown as FeatureOperationTransport} /></ToastProvider>);
+  fireEvent.keyDown(await screen.findByRole('tab', { name: 'Summary' }), { key: 'ArrowRight' });
+  fireEvent.click(await screen.findByRole('button', { name: 'total' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  fireEvent.click(await screen.findByText('South'));
+  await screen.findByText('Regions / South / 165');
+});
+
+it('reorders tasks by keyboard and keeps completion attached to the task when priority changes', async () => {
+  const code = `const [items, reorder] = state("items", ["Read", "Review", "Ship"]);
+const [done, check] = state("done", []);
+view("tasks", <Stack>
+  <SortableList label="Priority" value={items} onChange={reorder} />
+  <TodoList label="Tasks" options={items} value={done} onChange={check} />
+  <Text>{items.filter(item => !done.includes(item)).join(" → ")}</Text>
+</Stack>);`;
+  const transport = { call: async () => ({ images: [], blocks: [] }) } as unknown as FeatureOperationTransport;
+  render(<ToastProvider><Answer threadId="tasks" turnId="turn" messageId="m" blockId="tasks" surface="main"
+    mode="light" locale="en-US" code={code} closed finished={false} fallback="invalid"
+    renderImage={() => null} transport={transport} /></ToastProvider>);
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Review' }));
+  await screen.findByText('Read → Ship');
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Ship' }), { key: 'Home' });
+  await screen.findByText('Ship → Read');
+});
+
+it('submits the latest table edit and multiple choices locally and exports only their initial values', async () => {
+  const code = `const [items, setItems] = state("items", [{qty:2}, {qty:123}]);
+const [extras, setExtras] = state("extras", ["Express"]);
+const [result, setResult] = state("result", "");
+function edit({row,column,value}) {
+  setItems(items.map((item,i)=>i===row ? {...item,[column]:value} : item));
+}
+view("order", <Form label="Calculate" onSubmit={()=>setResult(extras.join(" + ")+" = "+(items[0].qty+items[1].qty))}>
+  <CheckBoxGroup label="Extras" options={["Express","Gift"]} value={extras} onChange={setExtras}/>
+  <EditableTable data={items} onChange={edit}/>
+</Form>);
+view("result", <Text>{result}</Text>);`;
+  const call = vi.fn(async () => ({ images: [], blocks: [{ blockId: 'order', digest: hash(code), revision: 0, values: {} }] }));
+  render(<ToastProvider><Answer threadId="cart" turnId="turn" messageId="message" blockId="order" surface="main"
+    mode="light" locale="en-US" code={code} closed finished fallback="invalid" renderImage={() => null}
+    transport={{ call } as unknown as FeatureOperationTransport} /></ToastProvider>);
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Gift' }));
+  const quantity = screen.getByRole('spinbutton', { name: 'qty 2' });
+  fireEvent.change(quantity, { target: { value: '7' } });
+  fireEvent.blur(quantity);
+  fireEvent.click(screen.getByRole('button', { name: 'Calculate' }));
+  await screen.findByText('Express + Gift = 9');
+  expect(call).toHaveBeenCalledTimes(1);
+  const snapshot = await renderAnswerSnapshot(code, async () => ({}));
+  const html = renderToStaticMarkup(snapshot!.content);
+  expect(html).toContain('Express');
+  expect(html).toContain('123');
+  expect(html).not.toMatch(/Gift|Calculate|<form|<input|<button/);
+});
+
+it('submits the selected calendar day and confirmed local time together, excluding cancelled wheel changes', async () => {
+  const code = `const [day, setDay] = state("day", "2024-01-31");
+const [time, setTime] = state("time", "10:15");
+const [result, setResult] = state("result", "");
+view("booking", <Form label="Book" onSubmit={() => setResult(day + "@" + time)}>
+  <DatePicker label="Arrival" value={day} onChange={setDay}/>
+  <TimeInput label="Start" value={time} onChange={setTime}/>
+</Form>);
+view("result", <Text>{result}</Text>);`;
+  const call = async () => ({ images: [], blocks: [{ blockId: 'booking', digest: hash(code), revision: 0, values: {} }] });
+  render(<ToastProvider><Answer threadId="booking" turnId="turn" messageId="m" blockId="booking" surface="main"
+    mode="dark" locale="en-US" code={code} closed finished fallback="invalid" renderImage={() => null}
+    transport={{ call } as unknown as FeatureOperationTransport} /></ToastProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: /^Arrival/ }));
+  fireEvent.keyDown(document.activeElement!, { key: 'PageDown' });
+  fireEvent.click(document.activeElement!);
+  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+  fireEvent.keyDown(screen.getByRole('listbox', { name: 'Hours' }), { key: 'Home' });
+  fireEvent.keyDown(screen.getByRole('listbox', { name: 'Minutes' }), { key: 'ArrowUp' });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+  await screen.findByText('2024-02-29@00:14');
+
+  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+  const minutes = screen.getByRole('listbox', { name: 'Minutes' });
+  fireEvent.keyDown(minutes, { key: 'End' });
+  fireEvent.keyDown(minutes, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: /^Arrival/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+  await screen.findByText('@00:14');
+});
+
+it('submits only complete date ranges, orders reversed endpoints across months and clears both together', async () => {
+  const code = `const [range, setRange] = state("range", {from:"2026-12-16",to:"2026-12-22"});
+const [result, setResult] = state("result", "");
+view("dates", <Form label="Filter" onSubmit={() => setResult(range ? range.from + "/" + range.to : "all")}>
+  <DateRangePicker label="Period" value={range} onChange={setRange}/>
+</Form>);
+view("result", <Text>{result}</Text>);`;
+  const call = async () => ({ images: [], blocks: [{ blockId: 'dates', digest: hash(code), revision: 0, values: {} }] });
+  render(<ToastProvider><Answer threadId="dates" turnId="turn" messageId="m" blockId="dates" surface="main"
+    mode="light" locale="en-US" code={code} closed finished fallback="invalid" renderImage={() => null}
+    transport={{ call } as unknown as FeatureOperationTransport} /></ToastProvider>);
+  const period = await screen.findByRole('button', { name: /^Period/ });
+  const submit = screen.getByRole('button', { name: 'Filter' });
+  fireEvent.click(period);
+  const start = screen.getByRole('button', { name: /December 20/ });
+  fireEvent.click(start);
+  fireEvent.keyDown(start, { key: 'Escape' });
+  fireEvent.click(submit);
+  await screen.findByText('2026-12-16/2026-12-22');
+
+  fireEvent.click(period);
+  fireEvent.click(screen.getByRole('button', { name: /December 20/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+  fireEvent.click(screen.getByRole('button', { name: /November 30/ }));
+  fireEvent.click(submit);
+  await screen.findByText('2026-11-30/2026-12-20');
+
+  fireEvent.click(period);
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  fireEvent.click(submit);
+  await screen.findByText('all');
+  const snapshot = await renderAnswerSnapshot(code, async () => ({}));
+  const html = renderToStaticMarkup(snapshot!.content);
+  expect(html).toContain('2026-12-16 – 2026-12-22');
+  expect(html).not.toContain('2026-11-30');
+});
+
+it('uses task fields alongside state and keeps the last result without stale actions after a failed update', async () => {
+  const code = `const tasks = [{state:"Queued", view:1}, {state:"Ready", view:2}];
+const [index,setIndex] = state("index",0);
+const task = tasks[index];
+view("board", <Card className={index > 0 && "p-4"}>
+  <Text>{task.state + " " + task?.view}</Text>
+  <Button onClick={() => setIndex(task.view)}>Next</Button>
+  <SendMessage label="Share" text={task.state}/>
+</Card>) // board`;
+  const call = async () => ({ images: [], blocks: [{ blockId: 'board', digest: hash(code), revision: 0, values: {} }] });
+  const send = vi.fn();
+  render(<ToastProvider><Answer threadId="tasks" turnId="turn" messageId="m" blockId="board" surface="main"
+    mode="light" locale="en-US" code={code} closed finished fallback="invalid" renderImage={() => null}
+    renderSendMessage={(label, text, disabled) => <button disabled={disabled} onClick={() => send(text)}>{label}</button>}
+    transport={{ call } as unknown as FeatureOperationTransport} /></ToastProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByText('Ready 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+  expect(send).toHaveBeenCalledExactlyOnceWith('Ready');
+
+  // The next selection points beyond the available rows.
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByText('invalid');
+  expect(screen.getByText('Ready 2')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+});
+
+it('keeps rich text inert and exports hidden carousel and modal content without host access', async () => {
+  const code = `view("context", <Carousel>
+    <Modal title="Details"><MarkDownRenderer>{"**Report** [link](https://example.org) ![img](https://example.org/img) <input />"}</MarkDownRenderer></Modal>
+    <CodeBlock>{"<script>example()</script>"}</CodeBlock>
+  </Carousel>);`;
+  const read = vi.fn();
+  const snapshot = await renderAnswerSnapshot(code, read);
+  const html = renderToStaticMarkup(snapshot!.content);
+  expect(html).toContain('Report');
+  expect(html).toContain('link');
+  expect(html).toContain('example()');
+  expect(html).not.toMatch(/https:|<script|<img|<input|<button|<a\b/);
+  expect(read).not.toHaveBeenCalled();
 });
 
 it('rejects unsafe or amplified display output before requesting resources or starting a Worker', async () => {

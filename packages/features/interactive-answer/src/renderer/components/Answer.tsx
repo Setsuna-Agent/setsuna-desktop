@@ -1,14 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ThemeProvider } from '@openuidev/react-ui';
-import { openUiTheme } from '@setsuna-desktop/renderer-ui/openui-theme';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, Dialog, Dropdown, useToast } from '@setsuna-desktop/renderer-ui';
 import type { FeatureOperationTransport } from '@setsuna-desktop/feature-core/operation';
 import type { ChatAnswerProps } from '@setsuna-desktop/renderer-contracts/chat';
 import * as api from '../../contracts/index.js';
 import { AnswerSession } from '../session/session.js';
+import { useAnswerStyles } from './answerStyles.js';
 import { Tree } from './Tree.js';
-import '@openuidev/react-ui/components.css';
 import './answer.css';
+
+const Chart = lazy(() => import('./Chart.js'));
 
 type Props = ChatAnswerProps & { transport: FeatureOperationTransport; loading: ReactNode };
 
@@ -18,7 +18,6 @@ export default function Answer(host: Props) {
     threadId ? { threadId, turnId, messageId, blockId } : undefined, surface),
     [transport, threadId, turnId, messageId, blockId, surface]);
   const { frame, failed, pendingInput } = useSyncExternalStore(session.subscribe, session.read);
-  const scope = `answer-${useId().replace(/:/g, '')}`;
   const root = useRef<HTMLDivElement>(null);
   const [review, setReview] = useState<api.SavedValues>();
   const toast = useToast();
@@ -44,21 +43,26 @@ export default function Answer(host: Props) {
     void session.persist(values).catch(() => toast.error(zh ? '参数更新失败' : 'Could not update saved values'));
   }
   const finalized = finished && session.finalized(code);
-  const tree = <div className="setsuna-answer" id={scope} ref={root}
+  const { scope, css } = useAnswerStyles(frame);
+  const tree = <div className="setsuna-answer" ref={root}
     onPointerDownCapture={session.wake} onFocusCapture={() => session.setFocus(true)}
     onBlurCapture={() => session.setFocus(false)}>
-    {failed ? fallback : !frame ? host.loading : <ThemeProvider mode={host.mode} lightTheme={openUiTheme} cssSelector={`#${scope}`}>
-      <Tree frame={frame} controls={{
-        dispatch: (node, handler, value) => session.dispatch(frame, node, handler, value),
-        image: host.renderImage,
-        sendMessage: (label, text) => finalized && !host.readOnly
-          ? host.renderSendMessage?.(label, text, !!pendingInput || !text) : null,
-        compose: text => finalized && !host.readOnly
-          ? host.renderCompose?.(zh ? '填入草稿' : 'Add to draft', text, !!pendingInput) : null,
-      }} />
-    </ThemeProvider>}
+    {!frame && !failed && host.loading}
+    {frame && <Tree frame={frame} scope={scope} chart={props => <Suspense fallback={host.loading}>
+      <Chart {...props} mode={host.mode} />
+    </Suspense>} controls={failed ? undefined : {
+      zh,
+      dispatch: (node, handler, value) => session.dispatch(frame, node, handler, value),
+      image: host.renderImage,
+      sendMessage: (label, text) => finalized && !host.readOnly
+        ? host.renderSendMessage?.(label, text, !!pendingInput || !text) : null,
+      compose: text => finalized && !host.readOnly
+        ? host.renderCompose?.(zh ? '填入草稿' : 'Add to draft', text, !!pendingInput) : null,
+    }} />}
+    {failed && fallback}
   </div>;
   return <>
+    {css && <style>{css}</style>}
     <Dropdown trigger={['contextMenu']} disabled={!finalized || host.readOnly} menu={{
       items: [
         { key: 'save', label: save, disabled: !Object.keys(session.values()).length },

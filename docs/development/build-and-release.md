@@ -44,7 +44,6 @@ CI 通过 [configure-node-gyp-python.mjs](../../scripts/configure-node-gyp-pytho
 - `@electron/get@3>global-agent` 使用兼容 `bootstrap()` 的 4.x，移除旧日志依赖链中的 `roarr` / `sprintf-js`；调整时验证 Electron 下载器的代理下载与校验和流程。
 - `katex@<0.18.2` 统一到已修复 trust 限制绕过问题的 0.18.10，覆盖 Markdown 和 Mermaid 的间接依赖，并避开上游因破坏性变更而弃用的 0.18.11；调整时验证公式解析及不可信命令处理。上游版本范围覆盖安全版本后可移除对应 override。
 - `minimatch@>=7 <11.0.12` 统一到 `^11.0.12`。调整时验证 Electron 文件匹配及 ESLint。
-- `@openuidev/react-headless>@ag-ui/core` 使用支持 Zod 4 的 AG-UI Core，避免安装受影响的 Zod 3。OpenUI 原生支持该版本后可移除对应 override。
 
 ## 构建脚本
 
