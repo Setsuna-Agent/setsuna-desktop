@@ -136,7 +136,7 @@ describe('RuntimeToolRouter', () => {
     const tools = [
       'search_text', 'exec_command', 'edit', 'write_file', 'mcp__forge__create_branch',
       'mcp__forge__update_issue_status', 'mcp__forge__issue_write', 'mcp__forge__list_issues',
-      'mcp__forge__search_code', 'mcp__forge__create_or_update_file',
+      'mcp__forge__search_code', 'mcp__forge__create_or_update_file', 'mcp__forge__issue_read', 'mcp__forge__search_issues',
     ].map(name => ({ name, description: '', inputSchema: { type: 'object' } }));
     const router = await RuntimeToolRouter.create({
       approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
@@ -145,15 +145,38 @@ describe('RuntimeToolRouter', () => {
     const find = (query: string) => JSON.parse(router.searchTools({ query, load: false, limit: 5 }))
       .tools.map((tool: RuntimeToolDefinition) => tool.name);
     expect(find('git -C repo status --branch')).toEqual(['exec_command']);
+    expect(find('不使用 Forge，只看本地 git status')[0]).toBe('exec_command');
+    expect(find('不要执行 git status，只搜工作区代码')[0]).toBe('search_text');
     expect(find('搜索当前项目代码')[0]).toBe('search_text');
     expect(find('在本地代码中查找 create_or_update_file 的引用')[0]).toBe('search_text');
     expect(find('禁止编辑本地文件')).not.toContain('edit');
     expect(find('搜索Forge代码')[0]).toBe('mcp__forge__search_code');
+    expect(find('不用工作区副本，去 Forge 找代码')[0]).toBe('mcp__forge__search_code');
+    expect(find('Skip Forge and search the local code')[0]).toBe('search_text');
+    expect(find('筛选 Forge 上标题含重试的未关闭工单，只看 issue')[0]).toBe('mcp__forge__search_issues');
+    expect(find('在 Forge 查一下工单 #35 的标题和状态')[0]).toBe('mcp__forge__issue_read');
+    expect(find('搜索 Forge 上包含 #35 的工单')[0]).toBe('mcp__forge__search_issues');
+    expect(find('Forge 工单清单，不需要按关键词过滤')[0]).toBe('mcp__forge__list_issues');
     const readOnly = find('List Forge issues, don’t write anything');
     expect(readOnly[0]).toBe('mcp__forge__list_issues');
     expect(readOnly.filter((name: string) => /create|update|write|edit/u.test(name))).toEqual([]);
     expect(find('分别编辑工作区文件，不要上传到 Forge')[0]).toBe('edit');
     expect(find('编辑Forge文件')[0]).toBe('mcp__forge__create_or_update_file');
+  });
+
+  it('loads the requested resource even if its ID appears in an unrelated tool example', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const tools = [
+      { name: 'mcp__notes__fetch', description: 'Fetch a page by ID.' },
+      { name: 'mcp__notes__get_users', description: `Get users by ID, for example ${id}.` },
+    ].map(tool => ({ ...tool, inputSchema: { type: 'object' } }));
+    const router = await RuntimeToolRouter.create({
+      approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
+      toolHost: { listTools: async () => tools, runTool: async () => ({ content: '' }) },
+    });
+    const load = (query: string) => JSON.parse(router.searchTools({ query, load: true })).loaded;
+    expect(load(`Read the content of Notes page with ID ${id}`)).toEqual(['mcp__notes__fetch']);
+    expect(load(`查询 Notes 用户 ID ${id} 的资料`)).toEqual(['mcp__notes__get_users']);
   });
 
   it('keeps preview and activation distinct across turns and never substitutes a revoked service', async () => {
