@@ -75,10 +75,9 @@ import { useChatComposerModeController } from './composer/useChatComposerModeCon
 import { useQueuedTurnComposerEdit } from './composer/useQueuedTurnComposerEdit.js';
 import type { ChatContextTokenUsage } from './conversation/chatContextUsage.js';
 import type { ChatQueuedTurnActions } from './hooks/useQueuedTurnInputActions.js';
+import { usePromptSuggestion } from './hooks/usePromptSuggestion.js';
 import type { ChatComposerSendIntent, SetChatComposerDraft } from './hooks/useChatComposerSession.js';
-import {
-  type ChatModelSelectionHandler,
-} from './chatModelSelection.js';
+import type { ChatModelSelectionHandler } from './chatModelSelection.js';
 
 const EMPTY_PLUGINS: RuntimePluginSummary[] = [];
 const EMPTY_SKILL_REFERENCES: RuntimeSkillReference[] = [];
@@ -292,12 +291,11 @@ export function ChatComposer({
     settleSend: settleAttachmentSend,
   } = useChatAttachments({ client, store: attachmentStore });
   const submitting = localSubmitting || submissionPending || attachmentsSending;
-  const attachmentOnlyAllowed = !modeController.goalModeEnabled && !modeController.reviewModeEnabled;
-  const attachmentOnlyReady = attachmentOnlyAllowed && sendableAttachments.length > 0 && !draft.trim();
-  const activeQueueReady = Boolean(
-    activeTurnId
-    && (draft.trim() || (attachmentOnlyAllowed && sendableAttachments.length)),
-  );
+  const regularMode = !modeController.goalModeEnabled && !modeController.reviewModeEnabled;
+  const suggestion = usePromptSuggestion(client, currentThread, config?.features?.promptSuggestions === true
+    && placeholder === undefined && !activeTurnId && !contextCompacting);
+  const attachmentOnlyReady = regularMode && sendableAttachments.length > 0 && !draft.trim();
+  const activeQueueReady = Boolean(activeTurnId && (draft.trim() || attachmentOnlyReady));
   const contextCompactPercent = Math.round(Number(contextUsage.percent || 0));
   const replaceQueuedTurnComposer = useCallback((input: RuntimeQueuedTurnInput) => {
     replaceAttachmentsWithExisting(input.attachments ?? []);
@@ -818,6 +816,8 @@ export function ChatComposer({
         disabled={submitting || queuedTurnEdit.retrieving}
         slotConfig={initialSlotConfigRef.current}
         loading={Boolean(activeTurnId)}
+        suggestion={regularMode && !attachmentItems.length && !attachmentsBusy
+          && !commandController.slashMenuOpen && !commandController.mentionMenuOpen ? suggestion : undefined}
         layout={messenger ? 'inline' : 'stacked'}
         leadingAction={messenger ? <ChatComposerCommandButton iconSize={18}
           active={commandController.slashMenuOpen} disabled={submitting || queuedTurnEdit.retrieving}

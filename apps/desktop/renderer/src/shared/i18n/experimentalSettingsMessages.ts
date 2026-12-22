@@ -1,5 +1,7 @@
 export const experimentalSettingsZhCN = {
   'settings.section.experimental': '实验性功能',
+  'settings.experimental.promptSuggestions': '追问预输入',
+  'settings.experimental.promptSuggestionsDescription': '回答后额外调用一次模型，在输入框中显示追问建议。按 Tab 采纳。',
   'settings.experimental.viewDetails': '查看详情',
   'settings.experimental.backgroundCompaction': '后台上下文压缩',
   'settings.experimental.backgroundCompactionDescription': '提前准备长对话的压缩结果，尽量缩短后续等待。默认关闭。',
@@ -15,6 +17,8 @@ export const experimentalSettingsZhCN = {
 
 export const experimentalSettingsEnUS = {
   'settings.section.experimental': 'Experimental features',
+  'settings.experimental.promptSuggestions': 'Follow-up suggestions',
+  'settings.experimental.promptSuggestionsDescription': 'After each reply, make one extra model request to suggest a follow-up in the input box. Press Tab to accept.',
   'settings.experimental.viewDetails': 'View details',
   'settings.experimental.backgroundCompaction': 'Background context compaction',
   'settings.experimental.backgroundCompactionDescription': 'Prepare compacted context ahead of time in long conversations to reduce later waits. Off by default.',

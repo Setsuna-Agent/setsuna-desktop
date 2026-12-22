@@ -43,7 +43,7 @@ it.each(['complete', 'cancel'] as const)('can %s an isolated conflict task while
   const threads = createTestThreadStore(root, systemClock, ids);
   const thread = await threads.createThread({ title: 'Main conversation', projectId: 'project' });
   const environments = { resolve: async () => ({ ...testRuntimeEnvironment('project', repo), workspaceProjectId: 'resolved-workspace', repository: { kind: 'git' as const, root: repo, workspacePrefix: '.' } }) };
-  const config = new TestConfigStore(modelConfig());
+  const config = new TestConfigStore({ ...modelConfig(), features: { promptSuggestions: true } });
   const requests: ModelRequest[] = [];
   const repairRequests: ModelRequest[] = [];
   let finishMain!: () => void;
@@ -108,6 +108,8 @@ it.each(['complete', 'cancel'] as const)('can %s an isolated conflict task while
       expect(await git(repo, ['diff', '--name-only', '--diff-filter=U'])).toBe('conflict.txt');
     } else {
       await waitForTurnCompleted(threads, started.threadId, started.turnId);
+      // A hidden repair has no composer. Even with suggestions enabled it must end after the repair.
+      await loop.getPromptSuggestion(started.threadId, started.turnId);
       expect(repairRequests).toHaveLength(3);
       expect(await git(repo, ['diff', '--name-only', '--diff-filter=U'])).toBe('');
       expect(await git(repo, ['rev-list', '--parents', '-1', 'HEAD'])).toMatch(/^\w+ \w+ \w+$/);
@@ -129,6 +131,9 @@ it.each(['complete', 'cancel'] as const)('can %s an isolated conflict task while
     expect(loop.activeTurnId(thread.id)).toBe(mainTurn.turnId);
     finishMain();
     await waitForTurnCompleted(threads, thread.id, mainTurn.turnId);
+    await loop.getPromptSuggestion(thread.id, mainTurn.turnId);
+    const predictions = requests.filter(request => request.usageContext?.source === 'prompt-suggestion');
+    expect(predictions.map(request => request.usageContext?.threadId)).toEqual([thread.id]);
     expect((await threads.getThread(thread.id))?.modelBinding).toMatchObject({ providerId: 'chat', modelId: 'chat-model' });
   } finally {
     finishMain();

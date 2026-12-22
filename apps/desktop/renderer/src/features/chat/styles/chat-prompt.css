@@ -54,6 +54,18 @@
   color: var(--app-text-muted);
 }
 
+.chat-prompt__input[aria-placeholder] {
+  position: relative;
+}
+
+.chat-prompt__input[aria-placeholder]::before {
+  inset-inline: 0;
+  padding-inline: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-prompt__tag {
   display: inline;
   margin-inline: 2px;

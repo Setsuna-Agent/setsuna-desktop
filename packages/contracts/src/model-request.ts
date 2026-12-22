@@ -28,6 +28,10 @@ export type ModelRequest = {
   toolChoice?: RuntimeToolChoice;
   stepSnapshot?: RuntimeModelRequestStepSnapshot;
   maxOutputTokens?: number;
+  /** Total output allowance at minimum effort if the model requires reasoning even with thinking off. */
+  maxOutputTokensWithRequiredThinking?: number;
+  /** Disable transport, compatibility and incomplete-stream retries for single-attempt requests. */
+  allowRetries?: boolean;
   temperature?: number;
   thinking?: boolean;
   reasoningEffort?: string;

@@ -10,6 +10,7 @@ import type { ComposerEditor, ComposerSlot } from './types.js';
 
 type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onSubmit'> & {
   value?: string; slotConfig?: ComposerSlot[]; disabled?: boolean; loading?: boolean; placeholder?: string;
+  suggestion?: string;
   allowEmptySubmit?: boolean;
   autoSize?: { minRows: number; maxRows: number };
   submitOn?: 'enter' | 'mod-enter';
@@ -23,7 +24,12 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onSubmit'> & {
 };
 type TagPortal = { element: HTMLElement; slot: Extract<ComposerSlot, { type: 'tag' }> };
 
-export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPromptInput({ value = '', slotConfig, disabled, loading, placeholder, allowEmptySubmit = false, 'aria-label': ariaLabel, autoSize = { minRows: 2, maxRows: 6 }, submitOn = 'enter', layout = 'stacked', leadingAction, header, footer, onChange, onSubmit, onCancel, onEscape, onPasteFile, onKeyDown, ...props }, ref) {
+export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPromptInput({
+  value = '', slotConfig, disabled, loading, placeholder, suggestion, allowEmptySubmit = false,
+  'aria-label': ariaLabel, autoSize = { minRows: 2, maxRows: 6 }, submitOn = 'enter',
+  layout = 'stacked', leadingAction, header, footer,
+  onChange, onSubmit, onCancel, onEscape, onPasteFile, onKeyDown, ...props
+}, ref) {
   const { t } = useI18n();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const revealCaret = useComposerCaretScroll(elementRef);
@@ -162,6 +168,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
     insert,
   }), [insert, synchronize]);
 
+  const visibleSuggestion = !disabled && !loading && empty && !value ? suggestion : undefined;
   const actions = <Button className="chat-prompt__submit" variant="primary" disabled={disabled || (!loading && empty && !allowEmptySubmit)} aria-label={loading ? t('chat.composer.stop') : t('chat.composer.send')}
     onClick={() => loading ? onCancel?.() : onSubmit?.(elementRef.current ? readComposerDocument(elementRef.current, references.current).map(slotText).join('') : value)}>
     <ChatSubmitIcon action={loading ? 'stop' : 'send'} />
@@ -181,7 +188,8 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
     {/* Keep the editor focusable during the temporary contentEditable lock used for sending. */}
     <div {...props} ref={elementRef} className="chat-prompt__input" contentEditable={!disabled} suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={ariaLabel ?? placeholder} aria-disabled={disabled}
       tabIndex={disabled ? -1 : 0}
-      data-placeholder={placeholder} data-empty={empty || undefined} style={{ '--prompt-min-rows': autoSize.minRows, '--prompt-max-rows': autoSize.maxRows } as CSSProperties}
+      data-placeholder={visibleSuggestion ?? placeholder} aria-placeholder={visibleSuggestion}
+      data-empty={empty || undefined} style={{ '--prompt-min-rows': autoSize.minRows, '--prompt-max-rows': autoSize.maxRows } as CSSProperties}
       onInput={() => { if (!inserting.current) synchronize(); }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; synchronize(); }}
       onPaste={(event) => {
         if (event.defaultPrevented) return;
@@ -194,7 +202,14 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
         if (event.target instanceof Element && event.target.closest('[data-slot-key] button')) return;
         if (disabled || composing.current || event.nativeEvent.isComposing) return;
         onKeyDown?.(event);
-        if (event.defaultPrevented || composing.current || event.nativeEvent.isComposing || event.key !== 'Enter') return;
+        if (event.defaultPrevented || composing.current || event.nativeEvent.isComposing) return;
+        if (visibleSuggestion && event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+          && !event.repeat && !readComposerDocument(event.currentTarget, references.current).length) {
+          event.preventDefault();
+          insert([{ type: 'text', value: visibleSuggestion }], 'end');
+          return;
+        }
+        if (event.key !== 'Enter') return;
         if (event.shiftKey || (submitOn === 'mod-enter' && !event.altKey && !event.ctrlKey && !event.metaKey)) { event.preventDefault(); insert([{ type: 'text', value: '\n' }]); return; }
         if (event.altKey || (submitOn === 'enter' && (event.ctrlKey || event.metaKey))) return;
         event.preventDefault();

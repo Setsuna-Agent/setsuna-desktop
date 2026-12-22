@@ -25,7 +25,7 @@ export function streamForProvider(
     signal: input.signal,
     // Pi retries transient request failures with abortable backoff before emitting
     // output, preserving this sampling step and its already-completed tool results.
-    maxRetries: 3,
+    maxRetries: input.allowRetries === false ? 0 : 3,
     maxTokens: input.maxOutputTokens,
     // 同一任务的工具续跑及后续轮次共享缓存亲和性；不能使用每轮变化的 turnId。
     sessionId: input.sessionId,

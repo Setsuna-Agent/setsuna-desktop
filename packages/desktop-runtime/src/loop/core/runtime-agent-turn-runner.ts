@@ -33,6 +33,7 @@ import type { RuntimeQueuedSteer } from '../lifecycle/turn-input-queue.js';
 import type { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
 import type { RuntimeModelSampler } from './runtime-model-sampler.js';
+import type { RuntimePromptSuggestions } from './runtime-prompt-suggestions.js';
 import { assertNewToolCallBatchInvariants } from './runtime-model-message-order.js';
 import type { RuntimeSamplingContextBuilder } from './runtime-sampling-context-builder.js';
 import { RuntimeShutdownError, isAbortError, throwIfAborted } from './runtime-turn-errors.js';
@@ -49,6 +50,7 @@ type RuntimeAgentTurnRunnerOptions = {
   hooks: Pick<RuntimeHookCoordinator, 'runStopHooks' | 'runTurnStartHooks' | 'stopContinuationMessages'>;
   ids: IdGenerator;
   modelSampler: Pick<RuntimeModelSampler, 'sample'>;
+  promptSuggestions: Pick<RuntimePromptSuggestions, 'start'>;
   samplingContexts: Pick<RuntimeSamplingContextBuilder, 'build' | 'beginDiscovery'>;
   threadTitleGeneration(): Pick<ThreadTitleGenerationControl, 'start'>;
   toolExecutor: Pick<RuntimeToolCallExecutor, 'cleanupTurn' | 'runToolCalls'>;
@@ -286,7 +288,8 @@ export class RuntimeAgentTurnRunner {
       }
       // review turn 展示给用户的是简短文案，发给模型的是完整 review prompt，两者在这里分流。
       runtimeConfig = runtimeConfig ?? await this.options.configStore?.getConfig().catch(() => null);
-      let explicitMemoryUserContent = options.threadMessageTurn ? '' : userMessage.content;
+      const userSteers: string[] = [];
+      const withSteers = (content: string) => [content, ...userSteers].filter(Boolean).join('\n\n');
       const appendSteersToConversation = (steers: RuntimeQueuedSteer[]) => {
         if (!steers.length) return false;
         const messages = steers.map((steer) => steer.message);
@@ -294,6 +297,7 @@ export class RuntimeAgentTurnRunner {
         // 不在 runtime 侧改写成额外提示词，只在下一个 sampling step 并入上下文。
         conversationMessages.push(...messages);
         for (const message of messages) {
+          userSteers.push(message.content.trim());
           attachEditorContext(message);
           responseLanguage = (!reviewMode && runtimeConfig?.desktopSettings?.interfaceLanguage
             ? requestedRuntimeResponseLanguage(message.content)
@@ -309,11 +313,6 @@ export class RuntimeAgentTurnRunner {
               : {}),
           };
         }
-        const steerText = messages
-          .map((message) => message.content.trim())
-          .filter(Boolean)
-          .join('\n\n');
-        if (steerText) explicitMemoryUserContent = [explicitMemoryUserContent, steerText].filter(Boolean).join('\n\n');
         return true;
       };
       const appendMailboxMessagesToConversation = (messages: RuntimeMessage[]) => {
@@ -515,7 +514,7 @@ export class RuntimeAgentTurnRunner {
             explicitMemory: taskKind === 'goal' ? undefined : {
               alreadySaved: memorySavedByTool,
               projectId: thread.projectId,
-              userContent: explicitMemoryUserContent,
+              userContent: withSteers(options.threadMessageTurn ? '' : userMessage.content),
             },
             memoryCitation: roundMemoryCitation,
             providerMetadata: assistantMessage.providerMetadata,
@@ -528,6 +527,18 @@ export class RuntimeAgentTurnRunner {
           },
         });
         activeAssistantMessageId = null;
+        const { providerId, model, maxOutputTokens } = stepContext.modelRequest;
+        // Workspace tasks also use regular turns, but their synthetic modelInput has no chat composer.
+        if (runtimeConfig?.features?.promptSuggestions === true && taskKind === 'regular'
+          && options.modelInput === undefined && !options.unattended && !userMessage.promptSource && !userMessage.automationTask
+          && (publishUserMessage || options.userMessage) && !signal.aborted && providerId && model !== 'local-runtime-smoke') {
+          // Respect prompt rewrites without replaying model-only context, attachments or intermediate messages.
+          this.options.promptSuggestions.start({
+            threadId, turnId, providerId, model, maxOutputTokens,
+            contextWindowTokens: stepContext.snapshot.contextWindow?.maxContextTokens,
+            question: withSteers(turnStartHooks.prompt ?? userMessage.content), answer: roundText,
+          });
+        }
         stepContext.precomputeCompaction?.([...conversationMessages, {
           ...assistantMessage, content: roundText, phase: 'final_answer', status: 'complete',
           memoryCitation: roundMemoryCitation,

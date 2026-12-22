@@ -26,10 +26,7 @@ import type { ApprovalReviewControl } from '@setsuna-desktop/feature-approval-re
 import { createNoopReviewControl, type ReviewTurnRequest, type WorkspaceTaskTurnRequest } from '@setsuna-desktop/feature-review/contracts';
 import type { CollaborationControl, CollaborationRuntimeHost } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { GoalControl, GoalRuntimeHost } from '@setsuna-desktop/feature-goal/contracts';
-import {
-  type MemoryControl,
-  type MemoryRuntimeHost,
-} from '@setsuna-desktop/feature-memory/contracts';
+import type { MemoryControl, MemoryRuntimeHost } from '@setsuna-desktop/feature-memory/contracts';
 import {
   type ThreadTitleGenerationControl,
   type ThreadTitleGenerationRuntimeHost,
@@ -59,6 +56,7 @@ import { createRuntimeMemoryHost } from './runtime-memory-host.js';
 import { RuntimeModelInputGuard } from './runtime-model-input-guard.js';
 import { RuntimeModelSampler } from './runtime-model-sampler.js';
 import { RuntimeModelStreamEventPublisher } from './runtime-model-stream-event-publisher.js';
+import { RuntimePromptSuggestions } from './runtime-prompt-suggestions.js';
 import { RuntimeSamplingContextBuilder } from './runtime-sampling-context-builder.js';
 import { createRuntimeThreadTitleGenerationHost } from './runtime-thread-title-generation-host.js';
 import { RuntimeShutdownError, ThreadBusyError, ThreadNotArchivedError, TurnCancelledError } from './runtime-turn-errors.js';
@@ -84,6 +82,7 @@ export class AgentLoop {
   private readonly turnRuns: RuntimeTurnRunFactory;
   private readonly turnTermination: RuntimeTurnTerminationCoordinator;
   private readonly modelSampler: RuntimeModelSampler;
+  private readonly promptSuggestions: RuntimePromptSuggestions;
   private readonly userShellRunner: RuntimeUserShellRunner;
   private readonly deletingThreads = new Set<string>();
   private readonly idleMutatingThreads = new Set<string>();
@@ -220,7 +219,9 @@ export class AgentLoop {
       publishMessage: (threadId, turnId, message, publishOptions) =>
         this.modelStreamEvents.publishMessage(threadId, turnId, message, publishOptions),
     });
+    this.promptSuggestions = new RuntimePromptSuggestions(options);
     this.turnRunner = new RuntimeAgentTurnRunner({
+      promptSuggestions: this.promptSuggestions,
       goalCompletionBlockReason: (threadId, turnId) => this.featureControls.goals.completionBlockReason(threadId, turnId),
       clock: options.clock,
       collaborationControl: () => this.featureControls.collaboration,
@@ -316,9 +317,11 @@ export class AgentLoop {
    */
   prepareDataMigration(additionalPendingMutations = 0): RuntimeDataMigrationReadiness {
     this.samplingContexts.cancelBackgroundCompactions();
+    this.promptSuggestions.cancelAll();
     const registeredTasks = this.turnTasks.registeredTaskCount();
     const pendingMutations = Math.max(0, additionalPendingMutations)
       + this.threadMutationAdmissions.count()
+      + this.promptSuggestions.pendingCount()
       + this.samplingContexts.pendingCompactions()
       + this.featureControls.memory.pendingBackgroundTaskCount();
     const ready = !this.shuttingDown
@@ -344,13 +347,14 @@ export class AgentLoop {
     this.toolExecutor.shutdown(error);
     const memoryDrained = this.featureControls.memory.shutdown(timeoutMs);
     const compactionDrained = this.samplingContexts.shutdown(timeoutMs);
+    const suggestionsDrained = this.promptSuggestions.shutdown(timeoutMs);
     await Promise.allSettled(tasks.map((task) =>
       this.turnTermination.publishCancelledOnce(task.threadId, task.turnId, task.taskKind, reason, { marker: true, interruptedByRuntime: true }),
     ));
     const drained = await this.turnTasks.drain(timeoutMs);
     // Drain Goal observers before flushing so accounting cannot arrive after shutdown.
     if (drained) await this.featureControls.goals.waitForSettlements();
-    const backgroundDrained = (await Promise.all([memoryDrained, compactionDrained])).every(Boolean);
+    const backgroundDrained = (await Promise.all([memoryDrained, compactionDrained, suggestionsDrained])).every(Boolean);
     await this.eventWriter.flushAll();
     return drained && backgroundDrained;
   }
@@ -530,11 +534,11 @@ export class AgentLoop {
     }
   }
 
-  /**
-   * 查询线程当前运行中的 turnId，供 renderer 恢复 active 状态。
-   *
-   * @param threadId 要查询的线程 ID。
-   */
+  getPromptSuggestion(threadId: string, turnId: string): Promise<string | null> {
+    return this.promptSuggestions.read(threadId, turnId);
+  }
+
+  /** 查询线程当前运行中的 turnId，供 renderer 恢复 active 状态。 */
   activeTurnId(threadId: string): string | null {
     return this.turnTasks.activeForThread(threadId)?.turnId ?? null;
   }
@@ -859,13 +863,17 @@ export class AgentLoop {
       available: (id) => !this.deletingThreads.has(id) && !this.idleMutatingThreads.has(id) && !this.turnTasks.registeredForThread(id),
       enter: (id) => { this.turnTasks.blockThread(id); this.idleMutatingThreads.add(id); },
       leave: (id) => { this.idleMutatingThreads.delete(id); this.turnTasks.unblockThread(id); },
-      prepare: async (id) => { await this.samplingContexts.cancelBackgroundCompaction(id); await this.eventWriter.flushThread(id); },
+      prepare: async (id) => { await this.cancelBackgroundWork(id); await this.eventWriter.flushThread(id); },
     }, operation);
+  }
+
+  private async cancelBackgroundWork(threadId: string): Promise<void> {
+    await Promise.all([this.samplingContexts.cancelBackgroundCompaction(threadId), this.promptSuggestions.cancel(threadId)]);
   }
 
   /** History rewrites must wait for terminal writes, including tasks already hidden by cancellation. */
   async cancelThreadTurnsAndWait(threadId: string): Promise<void> {
-    await this.samplingContexts.cancelBackgroundCompaction(threadId);
+    await this.cancelBackgroundWork(threadId);
     for (;;) {
       const task = this.turnTasks.registeredForThread(threadId);
       if (!task) break;
