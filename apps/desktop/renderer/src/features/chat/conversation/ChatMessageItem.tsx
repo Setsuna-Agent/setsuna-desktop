@@ -249,11 +249,13 @@ function AssistantRunItem({
   const streaming = status === 'streaming' || active;
   const details = useContext(ChatTurnDetailsContext);
   const turn = !streaming && completedTurn?.status !== 'in_progress' ? completedTurn : undefined;
+  // 重启后恢复的提问仍在等待回答，此时可能已经没有 activeTurnId。
+  const showFooter = !belongsToActiveTurn && !item.segments.some((segment) => segment.toolRuns?.some(isPendingRuntimeUserInput));
   const lastSegment = item.segments[item.segments.length - 1];
-  const footerMessage = {
+  const footerMessage = showFooter ? {
     ...(lastSegment ?? item.segments[0]),
     content: messenger ? messengerReplySegments(item).map(messengerReplyContent).join('\n\n') : assistantRunCopyText(item, t, locale),
-  } as RuntimeMessage;
+  } as RuntimeMessage : undefined;
   return (
     <article data-message-id={chatDisplayItemRenderKey(item)} className={['chat-bubble-item', 'chat-bubble-item--assistant', streaming ? 'chat-bubble-item--active' : '', selectionMode ? 'chat-bubble-item--selecting' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')}>
       {selectionMode && onToggleSelection ? <MessageSelectionControl disabled={selectionDisabled} checked={selected} label={t('chat.selection.selectReply')} onChange={(checked) => onToggleSelection(item.id, checked)} /> : null}
@@ -263,7 +265,7 @@ function AssistantRunItem({
           <AssistantRunContent active={active} contextCompactionActive={contextCompactionActive} item={item} onAnswerApproval={onAnswerApproval} onFileChangesAction={onFileChangesAction} onOpenFileReview={onOpenFileReview} onWorkHistoryExpandedChange={onWorkHistoryExpandedChange} hookUses={hookUses} pluginUses={pluginUses} showThinkingInTranscript={showThinkingInTranscript} />
           {details && turn && <details.Summary turnId={turn.id} segments={item.segments} disabled={Boolean(activeTurnId) || selectionMode} />}
         </>}
-        footer={belongsToActiveTurn ? undefined : <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode}
+        footer={footerMessage && <ChatMessageFooter actionsDisabled={Boolean(activeTurnId) || selectionMode}
           turnActions={details && turn && <details.Footer turn={turn} segments={item.segments} />} message={footerMessage}
           forkMessageId={messenger ? null : item.messageIds.at(-1)} onDelete={onStartDelete ? () => onStartDelete(item.id) : undefined}
           onExport={onStartExport ? () => onStartExport(item.id) : undefined} timePosition={messenger ? 'none' : 'after-actions'} />}

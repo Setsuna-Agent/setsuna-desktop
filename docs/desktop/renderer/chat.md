@@ -281,7 +281,9 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 - File mutation preview 和统计。
 - Background process / result summary。
 
-待回答的 `request_user_input` 表单按真实工具位置独立放在对话时间线上，不进入工作记录或工具的折叠详情。收起工作记录、其他工具更新时保留已填答案。审批解决后恢复为普通工具历史，不再保留可提交的表单。
+待回答的 `request_user_input` 在工具实际发生的位置显示[提问卡片](../../../apps/desktop/renderer/src/features/chat/tool-runs/RuntimeUserInputActions.tsx)，独立于可折叠的工作记录。等待回答时隐藏所在回复的消息操作栏，重启后恢复的提问也遵循这条规则。
+
+[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。收起工作记录、其他工具更新或切换设计画布与侧栏时保留题号和答案。审批解决后恢复为普通工具历史。
 
 结构化用户输入的 schema 可以持久化，用户答案不写 approval event；答案只在 normal tool result 中回到模型上下文。UI 和 runtime 都要验证字段。
 

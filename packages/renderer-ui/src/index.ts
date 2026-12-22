@@ -52,6 +52,7 @@ export { Dock, DockItem, DockSeparator } from './dock.js';
 export { Skeleton } from './skeleton.js';
 export { Tabs, TabsList, TabsTrigger } from './tabs/tabs.js';
 export { Table, type TableColumn, type TableProps } from './table.js';
+export { ApprovalCard } from './inputs/approval-card.js';
 export { EditableCell } from './inputs/editable-cell.js';
 export { PresentationIcon } from './presentation/icon.js';
 export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, CARD_TARGET_CLASS } from './presentation/card.js';

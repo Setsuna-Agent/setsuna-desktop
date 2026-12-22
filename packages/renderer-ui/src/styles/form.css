@@ -45,3 +45,38 @@
   min-height: var(--app-control-height);
   min-width: 0;
 }
+
+/* 卡片内的 beUI 字级跟随桌面字号，不影响其他位置共用的单选控件。 */
+.sd-approval-card {
+  --text-sm: max(12px, calc(var(--app-ui-font-size, 14px) - 1px));
+  --text-xs: max(11px, calc(var(--app-ui-font-size, 14px) - 2px));
+}
+
+.sd-approval-card h3 {
+  font-size: var(--app-ui-font-size, 14px);
+  font-weight: var(--app-font-weight, 500);
+}
+
+.sd-approval-card :is(.sd-field, .sd-textarea, .sd-checkbox) {
+  font-size: var(--text-sm);
+}
+
+.sd-approval-card .sd-button {
+  min-height: 32px;
+  border-radius: 999px;
+}
+
+.sd-approval-card .sd-icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.sd-approval-card .sd-button:not(.sd-icon-button) {
+  padding-inline: 14px;
+}
+
+.sd-approval-card .sd-field {
+  min-height: 40px;
+  padding-inline: 16px;
+  border-radius: 999px;
+}

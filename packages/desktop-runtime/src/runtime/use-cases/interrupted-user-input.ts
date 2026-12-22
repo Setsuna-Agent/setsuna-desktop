@@ -39,7 +39,7 @@ export function answerInterruptedUserInput(
 
     const response = input.userInputResponse;
     try {
-      validateUserInputAnswer(form.run.userInput, input);
+      validateUserInputAnswer({ toolName: form.run.name, userInput: form.run.userInput }, input);
       if (!response || response.action === 'timeout') throw new Error('This form requires a user response.');
     } catch (error) {
       throw new RuntimeUseCaseError('invalid_input', runtimeUseCaseErrorMessage(error));

@@ -134,9 +134,13 @@ export type RuntimeUserInputRequest = {
   expiresAt?: string;
 };
 
+/** 自填内容与选项 ID 分开传递。多选时 selected 只包含勾选的预设选项。 */
+export type RuntimeUserInputOtherAnswer = { other: string; selected?: string[] };
+export type RuntimeUserInputValue = RuntimeStructuredInputValue | RuntimeUserInputOtherAnswer;
+
 export type RuntimeUserInputResponse = {
   action: 'submit' | 'decline' | 'cancel' | 'timeout';
-  values?: Record<string, RuntimeStructuredInputValue>;
+  values?: Record<string, RuntimeUserInputValue>;
 };
 
 /**
