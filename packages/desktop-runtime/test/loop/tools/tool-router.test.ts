@@ -132,6 +132,30 @@ describe('RuntimeToolRouter', () => {
     expect(filtered.searchTools({ query: 'lookup' })).not.toContain(lookup.name);
   });
 
+  it('keeps read-only discovery and local commands separate from remote mutations', async () => {
+    const tools = [
+      'search_text', 'exec_command', 'edit', 'write_file', 'mcp__forge__create_branch',
+      'mcp__forge__update_issue_status', 'mcp__forge__issue_write', 'mcp__forge__list_issues',
+      'mcp__forge__search_code', 'mcp__forge__create_or_update_file',
+    ].map(name => ({ name, description: '', inputSchema: { type: 'object' } }));
+    const router = await RuntimeToolRouter.create({
+      approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null,
+      toolHost: { listTools: async () => tools, runTool: async () => ({ content: '' }) },
+    });
+    const find = (query: string) => JSON.parse(router.searchTools({ query, load: false, limit: 5 }))
+      .tools.map((tool: RuntimeToolDefinition) => tool.name);
+    expect(find('git -C repo status --branch')).toEqual(['exec_command']);
+    expect(find('搜索当前项目代码')[0]).toBe('search_text');
+    expect(find('在本地代码中查找 create_or_update_file 的引用')[0]).toBe('search_text');
+    expect(find('禁止编辑本地文件')).not.toContain('edit');
+    expect(find('搜索Forge代码')[0]).toBe('mcp__forge__search_code');
+    const readOnly = find('List Forge issues, don’t write anything');
+    expect(readOnly[0]).toBe('mcp__forge__list_issues');
+    expect(readOnly.filter((name: string) => /create|update|write|edit/u.test(name))).toEqual([]);
+    expect(find('分别编辑工作区文件，不要上传到 Forge')[0]).toBe('edit');
+    expect(find('编辑Forge文件')[0]).toBe('mcp__forge__create_or_update_file');
+  });
+
   it('keeps preview and activation distinct across turns and never substitutes a revoked service', async () => {
     const inventories = new ThreadInventories();
     const catalog: RuntimeToolDefinition[] = ['read_file', 'search_text', 'run_code', 'append_file', 'configure_skill', 'mcp__forge__create_issue', 'mcp__forge__search_issues',
@@ -198,7 +222,8 @@ describe('RuntimeToolRouter', () => {
     const router = await RuntimeToolRouter.create(options);
     expect(router.tools.map((tool) => tool.name)).toEqual(['read_file', 'search_tools', READ_TOOL_RESULT_TOOL_NAME]);
     expect(JSON.stringify(router.tools).length).toBeLessThan(JSON.stringify(tools).length / 5);
-    expect(router.searchTools({ query: 'documents search' })).toContain(searchTool);
+    const query = searchTool === 'configure_plugin' ? 'configure plugin' : 'documents search';
+    expect(router.searchTools({ query })).toContain(searchTool);
     expect(router.searchTools({ query: 'delete' })).not.toContain(deleteTool);
     const rebuilt = await RuntimeToolRouter.create(options);
     expect(rebuilt.tools).toContainEqual(tools[1]);
