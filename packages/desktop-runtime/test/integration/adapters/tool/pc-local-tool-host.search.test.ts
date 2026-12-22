@@ -69,6 +69,27 @@ describe('model-driven workspace search', () => {
     }
   });
 
+  it('keeps original search coordinates inside a clipped line and a multiline function', async () => {
+    const { host, projectDir } = await createHost();
+    const prefix = '  ' + '🧩'.repeat(650);
+    const source = ['export async function lookup(', '  key: string,', '): Promise<Result> {',
+      prefix + 'await find(key);' + 'x'.repeat(500), '}'].join('\r\n');
+    await writeFile(path.join(projectDir, 'lookup.ts'), source);
+    try {
+      const result = await host.runTool('search_text', {
+        path: 'lookup.ts', query: 'await find', regex: false, include_enclosing_symbol: true,
+      }, { threadId: 'thread_1' });
+      const { matches } = result.programData as { matches: { column: number; snippet: string; snippetStartColumn: number }[] };
+      expect(matches).toMatchObject([{
+        path: 'lookup.ts', line: 4, column: prefix.length + 1, enclosingSymbol: { line: 1 },
+      }]);
+      const hit = matches[0]!;
+      expect(hit.snippet.slice(hit.column - hit.snippetStartColumn)).toMatch(/^await find/u);
+      expect(Buffer.from(hit.snippet).toString('utf8')).toBe(hit.snippet);
+      expect(result.content).not.toContain(prefix);
+    } finally { await host.shutdown(); }
+  });
+
   it('allows scoped code search with and without a sandboxed shell', async () => {
     for (const [readOnly, supported] of [[false, false], [false, true], [true, true], [true, false]]) {
       const { host, fixtureRoot, projectDir } = await createHost({

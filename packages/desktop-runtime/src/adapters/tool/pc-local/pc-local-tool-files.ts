@@ -158,6 +158,14 @@ export async function searchText(
   const includeIgnored = Boolean(args?.include_ignored);
   // Only emit context rows once. A row that also matches keeps its own column and match marker.
   const rendered = new Set(response.matches.map(match => `${match.path}:${match.lineNumber}`));
+  const matches = response.matches.map(match => {
+    const file = formatAccessiblePath(path.resolve(searchRoot, match.path), state);
+    const enclosingSymbol = symbol ? nearbyDeclaration(match) : undefined;
+    return {
+      path: file, line: match.lineNumber, column: match.column, ...searchSnippet(match.line, match.column),
+      ...(enclosingSymbol ? { enclosingSymbol } : {}),
+    };
+  });
   const matcherLabel = `${regex ? 'regex ' : ''}${JSON.stringify(query)}`;
   const ignoredNote = includeIgnored ? ' (including ignored paths)' : '';
   const details = response.scannedFiles === undefined
@@ -166,12 +174,12 @@ export async function searchText(
   return okResult(
     truncateText([
       `Text search for ${matcherLabel}${ignoredNote} under ${formatPath(scopePath, state.root)}: ${response.matches.length} match${response.matches.length === 1 ? '' : 'es'}`,
-      response.matches.map(match => formatSearchMatch(match, formatAccessiblePath(path.resolve(searchRoot, match.path), state),
-        contextLines, symbol, rendered)).join('\n') || '(no matches)',
+      response.matches.map((match, index) => formatSearchMatch(match, matches[index]!, contextLines, rendered)).join('\n') || '(no matches)',
       response.truncated ? `Showing first ${maxResults} matches.` : '',
       details,
     ].filter(Boolean).join('\n'), MAX_TEXT_BYTES),
     `found ${response.matches.length} text matches`,
+    { programData: { matches, truncated: response.truncated, engine: response.engine } },
   );
 }
 
@@ -344,19 +352,39 @@ function nearbyDeclaration(match: WorkspaceTextSearchMatch) {
     const line = match.before[index]!;
     const depth = line.search(/\S/u);
     if (depth < 0 || depth >= indent) continue;
-    indent = depth;
     const declaration = line.trim();
+    // A multiline signature often ends at the same indent as its opening declaration.
+    if (/^\)\s*(?::.*)?(?:\{|:|=>)$/u.test(declaration)) continue;
+    indent = depth;
     if (/^(?:(?:export|default|public|private|protected|static|async|abstract)\s+)*(?:(?:class|interface|function|def|fn|func|struct|enum|trait)\s+|(?:const|let)\s+\w+\s*=.*=>)/u.test(declaration)) {
       return { line: match.beforeStart + index, text: declaration.slice(0, 240) };
     }
   }
 }
 
+// Both engines report one-based UTF-16 columns. Keep the real column separate from the excerpt.
+function searchSnippet(line: string, column = 1) {
+  const width = 320;
+  let start = Math.max(0, Math.min(column - 1 - width / 2, line.length - width));
+  let end = Math.min(line.length, start + width);
+  if (start && /[\uDC00-\uDFFF]/u.test(line[start]!)) start--;
+  if (end < line.length && /[\uD800-\uDBFF]/u.test(line[end - 1]!)) end--;
+  return { snippet: line.slice(start, end), snippetStartColumn: start + 1 };
+}
+
+function excerpt(line: string, part = searchSnippet(line)) {
+  const { snippet, snippetStartColumn: start } = part;
+  return (start > 1 ? '…' : '') + snippet + (start - 1 + snippet.length < line.length ? '…' : '');
+}
+
 function formatSearchMatch(
-  match: WorkspaceTextSearchMatch, file: string, contextLines: number, symbol: boolean, rendered: Set<string>,
+  match: WorkspaceTextSearchMatch,
+  hit: ReturnType<typeof searchSnippet> & { path: string; enclosingSymbol?: ReturnType<typeof nearbyDeclaration> },
+  contextLines: number,
+  rendered: Set<string>,
 ): string {
   const lines: string[] = [];
-  const declaration = symbol && nearbyDeclaration(match);
+  const { path: file, enclosingSymbol: declaration } = hit;
   const addContext = (row: number, text: string) => {
     const id = `${match.path}:${row}`;
     if (rendered.has(id)) return;
@@ -369,14 +397,14 @@ function formatSearchMatch(
   const skip = Math.max(0, match.before.length - contextLines);
   match.before.slice(skip).forEach((line, index) => {
     const row = match.beforeStart + skip + index;
-    addContext(row, `${file}-${row}-${line}`);
+    addContext(row, `${file}-${row}-${excerpt(line)}`);
   });
-  lines.push(`${file}:${match.lineNumber}:${match.column}: ${match.line}`);
+  lines.push(`${file}:${match.lineNumber}:${match.column}: ${excerpt(match.line, hit)}`);
   for (const [index, line] of match.after.slice(0, contextLines).entries()) {
     const row = match.lineNumber + index + 1;
     // The next match will print itself and the rest of its own trailing context.
     if (rendered.has(`${match.path}:${row}`)) break;
-    addContext(row, `${file}-${row}-${line}`);
+    addContext(row, `${file}-${row}-${excerpt(line)}`);
   }
   return lines.join('\n');
 }
