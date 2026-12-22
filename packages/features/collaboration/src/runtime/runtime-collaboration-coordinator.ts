@@ -14,6 +14,7 @@ import {
   avatarSeedForThread, collaborationTimeoutMs, collaborationTitle,
   errorMessage, optionalString, recordInput, requiredString,
 } from './collaboration-input.js';
+import { assignmentOverlaps } from './collaboration-assignments.js';
 import { CollaborationLedger } from './collaboration-ledger.js';
 import { childAgentOutput, executionOutput, resultDetails, resultPage, resultSummary, COLLABORATION_RESULT_PAGE_CHARS } from './collaboration-results.js';
 import { buildCollaborationHandoff, parentTurnContext } from './collaboration-handoff.js';
@@ -193,6 +194,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
       if (input.view === 'tasks') {
         const { state } = await this.readState(parent.id);
         const latest = new Map(state.executions.map(entry => [entry.taskId, entry]));
+        const overlaps = await assignmentOverlaps(state, context.environment?.workspaceRoot);
         const tasks = state.tasks.map(task => {
           const execution = latest.get(task.id);
           return {
@@ -200,7 +202,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
             title: task.title, status: task.status, turnId: execution?.turnId, assignedFiles: task.assignedFiles,
             ...(isTerminalCollaborationTaskStatus(task.status)
               ? { delivery: execution?.delivery, error: execution?.error?.slice(0, 240) }
-              : { overlaps: assignmentOverlaps(task, state) }),
+              : { overlaps: overlaps(task) }),
           };
         });
         return toolResult('list_agent_profiles', parent.id, parent.id, { status: 'completed', tasks });
@@ -274,8 +276,9 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     const handoff = buildCollaborationHandoff(parent, context.turnId, execution.turnId, createdAt, contextMode);
     await this.options.host.retainAttachments(parent.id, child.id, handoff.attachments);
     await this.startExecution(task, execution, prompt, context, { featureId: child.featureId, index: state.tasks.length }, true, handoff);
+    const overlaps = assignedFiles.length ? await assignmentOverlaps(state, context.environment?.workspaceRoot) : undefined;
     const modelData = {
-      ...(assignedFiles.length ? { assignedFiles, overlaps: assignmentOverlaps(task, state) } : {}),
+      ...(overlaps ? { assignedFiles, overlaps: overlaps(task) } : {}),
       tool: 'spawn_agent', senderThreadId: parent.id, childThreadId: child.id, newThreadId: child.id,
       taskId: task.id, turnId: execution.turnId, title: task.title, objective: prompt, identity: modelIdentity, status: 'running', contextMode,
       role: configuration.role, model: configuration.modelBinding, thinking: configuration.thinking, reasoningEffort: configuration.reasoningEffort,
@@ -511,16 +514,6 @@ function agentRequestName(input: Record<string, unknown>, role: string, context:
   const title = optionalString(input, ['title']);
   const roleName = role === 'default' ? '' : builtinCollaborationRoleText(role, context.interfaceLanguage ?? 'zh-CN')?.displayName ?? role;
   return [roleName, title].filter(Boolean).join(' · ').slice(0, 24);
-}
-
-function assignmentOverlaps(task: CollaborationTask, state: CollaborationState) {
-  if (!task.assignedFiles?.length) return [];
-  return state.tasks.flatMap(other => {
-    if (other.id === task.id || isTerminalCollaborationTaskStatus(other.status)) return [];
-    const files = task.assignedFiles!.filter(file => other.assignedFiles?.some(path =>
-      file === path || file.startsWith(path + '/') || path.startsWith(file + '/')));
-    return files.length ? [{ childThreadId: other.childThreadId, files }] : [];
-  });
 }
 
 // The approval, initial child turn and recorded objective must contain the same assignment.

@@ -1,7 +1,32 @@
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { context, createHarness, deferred, thread } from './collaboration-harness.js';
 
 describe('collaboration dispatch and ownership', () => {
+  it('uses workspace casing for file and directory conflicts in spawn and task receipts', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'assignments-'));
+    try {
+      const h = createHarness();
+      const execution = { ...context(), environment: { workspaceRoot: root } };
+      const spawn = async (files: string[]) => JSON.parse((await h.coordinator.execute('spawn_agent', {
+        prompt: 'Inspect the code.', assigned_files: files,
+      }, execution)).content);
+      const first = await spawn(['src/Guide.ts', 'src/api']);
+      const second = await spawn(['src\\guide.ts', 'SRC/API/new.ts', 'src/api2/other.ts']);
+      await mkdir(path.join(root, 'src'));
+      await writeFile(path.join(root, 'src', 'Guide.ts'), '');
+      const insensitive = await access(path.join(root, 'src', 'guide.ts')).then(() => true, () => false);
+      const overlaps = insensitive ? [{ childThreadId: first.childThreadId, files: ['src/guide.ts', 'SRC/API/new.ts'] }] : [];
+      expect(second.overlaps).toEqual(overlaps);
+      const result = await h.coordinator.execute('list_agent_profiles', { view: 'tasks' }, execution);
+      expect(result.data.tasks).toMatchObject([{}, { overlaps }]);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it('preserves child assignments across event projection and reports only the requested execution', async () => {
     const h = createHarness();
     const spawn = async (title: string, files: string[]) => JSON.parse((await h.coordinator.execute('spawn_agent', {
