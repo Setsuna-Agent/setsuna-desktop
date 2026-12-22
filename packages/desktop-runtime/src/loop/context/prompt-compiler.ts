@@ -49,11 +49,20 @@ export class PromptPlacements {
     const previous = this.threads.get(threadId);
     const current = new Map<string, string>();
     const valid = new Set(inputs.map(item => item.id));
+    let lastVisible: RuntimeMessage | undefined;
+    // A server can first become active after a tool round-trip. Its instructions follow
+    // that complete batch, preserving the user input and earlier tool results byte for byte.
+    for (const item of history) {
+      if (item.visibility === 'transcript') continue;
+      lastVisible = item;
+      if (item.role === 'tool') valid.add(item.id);
+    }
     for (const fragment of fragments) {
       if (fragment.role !== 'user' || fragment.lifecycle !== 'turn') continue;
       const key = createHash('sha256').update(fragment.id).update('\0').update(fragment.content).digest('hex');
       const anchor = previous?.get(key);
-      const target = anchor && valid.has(anchor) ? anchor : latest.id;
+      const fallback = fragment.source === 'tool_external_context' && lastVisible?.role === 'tool' ? lastVisible.id : latest.id;
+      const target = anchor && valid.has(anchor) ? anchor : fallback;
       current.set(key, target);
       placements.set(fragment.id, target);
     }
@@ -73,6 +82,8 @@ export function compileRuntimePrompt({ fragments, conversationMessages, createdA
 
   const messages: RuntimeMessage[] = [];
   const before = new Map<string, RuntimeMessage[]>();
+  const after = new Map<string, RuntimeMessage[]>();
+  const toolIds = new Set(conversationMessages.filter(item => item.role === 'tool').map(item => item.id));
   const inputs = conversationMessages.filter(isVisibleInput);
   const userIds = new Set(inputs.map(item => item.id));
   for (const fragment of normalized) {
@@ -82,17 +93,21 @@ export function compileRuntimePrompt({ fragments, conversationMessages, createdA
     };
     // Compaction may have removed the original anchor since the placement was resolved.
     const preferred = fragment.role === 'user' && placements?.get(fragment.id);
-    const anchor = preferred && !userIds.has(preferred) ? inputs.at(-1)?.id : preferred;
+    const followTool = preferred && toolIds.has(preferred);
+    const anchor = preferred && !followTool && !userIds.has(preferred) ? inputs.at(-1)?.id : preferred;
     if (anchor) {
-      const items = before.get(anchor) ?? [];
+      const group = followTool ? after : before;
+      const items = group.get(anchor) ?? [];
       items.push(item);
-      before.set(anchor, items);
+      group.set(anchor, items);
     } else messages.push(item);
   }
   for (const item of conversationMessages) {
     const context = before.get(item.id);
     if (context) messages.push(...context);
     messages.push(item);
+    const following = after.get(item.id);
+    if (following) messages.push(...following);
   }
   return {
     messages,

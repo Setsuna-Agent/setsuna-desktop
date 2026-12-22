@@ -1,6 +1,6 @@
 import type { RuntimePluginSummary, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { TurnDiscovery } from '../../../src/loop/tools/deferred-tools.js';
+import { ThreadInventories, TurnDiscovery } from '../../../src/loop/tools/deferred-tools.js';
 import type { ToolOrchestrator } from '../../../src/loop/tools/tool-orchestrator.js';
 import {
   READ_TOOL_RESULT_PAGE_BYTES,
@@ -116,7 +116,8 @@ describe('RuntimeToolRouter', () => {
     const router = await RuntimeToolRouter.create(options);
     const search = router.tools.find((tool) => tool.name === 'search_tools');
     expect(search?.description).toContain('Repository pull requests');
-    expect(active.tools.find((tool) => tool.name === 'search_tools')).toEqual(search);
+    expect(active.tools.slice(0, initial.tools.length)).toEqual(initial.tools);
+    expect(active.tools.at(-1)?.name).toBe(lookup.name);
     expect(router.tools.find((tool) => tool.name === lookup.name)).toBeUndefined();
     const found = JSON.parse(router.searchTools({ query: 'GitHub' }));
     expect(found.tools).toMatchObject([{ name: lookup.name, source: { plugins: [{ id: 'github', name: 'GitHub' }] } }]);
@@ -129,6 +130,48 @@ describe('RuntimeToolRouter', () => {
     const filtered = await RuntimeToolRouter.create({ ...options, allowTool: () => false });
     expect(filtered.tools.some((tool) => tool.source)).toBe(false);
     expect(filtered.searchTools({ query: 'lookup' })).not.toContain(lookup.name);
+  });
+
+  it('keeps preview and activation distinct across turns and never substitutes a revoked service', async () => {
+    const inventories = new ThreadInventories();
+    const catalog: RuntimeToolDefinition[] = ['read_file', 'search_text', 'run_code', 'append_file', 'configure_skill', 'mcp__forge__create_issue', 'mcp__forge__search_issues',
+      'mcp__forge__list_issues'].map(name => ({ name, description: '', inputSchema: { type: 'object' } }));
+    const step = async () => RuntimeToolRouter.create({
+      approvalPolicy: 'on-request', context: runtimeToolContext(), orchestrator: null, discovery: inventories.begin('thread'),
+      toolHost: { listTools: async () => catalog, runTool: async () => ({ content: '' }) },
+    });
+    const source = { kind: 'mcp' as const, id: 'forge', name: 'Forge' };
+    for (const tool of catalog) if (tool.name.startsWith('mcp__forge__')) tool.source = source;
+    const initial = await step();
+    const stable = initial.tools;
+    for (const query of ['查找源码', '搜索代码', 'search code']) {
+      expect(JSON.parse(initial.searchTools({ query })).tools[0].name).toBe('search_text');
+    }
+    expect(initial.searchTools({ query: '读取文件' })).not.toContain('append_file');
+    catalog.push({ name: 'mcp__archive__search_issues', description: '', inputSchema: { type: 'object' } });
+    for (const tool of catalog) {
+      if (tool.source) tool.source = { ...source, plugins: [{ id: 'acct', name: 'LatePlugin' }] };
+    }
+    const later = await step();
+    expect(later.searchTools({ query: 'LatePlugin', load: false })).toContain('mcp__forge__');
+    expect(later.tools).toEqual(stable);
+    const preview = JSON.parse(later.searchTools({ query: '查找 forge 工单，不要修改', load: false }));
+    expect(preview.tools[0].name).toBe('mcp__forge__search_issues');
+    expect(preview.tools.map((tool: RuntimeToolDefinition) => tool.name)).not.toContain('mcp__forge__create_issue');
+    expect(later.tools).toEqual(stable);
+    const target = 'mcp__archive__search_issues';
+    expect(JSON.parse(later.searchTools({ query: target })).loaded).toEqual([target]);
+    expect(later.tools.slice(0, -1)).toEqual(stable);
+    const previewContent = later.searchTools({ query: target, load: false });
+    expect(JSON.parse(previewContent)).toMatchObject({ loaded: [], tools: [{ name: target, available: true }] });
+    const replay = inventories.begin('thread');
+    replay.restore([{ role: 'tool', id: 'preview', status: 'complete', toolName: 'search_tools',
+      content: previewContent, createdAt: 'now' }]);
+    expect(replay.loaded.size).toBe(0);
+    catalog.pop();
+    const revoked = await step();
+    expect(JSON.parse(revoked.searchTools({ query: target, load: true })).tools).toEqual([]);
+    expect(revoked.tools).toEqual(stable);
   });
 
   it.each([

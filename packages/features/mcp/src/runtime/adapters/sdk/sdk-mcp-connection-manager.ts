@@ -35,6 +35,7 @@ import type {
   McpElicitationHandler,
   McpElicitationRequest,
 } from '../../../contracts/elicitation.js';
+import { capabilityFailure } from '../../capability-failure.js';
 import { recordInput } from '../../shared.js';
 import { McpOAuthCoordinator, McpOAuthLoginRequiredError } from './mcp-oauth-coordinator.js';
 import {
@@ -75,6 +76,7 @@ type ManagedConnection = {
   resourceTemplates: RuntimeMcpResourceTemplate[];
   resourceTemplatesLoaded: boolean;
   toolsRefresh?: Promise<RuntimeMcpToolInfo[]>;
+  discoveryFailure?: { error: unknown; until: number };
   resourcesRefresh?: Promise<RuntimeMcpResource[]>;
   resourceTemplatesRefresh?: Promise<RuntimeMcpResourceTemplate[]>;
   capabilities?: ServerCapabilities;
@@ -442,6 +444,7 @@ export class SdkMcpConnectionManager {
               return;
             }
             connection.toolsLoaded = false;
+            connection.discoveryFailure = undefined;
             void this.refreshTools(connection).catch((refreshError) => this.recordConnectionError(connection, refreshError));
           },
         },
@@ -673,6 +676,10 @@ export class SdkMcpConnectionManager {
 
   private async refreshTools(connection: ManagedConnection, signal?: AbortSignal): Promise<RuntimeMcpToolInfo[]> {
     if (connection.toolsRefresh) return waitWithSignal(connection.toolsRefresh, signal);
+    // Repeated model steps share the connection. Never retry a known denial on every step.
+    // Reconnecting, reconfiguring or receiving a list change invalidates this negative cache.
+    if (connection.discoveryFailure && connection.discoveryFailure.until > this.now()) throw connection.discoveryFailure.error;
+    connection.discoveryFailure = undefined;
     connection.toolsRefresh = (async () => {
       const tools: RuntimeMcpToolInfo[] = [];
       let cursor: string | undefined;
@@ -691,7 +698,14 @@ export class SdkMcpConnectionManager {
       connection.toolsLoaded = true;
       connection.updatedAt = new Date(this.now()).toISOString();
       return connection.tools;
-    })().finally(() => {
+    })().catch((error: unknown) => {
+      const failure = capabilityFailure(error, connection.server, 'tools/list');
+      if (!signal?.aborted && failure.status !== 'unavailable') {
+        const seconds = failure.status === 'rate_limited' ? failure.retryAfterSeconds ?? 30 : 15;
+        connection.discoveryFailure = { error, until: this.now() + seconds * 1000 };
+      }
+      throw error;
+    }).finally(() => {
       connection.toolsRefresh = undefined;
     });
     return connection.toolsRefresh;

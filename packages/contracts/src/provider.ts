@@ -20,6 +20,14 @@ export type RuntimeToolSource = {
   name: string;
   description?: string;
   plugins?: RuntimePluginReference[];
+  readOnlyHint?: boolean;
+};
+
+export type RuntimeToolDiscoveryFailure = {
+  server: string;
+  capability: string;
+  status: 'auth_required' | 'forbidden' | 'unsupported' | 'rate_limited' | 'unavailable';
+  retryAfterSeconds?: number;
 };
 
 export type RuntimeToolDefinition = {

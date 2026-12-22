@@ -8,6 +8,7 @@ import {
   type RuntimeModelRequestToolRuntime,
   type RuntimeToolCall,
   type RuntimeToolDefinition,
+  type RuntimeToolDiscoveryFailure,
 } from '@setsuna-desktop/contracts';
 import type {
   RuntimeToolExecutionContext,
@@ -113,6 +114,7 @@ export class RuntimeToolRouter {
   private readonly catalogTools: RuntimeToolDefinition[];
   private readonly catalogToolNames: ReadonlySet<string>;
   private readonly profiles: Map<string, ToolRuntimeProfile>;
+  private failures: RuntimeToolDiscoveryFailure[] = [];
   private readonly deferredTools: DeferredTools;
   private readonly promptTools: RuntimeToolDefinition[];
   private readonly cliPlugins: CliPluginAttribution;
@@ -128,7 +130,7 @@ export class RuntimeToolRouter {
     this.profiles = profiles;
     this.deferredTools = new DeferredTools(catalogTools, options.discovery?.loaded ?? new Set(),
       new Set(options.context.features?.plugins === false ? [] : options.selectedPluginIds));
-    this.promptTools = options.discovery?.promptTools(catalogTools, this.deferredTools.visibleIntegrations()) ?? catalogTools;
+    this.promptTools = options.discovery?.promptTools(catalogTools) ?? catalogTools;
     this.cliPlugins = new CliPluginAttribution(plugins);
   }
 
@@ -181,7 +183,7 @@ export class RuntimeToolRouter {
     return [
       ...this.catalogTools.filter((tool) => !isDeferred(tool) && !this.shellReplacement(tool.name))
         .map(({ source: _source, ...definition }) => definition),
-      ...this.deferredTools.definition(this.promptTools),
+      ...this.deferredTools.definition(this.promptTools, this.options.discovery?.sourceRows),
       readToolResultDefinition(this.options.context.interfaceLanguage),
       ...(this.options.programsEnabled ? [runCodeDefinition(this.options.context.interfaceLanguage, this.catalogToolNames.has('design_asset'), this.catalogToolNames.has('write_file'))] : []),
       // New integrations follow the stable core definitions in discovery order.
@@ -227,7 +229,15 @@ export class RuntimeToolRouter {
   }
 
   async externalContext() {
-    return this.options.toolHost.externalContext?.(this.options.context, { tools: this.advertisedTools() }) ?? [];
+    // The generic resource entry keeps MCP discovery diagnostics reachable without requesting server instructions.
+    const tools = this.advertisedTools();
+    const resources = this.catalogTools.find(tool => tool.name === 'list_mcp_resources');
+    if (resources && !tools.some(tool => tool.name === resources.name)) tools.push(resources);
+    const contexts = await this.options.toolHost.externalContext?.(this.options.context, { tools }) ?? [];
+    // Transient discovery failures belong in targeted results, outside the cached system prefix.
+    if (!tools.some(tool => tool.name === SEARCH_TOOLS_TOOL_NAME)) return contexts;
+    this.failures = contexts.flatMap(item => item.discoveryFailure ?? []);
+    return contexts.filter(item => !item.discoveryFailure);
   }
 
   async toolChoice(messages: RuntimeMessage[]): Promise<ModelRequest['toolChoice']> {
@@ -318,12 +328,9 @@ export class RuntimeToolRouter {
   searchTools(input: unknown, advertisedNames?: readonly string[]): string {
     const query = isPlainRecord(input) && typeof input.query === 'string' ? input.query.trim() : '';
     const current = this.shellReplacement(query) ?? query;
-    // Feature and dynamic tools join after the host catalog. Finding one should
-    // never expand unrelated management schemas or grant nested access to it.
-    if (advertisedNames?.includes(current) ?? this.advertisedTools().some(tool => tool.name === current)) {
-      return JSON.stringify({ tools: [{ name: current }], message: 'Already available.' });
-    }
-    return this.deferredTools.search(input);
+    const names = advertisedNames ?? this.advertisedTools().map(tool => tool.name);
+    const normalized = current !== query && isPlainRecord(input) ? { ...input, query: current } : input;
+    return this.deferredTools.search(normalized, names, this.failures);
   }
 
   /** 该工具结果进入模型上下文的上限 token 数。 */

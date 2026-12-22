@@ -16,6 +16,7 @@ import type {
 } from '../../contracts/runtime-tools.js';
 import { TOOL_OUTPUT_BUDGET_SHELL_GIT_MCP_TOKENS } from '../tool-output-budget.js';
 import { errorMessage, recordInput } from '../shared.js';
+import { capabilityFailure } from '../capability-failure.js';
 import { mcpToolExecutionResult } from './mcp-tool-result.js';
 
 type McpToolMapping = {
@@ -106,6 +107,7 @@ export class McpRuntimeTools {
       inputSchema: validInputSchema(tool.inputSchema),
       source: {
         kind: 'mcp' as const, id: server.key, name: server.label ?? server.key,
+        ...(typeof tool.annotations?.readOnlyHint === 'boolean' ? { readOnlyHint: tool.annotations.readOnlyHint } : {}),
         ...(server.description ? { description: server.description } : {}),
       },
     }));
@@ -200,10 +202,14 @@ export class McpRuntimeTools {
         const resources = await this.mcpControl.listResources(server.key, mcpContext(context));
         return { server: server.key, resources };
       } catch (error) {
-        return { server: server.key, resources: [] as RuntimeMcpResource[], error: errorMessage(error) };
+        context.signal?.throwIfAborted();
+        return { ...capabilityFailure(error, server, 'resources/list'), resources: [] as RuntimeMcpResource[],
+          error: discoveryErrorMessage(error, server) };
       }
     }));
-    return externalJsonResult(results);
+    return externalJsonResult(results, results.map(({ resources, ...rest }) => ({
+      ...rest, resources: resources.map(resource => ({ uri: resource.uri, ...resourceMetadata(resource) })),
+    })));
   }
 
   private async listResourceTemplates(input: unknown, context: McpOperationContext): Promise<McpToolExecutionResult> {
@@ -213,10 +219,14 @@ export class McpRuntimeTools {
         const resourceTemplates = await this.mcpControl.listResourceTemplates(server.key, mcpContext(context));
         return { server: server.key, resourceTemplates };
       } catch (error) {
-        return { server: server.key, resourceTemplates: [] as RuntimeMcpResourceTemplate[], error: errorMessage(error) };
+        context.signal?.throwIfAborted();
+        return { ...capabilityFailure(error, server, 'resources/templates/list'), resourceTemplates: [] as RuntimeMcpResourceTemplate[],
+          error: discoveryErrorMessage(error, server) };
       }
     }));
-    return externalJsonResult(results);
+    return externalJsonResult(results, results.map(({ resourceTemplates, ...rest }) => ({
+      ...rest, resourceTemplates: resourceTemplates.map(template => ({ uriTemplate: template.uriTemplate, ...resourceMetadata(template) })),
+    })));
   }
 
   private async readResource(input: unknown, context: McpOperationContext): Promise<McpToolExecutionResult> {
@@ -256,20 +266,18 @@ export class McpRuntimeTools {
     tools: RuntimeToolDefinition[],
     servers: RuntimeMcpServerInput[],
   ): Promise<RuntimeMcpServerInput[]> {
-    const advertisedNames = new Set(tools.map((tool) => tool.name));
     let mappings = this.mappingsByContext.get(context);
     if (!mappings) {
       mappings = await this.listToolMappings(servers, context);
       this.mappingsByContext.set(context, mappings);
     }
-    const selectedKeys = new Set(
-      mappings
-        .filter((mapping) => advertisedNames.has(mapping.name))
-        .map((mapping) => mapping.server.key),
-    );
+    // Spend the finite instruction budget in activation order, not server name order.
+    const byName = new Map(mappings.map(mapping => [mapping.name, mapping.server.key]));
+    const selectedKeys = new Set(tools.map(tool => byName.get(tool.name)));
+    const enabled = new Map(servers.map(server => [server.key, server]));
     // Generic resource tools do not identify one server until execution, so
     // they must not cause unrelated server instructions to enter the prompt.
-    return servers.filter((server) => selectedKeys.has(server.key));
+    return [...selectedKeys].flatMap(key => key ? enabled.get(key) ?? [] : []);
   }
 
   private async enabledServers(): Promise<RuntimeMcpServerInput[]> {
@@ -286,9 +294,11 @@ export class McpRuntimeTools {
         return { server, tools: await this.mcpControl.listTools(server.key, mcpContext(context)) };
       } catch (error) {
         context.signal?.throwIfAborted();
+        const discoveryFailure = capabilityFailure(error, server, 'tools/list');
         failures.push({
+          discoveryFailure,
           id: `mcp_discovery_${safeToolNamePart(server.key)}`, label: server.label ?? server.key,
-          content: JSON.stringify({ server: server.key, status: 'tool_discovery_failed', error: discoveryErrorMessage(error, server) }),
+          content: JSON.stringify({ server: server.key, status: 'tool_discovery_failed', reason: discoveryFailure.status, error: discoveryErrorMessage(error, server) }),
         });
         return { server, tools: [] };
       }
@@ -306,6 +316,15 @@ export class McpRuntimeTools {
     }
     return mappings;
   }
+}
+
+function resourceMetadata(resource: RuntimeMcpResource | RuntimeMcpResourceTemplate) {
+  return {
+    name: resource.name,
+    title: typeof resource.title === 'string' ? resource.title : undefined,
+    mimeType: resource.mimeType,
+    description: typeof resource.description === 'string' ? resource.description.slice(0, 512) : undefined,
+  };
 }
 
 function discoveryErrorMessage(error: unknown, server: RuntimeMcpServerInput): string {
@@ -361,8 +380,8 @@ function validInputSchema(value: Record<string, unknown> | undefined): Record<st
   return value;
 }
 
-function externalJsonResult(value: unknown): McpToolExecutionResult {
-  const content = JSON.stringify(value, null, 2);
+function externalJsonResult(value: unknown, projection: unknown): McpToolExecutionResult {
+  const content = JSON.stringify(projection);
   return {
     content,
     preview: content.slice(0, 2_000),

@@ -31,7 +31,7 @@ import type { RuntimeTurnInputCoordinator } from '../lifecycle/runtime-turn-inpu
 import type { RuntimeTurnTerminationCoordinator } from '../lifecycle/runtime-turn-termination-coordinator.js';
 import type { RuntimeQueuedSteer } from '../lifecycle/turn-input-queue.js';
 import type { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
-import { TurnDiscovery } from '../tools/deferred-tools.js';
+import { ThreadInventories } from '../tools/deferred-tools.js';
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
 import type { RuntimeModelSampler } from './runtime-model-sampler.js';
 import { assertNewToolCallBatchInvariants } from './runtime-model-message-order.js';
@@ -85,6 +85,8 @@ type RuntimeAgentTurnRunnerOptions = {
 
 
 export class RuntimeAgentTurnRunner {
+  private readonly inventories = new ThreadInventories();
+
   constructor(private readonly options: RuntimeAgentTurnRunnerOptions) {}
 
   async run({
@@ -303,7 +305,7 @@ export class RuntimeAgentTurnRunner {
       let memorySavedByTool = false;
       let stopHookActive = false;
       const publishedModelHistoryWarnings = new Set<string>();
-      const discovery = new TurnDiscovery();
+      const discovery = this.inventories.begin(threadId);
       const contextTokenCalibration = new ContextTokenCalibration(thread.contextUsageBaseline);
 
       // 一个 turn 可能包含多段 assistant：工具调用会结束当前段，把 tool 消息补回上下文后再问模型。

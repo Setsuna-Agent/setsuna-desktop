@@ -461,7 +461,10 @@ function toolExternalContextFragments(
   const text = runtimeText(language);
   let remainingBytes = positiveSetting(config?.desktopSettings?.toolExternalContextMaxBytes)
     ?? DEFAULT_TOOL_EXTERNAL_CONTEXT_MAX_BYTES;
-  return contexts.flatMap((context, index): RuntimePromptFragment[] => {
+  const occurrences = new Map<string, number>();
+  return contexts.flatMap((context): RuntimePromptFragment[] => {
+    const index = occurrences.get(context.id) ?? 0;
+    occurrences.set(context.id, index + 1);
     const content = context.content.trim();
     if (!content || remainingBytes <= 0) return [];
     const buffer = Buffer.from(content, 'utf8');

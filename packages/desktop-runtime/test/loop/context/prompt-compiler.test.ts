@@ -53,9 +53,17 @@ describe('compileRuntimePrompt', () => {
     const reference = { ...memory, id: 'ref', content: 'Reference measurements' };
     const second = compile([memory, reference]);
     expect(second).toEqual([...first, 'answer', 'ref', 'two']);
+    history.push(
+      { role: 'assistant', id: 'lookup', content: '', createdAt: 'now' },
+      { role: 'tool', id: 'result-1', content: 'first', createdAt: 'now' },
+      { role: 'tool', id: 'result-2', content: 'second', createdAt: 'now' },
+    );
+    const external: RuntimePromptFragment = { ...memory, id: 'mcp', source: 'tool_external_context', content: 'New provider' };
+    const activated = compile([memory, external, reference]);
+    expect(activated).toEqual([...second, 'lookup', 'result-1', 'result-2', 'mcp']);
     history.push({ role: 'user', id: 'three', content: 'Compare them', createdAt: 'now' });
-    expect(compile([memory, reference])).toEqual([...second, 'three']);
-    expect(compile([reference])).toEqual(['one', 'answer', 'ref', 'two', 'three']);
+    expect(compile([memory, external, reference])).toEqual([...activated, 'three']);
+    expect(compile([reference])).toEqual(['one', 'answer', 'ref', 'two', 'lookup', 'result-1', 'result-2', 'three']);
   });
 
   it('drops empty transient fragments without changing conversation messages', () => {
