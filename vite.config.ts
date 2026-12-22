@@ -40,6 +40,8 @@ export default defineConfig({
       ...Object.entries({
         '@renderer': resolve(rootDir, 'apps/desktop/renderer/src'),
         '@setsuna-desktop/contracts': resolve(rootDir, 'packages/contracts/src/index.ts'),
+        '@setsuna-desktop/renderer-ui/theme.css?raw': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css?raw'),
+        '@setsuna-desktop/renderer-ui/theme.css': resolve(rootDir, 'packages/renderer-ui/src/styles/theme.css'),
         '@setsuna-desktop/feature-core': resolve(rootDir, 'packages/feature-core/src'),
         '@setsuna-desktop/renderer-contracts': resolve(rootDir, 'packages/renderer-contracts/src'),
         '@setsuna-desktop/renderer-ui/styles.css': resolve(rootDir, 'packages/renderer-ui/src/styles/index.css'),

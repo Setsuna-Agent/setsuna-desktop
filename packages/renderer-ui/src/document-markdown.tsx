@@ -10,6 +10,16 @@ import { rehypeGitHubAlerts } from './markdown/github-alerts.js';
 import { MermaidDiagram } from './mermaid-diagram.js';
 
 const remarkPlugins = [remarkGfm, remarkEmoji];
+
+/** Text-only GFM for generated content. Links keep their text, with no navigation,
+ * remote media, embedded HTML, interactive controls or diagram execution. */
+export function MarkdownText({ children }: { children: string }) {
+  return <div className="chat-markdown"><ReactMarkdown skipHtml unwrapDisallowed remarkPlugins={remarkPlugins}
+    allowedElements={['p', 'br', 'hr', 'strong', 'em', 'del', 'blockquote', 'ul', 'ol', 'li', 'pre', 'code',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td']}>
+    {children}
+  </ReactMarkdown></div>;
+}
 const rehypePlugins = [rehypeRaw, rehypeSlug, rehypeSanitize, rehypeGitHubAlerts];
 
 export type DocumentMarkdownProps = {

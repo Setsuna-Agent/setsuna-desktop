@@ -8,13 +8,14 @@ export type TableColumn<T> = {
   header: ReactNode;
   align?: 'left' | 'center' | 'right';
   width?: CSSProperties['width'];
-  cell: (row: T) => ReactNode;
+  cell: (row: T, index: number) => ReactNode;
 };
 
 export type TableProps<T> = Pick<TableHTMLAttributes<HTMLTableElement>, 'aria-label' | 'aria-labelledby'> & {
   data: readonly T[];
   columns: readonly TableColumn<T>[];
-  getRowId: (row: T) => string;
+  getRowId: (row: T, index: number) => string;
+  onRowActivate?: (row: T, index: number) => void;
   loading?: boolean;
   emptyState?: ReactNode;
   caption?: ReactNode;
@@ -22,7 +23,7 @@ export type TableProps<T> = Pick<TableHTMLAttributes<HTMLTableElement>, 'aria-la
 };
 
 export function Table<T>({
-  data, columns, getRowId, loading = false, emptyState, caption, className, ...props
+  data, columns, getRowId, onRowActivate, loading = false, emptyState, caption, className, ...props
 }: TableProps<T>) {
   return (
     <div className={cn('sd-table', className)}>
@@ -42,11 +43,18 @@ export function Table<T>({
             </tr>
           </thead>
           <tbody>
-            {data.length ? data.map((row) => (
-              <tr key={getRowId(row)} className="sd-table__row">
+            {data.length ? data.map((row, index) => (
+              <tr key={getRowId(row, index)} className="sd-table__row"
+                tabIndex={onRowActivate ? 0 : undefined}
+                onClick={onRowActivate && (() => onRowActivate(row, index))}
+                onKeyDown={onRowActivate && (event => {
+                  if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+                  event.preventDefault();
+                  if (!event.repeat) onRowActivate(row, index);
+                })}>
                 {columns.map((column) => (
                   <td key={column.key} style={{ textAlign: column.align ?? 'left' }}>
-                    {column.cell(row)}
+                    {column.cell(row, index)}
                   </td>
                 ))}
               </tr>

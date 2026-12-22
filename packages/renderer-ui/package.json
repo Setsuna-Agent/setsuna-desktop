@@ -11,6 +11,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./theme.css": "./src/styles/theme.css",
     "./styles.css": "./src/styles/index.css",
     "./color": { "types": "./dist/color-picker/color.d.ts", "default": "./dist/color-picker/color.js" },
     "./pointer-drag": { "types": "./dist/drag/track-pointer-drag.d.ts", "default": "./dist/drag/track-pointer-drag.js" },

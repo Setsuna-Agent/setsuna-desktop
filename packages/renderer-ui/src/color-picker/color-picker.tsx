@@ -40,6 +40,7 @@ export type ColorPickerProps = Readonly<{
   label: string;
   disabled?: boolean;
   mixed?: boolean;
+  allowEyeDropper?: boolean;
   className?: string;
 }> & Pick<PopoverProps, 'placement' | 'sideOffset' | 'getAnchorRect'> & Readonly<{
   opacity?: undefined;
@@ -55,7 +56,7 @@ export type ColorPickerProps = Readonly<{
   onValueCommit?: never;
 }>;
 
-export function ColorPicker({ value, opacity, label, placement, sideOffset, getAnchorRect, disabled = false, mixed = false, className,
+export function ColorPicker({ value, opacity, label, placement, sideOffset, getAnchorRect, disabled = false, mixed = false, allowEyeDropper = true, className,
   onValuePreview, onValueCommit, onColorPreview, onColorCommit }: ColorPickerProps) {
   const [preview, setPreview] = useState<{ value: string; opacity: number | undefined; paint: PickerColor }>();
   const active = preview?.value === value && preview.opacity === opacity ? preview.paint : undefined;
@@ -64,7 +65,7 @@ export function ColorPicker({ value, opacity, label, placement, sideOffset, getA
   const alpha = hasAlpha ? Number.parseInt(value.slice(7), 16) / 255 : 1;
   const activeOpacity = active?.opacity ?? opacity;
   return <Popover placement={placement} sideOffset={sideOffset} getAnchorRect={getAnchorRect} className="sd-color-picker" contentLabel={label} hideWhenDetached
-    content={<ColorPickerControls value={color} opacity={opacity} mixed={mixed} disabled={disabled}
+    content={<ColorPickerControls allowEyeDropper={allowEyeDropper} value={color} opacity={opacity} mixed={mixed} disabled={disabled}
       onPreview={(paint) => {
         setPreview(paint ? { value, opacity, paint } : undefined);
         onValuePreview?.(paint?.color);
@@ -82,11 +83,12 @@ export function ColorPickerSwatch({ color, opacity, mixed }: Readonly<PickerColo
   </span>;
 }
 
-export function ColorPickerControls({ value, opacity, disabled = false, mixed = false, onPreview, onCommit }: Readonly<{
+export function ColorPickerControls({ value, opacity, disabled = false, mixed = false, allowEyeDropper = true, onPreview, onCommit }: Readonly<{
   value: string;
   opacity?: number;
   disabled?: boolean;
   mixed?: boolean;
+  allowEyeDropper?: boolean;
   onPreview(paint: PickerColor | undefined): void;
   onCommit(paint: PickerColor): Promise<boolean>;
 }>) {
@@ -154,7 +156,7 @@ export function ColorPickerControls({ value, opacity, disabled = false, mixed = 
     {current.opacity === undefined ? null : <AlphaTrack color={hex} opacity={current.opacity} disabled={blocked}
       onUpdate={(opacity, commit) => update({ opacity }, commit)} onCancel={reset} />}
     <ColorChannelFields hex={hex} color={color} opacity={current.opacity} disabled={blocked}
-      leading={<EyeDropperButton disabled={blocked} onSample={(sample) => update(hexToHsv(sample, color), true)} />}
+      leading={allowEyeDropper && <EyeDropperButton disabled={blocked} onSample={(sample) => update(hexToHsv(sample, color), true)} />}
       onUpdate={update} onCancel={reset} />
   </div>;
 }
