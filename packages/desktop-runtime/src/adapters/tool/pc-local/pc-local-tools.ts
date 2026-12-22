@@ -241,7 +241,7 @@ export async function executeLocalTool(
       return hint ? { ...result, content: result.content + hint } : result;
     }
     if (name === 'list_shell_processes') return listShellProcesses(args, state);
-    if (name === 'terminate_shell_process') return await terminateShellProcess(args, state);
+    if (name === 'terminate_shell_process') return await terminateShellProcess(args, state, options);
     return errorResult('未知的本地操作。', {
       failure_kind: 'unknown_tool',
       failure_stage: 'validation',
@@ -318,12 +318,16 @@ export async function cleanupLocalToolTurn(
     .filter((session) => !toolCallId || session.toolCallId === toolCallId)
     .filter((session) => isShellSessionVisibleToState(state, session));
 
-  sessions.forEach((session) => terminateShellSession(session, 'SIGTERM'));
+  // A timeout, stop or cancellation may still be draining its last output. Its own kill timer
+  // and the normal retention policy own that session, even if turn cleanup races with close.
+  const retiring = sessions.filter(session => !session.stopReason);
+  for (const session of retiring) {
+    if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
+    terminateShellSession(session, 'SIGTERM');
+  }
   await Promise.allSettled(sessions.map((session) =>
     Promise.race([session.done, sleep(SHELL_GRACEFUL_KILL_MS + 1000)])
   ));
-  for (const session of sessions) {
-    removeShellSession(state, session.id);
-  }
+  for (const session of retiring) removeShellSession(state, session.id);
   return { terminated: sessions.length };
 }

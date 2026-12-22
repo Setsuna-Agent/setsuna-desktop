@@ -60,7 +60,6 @@ import {
   completedShellResult,
   createShellSessionTempDirectory,
   flushShellProgress,
-  takeShellSessionOutput,
   isShellSessionVisibleToState,
   removeShellSessionTempDirectory,
   runningShellResult,
@@ -117,15 +116,8 @@ export async function terminateBackgroundShellProcess(
   const normalizedProcessId = String(processId || '').trim();
   const session = store.sessions.get(normalizedProcessId);
   if (!session || !session.persist || session.threadId !== normalizedThreadId) return false;
-  if (session.closed) {
-    store.sessions.delete(normalizedProcessId);
-    return false;
-  }
-
-  session.terminatedByUser = true;
-  terminateShellSession(session, 'SIGTERM');
-  await waitForShellSession(session, SHELL_GRACEFUL_KILL_MS + 500);
-  if (session.closed) store.sessions.delete(normalizedProcessId);
+  if (session.closed) return false;
+  await stopShellProcess(session);
   return true;
 }
 
@@ -320,13 +312,15 @@ export async function runShellCommand(
     ? await session.done.then(() => ({ completed: true }))
     : await waitForShellSession(session, yieldTimeMs);
 
+  options.signal?.throwIfAborted();
   if (!wait.completed) {
     flushShellProgress(session, state.root);
     session.onProgress = null;
     return runningShellResult(session, state.root, options);
   }
 
-  if (!persist) removeShellSession(state, session.id);
+  // Synchronous stops and signals can also be polled to confirm the outcome.
+  if (!persist && !session.stopReason && !session.signal) removeShellSession(state, session.id);
   return completedShellResult(session, state.root, options.interfaceLanguage);
 }
 
@@ -366,10 +360,8 @@ export async function readShellProcess(
   if (!session) return missingShellProcess(state, processId);
 
   const waitMs = boundedInteger(args?.wait_ms, 0, 0, MAX_SHELL_YIELD_MS);
-  if (waitMs > 0 && !session.closed) await waitForShellSession(session, waitMs);
-  if (!session.closed) return runningShellResult(session, state.root, options);
-
-  return completedShellResult(session, state.root, options.interfaceLanguage);
+  if (waitMs > 0 && !session.closed) await waitForShellSession(session, waitMs, options.signal);
+  return pollResult(session, state.root, options);
 }
 
 export function listShellProcesses(args: ToolArguments, state: ShellProcessState) {
@@ -387,7 +379,7 @@ export function listShellProcesses(args: ToolArguments, state: ShellProcessState
     return okResult(
       'No shell processes are currently known for this workspace.',
       '没有可恢复的命令进程',
-      { processes: [] },
+      { processes: [], programData: { processes: [] } },
     );
   }
 
@@ -401,7 +393,14 @@ export function listShellProcesses(args: ToolArguments, state: ShellProcessState
   return okResult(
     ['Known shell processes:', ...lines].join('\n'),
     `找到 ${sessions.length} 个命令进程`,
-    { processes: sessions },
+    {
+      processes: sessions,
+      programData: { processes: sessions.map(process => ({
+        sessionId: process.process_id, status: process.running ? 'running' : 'completed',
+        command: process.command, directory: process.directory, persisted: process.persisted,
+        exitCode: process.exit_code, signal: process.signal, terminationReason: process.termination_reason,
+      })) },
+    },
   );
 }
 
@@ -439,6 +438,7 @@ export async function writeShellProcess(
 export async function terminateShellProcess(
   args: ToolArguments,
   state: ShellProcessState,
+  options: ShellCommandExecutionOptions = {},
 ) {
   const processId = String(args?.process_id || '').trim();
   if (!processId) {
@@ -450,15 +450,28 @@ export async function terminateShellProcess(
   const session = lookupShellSession(state, processId);
   if (!session) return missingShellProcess(state, processId);
 
-  session.terminatedByUser = true;
-  terminateShellSession(session, 'SIGTERM');
+  await stopShellProcess(session);
+  return pollResult(session, state.root, options);
+}
+
+function pollResult(session: ShellSession, root: string, options: ShellCommandExecutionOptions) {
+  // A cancelled waiter cannot deliver output. Leave the unread tail for the next poll.
+  options.signal?.throwIfAborted();
+  return session.closed
+    ? completedShellResult(session, root, options.interfaceLanguage)
+    : runningShellResult(session, root, options);
+}
+
+async function stopShellProcess(session: ShellSession) {
+  requestStop(session, 'stopped');
   await waitForShellSession(session, SHELL_GRACEFUL_KILL_MS + 500);
-  if (session.closed) removeShellSession(state, session.id);
-  return {
-    ok: true,
-    content: takeShellSessionOutput(session, state.root),
-    display: session.closed ? `terminated shell process ${processId}` : `terminating shell process ${processId}`,
-  };
+}
+
+// The first request owns the reason even if another deadline expires during graceful shutdown.
+function requestStop(session: ShellSession, reason: NonNullable<ShellSession['stopReason']>) {
+  if (session.closed || session.stopReason) return;
+  session.stopReason = reason;
+  terminateShellSession(session, 'SIGTERM');
 }
 
 async function startShellSession({
@@ -483,9 +496,6 @@ async function startShellSession({
     startedAt: Date.now(),
     finishedAt: 0,
     timeout,
-    timedOut: false,
-    terminatedByUser: false,
-    aborted: false,
     closed: false,
     exitCode: null,
     signal: null,
@@ -607,16 +617,10 @@ async function startShellSession({
     void removeShellSessionTempDirectory(session)
       .finally(() => session.resolveDone(session));
   };
-  const abort = () => {
-    session.aborted = true;
-    terminateShellSession(session, 'SIGTERM');
-  };
+  const abort = () => requestStop(session, 'cancelled');
 
   if (timeout !== null) {
-    session.timeoutTimer = setTimeout(() => {
-      session.timedOut = true;
-      terminateShellSession(session, 'SIGTERM');
-    }, timeout);
+    session.timeoutTimer = setTimeout(() => requestStop(session, 'timeout'), timeout);
     session.timeoutTimer.unref?.();
   }
 

@@ -424,7 +424,8 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const { programData, ...metadata } = result;
     const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(metadata) : metadata;
     if (!result?.ok) {
-      if (stringArg(result.failure_kind) === 'cancelled') {
+      // Polling an earlier cancelled command must not cancel the calling turn.
+      if (stringArg(result.failure_kind) === 'cancelled' && (context.signal?.aborted || !programData)) {
         const reason = context.signal?.reason;
         if (reason instanceof Error && reason.name === 'AbortError') throw reason;
         const cancellation = new Error(reason instanceof Error ? reason.message

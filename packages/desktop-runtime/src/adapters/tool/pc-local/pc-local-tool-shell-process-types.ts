@@ -63,9 +63,7 @@ export type ShellSession = {
   startedAt: number;
   finishedAt: number;
   timeout: number | null;
-  timedOut: boolean;
-  terminatedByUser: boolean;
-  aborted: boolean;
+  stopReason?: 'timeout' | 'stopped' | 'cancelled';
   closed: boolean;
   exitCode: number | null;
   signal: NodeJS.Signals | null;
@@ -98,8 +96,7 @@ export type ShellSession = {
 
 export type ShellFailureSession = {
   command?: string;
-  timedOut?: boolean;
-  aborted?: boolean;
+  stopReason?: ShellSession['stopReason'];
   exitCode?: number | null;
   signal?: NodeJS.Signals | string | null;
   sandboxed?: boolean;

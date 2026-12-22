@@ -33,10 +33,7 @@ import type {
   ShellSession,
   ShellSpawnSpec,
 } from './pc-local-tool-shell-process-types.js';
-import {
-  sleep,
-  truncateMiddle,
-} from './pc-local-tool-utils.js';
+import { truncateMiddle } from './pc-local-tool-utils.js';
 
 export { killChildProcess, windowsProcessTreeKillArgs } from '../../../utils/child-process-tree.js';
 
@@ -80,12 +77,26 @@ export async function removeShellSessionTempDirectory(session: ShellSession): Pr
 export function waitForShellSession(
   session: ShellSession,
   waitMs: number,
+  signal?: AbortSignal,
 ): Promise<{ completed: boolean }> {
-  if (session.closed) return Promise.resolve({ completed: true });
-  return Promise.race([
-    session.done.then(() => ({ completed: true })),
-    sleep(waitMs).then(() => ({ completed: session.closed })),
-  ]);
+  const child = session.child;
+  if (!child || session.closed) return Promise.resolve({ completed: true });
+  signal?.throwIfAborted();
+  // A poll owns only its wait. Detach it on yield or cancellation, even for a long-lived process.
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      child.off('close', finish);
+      child.off('error', finish);
+      signal?.removeEventListener('abort', finish);
+      resolve({ completed: session.closed });
+    };
+    const timer = setTimeout(finish, waitMs);
+    timer.unref();
+    child.once('close', finish);
+    child.once('error', finish);
+    signal?.addEventListener('abort', finish, { once: true });
+  });
 }
 
 export function runningShellResult(session: ShellSession, root: string, options: ShellCommandExecutionOptions) {
@@ -118,14 +129,16 @@ export function completedShellResult(session: ShellSession, root: string, langua
   const text = runtimeText(language);
   const failure = session.failure === undefined ? classifyShellSessionFailure(session) : session.failure;
   const output = session.unreadOutput.take();
-  const noMatches = !failure && session.exitCode === 1;
-  const status = session.timedOut
-    ? text(`command timed out after ${session.timeout}ms`, `命令在 ${session.timeout} 毫秒后超时`)
-    : noMatches
-      ? text('command completed (no matches)', '命令已完成（无匹配结果）')
-      : session.exitCode === 0
-        ? text('command completed', '命令已完成')
-        : text(`command exited ${session.exitCode ?? session.signal}`, `命令已退出，退出码或信号：${session.exitCode ?? session.signal}`);
+  const noMatches = !failure && !session.stopReason && session.exitCode === 1;
+  const status = session.stopReason === 'stopped'
+    ? text('command stopped', '命令已停止')
+    : session.stopReason === 'timeout'
+      ? text(`command timed out after ${session.timeout}ms`, `命令在 ${session.timeout} 毫秒后超时`)
+      : noMatches
+        ? text('command completed (no matches)', '命令已完成（无匹配结果）')
+        : session.exitCode === 0
+          ? text('command completed', '命令已完成')
+          : text(`command exited ${session.exitCode ?? session.signal}`, `命令已退出，退出码或信号：${session.exitCode ?? session.signal}`);
   return {
     ok: !failure,
     programData: { ...shellProgramData(session, output), noMatches },
@@ -135,6 +148,7 @@ export function completedShellResult(session: ShellSession, root: string, langua
     running: false,
     exit_code: session.exitCode,
     signal: session.signal,
+    termination_reason: terminationReason(session),
     persisted: Boolean(session.persist),
     expires_at_ms: session.finishedAt + COMPLETED_SHELL_RETENTION_MS,
     ...(failure ? failure : {}),
@@ -142,19 +156,9 @@ export function completedShellResult(session: ShellSession, root: string, langua
 }
 
 export function classifyShellSessionFailure(session: ShellFailureSession) {
-  if (!session.timedOut && !session.aborted && session.exitCode === 0) return null;
-  if (session.timedOut) {
-    return {
-      failure_kind: 'timeout',
-      failure_stage: 'execution',
-    };
-  }
-  if (session.aborted) {
-    return {
-      failure_kind: 'cancelled',
-      failure_stage: 'execution',
-    };
-  }
+  if (session.stopReason === 'stopped') return null;
+  if (session.stopReason) return { failure_kind: session.stopReason, failure_stage: 'execution' };
+  if (session.exitCode === 0) return null;
   const sidecarFailure = windowsSandboxSidecarFailure(session);
   if (sidecarFailure) {
     return {
@@ -366,7 +370,8 @@ export function shellProcessSnapshot(session: ShellSession, root: string) {
     exit_code: session.exitCode ?? null,
     signal: session.signal ?? null,
     sandbox_provider: session.sandboxProvider,
-    timed_out: Boolean(session.timedOut),
+    timed_out: session.stopReason === 'timeout',
+    termination_reason: terminationReason(session),
     stdout_chars: String(session.stdout || '').length + (session.stdoutOmittedChars || 0),
     stderr_chars: String(session.stderr || '').length + (session.stderrOmittedChars || 0),
   };
@@ -377,17 +382,17 @@ type ShellOutput = ReturnType<ShellSession['unreadOutput']['take']>;
 function shellProgramData(session: ShellSession, output: ShellOutput) {
   return {
     status: session.closed ? 'completed' : 'running',
-    sessionId: session.id, exitCode: session.exitCode, signal: session.signal,
+    sessionId: session.id, exitCode: session.exitCode, signal: session.signal, terminationReason: terminationReason(session),
     ...output, truncated: output.omittedBytes > 0,
   };
 }
 
-export function takeShellSessionOutput(session: ShellSession, root: string): string {
-  return formatShellOutput(session, root, session.unreadOutput.take());
+function terminationReason(session: ShellSession) {
+  return session.closed ? session.stopReason ?? (session.signal ? 'signal' : 'exit') : null;
 }
 
 function formatShellOutput(session: ShellSession, root: string, output: ShellOutput): string {
-  if (session.closed && session.exitCode === 0 && !session.signal && !session.timedOut && !session.aborted
+  if (session.closed && session.exitCode === 0 && !session.signal && !session.stopReason
     && !session.persist && !output.omittedBytes && !output.stderr && formatPath(session.cwd, root) === '.') {
     // Process metadata stays on the structured event. Avoid repeating empty streams and defaults.
     return `Status: completed\nSandbox: ${session.sandboxProvider}\nExit Code: 0${output.stdout ? '\nStdout:\n' + output.stdout : ''}`;
@@ -404,6 +409,7 @@ function formatShellOutput(session: ShellSession, root: string, output: ShellOut
     `Elapsed Ms: ${Math.max(0, (session.finishedAt || Date.now()) - session.startedAt)}`,
     `Exit Code: ${session.exitCode ?? '(none)'}`,
     `Signal: ${session.signal ?? '(none)'}`,
+    ...(session.stopReason ? [`Termination Reason: ${session.stopReason}`] : []),
     `Stdout:\n${output.stdout || '(no new output)'}`,
     `Stderr:\n${output.stderr || '(no new output)'}`,
   ].join('\n');
