@@ -15,22 +15,30 @@ it('uses the ordinary chat tool catalog in a live design chat and applies the MC
   const query = 'notebook layouts';
   const calls = [
     { name: 'search_tools', args: { query: 'search_web summarize_page' } },
-    { name: allowedName, args: { query } },
+    { name: 'run_code', args: { code: `print(await tools[${JSON.stringify(allowedName)}](${JSON.stringify({ query })}));` } },
     { name: excludedName, args: {} },
   ];
   const designCatalogs: string[][] = [];
+  const additions: string[][] = [];
   let ordinaryCatalog: string[] = [];
   let designTurn = false;
   let listening: Promise<unknown> | undefined;
   let mcp: Awaited<ReturnType<typeof createMcpToolsServer>> | undefined;
   const provider = createServer(async (request, response) => {
-    const body = JSON.parse(await readRequestText(request)) as { tools?: { function: { name: string } }[] };
+    const body = JSON.parse(await readRequestText(request)) as {
+      tools?: { function: { name: string } }[];
+      messages: { role: string; content?: string }[];
+    };
     const names = body.tools?.map((tool) => tool.function.name) ?? [];
     let call: typeof calls[number] | undefined;
     if (names.length) {
       if (designTurn) {
         call = calls[designCatalogs.length];
         designCatalogs.push(names);
+        additions.push(body.messages.flatMap(({ role, content }) => {
+          const match = role === 'user' && typeof content === 'string' && content.match(/^<deferred_tool>\s*(.*)\s*<\/deferred_tool>$/u);
+          return match ? [JSON.parse(match[1]).name] : [];
+        }));
       } else ordinaryCatalog = names;
     }
     const delta = call ? { tool_calls: [{ id: 'call_' + designCatalogs.length, index: 0, type: 'function',
@@ -73,7 +81,11 @@ it('uses the ordinary chat tool catalog in a live design chat and applies the MC
     expect(designCatalogs[0]).toContain('design_inspect');
     expect(designCatalogs[0].filter((name) => !name.startsWith('design_')).sort())
       .toEqual(ordinaryCatalog.filter((name) => name !== 'chat_design').sort());
-    expect(designCatalogs[1]).toContain(allowedName);
+    expect(designCatalogs[0]).toContain('run_code');
+    for (const catalog of designCatalogs.slice(1)) expect(catalog).toEqual(designCatalogs[0]);
+    expect(additions[0]).not.toContain(allowedName);
+    expect(additions[1]).toContain(allowedName);
+    expect(additions.flat()).not.toContain(excludedName);
     expect(designCatalogs.flat()).not.toContain(excludedName);
     const runs = thread.messages.flatMap((message) => message.toolRuns ?? []);
     expect(runs).toEqual(expect.arrayContaining([

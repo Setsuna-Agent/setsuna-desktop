@@ -42,8 +42,8 @@ describe('classifyShellSessionFailure', () => {
       [{ errorCode: 'ENOENT' }, 'process_exit'],
       [{ stderr: 'Permission denied' }, 'sandbox_denied'],
       [{ signal: 'SIGTERM' }, 'process_exit'],
-      [{ aborted: true }, 'cancelled'],
-      [{ timedOut: true }, 'timeout'],
+      [{ stopReason: 'cancelled' }, 'cancelled'],
+      [{ stopReason: 'timeout' }, 'timeout'],
     ];
     for (const [overrides, failureKind] of cases) {
       expect(classifyShellSessionFailure(shellSession({ command: 'rg absent src', ...overrides })))
@@ -206,7 +206,6 @@ describe('createShellSessionTempDirectory', () => {
 
 function shellSession(overrides: Record<string, unknown> = {}) {
   return {
-    aborted: false,
     cwd: '/workspace',
     environment: { PATH: '' },
     errorCode: '',
@@ -215,7 +214,6 @@ function shellSession(overrides: Record<string, unknown> = {}) {
     signal: null,
     stderr: '',
     stdout: '',
-    timedOut: false,
     toolchainCommands: {},
     ...overrides,
   };

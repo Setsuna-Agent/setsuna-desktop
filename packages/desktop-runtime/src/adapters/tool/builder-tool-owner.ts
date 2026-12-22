@@ -1,4 +1,4 @@
-import { isBuiltinBuilderPlugin, type RuntimePluginReference } from '@setsuna-desktop/contracts';
+import { builtinBuilderToolOwners, type RuntimePluginReference } from '@setsuna-desktop/contracts';
 import type { PluginBundleStore } from '../../ports/plugin-bundle-store.js';
 import type { ToolExecutionContext } from '../../ports/tool-host.js';
 
@@ -9,8 +9,7 @@ export async function builderToolOwner(
   context: ToolExecutionContext,
 ): Promise<RuntimePluginReference | null> {
   if (context.features?.plugins === false) return null;
-  const builders = (await plugins.listPlugins()).plugins.filter((item) => isBuiltinBuilderPlugin(item)
-    && item.tools?.some((tool) => tool.name === name));
+  const builders = builtinBuilderToolOwners((await plugins.listPlugins()).plugins, name);
   const plugin = builders.find((item) => context.selectedPluginIds?.includes(item.id)) ?? builders[0];
   return plugin ? { id: plugin.id, name: plugin.name, ...(plugin.icon ? { icon: plugin.icon } : {}) } : null;
 }

@@ -11,6 +11,8 @@ import type { ApprovalReviewer } from '../../ports/approval-reviewer.js';
 import {
   abortable,
   isAbortError,
+  throwIfAborted,
+  ToolInputChangedError,
   TurnCancelledError,
 } from '../core/runtime-turn-errors.js';
 
@@ -43,6 +45,7 @@ export type RequestToolApprovalInput = {
   automaticReviewer?: ApprovalReviewer;
   automaticReview?: { arguments: unknown };
   signal: AbortSignal;
+  steerSignal?: AbortSignal;
 };
 
 /**
@@ -56,8 +59,12 @@ export async function requestToolApproval({
   events,
   request,
   reviewer = 'user',
-  signal,
+  signal: turnSignal,
+  steerSignal,
 }: RequestToolApprovalInput): Promise<ResolvedToolApprovalAnswer> {
+  const signal = steerSignal && !request.elicitation && !request.userInput
+    ? AbortSignal.any([turnSignal, steerSignal]) : turnSignal;
+  throwIfAborted(signal);
   let fellBackFromAutomaticReview = false;
   if (
     reviewer === 'automatic'
@@ -108,22 +115,24 @@ async function requestUserApproval({
 
   let answer: AnswerRuntimeApprovalInput;
   try {
+    throwIfAborted(signal);
     answer = await abortable(approvalGate.waitForDecision(approval.id), signal);
   } catch (error) {
-    if (isAbortError(error)) {
+    const superseded = signal.reason instanceof ToolInputChangedError ? signal.reason : undefined;
+    if (superseded || isAbortError(error)) {
       const resolved = await approvalGate.answerApproval(approval.id, {
         decision: 'cancel',
-        message: 'Turn cancelled.',
+        message: superseded?.message ?? 'Turn cancelled.',
       });
       await events.publishApprovalResolved(
         approval.id,
         'cancel',
-        'Turn cancelled.',
+        superseded?.message ?? 'Turn cancelled.',
         resolved.resolvedAt,
         { source: 'system' },
       );
     }
-    throw error;
+    throw superseded ?? error;
   }
 
   const resolution: ApprovalResolutionMetadata = { source: 'user' };
@@ -160,27 +169,31 @@ async function requestAutomaticApproval({
   let assessment: RuntimeApprovalReviewAssessment;
   let interruptTurn = false;
   try {
-    const result = await automaticReviewer.review({
+    // A steer can arrive while the pending approval is being persisted. Do
+    // not start a review promise that an already-aborted wait cannot observe.
+    throwIfAborted(signal);
+    const result = await abortable(automaticReviewer.review({
       arguments: automaticReview.arguments,
       request,
       signal,
-    });
+    }), signal);
     assessment = result.assessment;
     interruptTurn = result.interruptTurn === true;
   } catch (error) {
-    if (isAbortError(error)) {
+    const superseded = signal.reason instanceof ToolInputChangedError ? signal.reason : undefined;
+    if (superseded || isAbortError(error)) {
       const resolved = await resolveAutomaticApproval(approvalGate, approval.id, {
         decision: 'cancel',
-        message: 'Turn cancelled.',
+        message: superseded?.message ?? 'Turn cancelled.',
       });
       await events.publishApprovalResolved(
         approval.id,
         'cancel',
-        'Turn cancelled.',
+        superseded?.message ?? 'Turn cancelled.',
         resolved.resolvedAt,
         { source: 'system' },
       );
-      throw error;
+      throw superseded ?? error;
     }
     assessment = {
       status: 'failed',

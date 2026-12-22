@@ -69,6 +69,7 @@ export default function activate(api) {
       );
       const request = webSearchRequest(withPreferenceDefaults(input, savedPreferences));
       const response = await search(request, context.network);
+      if (response.failure) return response;
       return {
         content: formatSearchResults(response.query, response.results, context.interfaceLanguage),
         preview: context.interfaceLanguage === 'en-US'

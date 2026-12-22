@@ -68,6 +68,20 @@ describe('batch edit tool lifecycle', () => {
     expect(await readFile(filePath, 'utf8')).toBe(original);
   });
 
+  it('returns the conflicting edit and original line numbers without applying earlier replacements', async () => {
+    const { host, projectDir } = await createHost();
+    const original = 'start\r\nrepeat\r\nend\r\nrepeat';
+    const file = path.join(projectDir, 'source.ts');
+    await writeFile(file, original);
+    await expect(host.runTool('edit', { file_path: 'source.ts', edits: [
+      { old_string: 'start', new_string: 'new\nstart' },
+      { old_string: 'repeat', new_string: 'unique' },
+    ] }, { threadId: 'thread_1', turnId: 'turn_1' })).rejects.toMatchObject({
+      programError: { reason: 'ambiguous', applied: false, editIndex: 1, candidateLines: [2, 4] },
+    });
+    expect(await readFile(file, 'utf8')).toEqual(original);
+  });
+
   it('refuses a stale approved batch even when the edited blocks still match', async () => {
     const { host, projectDir } = await createHost();
     const context = { threadId: 'thread_1', turnId: 'turn_1' };

@@ -8,7 +8,9 @@ export function collaborationToolDefinitions(language?: RuntimeInterfaceLanguage
     {
       name: 'list_agent_profiles',
       description: text('List agent role identifiers (name), user-facing display names (displayName), allowed models, and supported reasoning efforts. Each role uses its configured model or inherits the current parent conversation model. Other configured provider models are not authorized for agents. Settings never change inherited permissions or approval policy.', '列出代理角色的标识（name）、显示名称（displayName）、允许使用的模型和支持的思考强度。模型优先使用角色设置，未指定时沿用当前主对话模型；供应商中配置的其他模型不代表获准用于子代理。角色不能更改继承的权限和审批策略。'),
-      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      inputSchema: { type: 'object', properties: {
+        view: { enum: ['profiles', 'tasks'], type: 'string', description: text('Default profiles. Use tasks for file assignments, overlaps and result delivery.', '默认返回角色。tasks 返回任务分工、路径重叠和结果交付状态。') },
+      }, additionalProperties: false },
     },
     {
       name: 'spawn_agent',
@@ -20,7 +22,9 @@ export function collaborationToolDefinitions(language?: RuntimeInterfaceLanguage
           role: { type: 'string', description: text('Configured role identifier (name from list_agent_profiles). Defaults to default.', '角色标识，对应 list_agent_profiles 返回的 name 字段。默认使用 default。') },
           model: { type: 'object', description: text('Usually omit. If supplied, must exactly match this role\'s model from list_agent_profiles; it cannot override user model settings or select another provider model.', '通常省略。如填写，必须与 list_agent_profiles 中该角色的模型完全一致；不能覆盖用户模型设置或选择其他供应商模型。'), properties: { providerId: { type: 'string' }, modelId: { type: 'string' } }, required: ['providerId', 'modelId'], additionalProperties: false },
           reasoning_effort: { type: 'string', description: text('Optional supported effort from list_agent_profiles, or none to disable thinking.', '可选的模型支持的思考强度，none 表示关闭思考。') },
-          prompt: { type: 'string', description: text('Task prompt for the child agent.', "交给子代理的任务提示词。") },
+          prompt: { type: 'string', description: text('Task for the child. For structured results request JSON with summary and string arrays findings, verification and blockers.', '委派给子代理的任务。需要结构化回执时，可要求返回含 summary 和字符串数组 findings、verification、blockers 的 JSON。') },
+          assigned_files: { type: 'array', maxItems: 32, items: { type: 'string', maxLength: 512 },
+            description: text('Workspace-relative files or directories assigned to this task. Coordination only. Shared paths are reported.', '该任务负责的工作区相对文件或目录，仅用于分工和路径重叠提示。') },
           title: { type: 'string', description: text('Optional child thread title.', "可选子任务标题。") },
           name: { type: 'string', description: text('Optional short display name for roles without a configured display name.', '角色未配置显示名称时，可为子代理指定简短的显示名称。') },
         },

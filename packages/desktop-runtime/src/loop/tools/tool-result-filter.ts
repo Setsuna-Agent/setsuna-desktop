@@ -49,5 +49,7 @@ export async function filterToolResult(input: RuntimeToolPostHookInput, options:
   }
   const resultBlocked = Boolean(postHookOutcome?.shouldBlock || postExtensionOutcome?.block);
   if (resultBlocked) content = `Tool execution completed, but post-execution validation blocked the result. The execution was not rolled back.\n${content}`;
-  return { content, blocked: resultBlocked };
+  // Supplemental instructions leave the original data intact. A replacement must hide it,
+  // even when the replacement text happens to compare equal to the original.
+  return { content, blocked: resultBlocked, replaced: Boolean(modelVisibleHookFeedback || extensionFeedback) };
 }

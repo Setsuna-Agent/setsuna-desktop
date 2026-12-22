@@ -5,7 +5,10 @@ import type {
   RuntimeToolDefinition,
 } from '@setsuna-desktop/contracts';
 import { projectFileDiff } from '@setsuna-desktop/contracts';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { createWorkspaceToolFile } from '../workspace-tool-context.js';
+import { artifactPreviewDefinition, previewArtifact } from '../../artifact-preview/artifact-preview.js';
 import type { BackgroundShellProcessManager } from '../../../ports/background-shell-process-manager.js';
 import type { PolicyAmendmentStore } from '../../../ports/policy-amendment-store.js';
 import {
@@ -59,7 +62,6 @@ type PcLocalToolHostOptions = {
 };
 
 const EXCLUDED_PC_TOOLS = new Set(['configure_mcp_server']);
-const SEARCH_FALLBACK_TOOLS = new Set(['find_files', 'search_text']);
 const REQUEST_PERMISSIONS_TOOL_NAME = 'request_permissions';
 /** 命令输出使用更严格的模型输出上限。 */
 const BOUNDED_OUTPUT_PC_TOOL_NAMES = new Set([
@@ -119,7 +121,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
   private shellSandboxProvider?: ShellSandboxProvider;
 
   constructor(
-    projects: WorkspaceProjectStore,
+    private readonly projects: WorkspaceProjectStore,
     private readonly policyAmendmentStore?: PolicyAmendmentStore,
     workspaceDependencies?: WorkspaceDependenciesControl,
     private readonly workspaceSearchEngine: WorkspaceSearchEngine = new JavaScriptWorkspaceSearchEngine(),
@@ -155,13 +157,12 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const localTools = localToolDefinitions(context.interfaceLanguage)
       .map(toRuntimeToolDefinition)
       .filter((tool): tool is RuntimeToolDefinition => Boolean(tool && !EXCLUDED_PC_TOOLS.has(tool.name)
-        // Shell owns model-driven search; direct search remains available when
-        // a read-only task cannot be isolated by an OS sandbox.
-        && (gitFallback || !SEARCH_FALLBACK_TOOLS.has(tool.name))
+        && (gitFallback || tool.name !== 'find_files')
         && !(gitFallback && tool.name === 'run_shell_command')));
     const names = new Set(localTools.map((tool) => tool.name));
     return [
       ...localTools,
+      artifactPreviewDefinition(context.interfaceLanguage),
       ...(gitFallback ? [gitInspectDefinition(context.interfaceLanguage)] : []),
       ...compatToolDefinitions(context.interfaceLanguage).filter((tool) => !names.has(tool.name) && toolEnabledForContext(tool.name, context)
         && !(gitFallback && tool.name === 'exec_command')),
@@ -266,6 +267,10 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     const projectState = await this.projectStateFor(context);
     const toolState = this.toolStateForContext(projectState, context);
     assertLocalFileMutationPolicy(normalized.name, normalized.args, toolState);
+    if (context.programBytes) {
+      const integrityToken = binaryFileToken(normalized.name, normalized.args, context.programBytes());
+      return { argumentsPreview: previewArguments(normalized.args), integrityToken };
+    }
     const preview = FILE_MUTATION_TOOL_NAMES.has(normalized.name)
       ? await pcTools.previewFileMutation(normalized.name, normalized.args, toolState)
       : null;
@@ -312,6 +317,9 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     context = { ...context, environment: context.environment ?? await this.environmentForToolContext(context) };
     const projectState = await this.projectStateFor(context);
     const toolState = this.toolStateForContext(projectState, context);
+    if (normalized.name === 'artifact_preview') {
+      return previewArtifact(normalized.args, toolState, context.modelCapabilities?.supportsImages === true, context.signal);
+    }
     if (normalized.name === 'git_inspect') {
       if (!context.readOnly || this.shellSandboxCapability().supported) throw new Error(`Unknown tool: ${name}`);
       const target = resolveReadablePath(normalized.args.path ?? '.', toolState);
@@ -324,6 +332,15 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       toolState.permissionProfile = 'danger-full-access';
     }
     assertLocalFileMutationPolicy(normalized.name, normalized.args, toolState);
+    if (context.programBytes) {
+      const bytes = context.programBytes();
+      if (context.expectedPreviewIntegrityToken !== binaryFileToken(normalized.name, normalized.args, bytes)) {
+        throw new Error('Binary file changed after preview.');
+      }
+      const file = await createWorkspaceToolFile(this.projects, context, normalized.args.file_path, bytes);
+      return { content: JSON.stringify({ path: file.path, size: bytes.byteLength }) };
+    }
+    if (normalized.name === 'write_file' && normalized.args.byte_length !== undefined) throw new Error('Missing binary file payload.');
     const shellToolchain = normalized.name === 'run_shell_command' && this.workspaceDependencies
       ? await this.workspaceDependencies.prepareShellToolchain({
           command: stringArg(normalized.args.command),
@@ -389,6 +406,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     toolState.fileAccessBase = context.fileAccessBase;
     const result = await pcTools.executeLocalTool(normalized.name, normalized.args, toolState, {
       interfaceLanguage: context.interfaceLanguage,
+      advertisedToolNames: context.advertisedToolNames,
       signal: context.signal,
       threadId: context.threadId,
       turnId: context.turnId,
@@ -403,9 +421,11 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
           }
         : undefined,
     }) as Record<string, unknown>;
-    const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(result) : result;
+    const { programData, ...metadata } = result;
+    const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(metadata) : metadata;
     if (!result?.ok) {
-      if (stringArg(result.failure_kind) === 'cancelled') {
+      // Polling an earlier cancelled command must not cancel the calling turn.
+      if (stringArg(result.failure_kind) === 'cancelled' && (context.signal?.aborted || !programData)) {
         const reason = context.signal?.reason;
         if (reason instanceof Error && reason.name === 'AbortError') throw reason;
         const cancellation = new Error(reason instanceof Error ? reason.message
@@ -417,6 +437,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       // 才能根据真实标准错误作出响应，而不是仅凭退出码猜测。
       throw new ToolExecutionError(stringArg(result?.content || result?.display || `Local tool failed: ${normalized.name}`), {
         data,
+        programData,
         failureKind: stringArg(result.failure_kind),
         failureStage: stringArg(result.failure_stage),
       });
@@ -425,6 +446,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     return {
       content: stringArg(result.content || result.display),
       preview: result.diff ? previewPayload(result) : undefined,
+      programData,
       data,
     };
   }
@@ -673,6 +695,13 @@ function toRuntimeToolDefinition(tool: unknown): RuntimeToolDefinition | null {
     description: typeof fn.description === 'string' ? fn.description : '',
     inputSchema: recordInput(fn.parameters),
   };
+}
+
+function binaryFileToken(name: string, args: Record<string, unknown>, bytes: Uint8Array): string {
+  if (name !== 'write_file' || typeof args.file_path !== 'string' || args.byte_length !== bytes.byteLength || args.content !== undefined) {
+    throw new Error('Invalid binary file destination.');
+  }
+  return createHash('sha256').update(args.file_path).update('\0').update(bytes).digest('hex');
 }
 
 function assertLocalFileMutationPolicy(name: string, args: Record<string, unknown>, state: PcToolState): void {

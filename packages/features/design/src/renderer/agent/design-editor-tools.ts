@@ -20,7 +20,7 @@ export type DesignEditorTools = {
   translate: RendererTranslate;
   settings: DesignCanvasSettings; toggleSetting(key: DesignCanvasSetting): void;
   canvas(): DesignCanvasHandle | null; select(ids: readonly string[]): void;
-  deliver(ids: readonly string[], request: DesignExportRequest, signal: AbortSignal, networkAccess: boolean): Promise<boolean | { html: string }>;
+  deliver(ids: readonly string[], request: DesignExportRequest, signal: AbortSignal, networkAccess: boolean): Promise<boolean | { html: string } | Uint8Array>;
 };
 
 export function textArg(value: unknown, field: string): string {
@@ -110,6 +110,7 @@ async function deliverDesignExport(view: DesignCommandContext, editor: DesignEdi
   }
   const result = await editor.deliver(ids, exportRequest(args), signal, networkAccess);
   if (typeof result === 'boolean') return { exported: result };
+  if (result instanceof Uint8Array) throw new Error('Unexpected binary layer export.');
   signal.throwIfAborted();
   // Keep the generated HTML until delivery succeeds so a clipboard error never triggers a second render.
   let warning: string | undefined;

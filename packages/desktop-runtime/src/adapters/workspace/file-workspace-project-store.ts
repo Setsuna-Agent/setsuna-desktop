@@ -553,9 +553,11 @@ export class FileWorkspaceProjectStore implements WorkspaceProjectStore {
     return this.writeWorkspaceFile(projectId, relativePath, content, expectedRevision);
   }
 
-  async createEntry(projectId: WorkspaceProjectTarget, input: WorkspaceEntryCreateInput): Promise<WorkspaceEntry> {
+  async createEntry(projectId: WorkspaceProjectTarget, input: WorkspaceEntryCreateInput,
+    initial?: { content: Uint8Array; expectedRoot: string; signal: AbortSignal }): Promise<WorkspaceEntry> {
     const project = await this.requireProject(projectId);
-    return createWorkspaceEntry(project.path, input);
+    if (initial && !sameResolvedPath(await realpath(project.path), initial.expectedRoot)) throw new Error('Workspace changed during export.');
+    return createWorkspaceEntry(project.path, input, initial);
   }
 
   async resolveWorkspaceRoot(projectId: WorkspaceProjectTarget): Promise<string> {

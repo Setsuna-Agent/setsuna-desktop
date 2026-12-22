@@ -368,7 +368,7 @@ export class ToolApprovalCoordinator {
       events: this.options.events,
       request,
       reviewer: this.options.approvalReviewerMode ?? 'user',
-      signal: context.signal,
+      signal: context.signal, steerSignal: context.steerSignal,
     });
   }
 

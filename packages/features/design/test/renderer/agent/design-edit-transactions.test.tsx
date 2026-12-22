@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { strFromU8, unzipSync } from 'fflate';
 import { act, waitFor } from '@testing-library/react';
 import { Util } from 'konva/lib/Util.js';
 import { expect, it, vi } from 'vitest';
@@ -30,10 +31,26 @@ async function openTask(document: DesignDocument, output?: Partial<DesignAssets[
     JSON.parse((await tasks.execute(document.documentId, name, args, signal)).content);
   await waitFor(() => expect(chat).toBeDefined());
   await act(() => chat.bind(document.documentId, selection));
-  return { ...editor, call, documents, signal, chat };
+  return { ...editor, call, documents, signal, chat, tasks };
 }
 
 const frame = { kind: 'frame', x: 0, y: 0, width: 320, height: 200, childIds: [] } as const;
+
+it('exports committed boards in requested slide order without returning file bytes in the tool text', async () => {
+  const { tasks, chat, signal } = await openTask({ schemaVersion: designDocumentVersion, documentId: 'deck',
+    rootIds: ['one', 'two'], nodes: { one: { ...frame, name: 'First' }, two: { ...frame, name: 'Second', x: 360 } } });
+  try {
+    await act(async () => {
+      const result = await tasks.execute('deck', 'design_export',
+        { ids: ['two', 'one'], format: 'pptx', action: 'artifact', path: 'example.pptx' }, signal);
+      expect(JSON.parse(result.content)).toEqual({ pages: 2 });
+      if (!('pptx' in result) || !result.pptx) throw new Error('Missing deck');
+      const files = unzipSync(result.pptx);
+      expect(strFromU8(files['ppt/slides/slide1.xml'])).toContain('Second');
+      expect(strFromU8(files['ppt/slides/slide2.xml'])).toContain('First');
+    });
+  } finally { await act(() => chat.release()); }
+});
 
 it('resolves nested refs within an atomic batch and keeps the trial usable after a failed refinement', async () => {
   const { call, chat, read, documents, documentRef, signal } = await openTask({

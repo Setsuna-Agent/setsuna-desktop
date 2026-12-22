@@ -4,7 +4,7 @@ import type {
   RuntimeMessage,
 } from '@setsuna-desktop/contracts';
 import { createHash } from 'node:crypto';
-import { convertResponsesMessages } from '@earendil-works/pi-ai/api/openai-responses-shared';
+import { convertResponsesMessages, prepareResponsesPrompt } from '@earendil-works/pi-ai/api/openai-responses-shared';
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
 import { describe, expect, it } from 'vitest';
 import type { ModelProviderRuntimeConfig } from '../../src/contracts/index.js';
@@ -15,6 +15,33 @@ import {
 } from '../../src/runtime/pi-context.js';
 
 describe('Pi model context', () => {
+  it.each([
+    { supportsMidConvoSystemMessages: true, supportsAdditionalTools: true },
+    { supportsMidConvoSystemMessages: true, supportsToolSearch: true },
+    { supportsMidConvoSystemMessages: false, supportsAdditionalTools: true },
+  ])('keeps declarations after history without changing the Responses tools or replaying untrusted schemas %j', compat => {
+    const provider = providerFixture('provider-a', 'openai-responses');
+    const model = { ...createPiModel(provider, 'gpt-test'), api: 'openai-responses' as const, compat };
+    const replay = createPiReplayContext(provider, model.id);
+    const tool = { name: 'mcp__atlas__tiles', description: 'Fetch tiles', inputSchema: { type: 'object' } };
+    const request: ModelRequest = {
+      ...requestFixture([messageFixture({ role: 'user', content: 'History'.repeat(2_000) })]),
+      tools: [{ name: 'run_code', description: 'Run', inputSchema: { type: 'object' } }],
+    };
+    const render = () => prepareResponsesPrompt(model, normalizeContext(toPiContext(request, replay, model)), new Set(['openai']), compat);
+    const before = render();
+    request.toolAdditions = new Map([['live', tool]]);
+    request.messages.push(messageFixture({ id: 'live', role: 'user', visibility: 'model', content: 'schema for run_code' }));
+    const after = render();
+    expect(after.requestTools).toEqual(before.requestTools);
+    expect(after.input.slice(0, before.input.length)).toEqual(before.input);
+    const tail = JSON.stringify(after.input.slice(before.input.length));
+    expect(tail).toContain(compat.supportsMidConvoSystemMessages ? tool.name : 'schema for run_code');
+    expect(tail).not.toContain(compat.supportsMidConvoSystemMessages ? 'schema for run_code' : tool.name);
+    request.toolAdditions = new Map();
+    expect(JSON.stringify(render())).not.toContain(tool.name);
+  });
+
   it('preserves failed and successful tool results at the provider boundary', () => {
     const provider = providerFixture('provider-a', 'anthropic');
     const context = toPiContext(requestFixture([

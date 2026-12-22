@@ -12,6 +12,13 @@ export class ThreadNotArchivedError extends Error {
   }
 }
 
+/** Supersedes a proposed call, without cancelling its turn or a running tool. */
+export class ToolInputChangedError extends Error {
+  constructor() {
+    super('Skipped before execution because the user sent new instructions. Reconsider this call with the latest input.');
+  }
+}
+
 export class TurnCancelledError extends Error {
   constructor(message = 'Turn cancelled.') {
     super(message);

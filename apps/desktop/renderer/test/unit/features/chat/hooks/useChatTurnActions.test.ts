@@ -211,7 +211,7 @@ describe('new thread refresh ordering', () => {
     expect(view.result.current.composer.draft).toBe('Newer input');
   });
 
-  it('waits for the primary thread list refresh before dispatching the first turn', async () => {
+  it('dispatches the first primary turn before refreshing and settles while the sidebar is blocked', async () => {
     const refresh = deferred<void>();
     const events: string[] = [];
     const client = {
@@ -233,11 +233,9 @@ describe('new thread refresh ordering', () => {
     });
 
     const submission = result.current.sendInput('Start primary thread');
-    await vi.waitFor(() => expect(events).toEqual(['create', 'reload']));
-    refresh.resolve();
-
+    await vi.waitFor(() => expect(events).toEqual(['create', 'send', 'reload']));
     await expect(submission).resolves.toBe(true);
-    expect(events).toEqual(['create', 'reload', 'send']);
+    refresh.resolve();
   });
 
   it('does not wait for a side thread list refresh before dispatching its first turn', async () => {

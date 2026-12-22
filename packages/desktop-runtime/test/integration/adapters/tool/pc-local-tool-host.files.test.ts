@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,27 @@ import { execFileAsync, createHost } from './pc-local-tool-host.support.js';
 import { windowsShellProvider } from '../../../support/windows-shell-provider.js';
 
 describe('pc local file tools and previews', () => {
+  it('renders the saved file only inside the workspace and samples the requested worksheet without sending document bytes', async () => {
+    const { host, projectDir, fixtureRoot } = await createHost();
+    const context = { threadId: 'thread_1', readOnly: true, modelCapabilities: { supportsImages: true } };
+    const fixtures = path.resolve('apps/desktop/renderer/test/fixtures/office');
+    const preview = (file: string, pages?: number[]) => host.runTool('artifact_preview', { path: file, pages }, context);
+    try {
+      const deck = path.join(fixtures, 'sample.pptx');
+      await copyFile(deck, path.join(projectDir, 'slides.pptx'));
+      await copyFile(path.join(fixtures, 'sample.xlsx'), path.join(projectDir, 'book.xlsx'));
+      await expect(preview(deck)).rejects.toThrow();
+      const result = await preview('slides.pptx');
+      expect(JSON.parse(result.content)).toMatchObject({ total: 1, pages: [1], rendered: true });
+      expect(result.attachments).toMatchObject([{ type: 'image/jpeg', url: expect.stringMatching(/^data:image\/jpeg;base64,\/9j\//u) }]);
+      await expect(preview('slides.pptx', [2])).rejects.toThrow('Document has 1');
+      const sample = await preview('book.xlsx', [2]);
+      expect(JSON.parse(sample.content)).toMatchObject({ total: 2, pages: [2],
+        sheets: [{ rows: [{ cells: { 1: 'Second sheet' } }] }] });
+      expect(sample.attachments).toBeUndefined();
+    } finally { await rm(fixtureRoot, { recursive: true, force: true }); }
+  });
+
   it('keeps overwrite observations scoped to actual reads in the current turn', async () => {
     const { host, projectDir } = await createHost();
     const context = { threadId: 'thread_1', turnId: 'turn_1' };

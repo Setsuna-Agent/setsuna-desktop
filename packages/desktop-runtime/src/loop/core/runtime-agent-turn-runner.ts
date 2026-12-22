@@ -49,7 +49,7 @@ type RuntimeAgentTurnRunnerOptions = {
   hooks: Pick<RuntimeHookCoordinator, 'runStopHooks' | 'runTurnStartHooks' | 'stopContinuationMessages'>;
   ids: IdGenerator;
   modelSampler: Pick<RuntimeModelSampler, 'sample'>;
-  samplingContexts: Pick<RuntimeSamplingContextBuilder, 'build'>;
+  samplingContexts: Pick<RuntimeSamplingContextBuilder, 'build' | 'beginDiscovery'>;
   threadTitleGeneration(): Pick<ThreadTitleGenerationControl, 'start'>;
   toolExecutor: Pick<RuntimeToolCallExecutor, 'cleanupTurn' | 'runToolCalls'>;
   toolHost?: ToolHost;
@@ -302,7 +302,7 @@ export class RuntimeAgentTurnRunner {
       let memorySavedByTool = false;
       let stopHookActive = false;
       const publishedModelHistoryWarnings = new Set<string>();
-      const loadedToolNames = new Set<string>();
+      const discovery = this.options.samplingContexts.beginDiscovery(threadId);
       const contextTokenCalibration = new ContextTokenCalibration(thread.contextUsageBaseline);
 
       // 一个 turn 可能包含多段 assistant：工具调用会结束当前段，把 tool 消息补回上下文后再问模型。
@@ -316,7 +316,7 @@ export class RuntimeAgentTurnRunner {
         conversationMessages.push(...await collaboration.collectPendingChildren(threadId, turnId, signal, { wait: false }));
         const stepContext = await this.options.samplingContexts.build({
           acceptedResponseFormats: options.acceptedResponseFormats,
-          loadedToolNames,
+          discovery,
           contextTokenCalibration,
           conversationSeq,
           conversationMessages,
@@ -409,6 +409,10 @@ export class RuntimeAgentTurnRunner {
             toolCalls,
             status: 'complete',
           });
+          if (runningTask) {
+            stepContext.toolContext.assertCurrentInput = () => runningTask.inputQueue.assertCurrentInput();
+            stepContext.toolContext.steerSignal = runningTask.inputQueue.steerSignal;
+          }
           const execution = await this.options.toolExecutor.runToolCalls(toolCalls, stepContext.toolContext, stepContext.toolRouter, stepContext.runtimeConfig);
           memorySavedByTool ||= execution.memorySavedByTool;
           conversationMessages.push(...execution.messages);

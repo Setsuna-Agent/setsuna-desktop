@@ -6,7 +6,7 @@ import { FeatureOperationFailure } from '@setsuna-desktop/feature-core/operation
 import { designTrialValidations } from '../contracts/inspection/layout-checks.js';
 import { designDocumentDiff } from '../contracts/inspection/document-diff.js';
 import { extendDesignTrial, requestedTrial, trialRefReceipt, type DesignTrial } from './design-trial.js';
-import { designEditTargetRoots, stagesDesignTrial, designToolNames, designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
+import { maxTaskDeckBytes, designEditTargetRoots, stagesDesignTrial, designToolNames, designResourcePage, designTaskRecord, readDesignSelection, type DesignAgent, type DesignInputBinding, type DesignToolPolicy, type DesignTaskReply, type DesignTaskResult, type DesignTaskStart, type DesignTaskStep,
   type DesignToolName, type DesignToolService, type DesignTurnHost } from '../contracts/design-task.js';
 import { ChatDesignAssets } from './chat-design-assets.js';
 import type { DesignTrialStore } from './design-trial-store.js';
@@ -380,6 +380,7 @@ export class DesignTasks implements DesignToolService {
     // never stages a previous edit until the caller explicitly asks to restore it.
     const store = agent || policy?.readOnly ? undefined : this.checkpoints;
     if (name === 'design_edit' && policy?.readOnly) throw new Error('Design edits are not allowed.');
+    if (name === 'design_export' && policy?.readOnly) throw new Error('Design exports are not allowed.');
     const replaceCheckpoint = (trial?: DesignTrial) => {
       if (!store || session.controller.signal.aborted) return;
       session.checkpoint = store.replace(session.start, bound, trial);
@@ -448,6 +449,12 @@ export class DesignTasks implements DesignToolService {
     bound.reset = false;
     signal.throwIfAborted();
     if (result.failed) throw new Error(result.content);
+    if (name === 'design_export' && args.format === 'pptx' && args.action === 'artifact') {
+      if (!result.pptx || result.plan) throw new Error('PowerPoint export unavailable.');
+      const pptx = Buffer.from(result.pptx, 'base64');
+      if (pptx.byteLength > maxTaskDeckBytes || pptx.toString('base64') !== result.pptx) throw new Error('Invalid PowerPoint export.');
+      return { content: result.content, pptx, containsExternalContext: true as const };
+    }
     // Only an acknowledged select command can retarget future writes. Use its full request,
     // since the display receipt can abbreviate large selections.
     if (!result.plan && name === 'design_edit' && args.action === 'discardTrial') {

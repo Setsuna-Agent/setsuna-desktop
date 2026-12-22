@@ -56,9 +56,10 @@ export function SidebarThreadRow({
   // 线程列表快照包含整个 runtime 的活动状态；在经过防抖的侧边栏快照尚未更新时，
   // 当前打开线程仍可回退使用显式属性。
   const isRunning = running || Boolean(thread.activeTurnId);
-  const hasActivity = isRunning || Boolean(thread.hasInterruptedUserInput);
   const activityState = thread.hasInterruptedUserInput ? 'waiting_for_input' : thread.activeTurnId ? thread.activeTurnState : null;
-  const activityLabel = t(activityState === 'waiting_for_input' ? 'sidebar.chatWaitingForInput'
+  const waitingForInput = activityState === 'waiting_for_input';
+  const hasActivity = isRunning || waitingForInput;
+  const activityLabel = t(waitingForInput ? 'sidebar.chatWaitingForInput'
     : activityState === 'waiting_for_approval' ? 'sidebar.chatWaitingForApproval' : 'sidebar.chatRunning');
   const [hovered, setHovered] = useState(false);
   const [menuAnchorPoint, setMenuAnchorPoint] = useState({ x: 0, y: 0 });
@@ -108,16 +109,16 @@ export function SidebarThreadRow({
           <PinActionIcon size={14} pinned={pinned} />
         </Button>
       </ActionTooltip>
-      {/* 运行状态与归档操作共用同一位置，进行中不挂载归档按钮。 */}
-      {hasActivity ? (
+      {hasActivity && (
         <ActionTooltip title={activityLabel}>
           <span className="desktop-agent-session__running" aria-label={activityLabel} role="status">
-            {activityState === 'waiting_for_input' ? <MessageSquareMore size={13} />
+            {waitingForInput ? <MessageSquareMore size={13} />
               : activityState === 'waiting_for_approval' ? <ShieldQuestion size={13} />
                 : <LoaderCircle className="is-spinning" size={13} />}
           </span>
         </ActionTooltip>
-      ) : (
+      )}
+      {(!isRunning || waitingForInput) && (
         <ActionTooltip title={t('sidebar.archiveChat')}>
           <Button variant="ghost"
             className="desktop-agent-session__archive-button"

@@ -11,7 +11,7 @@ import { ToolPolicyRejectedError } from './tool-orchestrator-policy.js';
 
 type ApprovalContext = {
   control: CollaborationControl;
-  execution: CollaborationToolExecutionContext;
+  execution: CollaborationToolExecutionContext & { steerSignal?: AbortSignal };
   gate?: ApprovalGate;
   events: ToolApprovalLifecycleEvents;
 };
@@ -65,7 +65,7 @@ async function requestDispatchApproval(
   const text = runtimeText(execution.interfaceLanguage);
   throwIfAborted(execution.signal);
   const answer = await requestToolApproval({
-    approvalGate, reviewer: 'user', events, signal: execution.signal,
+    approvalGate, reviewer: 'user', events, signal: execution.signal, steerSignal: execution.steerSignal,
     request: {
       threadId: execution.threadId, turnId: execution.turnId, toolCallId: first.toolCallId, toolName: first.toolName,
       reason: single ? first.task : text(`Delegate ${members.length} tasks`, `委派 ${members.length} 项子任务`),

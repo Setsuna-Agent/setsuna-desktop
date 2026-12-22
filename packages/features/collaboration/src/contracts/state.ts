@@ -29,6 +29,8 @@ export type CollaborationTask = Readonly<{
   id: string;
   identity: CollaborationAgentIdentity;
   objective: string;
+  /** Declared workspace-relative ownership, never a filesystem permission. */
+  assignedFiles?: readonly string[];
   resultPreview?: string;
   status: CollaborationTaskStatus;
   title: string;
@@ -64,6 +66,21 @@ export const collaborationAgentIdentityCodec = defineRuntimeCodec<CollaborationA
   });
 });
 
+export function collaborationAssignedFiles(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length > 32) throw new Error('assigned_files must contain at most 32 paths.');
+  const files = value.map(file => {
+    if (typeof file !== 'string' || !file.trim() || file.length > 512 || /\p{Cc}/u.test(file)) {
+      throw new Error('Invalid assigned_files path.');
+    }
+    const normalized = file.replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '');
+    if (/^[a-z]:/iu.test(normalized) || normalized.split('/').some(part => !part || part === '..' || part === '.')) {
+      throw new Error('assigned_files requires workspace-relative paths.');
+    }
+    return normalized;
+  });
+  return Object.freeze([...new Set(files)]);
+}
+
 export const collaborationTaskCodec = defineRuntimeCodec<CollaborationTask>((value) => {
   const record = objectRecord(value, 'Collaboration task must be an object.');
   if (typeof record.status !== 'string' || !TASK_STATUSES.has(record.status as CollaborationTaskStatus)) {
@@ -75,6 +92,7 @@ export const collaborationTaskCodec = defineRuntimeCodec<CollaborationTask>((val
     childThreadId: requiredString(record.childThreadId, 'Collaboration childThreadId'),
     title: stringValue(record.title, 'Collaboration title'),
     objective: stringValue(record.objective, 'Collaboration objective'),
+    ...(record.assignedFiles !== undefined ? { assignedFiles: collaborationAssignedFiles(record.assignedFiles) } : {}),
     identity: collaborationAgentIdentityCodec.parse(record.identity),
     status: record.status as CollaborationTaskStatus,
     ...(optionalString(record.activeTurnId, 'Collaboration activeTurnId') ? { activeTurnId: record.activeTurnId as string } : {}),

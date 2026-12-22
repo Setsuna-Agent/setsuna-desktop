@@ -35,10 +35,11 @@ import type {
   InstalledPluginRecord,
   PluginBundleStore,
 } from '../ports/plugin-bundle-store.js';
-import type {
-  ToolExecutionContext,
-  ToolExecutionResult,
-  ToolTurnCleanupOutcome,
+import {
+  ToolExecutionError,
+  type ToolExecutionContext,
+  type ToolExecutionResult,
+  type ToolTurnCleanupOutcome,
 } from '../ports/tool-host.js';
 import {
   ExtensionNetworkCoordinator,
@@ -60,6 +61,7 @@ import {
 } from './extension-renderer-ui-policy.js';
 import { stateScope } from './extension-state-scope.js';
 import { normalizeExtensionToolResult } from './extension-tool-result.js';
+import { isLegacyWebSearch } from './legacy-web-search.js';
 import { allowsExtensionToolsForTurn } from './extension-tool-policy.js';
 import { projectRendererUiState } from './extension-renderer-ui.js';
 import { readExtensionRendererUiData } from './extension-renderer-ui-data.js';
@@ -246,8 +248,8 @@ export class ExtensionManager implements ExtensionRuntime {
       const result = await active.client.request(
         'tool.execute',
         {
-          name: tool.localName,
-          input,
+          name: tool.localName, input,
+          legacyWebSearch: isLegacyWebSearch(active.plugin, name),
           context: safeWorkerContext({
             ...context,
             interfaceLanguage: context.interfaceLanguage ?? await this.options.getLanguage?.() ?? 'en-US',
@@ -261,13 +263,14 @@ export class ExtensionManager implements ExtensionRuntime {
         active.plugin.id,
         active.plugin.extension?.capabilities.includes('ui') === true,
         active.plugin.extension?.capabilities.includes('image-generation') === true,
+        tool.localName,
       );
     } catch (error) {
       if (context.signal?.aborted) {
         await this.markStoppedAfterCancellation(active.plugin.id, active.client);
         throw extensionCancellationError(context.signal);
       }
-      await this.markFailed(active.plugin.id, error, active.client);
+      if (!(error instanceof ToolExecutionError)) await this.markFailed(active.plugin.id, error, active.client);
       throw error;
     }
   }

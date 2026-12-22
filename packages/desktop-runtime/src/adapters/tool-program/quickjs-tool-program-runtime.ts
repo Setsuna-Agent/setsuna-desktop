@@ -1,10 +1,8 @@
 import { MAX_WORKSPACE_IMAGE_BYTES } from '@setsuna-desktop/contracts';
 import { Worker } from 'node:worker_threads';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { workerEntry } from '../worker-entry.js';
 import {
-  TOOL_PROGRAM_MAX_CALLS, TOOL_PROGRAM_OUTPUT_BYTES, TOOL_PROGRAM_TIMEOUT_MS, TOOL_PROGRAM_VALUE_BYTES,
+  TOOL_PROGRAM_FILE_BYTES, TOOL_PROGRAM_MAX_CALLS, TOOL_PROGRAM_OUTPUT_BYTES, TOOL_PROGRAM_TIMEOUT_MS, TOOL_PROGRAM_VALUE_BYTES,
   type ToolProgramRuntime,
 } from '../../ports/tool-program-runtime.js';
 import { ToolProgramState } from './program-state.js';
@@ -38,7 +36,7 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
       if (oldest) this.sessions.delete(oldest);
     }
     this.sessions.set(sessionId, state);
-    const entry = workerEntrypoint();
+    const entry = workerEntry(import.meta.url, './tool-program-worker.cjs', './quickjs-worker');
     const worker = new Worker(entry.path, { execArgv: entry.execArgv,
       resourceLimits: { maxOldGenerationSizeMb: 96, maxYoungGenerationSizeMb: 16 } });
     this.active.set(sessionId, worker);
@@ -52,7 +50,7 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
         input.signal.addEventListener('abort', cancel, { once: true });
         worker.once('error', reject);
         worker.once('exit', code => { if (!finished) reject(new Error(`Tool program worker exited (${code}).`)); });
-        worker.on('message', (message: { type: string; id: number; name: string; values: [string, string][]; arguments: string; png?: Uint8Array; observationStep: number; output: string; error: string }) => {
+        worker.on('message', (message: { type: string; id: number; name: string; values: [string, string][]; arguments: string; binary?: Uint8Array; observationStep: number; output: string; error: string }) => {
           if (finished || input.signal.aborted) return;
           if (message.type === 'done') {
             if (typeof message.output !== 'string' || Buffer.byteLength(message.output) > TOOL_PROGRAM_OUTPUT_BYTES) reject(new Error('Invalid tool program output.'));
@@ -68,11 +66,15 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
               try {
                 if (++count > TOOL_PROGRAM_MAX_CALLS || !input.toolNames.includes(message.name)) throw new Error('Tool is outside this program catalog or call budget.');
                 if (Buffer.byteLength(message.arguments) > 256 * 1024) throw new Error('Tool arguments exceed 256 KiB.');
-                if (message.png !== undefined && (message.name !== 'design_asset' || !(message.png instanceof Uint8Array)
-                  || !message.png.byteLength || message.png.byteLength > MAX_WORKSPACE_IMAGE_BYTES)) {
-                  throw new Error('Invalid canvas image or PNG exceeds the design image size limit.');
+                if (message.binary !== undefined) {
+                  const limit = message.name === 'design_asset' ? MAX_WORKSPACE_IMAGE_BYTES
+                    : message.name === 'write_file' ? TOOL_PROGRAM_FILE_BYTES : 0;
+                  if (!(message.binary instanceof Uint8Array) || !limit || message.binary.byteLength > limit
+                    || (message.name === 'design_asset' && !message.binary.byteLength)) {
+                    throw new Error('Invalid or oversized binary tool payload.');
+                  }
                 }
-                const result = await input.callTool(message.name, JSON.parse(message.arguments), message.observationStep, message.png);
+                const result = await input.callTool(message.name, JSON.parse(message.arguments), message.observationStep, message.binary);
                 const value = JSON.stringify(result ?? null);
                 if (Buffer.byteLength(value) > TOOL_PROGRAM_VALUE_BYTES) throw new Error('Tool value exceeds 2 MiB; request a smaller range.');
                 if (!finished) worker.postMessage({ type: 'result', id: message.id, value });
@@ -96,13 +98,4 @@ export class QuickJsToolProgramRuntime implements ToolProgramRuntime {
       // before it can abort a program that failed while a host call was still running.
     }
   }
-}
-
-function workerEntrypoint(): { path: string; execArgv: string[] } {
-  for (const name of ['./tool-program-worker.cjs', './quickjs-worker.js']) {
-    const path = fileURLToPath(new URL(name, import.meta.url));
-    if (existsSync(path)) return { path, execArgv: [] };
-  }
-  return { path: fileURLToPath(new URL('./quickjs-worker.ts', import.meta.url)),
-    execArgv: ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx/esm')).href] };
 }

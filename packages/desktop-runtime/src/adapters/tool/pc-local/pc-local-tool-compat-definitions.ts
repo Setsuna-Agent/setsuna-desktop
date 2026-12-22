@@ -13,7 +13,6 @@ export function compatToolDefinitions(language?: RuntimeInterfaceLanguage): Runt
         additionalProperties: false,
         properties: {
           environment_id: { type: 'string', description: text('Optional active environment id. The desktop runtime currently supports the active local environment only.', "可选当前环境 ID。桌面运行时目前只支持当前本地环境。") },
-          environmentId: { type: 'string', description: text('Camel-case alias for environment_id.', "environment_id 的驼峰命名别名。") },
           reason: { type: 'string', description: text('User-facing reason for requesting broader permissions.', "面向用户说明为何需要更大的权限范围。") },
           permissions: {
             type: 'object',
@@ -46,11 +45,6 @@ export function compatToolDefinitions(language?: RuntimeInterfaceLanguage): Runt
                   },
                 },
               },
-              fileSystem: {
-                type: 'object',
-                description: text('Camel-case alias for file_system.', "file_system 的驼峰命名别名。"),
-                additionalProperties: true,
-              },
             },
           },
         },
@@ -59,13 +53,13 @@ export function compatToolDefinitions(language?: RuntimeInterfaceLanguage): Runt
     },
     {
       name: 'exec_command',
-      description: text('Run a shell command in the active local project.', "在当前本地项目中运行 shell 命令。"),
+      description: text('Run shell commands, including Git, in the active local project.', "在当前本地项目中执行 Git 等 shell 命令。"),
       inputSchema: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          shell: { type: 'string', description: text('Optional shell path accepted for caller compatibility; execution uses the platform shell.', "可选 shell 路径，供调用方兼容使用；实际执行使用平台 shell。") },
           cmd: { type: 'string', description: shellCommandDescription(language) },
+          risk_level: { type: 'string', enum: ['low', 'high'], description: text('Use high for risky commands and state why in justification.', '高风险命令用 high，并在 justification 中说明原因。') },
           cwd: { type: 'string', description: text('Optional working directory, absolute or relative to the project root.', "可选工作目录，可为绝对路径或相对于项目根目录的路径。") },
           yield_time_ms: { type: 'integer', description: text('Milliseconds to wait before returning while the command keeps running.', "等待多少毫秒后返回，命令仍继续运行。"), minimum: 0, maximum: 30000 },
           timeout_ms: { type: 'integer', description: text('Optional foreground command timeout in milliseconds, defaulting to 120000 and capped at 3600000 (1 hour). Ignored when persist is true; background processes have no automatic timeout.', "可选前台命令超时（毫秒），默认 120000，最长 3600000（1 小时）。persist 为 true 时忽略；后台进程不设自动超时。"), minimum: 1, maximum: MAX_SHELL_TIMEOUT_MS },
@@ -108,7 +102,7 @@ export function compatToolDefinitions(language?: RuntimeInterfaceLanguage): Runt
         additionalProperties: false,
         properties: {
           session_id: { type: ['string', 'number'], description: text('Session identifier returned by exec_command.', "exec_command 返回的会话标识。") },
-          chars: { type: 'string', description: text('Characters to write to stdin. Empty string polls for output.', "写入 stdin 的字符；空字符串表示轮询输出。") },
+          chars: { type: 'string', description: text('Omit or send an empty string to poll. When writing, set yield_time_ms to also receive output.', "留空轮询。写入时设置 yield_time_ms 可同时获取输出。") },
           yield_time_ms: { type: 'integer', description: text('Milliseconds to wait for output after polling.', "轮询时等待输出的毫秒数。"), minimum: 0, maximum: 30000 },
           max_output_tokens: shellOutputTokenBudgetSchema(language),
         },

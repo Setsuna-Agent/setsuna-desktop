@@ -10,12 +10,13 @@ import type {
   HostToExtensionWorkerMessage,
 } from './extension-worker-protocol.js';
 import { MAX_EXTENSION_PROTOCOL_LINE_BYTES as MAX_PROTOCOL_LINE_BYTES, protocolRecord } from './extension-worker-protocol.js';
+import { runLegacyWebSearch } from './legacy-web-search.js';
 
 type ToolHandler = (input: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 type EventHandler = (payload: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 type UiActionHandler = (input: unknown, context: ExtensionHandlerContext) => unknown | Promise<unknown>;
 
-type ExtensionHandlerContext = Record<string, unknown> & {
+export type ExtensionHandlerContext = Record<string, unknown> & {
   signal: AbortSignal;
   runtime: { request(input: unknown): Promise<unknown> };
   secrets?: { get(name: string): Promise<string | null> };
@@ -216,7 +217,9 @@ async function executeTool(requestId: string, params: unknown, signal: AbortSign
   const name = requiredText(record.name, 'Extension tool request name');
   const tool = tools.get(name);
   if (!tool) throw new Error(`Unknown extension tool: ${name}`);
-  return tool.execute(record.input, handlerContext(requestId, record.context, signal));
+  const context = handlerContext(requestId, record.context, signal);
+  const execute = () => tool.execute(record.input, context);
+  return record.legacyWebSearch ? runLegacyWebSearch(context, execute) : execute();
 }
 
 async function dispatchEvent(requestId: string, params: unknown, signal: AbortSignal): Promise<unknown> {

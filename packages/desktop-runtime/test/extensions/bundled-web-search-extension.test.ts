@@ -1,4 +1,6 @@
 import { WEB_SEARCH_PLUGIN_ID, WEB_SEARCH_TOOL_NAME } from '@setsuna-desktop/contracts';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +14,73 @@ import { ExtensionManager } from '../../src/extensions/extension-manager.js';
 import type { InstalledPluginRecord } from '../../src/ports/plugin-bundle-store.js';
 
 describe('bundled web-search extension', () => {
+  it('keeps concurrent HTTP rate limits separate when an installed search client throws plain text', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'setsuna-legacy-search-'));
+    let manager: ExtensionManager | undefined;
+    try {
+      await cp(path.resolve('plugins/web-search'), root, { recursive: true });
+      const manifest = path.join(root, '.setsuna-plugin', 'plugin.json');
+      const current = JSON.parse(await readFile(manifest, 'utf8'));
+      await writeFile(manifest, JSON.stringify({ ...current, version: '1.2.2' }));
+      // Keep the registration intact and simulate a legacy client that only throws a message.
+      await writeFile(path.join(root, 'extension', 'tavily-client.mjs'), `
+        export const createTavilySearchClient = () => async ({ query }, network) => {
+          await network.request('https://api.tavily.com/' + query);
+          throw new Error('Search failed');
+        };
+      `);
+      let release!: () => void;
+      const bothStarted = new Promise<void>(resolve => { release = resolve; });
+      let calls = 0;
+      manager = await webSearchManager(root, async url => {
+        if (++calls === 2) release();
+        await bothStarted;
+        if (String(url).endsWith('/body')) return Response.json({ error: { retry_after_seconds: 2.2 } }, { status: 429 });
+        if (String(url).endsWith('/header')) return new Response('busy', { status: 429, headers: { 'Retry-After': '60' } });
+        return new Response('unavailable', { status: 503 });
+      }, new Map());
+      const host = new ExtensionToolHost(manager);
+      const search = (query: string) => host.runTool(WEB_SEARCH_TOOL_NAME, { query }, { threadId: 'thread_1' });
+      await Promise.all(['body', 'header'].map(async (query, i) => {
+        await expect(search(query)).rejects.toMatchObject({
+          programError: { service: 'web-search', status: 'rate_limited', httpStatus: 429, retryAfterSeconds: [3, 60][i] },
+        });
+      }));
+      await expect(search('other')).rejects.toThrow('Search failed');
+      expect(calls).toBe(3);
+      await manager.shutdown();
+
+      // A modern plugin's own error must survive even when it also received an HTTP 429.
+      await writeFile(manifest, JSON.stringify(current));
+      manager = await webSearchManager(root, async () => new Response('busy', { status: 429 }), new Map());
+      await expect(new ExtensionToolHost(manager).runTool(WEB_SEARCH_TOOL_NAME, { query: 'body' }, { threadId: 'thread_1' }))
+        .rejects.toThrow('Search failed');
+    } finally {
+      await manager?.shutdown();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports rate limits without retrying the search or stopping the extension', async () => {
+    const responses = [
+      Response.json({ error: { retry_after_seconds: 2.2 } }, { status: 429 }),
+      new Response('busy', { status: 429, headers: { 'Retry-After': '60' } }),
+      Response.json({ results: [] }),
+    ];
+    const manager = await webSearchManager(path.resolve('plugins/web-search'), async () => responses.shift()!, new Map());
+    const host = new ExtensionToolHost(manager);
+    const search = () => host.runTool(WEB_SEARCH_TOOL_NAME, { query: 'release' }, { threadId: 'thread_1' });
+    try {
+      for (const retryAfterSeconds of [3, 60]) {
+        await expect(search()).rejects.toMatchObject({
+          failureKind: 'rate_limited', programError: { httpStatus: 429, retryAfterSeconds },
+        });
+      }
+      await expect(search()).resolves.toMatchObject({ data: { resultCount: 0 } });
+      expect(responses).toHaveLength(0);
+    } finally { await manager.shutdown(); }
+  });
+
   it('registers a stable direct tool and searches through host-managed networking', async () => {
     const root = path.resolve('plugins/web-search');
     const manifest = await readPluginManifest(root);

@@ -66,7 +66,8 @@ export type WorkspaceProjectStore = {
   removeTemporaryWorkspace(input: TemporaryWorkspaceInput): Promise<void>;
   getStatus(projectId?: WorkspaceProjectTarget, sourceProjectId?: string): Promise<WorkspaceStatus>;
   listEntries(projectId: WorkspaceProjectTarget, relativePath?: string): Promise<WorkspaceEntryList>;
-  createEntry(projectId: WorkspaceProjectTarget, input: WorkspaceEntryCreateInput): Promise<WorkspaceEntry>;
+  createEntry(projectId: WorkspaceProjectTarget, input: WorkspaceEntryCreateInput,
+    initial?: { content: Uint8Array; expectedRoot: string; signal: AbortSignal }): Promise<WorkspaceEntry>;
   renameEntry(projectId: WorkspaceProjectTarget, relativePath: string, input: WorkspaceEntryRenameInput): Promise<WorkspaceEntry>;
   moveEntry(projectId: WorkspaceProjectTarget, relativePath: string, input: WorkspaceEntryMoveInput): Promise<WorkspaceEntry>;
   deleteEntry(projectId: WorkspaceProjectTarget, relativePath: string): Promise<void>;

@@ -1,10 +1,16 @@
-import type { RuntimeToolCall, RuntimeConfigState } from '@setsuna-desktop/contracts';
+import { isValidWorkspaceEntryName, type RuntimeToolCall, type RuntimeConfigState } from '@setsuna-desktop/contracts';
+import { recordInput } from '../../shared/unknown.js';
 import type { RuntimeToolExecutionContext } from '../../ports/tool-host.js';
 import { assessFileMutationPolicy } from '../../security/file-system-policy.js';
 import { externalFileMutationPaths } from '../../security/file-mutation-access.js';
 import { previewArguments, requestPermissionProfileFromSandbox, type ToolApprovalRequirement } from './tool-orchestrator-policy.js';
 
 export function assessFileMutationApproval(toolCall: RuntimeToolCall, parsedArguments: unknown, context: RuntimeToolExecutionContext, approvalPolicy: RuntimeConfigState['approvalPolicy']): ToolApprovalRequirement | null {
+  // A directory grant cannot make a worker export valid. Check the final target
+  // after hooks, before asking the user for any additional file permissions.
+  if (context.programBytes && toolCall.name === 'write_file' && !isValidWorkspaceEntryName(recordInput(parsedArguments).file_path)) {
+    return { action: 'reject', reason: 'Use a new filename in the writable workspace root.' };
+  }
   const assessment = assessFileMutationPolicy({
     args: parsedArguments,
     approvalPolicy,

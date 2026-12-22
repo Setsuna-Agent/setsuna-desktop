@@ -93,7 +93,8 @@ describe('file skill registry', () => {
     const registry = new FileSkillRegistry(builtinDir, dataDir);
     try {
       await registry.setExtraRoots([extraRoot]);
-      expect((await registry.resolvePromptContext()).availableSkills.filter((skill) => skill.id === 'builtin-demo')).toHaveLength(2);
+      const effective = (await registry.resolvePromptContext()).availableSkills.filter(skill => skill.id === 'builtin-demo');
+      expect(effective).toMatchObject([{ kind: 'builtin', shadowed: [{ kind: 'user' }] }]);
       const selected = await registry.selectedSkillInjections([], { builtinSkillIds: ['builtin-demo'] });
       expect(selected.map((skill) => skill.path)).toEqual([path.join(builtinDir, 'builtin-demo', 'SKILL.md')]);
     } finally {
@@ -559,8 +560,13 @@ describe('file skill registry', () => {
           id: 'documents.documents', plugin: { id: 'documents', name: 'Word 文档处理', icon: 'documents' },
         })]));
 
+      // An earlier explicit selection stays with its original input, never as a new activation.
+      const previous = modelClient.messages.map(({ role, content }) => ({ role, content }));
       await loop.sendTurn(thread.id, { input: '现在解释一下 HTTPS API。' });
-      expect(injectedIds()).toEqual(defaultInjections);
+      expect(modelClient.messages.slice(0, previous.length).map(({ role, content }) => ({ role, content }))).toEqual(previous);
+      expect(modelClient.messages.slice(previous.length).some(message => message.id.startsWith('skill_'))).toBe(false);
+      expect((await threadStore.getThread(thread.id))?.turns?.at(-1)?.stepSnapshots?.[0]?.snapshot.selectedSkills.map(skill => skill.id).sort())
+        .toEqual(defaultInjections.map(id => id.slice('skill_'.length)));
     } finally {
       await loop.shutdown();
       await threadStore.close();

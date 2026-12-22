@@ -13,6 +13,8 @@ import { defineCapability, type CapabilityToken } from '@setsuna-desktop/feature
 import type { SkillDirectoryInspectionResult } from './operations.js';
 
 export type SkillInjection = {
+  /** Replay only at the existing input anchor. Never a selection for a new task. */
+  historyOnly?: boolean;
   id: string;
   name: string;
   contentVersion?: string;
@@ -24,6 +26,8 @@ export type SkillInjection = {
 };
 
 export type SkillActivationContext = {
+  /** References still present in active history, separate from this turn's explicit choices. */
+  priorSkillIds?: readonly string[];
   /** Persistent defaults join the current turn's explicitly selected Skills. */
   defaultSkillIds?: readonly string[];
   /** Feature defaults only match the bundled copy, even if an extra root contains the same ID. */

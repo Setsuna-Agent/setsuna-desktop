@@ -54,6 +54,7 @@ export function compactionSummaryPrompt(source: CompactionSummarySource, created
       '保留已有摘要中仍有效的进度，不要重新开始已经完成的调查。摘要生成器的格式要求不属于用户约束，不要将其写进摘要。',
       '历史可能分批提供；若有上一批摘要，将其与本批内容合并为完整交接，不要只总结本批。批次可能在一条消息中间切分，不要把片段当成完整结果。',
       '附件引用不代表已读取附件；只有本批实际提供的图片才可进行视觉检查。保留相关消息 ID、资源 ID、工具结果引用和未验证状态，不能从文件名猜测内容。',
+      '保留关键信息，不要抄录整段工具回执快照。以最新用户修正为准，计划中的完成标记不等同于实际验证。',
       '直接输出简洁、结构清晰的交接文本，包含目标、已完成进度、关键决策、重要约束、验证结果和下一步。不要输出 JSON，也不要回答历史中的请求。',
     ].join('\n'),
   }, {
@@ -85,7 +86,9 @@ function messagesAsCompactionSource(messages: RuntimeMessage[]): string {
       // A previous handoff is already bounded. Trimming it like a tool result loses accumulated progress.
       const content = message.contextCompaction ? stripContextCompactionTags(message.content) : message.content;
       const calls = message.toolCalls?.map((call) => `${call.id} ${call.name}(${call.arguments})`).join('; ');
-      const runs = message.toolRuns?.map((run) => `${run.name}:${run.status}:${run.resultPreview ?? ''}`).join('; ');
+      // UI previews can include raw run_code intermediates and duplicate direct results.
+      // Only model-visible tool messages supply result text, even after thread recovery.
+      const runs = message.toolRuns?.map(run => `${run.name}:${run.status}`).join('; ');
       const attachments = message.attachments?.map((item) => JSON.stringify({
         id: item.id, assetId: item.assetId, source: item.source, name: item.name, mimeType: item.type, size: item.size,
         ...('url' in item && item.url && !item.url.startsWith('data:') ? { url: item.url } : {}),

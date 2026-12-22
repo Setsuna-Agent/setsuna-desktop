@@ -65,6 +65,11 @@ export function isBuiltinBuilderPlugin(plugin: Pick<RuntimePluginSummary, 'id' |
     && plugin.installationSource === 'marketplace';
 }
 
+/** Native builder tools can be declared by more than one installed bundle. */
+export function builtinBuilderToolOwners(plugins: RuntimePluginSummary[], name: string) {
+  return plugins.filter(plugin => isBuiltinBuilderPlugin(plugin) && plugin.tools?.some(tool => tool.name === name));
+}
+
 /** Required host components; same-ID local/repository bundles remain user-managed. */
 export function isRequiredBuiltinPlugin(plugin: Pick<RuntimePluginSummary, 'id' | 'installationSource'>): boolean {
   return isBuiltinBuilderPlugin(plugin);

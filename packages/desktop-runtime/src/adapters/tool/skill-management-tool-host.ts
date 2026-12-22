@@ -1,3 +1,4 @@
+import { capabilityTerms } from '../../shared/capability-terms.js';
 import { runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
 import type {
   RuntimeSkillDetail,
@@ -174,11 +175,11 @@ export class SkillManagementToolHost implements ToolHost {
     const advertised = request ? new Set(request.tools.map((tool) => tool.name)) : null;
     const lines: string[] = [];
     if (toolIsAdvertised(advertised, listSkillsToolName)) {
-      lines.push(text('Use list_skills to discover needed Skills or descriptions omitted from the prompt catalog. It returns metadata only; use read_skill to load a relevant workflow.', '需要的 Skill 或描述被提示词目录省略时，通过 list_skills 查找。它只返回元数据；相关工作流的正文通过 read_skill 加载。'));
+      lines.push(text('The prompt catalog can omit new Skills. Search list_skills for live metadata and current versions before concluding a Skill is unavailable.', '提示词目录可能缺少新启用的 Skill。判断能力不可用前，通过 list_skills 检索最新元数据和版本。'));
     }
     if (toolIsAdvertised(advertised, readSkillToolName)) {
       lines.push(
-        text('Every enabled Skill is advertised separately as routing metadata. Metadata visibility does not mean the full Skill instructions have been loaded.', "所有已启用 Skill 都会单独公布路由元数据。能看到元数据不代表已加载完整指令。"),
+        text('Skill metadata alone does not load the instructions.', "看到 Skill 元数据不代表已加载完整指令。"),
         text('When the current task clearly needs a Skill within the catalog’s stated scope, call read_skill with its skill_id and current content_version if its instructions are not loaded. Read every chunk through complete=true before acting, and restart from offset 0 if the catalog version changes.', '当前任务明确需要目录描述范围内的 Skill、且尚未加载其指令时，调用 read_skill，提供 skill_id 和当前 content_version。行动前读取所有分块直到 complete=true；目录版本变化后从 offset 0 重读。'),
       );
     }
@@ -439,15 +440,27 @@ function listSkillsInput(input: unknown): { query: string; offset: number } {
 }
 
 function skillMetadataPage(skills: RuntimeSkillSummary[], input: ReturnType<typeof listSkillsInput>) {
-  const matches = skills.filter((skill) => skill.enabled && (!input.query || [skill.id, skill.name, skill.description]
-    .some((value) => value?.normalize('NFKC').toLowerCase().includes(input.query))));
-  const entries: { id: string; name: string; content_version: string; description?: string }[] = [];
+  const terms = capabilityTerms(input.query);
+  const matches = skills.filter(skill => {
+    if (!skill.enabled) return false;
+    const text = [skill.id, skill.name, skill.description, skill.pluginId].join(' ').normalize('NFKC');
+    if (text.toLowerCase().includes(input.query)) return true;
+    const tokens = new Set(capabilityTerms(text));
+    return terms.length > 0 && terms.every(term => tokens.has(term));
+  });
+  const entries: Record<string, unknown>[] = [];
+  const seenBodies = new Map<string, string>();
   let nextOffset: number | null = null;
   for (let index = input.offset; index < matches.length && entries.length < 20; index += 1) {
     const skill = matches[index];
+    const sameBodyAs = skill.contentVersion ? seenBodies.get(skill.contentVersion) : undefined;
+    if (skill.contentVersion && !sameBodyAs) seenBodies.set(skill.contentVersion, skill.id);
     const entry = {
+      source: skill.pluginId ?? skill.kind,
+      ...(skill.shadowed ? { shadowed: skill.shadowed.slice(0, 5), shadowed_count: skill.shadowed.length } : {}),
+      ...(sameBodyAs ? { same_body_as: sameBodyAs } : {}),
       id: skill.id, name: boundedSingleLine(skill.name, 512), content_version: skill.contentVersion ?? 'unversioned',
-      ...(skill.description ? { description: boundedSingleLine(skill.description, 4_096) } : {}),
+      ...(skill.description && !sameBodyAs ? { description: boundedSingleLine(skill.description, 4_096) } : {}),
     };
     const candidate = { skills: [...entries, entry], next_offset: index + 1 < matches.length ? index + 1 : null };
     // Keep each page valid JSON and preserve exact IDs/versions for the subsequent read_skill call.

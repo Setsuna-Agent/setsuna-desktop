@@ -120,10 +120,6 @@ export function useChatTurnActions({
             // Do not yield between accepting ownership of a side thread and
             // dispatching its first turn. Its panel may unmount during a refresh.
             void reloadThreads().catch(() => undefined);
-          } else {
-            // Primary creation keeps the established ordering so an older empty
-            // summary cannot race a turn/SSE refresh and overwrite newer state.
-            await reloadThreads();
           }
         }
         const threadId = thread.id;
@@ -183,7 +179,9 @@ export function useChatTurnActions({
           if (separate) setCurrentThread(thread);
           if (response.turnId && !terminalTurnIdsRef.current.has(response.turnId)) setActiveTurnId(response.turnId);
         }
-        if (separate || !isCurrentRequest()) void reloadThreads().catch(() => undefined);
+        // Fetch the first primary summary only once the turn is accepted. A sidebar
+        // failure must never block dispatch or turn a successful submission into a retry.
+        if ((!destination && !createThread) || separate || !isCurrentRequest()) void reloadThreads().catch(() => undefined);
         return true;
       } catch (unknownError) {
         if (

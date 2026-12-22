@@ -535,13 +535,20 @@
   background: var(--desktop-agent-sidebar-hover-bg);
 }
 
-.desktop-agent-session[data-turn-state='waiting_for_input']:not([data-reordering]) {
-  color: var(--app-warning);
-  background: var(--app-warning-bg);
-}
+.desktop-agent-session[data-turn-state='waiting_for_input'] {
+  &:not([data-reordering]) {
+    background: color-mix(in srgb, var(--app-primary) 10%, var(--app-sidebar-bg));
+  }
 
-.desktop-agent-session[data-turn-state='waiting_for_input'] .desktop-agent-session__running {
-  color: var(--app-warning);
+  & .desktop-agent-session__running {
+    color: light-dark(var(--app-primary-fill), var(--app-primary));
+  }
+
+  /* 消息图标和归档按钮共用行尾位置，指针移向按钮时保持点击目标稳定。 */
+  &:is(:hover, .is-menu-open, :has(:focus-visible)) .desktop-agent-session__running,
+  &:not(:hover, .is-menu-open, :has(:focus-visible)) .desktop-agent-session__archive-button {
+    display: none;
+  }
 }
 
 .desktop-agent-project:has(.desktop-agent-project__select:focus-visible) {

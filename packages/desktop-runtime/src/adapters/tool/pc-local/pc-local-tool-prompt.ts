@@ -45,7 +45,7 @@ export function pcLocalToolPrompt(
     );
   }
 
-  if (advertised.has('search_text')) {
+  if (advertised.has('search_text') && !advertised.has('exec_command') && !advertised.has('run_shell_command')) {
     lines.push(
       text('- Shell execution is unavailable in this turn. Use search_text for content search; it uses the runtime-managed ripgrep path and shared ignore policy.', "- 本轮无法使用 shell。内容搜索使用 search_text，它使用运行时管理的 ripgrep 路径和统一的忽略规则。"),
       text('- search_text treats query as a regular expression by default. Set regex to false only for an exact literal search.', "- search_text 默认把 query 当作正则表达式。仅在需要字面量精确搜索时设 regex 为 false。"),
@@ -83,10 +83,9 @@ export function pcLocalToolPrompt(
   if (advertised.has('git_inspect')) {
     lines.push(text('- Shell execution is unavailable in this read-only turn. Use git_inspect for status/diff/log/show, narrow by path or revision, and use read_tool_result for missing output ranges.', "- 本轮只读任务无法使用 shell。使用 git_inspect 检查 status/diff/log/show，按路径或版本缩小范围；缺失的输出范围用 read_tool_result 读取。"));
   }
-  if (advertised.has('run_shell_command')) {
-    lines.push(
-      text('- Use run_shell_command for Git inspection, builds, tests, package-manager commands, and work that depends on command output.', "- Git 检查、构建、测试、包管理器命令以及依赖命令输出的工作，使用 run_shell_command。"),
-    );
+  if (hasAny(advertised, COMMAND_TOOL_NAMES)) {
+    const command = advertised.has('exec_command') ? 'exec_command' : 'run_shell_command';
+    lines.push(text(`- Use ${command} for Git, builds, tests and package managers.`, `- Git 检查、构建、测试及包管理器命令使用 ${command}。`));
     if (!options.readOnly) lines.push(
       text('- Mark installs, destructive or high-impact commands, permission changes, sudo, remote scripts, publish/deploy, and shell redirection as high risk. If uncertain, use high risk.', "- 安装、破坏性或影响重大的命令、权限变更、sudo、远程脚本、发布/部署和 shell 重定向均标记为高风险。不确定时也使用高风险。"),
       text('- Low-risk shell commands normally run directly; high-risk commands go through runtime approval.', "- 低风险 shell 命令通常直接运行；高风险命令经过运行时审批。"),
@@ -95,9 +94,6 @@ export function pcLocalToolPrompt(
     if (hasAny(advertised, FILE_MUTATION_TOOL_NAMES)) {
       lines.push(text('- Use the file mutation tools for file edits; do not substitute Python, sed, awk, Perl, heredocs, redirection, rm, or unlink.', "- 文件编辑使用文件修改工具，不要用 Python、sed、awk、Perl、heredoc、重定向、rm 或 unlink 代替。"));
     }
-  }
-
-  if (hasAny(advertised, COMMAND_TOOL_NAMES)) {
     if (options.readOnly) lines.push(text('- This turn permits read-only inspection. Shell commands have no write or network access; permission expansion and unsandboxed retries are unavailable.', "- 本轮仅允许只读检查。shell 命令没有写入或网络权限，也不能扩权或在沙箱外重试。"));
     lines.push(
       text('- Discover source files with rg --files and search contents with rg. The desktop runtime puts its managed ripgrep on PATH. Start with the smallest relevant directory and select globs (-g), file-name output (-l), counts (-c), or context (-A/-B/-C) according to the question.', "- 定位源码文件使用 rg --files，搜索内容使用 rg。桌面运行时已将托管的 ripgrep 加入 PATH。从最小相关目录开始，按问题选择 glob（-g）、仅文件名（-l）、计数（-c）或上下文（-A/-B/-C）。"),
@@ -131,7 +127,6 @@ export function pcLocalToolPrompt(
     lines.push(text('- For multi-step tasks, keep a concise plan with exactly one step in progress and update it as work completes.', "- 多步骤任务维护简洁计划，恰好一个步骤处于进行中，并随工作完成更新状态。"));
   }
   if (advertised.has('exec_command')) {
-    lines.push(text('- exec_command is the shell execution surface.', "- exec_command 是 shell 执行入口。"));
     if (!options.readOnly) lines.push(
       text('- Request only the narrowest per-command sandbox override when broader access is necessary.', "- 需要更广访问范围时，仅申请当前命令所需的最小沙箱权限扩展。"),
       text('- If an important exec_command fails with a likely sandbox or permission error and narrow filesystem or network grants are insufficient, retry the same command with sandbox_permissions set to require_escalated and a concise justification so the runtime can request unsandboxed execution. Do not skip required build, test, lint, or typecheck validation solely because the sandboxed attempt failed.', "- 重要的 exec_command 疑似因沙箱或权限失败，且精确的文件系统或网络授权仍不足时，用相同命令重试，将 sandbox_permissions 设为 require_escalated，并提供简短 justification，让运行时请求沙箱外执行。不要仅因沙箱内执行失败就跳过必要的 build、test、lint 或 typecheck。"),

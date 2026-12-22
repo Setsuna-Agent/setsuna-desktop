@@ -40,6 +40,23 @@ describe('McpRuntimeToolServiceImpl', () => {
     await expect(service.externalContext(context, request)).resolves.toEqual(failures);
   });
 
+  it('keeps capability failures local to one method and rich resource metadata out of model text', async () => {
+    const control = controlService({
+      listResourceTemplates: async () => { throw Object.assign(new Error('Not implemented'), { code: -32601 }); },
+      listResources: async () => [{ uri: 'docs://guide', name: 'guide', icons: [{ src: 'data:image/png;base64,ABC' }] }],
+      listTools: async () => [{ name: 'lookup' }],
+    });
+    const service = new McpRuntimeToolServiceImpl(control, new InMemoryMcpStore([{ key: 'docs' }]));
+    const context = { threadId: 'thread_1' };
+    const templates = await service.runTool('list_mcp_resource_templates', {}, context);
+    expect(JSON.parse(templates.content)).toMatchObject([{ server: 'docs', status: 'unsupported', capability: 'resources/templates/list' }]);
+    const resources = await service.runTool('list_mcp_resources', {}, context);
+    expect(resources.content).toContain('docs://guide');
+    expect(resources.content).not.toContain('base64');
+    expect(resources.data).toMatchObject([{ resources: [{ icons: expect.any(Array) }] }]);
+    expect(await service.listTools(context)).toContainEqual(expect.objectContaining({ name: 'mcp__docs__lookup' }));
+  });
+
   it('propagates cancellation instead of reporting it as an unavailable integration', async () => {
     const controller = new AbortController();
     const service = new McpRuntimeToolServiceImpl(controlService({ listTools: async () => {

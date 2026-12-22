@@ -67,6 +67,16 @@ export function createRuntimeBuildOptions(projectRoot: string): BuildOptions[] {
       bundle: true, platform: 'node', target: 'node22', format: 'esm', sourcemap: true, external: ['vite'],
     },
     {
+      // The Office Node loader resolves its parsers beside import.meta.url.
+      entryPoints: [
+        resolve(projectRoot, 'packages/desktop-runtime/src/adapters/artifact-preview/artifact-preview-worker.ts'),
+        ...['pptx', 'docx', 'xlsx'].map(format => resolve(projectRoot, 'node_modules/@silurus/ooxml/dist', `${format}_parser_bg.wasm`)),
+      ],
+      outdir: resolve(projectRoot, 'dist/runtime'), entryNames: '[name]',
+      loader: { '.wasm': 'copy' }, outExtension: { '.js': '.mjs' },
+      bundle: true, platform: 'node', target: 'node22', format: 'esm', external: ['@napi-rs/canvas', 'sharp'],
+    },
+    {
       entryPoints: [resolve(projectRoot, 'packages/desktop-runtime/src/adapters/tool-program/quickjs-worker.ts')],
       outfile: resolve(projectRoot, 'dist/runtime/tool-program-worker.cjs'),
       bundle: true, platform: 'node', target: 'node22', format: 'cjs', sourcemap: true,

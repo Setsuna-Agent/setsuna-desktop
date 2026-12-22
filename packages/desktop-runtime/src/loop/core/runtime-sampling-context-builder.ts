@@ -4,7 +4,7 @@ import { contextModelIdentity, type ContextTokenCalibration } from '../context/c
 import { createHash } from 'node:crypto';
 import type { RuntimeBackgroundCompaction } from '../context/runtime-background-compaction.js';
 import { RUN_CODE_TOOL_NAME } from '../tools/programmatic-tool.js';
-import { SEARCH_TOOLS_TOOL_NAME } from '../tools/deferred-tools.js';
+import { SEARCH_TOOLS_TOOL_NAME, ThreadInventories, type TurnDiscovery } from '../tools/deferred-tools.js';
 import { selectedPluginIdsForInput } from '../context/runtime-plugin-selection-context.js';
 import { currentTurnCapabilityInputs } from '../context/runtime-skill-activation-context.js';
 import {
@@ -47,7 +47,7 @@ import {
   estimateRuntimeMessageTokens,
   estimateRuntimeToolDefinitionTokens,
 } from '../context/context-compaction.js';
-import { compileRuntimePrompt } from '../context/prompt-compiler.js';
+import { compileRuntimePrompt, PromptPlacements } from '../context/prompt-compiler.js';
 import { buildRuntimeAttachmentContext, messagesForModel } from '../context/runtime-attachment-context.js';
 import type { RuntimeContextCompactor, RuntimeContextCompactionInput } from '../context/runtime-context-compactor.js';
 import {
@@ -115,7 +115,7 @@ type RuntimeSamplingContextBuilderOptions = {
 
 type SamplingStepInput = {
   acceptedResponseFormats?: string[];
-  loadedToolNames?: Set<string>;
+  discovery?: TurnDiscovery;
   contextTokenCalibration?: ContextTokenCalibration;
   conversationMessages: RuntimeMessage[];
   conversationSeq?: number;
@@ -145,6 +145,8 @@ type SamplingStepInput = {
  * 记忆、Skill 和世界状态组合为一次请求。
  */
 export class RuntimeSamplingContextBuilder {
+  private readonly placements = new PromptPlacements();
+  private readonly inventories = new ThreadInventories();
   private readonly promptContexts: RuntimePromptContextAssembler;
 
   constructor(private readonly options: RuntimeSamplingContextBuilderOptions) {
@@ -159,6 +161,7 @@ export class RuntimeSamplingContextBuilder {
     });
   }
 
+  beginDiscovery(threadId: string) { return this.inventories.begin(threadId); }
   pendingCompactions(): number { return this.options.backgroundCompaction?.pendingCount() ?? 0; }
   cancelBackgroundCompaction(threadId: string): Promise<void> { return this.options.backgroundCompaction?.cancel(threadId) ?? Promise.resolve(); }
   cancelBackgroundCompactions(): void { this.options.backgroundCompaction?.cancelAll(); }
@@ -178,7 +181,7 @@ export class RuntimeSamplingContextBuilder {
   private async buildStep({
     acceptedResponseFormats,
     contextTokenCalibration,
-    loadedToolNames,
+    discovery,
     conversationMessages,
     conversationSeq,
     hookContextMessages,
@@ -216,6 +219,9 @@ export class RuntimeSamplingContextBuilder {
     const replayableHistory = restoreNativeCompactionHistory(conversationMessages, (message) => nativeCompactionMatchesModel(message, stepRuntimeConfig, modelForSampling.request));
     const normalizedConversation = normalizeModelConversationHistory(projectFormContinuationHistory(replayableHistory));
     const orderedConversationMessages = normalizedConversation.messages;
+    // Manual compaction has no turn runner. Reconstruct the same active declarations for its provider.
+    discovery ??= this.beginDiscovery(threadId);
+    discovery.restore(orderedConversationMessages, turnId);
     const debugTraceEnabled = runtimeDebugTraceEnabled(this.options.debugTrace);
     if (debugTraceEnabled) {
       appendRuntimeDebugTraceSafely(this.options.debugTrace, {
@@ -341,7 +347,7 @@ export class RuntimeSamplingContextBuilder {
       ? await RuntimeToolRouter.create({
           toolHost: this.options.toolHost,
           pluginStore: this.options.pluginStore,
-          loadedToolNames,
+          discovery,
           selectedPluginIds,
           filterBySource: Boolean(scopedPlugins),
           orchestrator: this.options.toolExecutor.toolOrchestratorFor(toolContext, stepRuntimeConfig),
@@ -376,6 +382,7 @@ export class RuntimeSamplingContextBuilder {
         ))
       : scopedTools;
     const advertisedToolNames = tools?.map((tool) => tool.name) ?? [];
+    toolContext.advertisedToolNames = advertisedToolNames;
     const toolRuntimes = await samplingToolRuntimes(
       tools ?? [],
       toolRouter,
@@ -388,6 +395,7 @@ export class RuntimeSamplingContextBuilder {
       inputTokenAdjustment: contextTokenCalibration?.adjustment(contextModelIdentity(modelForSampling.request, stepRuntimeConfig), orderedConversationMessages) ?? 0,
     };
     const promptContext = await this.promptContexts.build({
+      discovery,
       config: stepRuntimeConfig,
       hookContextMessages: [
         ...(taskKind === 'goal' && stepGoal?.status === 'active' && !goalCompletionPending
@@ -409,12 +417,14 @@ export class RuntimeSamplingContextBuilder {
       tools: tools ?? [],
       catalogTools: toolRouter?.catalogToolDefinitions ?? tools ?? [],
     });
-    const fragments = promptContext.fragments;
+    const placements = this.placements.resolve(threadId, promptContext.fragments, orderedConversationMessages);
+    const fragments = promptContext.fragments.filter(fragment => !fragment.historyOnly || placements.has(fragment.id));
     const transientPrompt = compileRuntimePrompt({ fragments, conversationMessages: [], createdAt: this.options.clock.now().toISOString() });
     const reservedOutputTokens = reservedOutputTokensForConfig(stepRuntimeConfig, modelForSampling.model);
     const reservedTokens = estimateRuntimeMessageTokens(transientPrompt.messages)
       + estimateRuntimeToolDefinitionTokens(tools)
       + reservedOutputTokens;
+    const toolAdditions = toolRouter?.toolAdditions;
     const compactionInput: RuntimeContextCompactionInput = {
       unattended,
       contextBudget,
@@ -427,10 +437,10 @@ export class RuntimeSamplingContextBuilder {
       prepareRequest: async (history, options) => ({
         ...modelForSampling.request,
         ...thinkingOptions,
-        tools,
+        tools, toolAdditions,
         maxOutputTokens: reservedOutputTokens,
         messages: compileRuntimePrompt({
-          fragments,
+          fragments, placements,
           conversationMessages: await messagesForModel(history, {
             resolvedAttachments: attachmentContext.resolvedAttachments,
             supportsImages: options?.supportsImages ?? activeModelSupportsImages,
@@ -459,15 +469,15 @@ export class RuntimeSamplingContextBuilder {
       supportsImages: activeModelSupportsImages,
     });
     const compiledPrompt = compileRuntimePrompt({
-      fragments,
+      fragments, placements,
       conversationMessages: providerConversationMessages,
       createdAt: this.options.clock.now().toISOString(),
     });
     const messages = compiledPrompt.messages;
     // Include scoped project/Skill instructions without promoting external context to policy.
     toolContext.verificationInstructions = JSON.stringify(fragments
-      .filter(fragment => fragment.role === 'system' || fragment.role === 'developer' || fragment.trust === 'user'
-        || fragment.source === 'project_workflow' || fragment.source === 'skill')
+      .filter(fragment => !fragment.historyOnly && (fragment.role === 'system' || fragment.role === 'developer'
+        || fragment.trust === 'user' || fragment.source === 'project_workflow' || fragment.source === 'skill'))
       .map(({ role, source, trust, sourcePath, content }) => ({ role, source, trust, sourcePath, content })));
     const toolChoice = tools?.length ? (await toolRouter?.toolChoice(messages) ?? 'auto') : undefined;
     const mcpServerKeys = await this.mcpServerKeysForSnapshot();

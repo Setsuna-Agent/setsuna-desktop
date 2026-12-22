@@ -1,7 +1,6 @@
 /** Public facade and dispatcher for the modular PC local-tool implementation. */
 
 import type {
-  RuntimeInterfaceLanguage,
   RuntimeNetworkPolicyAmendment,
   RuntimePermissionProfile,
   RuntimeSandboxWorkspaceWrite,
@@ -58,6 +57,7 @@ import {
   shellSandboxUnavailableReason,
 } from './pc-local-tool-shell-policy.js';
 import {
+  type ShellCommandExecutionOptions,
   closeShellProcessStore,
   createShellProcessStore,
   isShellSessionVisibleToState,
@@ -114,14 +114,7 @@ export {
 
 type ToolArguments = Record<string, unknown>;
 
-export type LocalToolExecutionOptions = {
-  interfaceLanguage?: RuntimeInterfaceLanguage;
-  signal?: AbortSignal;
-  threadId?: string;
-  turnId?: string;
-  toolCallId?: string;
-  onProgress?: (progress: Record<string, unknown>) => void;
-};
+export type LocalToolExecutionOptions = ShellCommandExecutionOptions;
 
 export type CreateLocalToolStateOptions = {
   shellProcessStore?: ReturnType<typeof createShellProcessStore>;
@@ -243,12 +236,12 @@ export async function executeLocalTool(
     if (name === 'run_shell_command' || name === 'read_shell_process' || name === 'write_shell_process') {
       const result = name === 'run_shell_command' ? await runShellCommand(args, state, options)
         : name === 'read_shell_process' ? await readShellProcess(args, state, options)
-          : await writeShellProcess(args, state);
+          : await writeShellProcess(args, state, options);
       const hint = await shellFileChangeHint(state);
       return hint ? { ...result, content: result.content + hint } : result;
     }
     if (name === 'list_shell_processes') return listShellProcesses(args, state);
-    if (name === 'terminate_shell_process') return await terminateShellProcess(args, state);
+    if (name === 'terminate_shell_process') return await terminateShellProcess(args, state, options);
     return errorResult('未知的本地操作。', {
       failure_kind: 'unknown_tool',
       failure_stage: 'validation',
@@ -318,18 +311,23 @@ export async function cleanupLocalToolTurn(
   const threadId = String(context?.threadId || '');
   const toolCallId = String(context?.toolCallId || '');
   const sessions = [...(shellSessionsMap(state).values?.() || [])]
-    .filter((session) => !session.persist)
+    // A finished command may still have an unread receipt for the next turn.
+    .filter((session) => !session.persist && !session.closed)
     .filter((session) => session.turnId === turnId)
     .filter((session) => !threadId || !session.threadId || session.threadId === threadId)
     .filter((session) => !toolCallId || session.toolCallId === toolCallId)
     .filter((session) => isShellSessionVisibleToState(state, session));
 
-  sessions.forEach((session) => terminateShellSession(session, 'SIGTERM'));
+  // A timeout, stop or cancellation may still be draining its last output. Its own kill timer
+  // and the normal retention policy own that session, even if turn cleanup races with close.
+  const retiring = sessions.filter(session => !session.stopReason);
+  for (const session of retiring) {
+    if (session.timeoutTimer) clearTimeout(session.timeoutTimer);
+    terminateShellSession(session, 'SIGTERM');
+  }
   await Promise.allSettled(sessions.map((session) =>
     Promise.race([session.done, sleep(SHELL_GRACEFUL_KILL_MS + 1000)])
   ));
-  for (const session of sessions) {
-    removeShellSession(state, session.id);
-  }
+  for (const session of retiring) removeShellSession(state, session.id);
   return { terminated: sessions.length };
 }

@@ -4,7 +4,7 @@ import {
   type RuntimeMessageAttachment,
 } from '@setsuna-desktop/contracts';
 import { Script } from 'node:vm';
-import type { ToolExecutionResult } from '../ports/tool-host.js';
+import { ToolExecutionError, type ToolExecutionResult } from '../ports/tool-host.js';
 import { assertSafeRuntimeId } from '../security/runtime-id.js';
 import { protocolRecord } from './extension-worker-protocol.js';
 
@@ -13,10 +13,23 @@ export function normalizeExtensionToolResult(
   pluginId: string,
   allowUiCard: boolean,
   allowGeneratedAttachments = false,
+  capability?: string,
 ): ToolExecutionResult {
   if (typeof value === 'string') return { content: value };
   const record = protocolRecord(value);
   if (!record) return { content: JSON.stringify(value ?? null) };
+  const failure = protocolRecord(record.failure);
+  if (failure?.status === 'rate_limited' && failure.httpStatus === 429) {
+    // Only forward validated retry metadata. Service identity comes from the active registration.
+    const retry = failure.retryAfterSeconds;
+    const detail = {
+      service: pluginId, capability, status: 'rate_limited', httpStatus: 429,
+      ...(typeof retry === 'number' && Number.isSafeInteger(retry) && retry > 0 ? { retryAfterSeconds: retry } : {}),
+    };
+    throw new ToolExecutionError(JSON.stringify(detail), {
+      failureKind: 'rate_limited', failureStage: 'execution', data: detail, programData: detail,
+    });
+  }
   const content = typeof record.content === 'string' ? record.content : JSON.stringify(value);
   const attachments = normalizeExtensionAttachments(record.attachments, allowGeneratedAttachments);
   const data = 'data' in record

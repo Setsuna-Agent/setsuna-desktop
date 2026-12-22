@@ -1,4 +1,4 @@
-import { visibleTextOutsideThinkTags, type RuntimeMessage, type RuntimeThread } from '@setsuna-desktop/contracts';
+import { fileDiffRecordsFromRun, isFileMutationToolName, visibleTextOutsideThinkTags, type RuntimeMessage, type RuntimeThread } from '@setsuna-desktop/contracts';
 import type { CollaborationExecution, CollaborationTask } from '../contracts/index.js';
 import { neutralizePromptClosingTags } from './collaboration-input.js';
 
@@ -39,10 +39,37 @@ export function resultPage(content: string, offset = 0, limit = COLLABORATION_RE
   };
 }
 
+/** Extract only the child's explicit report and confirmed file metadata for this execution. */
+export function resultDetails(thread: RuntimeThread | null, execution: CollaborationExecution, content: string) {
+  let report: Record<string, unknown> = {};
+  if (content.trimStart().startsWith('{')) {
+    try { report = JSON.parse(content); } catch { /* A free-form final answer remains valid. */ }
+  }
+  const items = (value: unknown): string[] => Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string').slice(0, 8).map(item => item.slice(0, 240)) : [];
+  const changed = new Set<string>();
+  for (const message of thread?.messages ?? []) {
+    if (message.turnId !== execution.turnId || message.role !== 'assistant' || message.visibility === 'model') continue;
+    for (const run of message.toolRuns ?? []) {
+      if (run.status !== 'success' || run.plugin || !isFileMutationToolName(run.name)) continue;
+      for (const file of fileDiffRecordsFromRun(run)) changed.add(String(file.path));
+    }
+  }
+  return {
+    summary: (typeof report.summary === 'string' ? report.summary : content).slice(0, 320),
+    findings: items(report.findings), verification: items(report.verification),
+    changedFiles: [...changed].slice(0, 32),
+    ...(changed.size > 32 ? { changedFileCount: changed.size } : {}),
+    blockers: [...(execution.error ? [execution.error.slice(0, 240)] : []), ...items(report.blockers)],
+  };
+}
+
 export function resultSummary(thread: RuntimeThread | null, task: CollaborationTask, execution: CollaborationExecution) {
   const content = executionOutput(thread, execution);
   return {
     childThreadId: task.childThreadId, displayName: task.identity.displayName, turnId: execution.turnId, status: execution.status,
+    role: task.configuration?.role, title: task.title,
+    ...resultDetails(thread, execution, content),
     ...resultPage(content, 0, content.length <= COLLABORATION_RESULT_PAGE_CHARS ? COLLABORATION_RESULT_PAGE_CHARS : RESULT_PREVIEW_CHARS),
     resultRef: { thread_id: task.childThreadId, turn_id: execution.turnId },
   };

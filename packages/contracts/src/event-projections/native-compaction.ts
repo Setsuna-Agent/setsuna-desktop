@@ -1,3 +1,4 @@
+import type { RuntimeContextCompactionNotice } from '../thread-context.js';
 import type { RuntimeMessage } from '../threads.js';
 
 /** Native checkpoints retain their source messages in the existing transcript, not a second store. */
@@ -35,15 +36,19 @@ export function restoreNativeCompactionHistory(
     : restored.has(message.id) ? { ...message, visibility: restored.get(message.id) } : message);
 }
 
-/** Deletion invalidates opaque state too; merely removing a source ID would retain deleted content. */
-export function removeMessagesWithNativeCompaction(
+export function compactionSourceIds(notice?: RuntimeContextCompactionNotice): readonly string[] {
+  return notice?.nativeSourceMessageIds ?? notice?.summarySourceMessageIds ?? [];
+}
+
+/** Both portable receipts and opaque provider state may still contain deleted content. */
+export function removeMessagesWithCompaction(
   messages: RuntimeMessage[],
   deletedIds: ReadonlySet<string>,
 ): RuntimeMessage[] {
   const byId = new Map(messages.map((message) => [message.id, message]));
   const dependents = new Map<string, string[]>();
   for (const message of messages) {
-    for (const sourceId of message.contextCompaction?.nativeSourceMessageIds ?? []) {
+    for (const sourceId of compactionSourceIds(message.contextCompaction)) {
       const ids = dependents.get(sourceId) ?? [];
       ids.push(message.id);
       dependents.set(sourceId, ids);
@@ -69,7 +74,7 @@ export function removeMessagesWithNativeCompaction(
     if (expanded.has(message.id)) return;
     expanded.add(message.id);
     // A removed checkpoint is a representation, not a request to remove all of its sources.
-    for (const sourceId of message.contextCompaction?.nativeSourceMessageIds ?? []) {
+    for (const sourceId of compactionSourceIds(message.contextCompaction)) {
       const source = byId.get(sourceId);
       if (source) restoreSurvivors(source, visibility);
     }

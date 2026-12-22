@@ -9,6 +9,7 @@ import type {
   RuntimeToolDefinition,
 } from '@setsuna-desktop/contracts';
 import { parseJsonObjectFromText } from '../context/prompt-utils.js';
+import { isDeferred } from '../tools/deferred-tools.js';
 import type { RuntimeToolRouter } from '../tools/tool-router.js';
 
 const READ_FILE_TOOL_NAMES = new Set(['read_file', 'workspace_read_file']);
@@ -83,7 +84,8 @@ export function modelFacingTools(
     ...hostCatalogTools.map((tool) => tool.name),
     ...(tools ?? []).map((tool) => tool.name),
   ]);
-  const merged = [...(tools ?? [])];
+  // Keep the complete stable prefix, including feature and App Server definitions.
+  const merged = tools?.filter(tool => !isDeferred(tool)) ?? [];
   for (const tool of collaborationTools) {
     if (!names.has(tool.name)) {
       names.add(tool.name);
@@ -101,6 +103,7 @@ export function modelFacingTools(
     names.add(tool.name);
     merged.push(tool);
   }
+  if (tools) merged.push(...tools.filter(isDeferred));
   return merged.length ? merged : undefined;
 }
 

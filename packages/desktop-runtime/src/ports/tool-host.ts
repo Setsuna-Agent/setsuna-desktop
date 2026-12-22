@@ -9,6 +9,7 @@ import type {
   RuntimeThreadGoalExecutionOptions,
   RuntimeToolChoice,
   RuntimeToolDefinition,
+  RuntimeToolDiscoveryFailure,
 } from '@setsuna-desktop/contracts';
 
 export type ToolExecutionEnvironment = RuntimeEnvironment;
@@ -35,12 +36,14 @@ export type ToolExecutionContext = {
   threadMessaging?: ThreadMessagingScope;
   /** Model tool policy is independent of the process sandbox used for review commands. */
   toolAccess?: 'all' | 'read-only' | 'none';
+  /** Only suggest follow-up calls available to this sample, regardless of OS sandbox mode. */
+  advertisedToolNames?: readonly string[];
   inputClientId?: string;
   toolCallId?: string;
   /** Runtime-owned identity shared by all tools generated in one model sampling step. */
   samplingStepId?: string;
-  /** Only the originating nested call can read its PNG. Never serialize bytes into events or approval inputs. */
-  programImage?: () => Uint8Array;
+  /** Only the originating nested call can read its binary payload. Never serialize bytes into events or approval inputs. */
+  programBytes?: () => Uint8Array;
   modelCapabilities?: {
     supportsImages: boolean;
   };
@@ -75,6 +78,10 @@ export type ToolExecutionContext = {
  * agent-loop 与 tool-orchestrator 共享该类型，避免重复定义导致字段漂移。
  */
 export type RuntimeToolExecutionContext = ToolExecutionContext & {
+  /** Recheck after approval or retry as well as before dispatching each nested call. */
+  assertCurrentInput?: () => Promise<void>;
+  /** Wake pending approvals only. A steer does not abort ongoing effects or user forms. */
+  steerSignal?: AbortSignal;
   verificationInstructions?: string;
   verificationModel?: Pick<ModelRequest, 'model' | 'providerId' | 'thinking' | 'reasoningEffort'> & { contextWindowTokens?: number; maxOutputTokens?: number };
   environment: ToolExecutionEnvironment;
@@ -100,6 +107,8 @@ export type ToolOutputDelta = {
 
 export type ToolExecutionResult = {
   content: string;
+  /** Private to the originating program. Never persist output a second time as event data. */
+  programData?: unknown;
   attachments?: RuntimeMessage['attachments'];
   preview?: string;
   data?: unknown;
@@ -114,14 +123,29 @@ export class ToolExecutionError extends Error {
   readonly failureKind?: string;
   readonly failureStage?: string;
   readonly data?: unknown;
+  readonly programData?: unknown;
+  readonly programError?: unknown;
 
-  constructor(message: string, options: { failureKind?: string; failureStage?: string; data?: unknown } = {}) {
+  constructor(message: string, options: { failureKind?: string; failureStage?: string; data?: unknown; programData?: unknown } = {}) {
     super(message);
     this.name = 'ToolExecutionError';
     this.failureKind = options.failureKind;
     this.failureStage = options.failureStage;
     this.data = options.data;
+    // A child exit or deadline is data for QuickJS. Denials and runtime failures must reject.
+    if (this.failureKind === 'process_exit' || this.failureKind === 'timeout' || this.failureKind === 'cancelled') {
+      this.programData = options.programData;
+    } else if (this.failureKind === 'file_edit_conflict' || this.failureKind === 'preview_changed' || this.failureKind === 'rate_limited') {
+      this.programError = options.programData;
+    }
   }
+}
+
+/** Only expose values intentionally prepared by a tool for the calling script. */
+export function toolProgramFailure(error: unknown): { programData?: unknown; programError?: unknown } {
+  if (!(error instanceof ToolExecutionError)) return {};
+  if (error.programData) return { programData: error.programData };
+  return error.programError ? { programError: error.programError } : {};
 }
 
 export type ToolExecutionPreview = {
@@ -134,6 +158,7 @@ export type ToolExecutionPreview = {
 };
 
 export type ToolExternalContext = {
+  discoveryFailure?: RuntimeToolDiscoveryFailure;
   id: string;
   label: string;
   content: string;

@@ -287,7 +287,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
       const fixture = createOrchestratorFixture(
         toolHost,
         undefined,
-        autoApproveGate({ onCreate: (input) => { approvalInput = input; } }),
+        fixedDecisionGate({ onCreate: (input) => { approvalInput = input; } }),
       );
       const command = 'powershell.exe -Command "Write-Output once"';
 
@@ -311,19 +311,8 @@ describe('ToolOrchestrator terminal and retry handling', () => {
 
   it('reuses an approved unavailable-sandbox command without a second approval or failed attempt', async () => {
     const approvalStore = new ToolApprovalStore();
-    const createApproval = vi.fn(async (input: CreateApprovalInput) => ({
-      ...input,
-      id: `approval_${createApproval.mock.calls.length}`,
-      status: 'pending' as const,
-      createdAt: new Date().toISOString(),
-    }));
-    const approvalGate = {
-      createApproval,
-      waitForDecision: async () => ({ decision: 'approve_for_session' as const }),
-      answerApproval: async () => { throw new Error('not expected'); },
-      listApprovals: async () => ({ approvals: [] }),
-      forgetApproval: () => undefined,
-    } as ApprovalGate;
+    const approvals: CreateApprovalInput[] = [];
+    const approvalGate = fixedDecisionGate({ decision: 'approve_for_session', onCreate: input => approvals.push(input) });
     const contexts: Array<Parameters<ToolHost['runTool']>[2]> = [];
     const toolHost = stubToolHost(
       async (_name, _input, context) => {
@@ -347,7 +336,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
       expect(execution.status).toBe('success');
     }
 
-    expect(createApproval).toHaveBeenCalledTimes(1);
+    expect(approvals).toHaveLength(1);
     expect(contexts).toHaveLength(2);
     expect(contexts.every((context) => context.sandbox?.mode === 'bypass')).toBe(true);
   });
@@ -381,7 +370,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
     const postProcessResult = vi.fn(async (result) => ({ ...result, content: `${result.content} processed` }));
     const sandboxFailure = failureKind === 'sandbox_denied' || failureKind === 'sandbox_unavailable';
     const approvalGate = sandboxFailure
-      ? autoApproveGate({ onCreate: (input) => { retryApproval = input; } })
+      ? fixedDecisionGate({ onCreate: (input) => { retryApproval = input; } })
       : undefined;
     const fixture = createOrchestratorFixture(toolHost, postHook, approvalGate);
 
@@ -457,7 +446,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
       }
       return { content: 'sandboxed retry succeeded' };
     });
-    const approvalGate = autoApproveGate({ onCreate: (input) => { approvalInput = input; } });
+    const approvalGate = fixedDecisionGate({ onCreate: (input) => { approvalInput = input; } });
     const fixture = createOrchestratorFixture(toolHost, undefined, approvalGate);
 
     const execution = await fixture.orchestrator.runToolCall(
@@ -493,7 +482,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
       }
       return { content: 'bypass retry succeeded' };
     });
-    const approvalGate = autoApproveGate({
+    const approvalGate = fixedDecisionGate({
       onCreate: (input) => { approvalInputs.push(input); },
     });
     const fixture = createOrchestratorFixture(toolHost, undefined, approvalGate);
@@ -552,6 +541,33 @@ describe('ToolOrchestrator terminal and retry handling', () => {
         content: expect.stringContaining('persistent network policy'),
       }),
     ]);
+  });
+
+  it('preserves nonzero child exits after a network retry', async () => {
+    const programData = { exitCode: 7, stderr: 'private diagnostic' };
+    const retry = createOrchestratorFixture(stubToolHost(async (_name, _input, context) => {
+      if (context.sandbox?.networkAccess !== 'enabled') {
+        throw new ToolExecutionError('network denied', { failureKind: 'network_denied' });
+      }
+      throw new ToolExecutionError('non-zero exit', { failureKind: 'process_exit', programData });
+    }));
+    const call = { id: 'retry-then-exit', name: 'exec_command', arguments: '{}' };
+    const failed = await retry.orchestrator.runToolCall(call, {}, executionContext(), 'full');
+    expect(failed).toMatchObject({ status: 'error', programData });
+    expect(retry.completions).toHaveLength(1);
+  });
+
+  it('keeps program data for additional context but drops it even for equal-text replacements', async () => {
+    const call = { id: 'filtered', name: 'exec_command', arguments: '{}' };
+    const host = stubToolHost(async () => ({ content: 'ok', programData: { stdout: 'private' } }));
+    for (const feedbackMessage of [undefined, 'ok']) {
+      const fixture = createOrchestratorFixture(host, async () => ({
+        additionalContexts: ['audited'], feedbackMessage, shouldBlock: false,
+      }));
+      const result = await fixture.orchestrator.runToolCall(call, {}, executionContext(), 'full');
+      expect(result.content).toContain('audited');
+      expect(result.programData).toEqual(feedbackMessage ? undefined : { stdout: 'private' });
+    }
   });
 
   it('publishes one error terminal when post-processing fails after a network retry', async () => {
@@ -647,21 +663,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
   it('shows the full compound command instead of a misleading single-host network approval', async () => {
     const command = 'curl https://allowed.example/a; curl https://evil.example/b';
     let approvalInput: CreateApprovalInput | undefined;
-    const approvalGate = {
-      createApproval: async (input: CreateApprovalInput) => {
-        approvalInput = input;
-        return {
-          ...input,
-          id: 'approval_network',
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-        };
-      },
-      waitForDecision: async () => ({ decision: 'reject' as const }),
-      answerApproval: async () => { throw new Error('not expected'); },
-      listApprovals: async () => ({ approvals: [] }),
-      forgetApproval: () => undefined,
-    } as ApprovalGate;
+    const approvalGate = fixedDecisionGate({ decision: 'reject', onCreate: input => { approvalInput = input; } });
     const toolHost: ToolHost = {
       listTools: async () => [],
       toolRuntimeProfile: async () => ({ approvalMode: 'selfManaged' }),
@@ -695,19 +697,8 @@ describe('ToolOrchestrator terminal and retry handling', () => {
 
   it('does not reuse a truncated command-wide network approval for a different long command', async () => {
     const approvalStore = new ToolApprovalStore();
-    const createApproval = vi.fn(async (input: CreateApprovalInput) => ({
-      ...input,
-      id: `approval_${createApproval.mock.calls.length}`,
-      status: 'pending' as const,
-      createdAt: new Date().toISOString(),
-    }));
-    const approvalGate = {
-      createApproval,
-      waitForDecision: async () => ({ decision: 'approve_for_session' as const }),
-      answerApproval: async () => { throw new Error('not expected'); },
-      listApprovals: async () => ({ approvals: [] }),
-      forgetApproval: () => undefined,
-    } as ApprovalGate;
+    const approvals: CreateApprovalInput[] = [];
+    const approvalGate = fixedDecisionGate({ decision: 'approve_for_session', onCreate: input => approvals.push(input) });
     const toolHost = stubToolHost(async (_name, _input, context) => {
       if (context.sandbox?.networkAccess === 'enabled') return { content: 'network allowed' };
       throw new ToolExecutionError('network denied', { failureKind: 'network_denied' });
@@ -729,9 +720,7 @@ describe('ToolOrchestrator terminal and retry handling', () => {
       expect(execution.status, execution.content).toBe('success');
     }
 
-    const networkApprovals = createApproval.mock.calls
-      .map(([input]) => input)
-      .filter((input) => input.reason.toLowerCase().includes('network access'));
+    const networkApprovals = approvals.filter((input) => input.reason.toLowerCase().includes('network access'));
     expect(networkApprovals).toHaveLength(2);
   });
 
@@ -813,18 +802,22 @@ function stubToolHost(runTool: ToolHost['runTool'], overrides: Partial<ToolHost>
   };
 }
 
-function autoApproveGate(options: { onCreate?(input: CreateApprovalInput): void } = {}): ApprovalGate {
+function fixedDecisionGate(options: {
+  decision?: 'approve' | 'approve_for_session' | 'reject';
+  onCreate?(input: CreateApprovalInput): void;
+} = {}): ApprovalGate {
+  let count = 0;
   return {
     createApproval: async (input) => {
       options.onCreate?.(input);
       return {
         ...input,
-        id: 'approval_auto',
+        id: `approval_auto_${++count}`,
         status: 'pending',
         createdAt: new Date().toISOString(),
       };
     },
-    waitForDecision: async () => ({ decision: 'approve' }),
+    waitForDecision: async () => ({ decision: options.decision ?? 'approve' }),
     answerApproval: async () => { throw new Error('not expected'); },
     listApprovals: async () => ({ approvals: [] }),
     forgetApproval: () => undefined,

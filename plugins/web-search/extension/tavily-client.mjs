@@ -36,6 +36,16 @@ export function createTavilySearchClient(sessionId = randomUUID()) {
       maxResponseBytes: MAX_RESPONSE_BYTES,
     });
     const payload = parsePayload(response);
+    if (response.status === 429) {
+      const hint = response.headers?.['retry-after'];
+      const retry = finiteNumber(objectRecord(objectRecord(payload).error).retry_after_seconds)
+        ?? (hint && /^\d+$/u.test(hint) ? Number(hint) : (Date.parse(hint) - Date.now()) / 1000);
+      // A rate limit is a tool outcome. Throwing here would mark the extension worker as failed.
+      return { failure: {
+        status: 'rate_limited', httpStatus: 429,
+        ...(Number.isFinite(retry) ? { retryAfterSeconds: Math.max(1, Math.ceil(retry)) } : {}),
+      } };
+    }
     if (response.status < 200 || response.status >= 300) {
       throw tavilyResponseError(response.status, payload);
     }
@@ -80,6 +90,7 @@ function parsePayload(response) {
   try {
     return JSON.parse(response.body);
   } catch {
+    if (response.status === 429) return null;
     throw new Error(`网络搜索服务返回了无效 JSON（HTTP ${response.status}）。`);
   }
 }

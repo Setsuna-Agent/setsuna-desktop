@@ -12,6 +12,7 @@ import type { SandboxExecutionPlan } from '../../../ports/sandbox-execution-plan
 import type { ShellSandboxProvider } from '../../../ports/shell-sandbox-provider.js';
 import { killChildProcess } from '../../../utils/child-process-tree.js';
 import {
+  COMPLETED_SHELL_RETENTION_MS,
   MAX_SHELL_BUFFER_CHARS,
   MAX_SHELL_PROGRESS_CHARS,
   SAFE_SHELL_ENV_KEYS,
@@ -26,15 +27,13 @@ import {
 } from './pc-local-tool-paths.js';
 import { shellSandboxProfile } from './pc-local-tool-shell-policy.js';
 import type {
+  ShellCommandExecutionOptions,
   ShellFailureSession,
   ShellProcessState,
   ShellSession,
   ShellSpawnSpec,
 } from './pc-local-tool-shell-process-types.js';
-import {
-  sleep,
-  truncateMiddle,
-} from './pc-local-tool-utils.js';
+import { truncateMiddle } from './pc-local-tool-utils.js';
 
 export { killChildProcess, windowsProcessTreeKillArgs } from '../../../utils/child-process-tree.js';
 
@@ -78,22 +77,42 @@ export async function removeShellSessionTempDirectory(session: ShellSession): Pr
 export function waitForShellSession(
   session: ShellSession,
   waitMs: number,
+  signal?: AbortSignal,
 ): Promise<{ completed: boolean }> {
-  if (session.closed) return Promise.resolve({ completed: true });
-  return Promise.race([
-    session.done.then(() => ({ completed: true })),
-    sleep(waitMs).then(() => ({ completed: session.closed })),
-  ]);
+  const child = session.child;
+  if (!child || session.closed) return Promise.resolve({ completed: true });
+  signal?.throwIfAborted();
+  // A poll owns only its wait. Detach it on yield or cancellation, even for a long-lived process.
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      child.off('close', finish);
+      child.off('error', finish);
+      signal?.removeEventListener('abort', finish);
+      resolve({ completed: session.closed });
+    };
+    const timer = setTimeout(finish, waitMs);
+    timer.unref();
+    child.once('close', finish);
+    child.once('error', finish);
+    signal?.addEventListener('abort', finish, { once: true });
+  });
 }
 
-export function runningShellResult(session: ShellSession, root: string, language?: RuntimeInterfaceLanguage) {
-  const text = runtimeText(language);
+export function runningShellResult(session: ShellSession, root: string, options: ShellCommandExecutionOptions) {
+  const text = runtimeText(options.interfaceLanguage);
+  const output = session.unreadOutput.take();
+  const tools = options.advertisedToolNames;
+  const poll = !tools || tools.includes('write_stdin')
+    ? `write_stdin({session_id:"${session.id}",chars:"",yield_time_ms:1000})`
+    : tools.includes('read_shell_process') ? `read_shell_process({process_id:"${session.id}",wait_ms:1000})` : '';
   return {
     ok: true,
+    programData: shellProgramData(session, output),
     content: [
-      takeShellSessionOutput(session, root),
+      formatShellOutput(session, root, output),
       '',
-      text(`Process is still running. Use read_shell_process with process_id ${session.id} to read more output or completion status.`, `进程仍在运行。使用 read_shell_process 并传入 process_id ${session.id}，读取后续输出或完成状态。`),
+      poll,
       session.persist
         ? text('This background process has no automatic timeout and remains available across turns. Stop it from the Run Center or with terminate_shell_process when it is no longer needed.', '此后台进程没有自动超时，可跨轮次继续运行。不再需要时，在运行中心或通过 terminate_shell_process 终止。')
         : '',
@@ -108,43 +127,38 @@ export function runningShellResult(session: ShellSession, root: string, language
 
 export function completedShellResult(session: ShellSession, root: string, language?: RuntimeInterfaceLanguage) {
   const text = runtimeText(language);
-  const failure = classifyShellSessionFailure(session);
-  const noMatches = !failure && session.exitCode === 1;
-  const status = session.timedOut
-    ? text(`command timed out after ${session.timeout}ms`, `命令在 ${session.timeout} 毫秒后超时`)
-    : noMatches
-      ? text('command completed (no matches)', '命令已完成（无匹配结果）')
-      : session.exitCode === 0
-        ? text('command completed', '命令已完成')
-        : text(`command exited ${session.exitCode ?? session.signal}`, `命令已退出，退出码或信号：${session.exitCode ?? session.signal}`);
+  const failure = session.failure === undefined ? classifyShellSessionFailure(session) : session.failure;
+  const output = session.unreadOutput.take();
+  const noMatches = !failure && !session.stopReason && session.exitCode === 1;
+  const status = session.stopReason === 'stopped'
+    ? text('command stopped', '命令已停止')
+    : session.stopReason === 'timeout'
+      ? text(`command timed out after ${session.timeout}ms`, `命令在 ${session.timeout} 毫秒后超时`)
+      : noMatches
+        ? text('command completed (no matches)', '命令已完成（无匹配结果）')
+        : session.exitCode === 0
+          ? text('command completed', '命令已完成')
+          : text(`command exited ${session.exitCode ?? session.signal}`, `命令已退出，退出码或信号：${session.exitCode ?? session.signal}`);
   return {
     ok: !failure,
-    content: (noMatches ? text('No matches found.\n', '未找到匹配结果。\n') : '') + takeShellSessionOutput(session, root),
+    programData: { ...shellProgramData(session, output), noMatches },
+    content: (noMatches ? text('No matches found.\n', '未找到匹配结果。\n') : '') + formatShellOutput(session, root, output),
     display: `${status}: ${session.command}`,
     process_id: session.id,
     running: false,
     exit_code: session.exitCode,
     signal: session.signal,
+    termination_reason: terminationReason(session),
     persisted: Boolean(session.persist),
-    expires_at_ms: null,
+    expires_at_ms: session.finishedAt + COMPLETED_SHELL_RETENTION_MS,
     ...(failure ? failure : {}),
   };
 }
 
 export function classifyShellSessionFailure(session: ShellFailureSession) {
-  if (!session.timedOut && !session.aborted && session.exitCode === 0) return null;
-  if (session.timedOut) {
-    return {
-      failure_kind: 'timeout',
-      failure_stage: 'execution',
-    };
-  }
-  if (session.aborted) {
-    return {
-      failure_kind: 'cancelled',
-      failure_stage: 'execution',
-    };
-  }
+  if (session.stopReason === 'stopped') return null;
+  if (session.stopReason) return { failure_kind: session.stopReason, failure_stage: 'execution' };
+  if (session.exitCode === 0) return null;
   const sidecarFailure = windowsSandboxSidecarFailure(session);
   if (sidecarFailure) {
     return {
@@ -333,9 +347,9 @@ function hostExecutableExists(
 
 export function isShellSessionVisibleToState(
   state: ShellProcessState,
-  session: ShellSession | null | undefined,
+  session: Pick<ShellSession, 'threadId' | 'root'> | null | undefined,
 ): boolean {
-  if (!session) return false;
+  if (!session || (state.threadId && session.threadId !== state.threadId)) return false;
   if (!session.root) return true;
   return path.resolve(session.root) === path.resolve(state.root);
 }
@@ -352,24 +366,42 @@ export function shellProcessSnapshot(session: ShellSession, root: string) {
     thread_id: session.threadId || null,
     turn_id: session.turnId || null,
     tool_call_id: session.toolCallId || null,
-    expires_at_ms: null,
+    expires_at_ms: session.closed ? session.finishedAt + COMPLETED_SHELL_RETENTION_MS : null,
     exit_code: session.exitCode ?? null,
     signal: session.signal ?? null,
     sandbox_provider: session.sandboxProvider,
-    timed_out: Boolean(session.timedOut),
+    timed_out: session.stopReason === 'timeout',
+    termination_reason: terminationReason(session),
     stdout_chars: String(session.stdout || '').length + (session.stdoutOmittedChars || 0),
     stderr_chars: String(session.stderr || '').length + (session.stderrOmittedChars || 0),
   };
 }
 
-export function takeShellSessionOutput(session: ShellSession, root: string): string {
-  const output = session.unreadOutput.take();
+type ShellOutput = ReturnType<ShellSession['unreadOutput']['take']>;
+
+function shellProgramData(session: ShellSession, output: ShellOutput) {
+  return {
+    status: session.closed ? 'completed' : 'running',
+    sessionId: session.id, exitCode: session.exitCode, signal: session.signal, terminationReason: terminationReason(session),
+    ...output, truncated: output.omittedBytes > 0,
+  };
+}
+
+function terminationReason(session: ShellSession) {
+  return session.closed ? session.stopReason ?? (session.signal ? 'signal' : 'exit') : null;
+}
+
+function formatShellOutput(session: ShellSession, root: string, output: ShellOutput): string {
+  if (session.closed && session.exitCode === 0 && !session.signal && !session.stopReason
+    && !session.persist && !output.omittedBytes && !output.stderr && formatPath(session.cwd, root) === '.') {
+    // Process metadata stays on the structured event. Avoid repeating empty streams and defaults.
+    return `Status: completed\nSandbox: ${session.sandboxProvider}\nExit Code: 0${output.stdout ? '\nStdout:\n' + output.stdout : ''}`;
+  }
   return [
     ...(output.omittedBytes ? [
       `Warning: shell output collection exceeded its local limit; ${output.omittedBytes} earlier UTF-8 bytes were discarded and cannot be recovered with read_tool_result.`,
     ] : []),
     `Process Id: ${session.id}`,
-    `Command: ${session.command}`,
     `Directory: ${formatPath(session.cwd, root)}`,
     `Status: ${session.closed ? 'completed' : 'running'}`,
     `Sandbox: ${session.sandboxProvider}`,
@@ -377,6 +409,7 @@ export function takeShellSessionOutput(session: ShellSession, root: string): str
     `Elapsed Ms: ${Math.max(0, (session.finishedAt || Date.now()) - session.startedAt)}`,
     `Exit Code: ${session.exitCode ?? '(none)'}`,
     `Signal: ${session.signal ?? '(none)'}`,
+    ...(session.stopReason ? [`Termination Reason: ${session.stopReason}`] : []),
     `Stdout:\n${output.stdout || '(no new output)'}`,
     `Stderr:\n${output.stderr || '(no new output)'}`,
   ].join('\n');

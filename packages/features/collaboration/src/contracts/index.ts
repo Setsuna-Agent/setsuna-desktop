@@ -25,6 +25,7 @@ export * from './actions.js';
 export * from './settings-operations.js';
 export {
   cloneCollaborationState,
+  collaborationAssignedFiles,
   collaborationAgentIdentityCodec,
   collaborationStateCodec,
   collaborationStateSnapshotCodec,

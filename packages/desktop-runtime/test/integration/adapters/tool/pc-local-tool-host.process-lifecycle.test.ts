@@ -75,7 +75,16 @@ describe('pc local process lifecycle', () => {
         turnId: 'turn_foreground_timeout',
         projectId,
         permissionProfile: 'danger-full-access',
-      })).rejects.toMatchObject({ failureKind: 'timeout', failureStage: 'execution' });
+      })).rejects.toMatchObject({
+        failureKind: 'timeout', failureStage: 'execution',
+        programData: { status: 'completed', terminationReason: 'timeout', noMatches: false },
+      });
+      const context = { threadId: 'thread_1', turnId: 'later', projectId, permissionProfile: 'danger-full-access' as const };
+      const listed = await host.runTool('list_shell_processes', {}, context);
+      const { processes } = listed.programData as { processes: { sessionId: string }[] };
+      expect(processes).toMatchObject([{ status: 'completed', terminationReason: 'timeout' }]);
+      await expect(host.runTool('write_stdin', { session_id: processes[0].sessionId, chars: '' }, context))
+        .rejects.toMatchObject({ programData: { terminationReason: 'timeout', stderr: '', stdout: '' } });
     } finally {
       await host.shutdown();
     }
@@ -227,6 +236,12 @@ describe('pc local process lifecycle', () => {
 
       await expect(host.terminateBackgroundShellProcess(context.threadId, processId)).resolves.toEqual({ terminated: true });
       await expect(host.listBackgroundShellProcesses(context.threadId)).resolves.toEqual([]);
+      await expect(host.terminateBackgroundShellProcess(context.threadId, processId)).resolves.toEqual({ terminated: false });
+      const stopped = { status: 'completed', terminationReason: 'stopped', sessionId: processId };
+      await expect(host.runTool('read_shell_process', { process_id: processId }, context))
+        .resolves.toMatchObject({ programData: stopped });
+      await expect(host.runTool('terminate_shell_process', { process_id: processId }, context))
+        .resolves.toMatchObject({ programData: { ...stopped, stdout: '', stderr: '' } });
     } finally {
       await host.terminateBackgroundShellProcess(context.threadId, processId).catch(() => undefined);
     }

@@ -40,7 +40,9 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 `ThreadReadToolHost` 提供常驻只读工具 `read_thread`，通过注入的 `ThreadStore.listMessages`
 分页读取指定会话，不依赖项目、插件安装或 runtime HTTP API。参数为 `thread_id`、可选
 `before` 和 `limit`；默认读取最近 20 条存储记录，上限 100，返回 `next_before` 供向前翻页。
-分页游标沿用存储位置，过滤后的空页不代表历史结束。
+分页游标沿用存储位置。默认跳过空页，`page_by: "visible"` 按符合条件的消息数填充。
+`view` 支持默认对话、用户输入和最终答复（`final`）、失败工具（`failures`）和成功文件修改（`files`）。后三种默认按可见条数分页。
+每次最多扫描五个存储页，连续隐藏记录超过上限时仍应按 `next_before` 续读。
 
 结果只投影正文、消息状态和工具调用；`include_tool_results` 可按需包含工具输出。
 内部提示词、model-only 消息、思考、附件与模型诊断不会复制到目标会话。
@@ -58,10 +60,31 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 ### `tool-router.ts`
 
-每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
-`visibleToModel: false` 过滤。核心工具 schema 常驻；`mcp__` 工具通过 `search_tools`
-按能力关键词或名称搜索后加载，在下一次采样时下发 schema。已加载名称由 turn 持有，
-跨 router 重建和上下文压缩保留，但每步仍重新应用权限过滤。搜索只加载定义，不授予执行权限。
+每步从 `ToolHost` 获取目录，先应用任务级 `allowTool` 与 `visibleToModel: false` 过滤。
+模型根据任务选择目录所用语言的短关键词或完整工具名，`search_tools` 检索工具名、来源、描述与参数名。
+可以传入 `search_tools({query: "pull request", source: "GitHub", readOnly: true})`。
+`source` 精确指定服务或插件的 ID、名称，`local` 只查本地工具。检索器不翻译动词、不解析句式，也不从名称推断读写属性。
+
+只读筛选由 `readOnly: true` 显式开启。服务声明的 `source.readOnlyHint` 优先，本地工具沿用运行时的只读策略。
+已声明可写的工具不进入只读候选，属性未知的集成仅供预览。筛选只影响发现，实际执行仍检查目录、路径、权限和审批。
+`load: false` 只预览。完整名称或唯一且充分匹配的候选可以加载。多个匹配时，即使设置 `load: true` 或 `limit: 1`
+也不选择第一项。模型根据 `previewOnly`、工具说明与读写标注选定工具，用完整名称和所需的过滤条件再次检索。
+
+`loaded` 记录本次新增名称。当前轮跨 router 重建和上下文压缩保留已加载名称。
+下一轮从当前模型可回放的历史恢复，包含仍在窗口内的 `run_code` 子调用。每步按实时权限和最新定义重新生成声明。
+
+- 桌面运行时的顶层工具列表不随检索或选择插件增长。定义在首次选择插件的输入旁或整批搜索结果之后出现一次。
+  MCP 使用说明按激活顺序分配预算，不拆开并行工具调用与回执。
+- Pi 明确支持会话内增量声明时，适配器将当前步骤的授权定义转为原生工具。采样与原生压缩共用同一快照。
+  其他协议保留 `<deferred_tool>` 消息，模型通过 `run_code` 调用 `print(await tools[NAME](args))`。
+  已获准且参数已知的工具也能直接在 `run_code` 内使用。没有程序运行器的宿主继续直接下发工具定义。
+- 最近 64 个线程保留首次采样的工具、来源和 Skill 目录快照。后来启用的能力可通过 `search_tools`、`list_skills` 即时发现。
+  插件、应用页面和 Skill 正文在原输入有效、内容相同且能力仍可用时保持原位置。本轮选择优先分配正文预算。
+  历史选择不授予权限，也不作为当前目标的验收条件。
+
+撤权、切换模型或配置、压缩、重启、淘汰缓存都可能改变前缀。对比请求时需同时核对完整工具定义、系统提示与历史消息。
+供应商实际命中量以 [`model.usage` 诊断](./context-and-environment.md) 为准。
+
 runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否需要审批、能否并行
 以及输出上限仍由 runtime profile 和 orchestrator 决定。
 
@@ -72,10 +95,17 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 使用规则由 runtime 单独提供：涉及已列出的集成时先发现相关工具，再判断能力是否不可用；
 资源列表不替代工具搜索。每步重新取得目录和插件关联，已撤销的能力不会因先前加载而保留。
 
-普通任务和可运行沙箱 shell 的只读任务通过 `exec_command` / `run_shell_command`
-调用 `rg` 搜索内容、`rg --files` 查找文件，模型目录不再公布 `find_files` 和
-`search_text`。只有无法提供沙箱 shell 的内部只读任务使用这两个直接搜索工具兜底。
-工作区 UI 搜索仍由 `WorkspaceSearchEngine` 提供结构化结果。
+MCP 的 `tools/list` 故障只随相关搜索返回 `diagnostics`。资源和模板枚举分别返回能力状态。
+模型只读取名称、URI、类型与简短用途，客户端保留原始元数据。连接短时记住明确的拒绝、方法不支持和限流。
+优先采用 HTTP 状态和 RPC 错误码，不用正文中的请求编号推断状态。限流时优先采用服务提供的 `Retry-After` 或 RPC 重试秒数。
+重连或服务发出工具变更通知后重新发现，取消不会记为失败。
+
+`search_text` 和工作区搜索共用 `WorkspaceSearchEngine`。按 `path` 限定范围，`context_lines` 最多五行，
+`include_enclosing_symbol` 可在前 24 行查找可能的外层声明，结果以 `~` 标记。该提示基于缩进和声明语法。
+在 `run_code` 中读取 `data.matches`，无匹配时为空数组。每项包含 `path`、`line`、`column`、`snippet` 和 `snippetStartColumn`。
+列号从 1 开始，按 UTF-16 代码单元计算。长行保留命中点附近约 320 个字符，命中在片段中的下标为 `column - snippetStartColumn`。
+可选的 `enclosingSymbol` 包含声明行号和文本，找不到时省略。
+可用 shell 时也可用 `rg` 和 `rg --files`。缺少沙箱 shell 的内部只读任务另有 `find_files`。
 
 模型侧说明区分文件发现与目录列举：`rg --files` 搭配 `-g` 定位源码，直接子目录或空目录
 可用目录工具；只有确认 rg 缺失或无法启动时才回退。两个 shell 入口的命令参数说明保持一致。
@@ -132,6 +162,10 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 
 所有 fallible success-side work 与 output delta publish 都必须先完成，之后才能发布 terminal event；strategy 返回成功后发生的后处理错误，也从同一个 terminal 出口结束。
 
+用户选择「立即发送」后，尚未开始的调用会在执行前检查新输入，审批返回、重试及 `run_code` 内的工具调用也会检查。
+正在等待的执行审批会由系统撤销。结构化表单和 MCP 提问继续等待答复。
+被跳过的调用仍返回对应的工具结果，下一次采样接收用户纠正。普通排队消息不拦截调用，已经执行的操作不会自动撤销。
+
 只读工具可以在安全条件下批处理；mutation 不能与依赖相同 workspace 状态的操作无序并行。
 
 ### `runtime-tool-call-executor.ts`
@@ -155,6 +189,26 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 复用上述 executor、审批、hooks 和结果过滤。普通工具调用保持可用；嵌套调用仍写事件与
 transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模型，附件沿用现有资产链路。
 `ALL_TOOLS` 提供允许目录，`store/load` 显式保留线程内 JSON，普通变量不跨次保留。
+生成压缩摘要时只从模型可见的工具消息提取结果正文。界面预览仅用于显示，嵌套调用的原始输出不会借此进入摘要。
+
+命令返回的 `data` 包含状态、进程 ID、退出码、信号、两路输出及截断计数。运行中 `terminationReason` 为 `null`。
+结束后先检查 `terminationReason`，再检查 `exitCode`。普通退出为 `exit`，外部信号为 `signal`，超时为 `timeout`，主动停止为 `stopped`。
+进程可能捕获信号并以 0 退出。普通非零退出和超时仍记录失败，程序可直接读取回执。
+取消当前调用会中断等待，下一轮可以读取上轮已取消进程的 `cancelled` 回执。
+`list_shell_processes` 的 `data.processes` 提供状态快照。停止工具和空输入续读共用同一份未读输出。
+独立无匹配搜索另有 `noMatches`。工具故障或拒绝继续抛异常。超出 Worker 预算时先省略较大的输出流，
+用 `omittedBytes` 标记缺失量，结果有 `result_id` 时可分页补读。范围读文件的 `text` 保留原始换行，`content` 保留带行号的展示正文。
+
+捕获工具异常时，可从 `error.data` 读取已知冲突或限流信息。文件冲突包含 `reason`、`applied` 和 `recovery`。
+多处匹配时，`editIndex` 为从 0 开始的替换项下标，`candidateLines` 给出原文件前两处行号。
+内置网络搜索的 HTTP 429 在 `error.data` 返回 `service`、`capability`、`status: "rate_limited"` 和
+`httpStatus: 429`，有可靠等待时间时附带 `retryAfterSeconds`，不会自动重试。
+
+程序支持 UTF-8 的 `TextEncoder` 和 `TextDecoder`、`atob`、`btoa` 与 `createZip()`。
+归档通过 `add(path, textOrBytes)` 添加条目，`toBytes()` 返回字节。单个归档最多 512 项，内容和成品各限 8 MiB。
+仅当当前目录允许 `write_file` 时提供 `files.writeText(path, text)`、`files.writeBytes(name, bytes)` 和 `zip.save(name)`。
+三者都经过 `write_file` 的调用与审批流程。文本写入沿用完整读取要求，二进制写入仅可在当前工作区根目录独占新建文件。
+二进制内容独立于工具参数传递，回执只返回路径和字节数。
 
 仅当当前目录允许 `design_asset` 时，Worker 才向工具程序暴露 `createCanvas`。首次绘图时加载原生 Canvas 2D 模块。
 QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画布。导出时 PNG 单独随嵌套调用传递，
@@ -212,6 +266,7 @@ QuickJS 通过允许的绘图方法和 RGBA 缓冲区操作 Worker 内部的画�
 - `write_file` 覆盖现有文件前要求本轮 `read_file` 无范围、未截断的完整读取，并以内容哈希确认当前文件仍与读到的内容一致。预览不建立读取记录；所有文件修改都会使对应记录失效。新建文件和精确文本编辑不要求完整读取。读取记录不替代上下文：压缩后仍需按需重新查看相关区域。
 - 模型采样构建器为每次请求创建宿主持有的 `samplingStepId`，同一响应中的串行/并行工具及执行重试共享该标识。完整读取记录其所属批次，仅后续采样生成的覆盖请求可使用；同批次读取以及批次不明的记录不能为模型覆盖授权。重复读取相同内容保留较早的有效批次，读到新内容则记录当前批次；非模型直接工具调用保持原有读取校验。
 - 工具的失败或拒绝必须以错误状态写入模型可见的 tool 消息，供供应商适配层映射 `isError`；UI 的执行完成事件不能替代这个结果。PostToolUse 的检查失败沿相同链路反馈，已完成的文件写入不会因此自动回滚。
+- `write_file` 和 `append_file` 成功时仅回传变更摘要，精确编辑和补丁另附有限的差异片段。Review 继续使用工具事件中的完整差异。
 - 流式 `tool.preview` 只表示计划中的修改。文件路径集合不变时不重复持久化浮动 diff 计数；完整差异由 `tool.started` / `tool.completed` 接管。
 
 写入前按实际权限验证可写根和符号链接解析后的目标。文件事务在同目录暂存和备份，再用 rename 提交；失败时回滚。直接文件工具的可读根还可以包含已授权的单个附件。[路径校验](../../../packages/desktop-runtime/src/adapters/tool/pc-local/pc-local-tool-paths.ts) · [附件读取范围](context-and-environment.md#attachments)
@@ -275,6 +330,10 @@ Policy 评估失败应保守，不因解析器“不认识”就默认安全。
 
 ## Background shell
 
+当新旧入口同时可用时，模型看到 `exec_command` 和 `write_stdin`。历史调用的 `run_shell_command`、
+`read_shell_process`、`write_shell_process` 仍按原权限路由。只读轮次保留独立的 `read_shell_process`。
+在 `write_stdin` 中省略字符即可轮询。写入字符时同时指定 `yield_time_ms`，本次调用会一并返回等待期间的输出和进程状态。
+
 `PcLocalToolHost` 同时实现 `BackgroundShellProcessManager`：
 
 - 按 thread/project 记录进程。
@@ -287,7 +346,10 @@ Runtime Activity Feature 通过自己的 typed operations 为 Chat 提供 thread
 
 Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行，不设置命令超时或存活期限；旧调用中的 `timeout`、`timeout_ms`、`persist_ttl_ms` 不会终止后台进程。用户可通过运行中心或 `terminate_shell_process` 停止它，runtime 关闭时仍会清理进程。`yield_time_ms` 只决定何时返回工具调用，不限制进程运行时间。已退出后台进程的输出暂留 30 分钟供读取，这项清理不会影响活着的进程。
 
-未设置 `persist` 的前台命令默认超时为 2 分钟，模型可通过 `timeout`（或 `exec_command` 的 `timeout_ms`）指定最长 1 小时；任务结束时仍清理本轮的临时进程。
+未设置 `persist` 的前台命令默认超时为 2 分钟，模型可通过 `timeout`（或 `exec_command` 的 `timeout_ms`）指定最长 1 小时；任务结束时仍清理本轮在运行的临时进程。
+异步命令结束后释放进程和计时器，内存中最多保留 30 分钟的终态，最多 128 条和 32 MiB 未读输出。
+按线程及工作区隔离，刷新进程列表不会消费输出。工具和运行中心停止进程后仍保留终态。
+取消一次续读不会终止原有的后台服务。重复读取可确认同一退出状态，日志仅交付一次。过期后先核对副作用再决定是否执行。
 
 ## Structured user input
 
@@ -323,7 +385,15 @@ Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行
 
 ## Artifact
 
+主对话画布的 `design_export` 支持将已提交的可见顶层画板按指定顺序导出为 PPTX。
+使用 `format:"pptx"` 和 `action:"artifact"` 时，`path` 只接受工作区根目录下的新文件名。
+模型收到路径、页数和字节数，可用 `publish_artifact` 交付。超过 22 MiB 时用 `action:"save"` 打开系统保存对话框。
+
 `packages/features/artifact` 纵向拥有 `publish_artifact` 的工具定义、system prompt、工作区选择规则、MIME 映射、持久结果协议和 renderer 卡片。runtime composition 注入 `artifact.workspace-files`，Feature 只通过该窄 Capability 获取 workspace 状态并检查已存在文件；真实路径约束仍由 workspace store 执行。
+
+[工作区成品预览](../../../packages/desktop-runtime/src/adapters/artifact-preview/artifact-preview.ts)由 PC 本地文件工具提供。通过 `search_tools` 加载 `artifact_preview`，传入 `path` 和可选的 `pages`，页码从 1 开始，默认取前 9 页。当前工作区以外的路径和超过 32 MiB 的文件会被拒绝。读取不产生整文件覆盖权限。
+
+预览时才启动独立 Worker。它接收已验证的文件字节，按需加载 Office 解析器，返回 PPTX、DOCX 的拼图、PNG/JPEG/WebP 缩略图或 XLSX 所选工作表的行样本。视觉结果沿用工具图片附件通道。非视觉模型收到文档页数或图片尺寸，不应据此宣称已做视觉验收。预览不执行宏或重算公式，不保证与 Office 桌面软件排版一致。PDF 暂由桌面阅读器预览。
 
 中央 `ArtifactToolHost` 与 Browser、Memory 的 adapter 一样，只把 Feature 提供的 `artifact.runtime-tools` 转成通用 `ToolHost`，激活前不暴露工具，composition dispose 后解除绑定。新结果使用 `artifact.file@1` envelope；Feature 自己保留旧 `{ artifact }` 数据的 decoder，聊天 Core 不再按工具名称提取或解释 payload。
 
@@ -335,6 +405,9 @@ renderer 通过只读 tool-result catalog 渲染卡片。打开文件和创建�
 
 - 工具 schema、输入校验、Tavily keyless 协议、结果归一化和格式化都位于 Bundle 的 `extension/` 内，runtime 不再包含搜索专用 ToolHost 或 client。
 - `ExtensionToolHost` 根据受控 marketplace manifest 保留稳定的 `web_search` 名称；卸载后 worker 和工具立即从模型能力面消失。
+- 从 1.2.3 开始，插件自行返回结构化限流回执。仅市场安装的 1.1.0、1.2.1 和 1.2.2 走
+  [旧版适配](../../../packages/desktop-runtime/src/extensions/legacy-web-search.ts)。单次调用仅发出一个请求且收到 HTTP 429 后抛错时，
+  适配器才从响应体或 `Retry-After` 头提取重试时间。停止支持这批旧包时一并移除适配器。
 - Bundle 通过通用 `ctx.network.request` 访问精确 allowlist origin，不读取或保存 API key；匿名额度由外部服务限流，不保证无限调用。
 - host-managed HTTP 请求复用 runtime 的系统代理链路，并支持 turn cancel、30 秒超时和 512 KiB 响应上限。
 - 只接收有界的 HTTP(S) 标题、URL、摘要和发布时间，去重后最多返回 10 条。

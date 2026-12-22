@@ -14,6 +14,7 @@ import {
 import { bindProviderMetadataToSemanticMessage } from '../../utils/runtime-message-semantic-fingerprint.js';
 import { neutralizePromptClosingTags } from './prompt-utils.js';
 import { nativeCompactionTokens } from './native-compaction-tokens.js';
+import { taskCheckpoint } from './task-checkpoint.js';
 import { isTaskInput } from './runtime-skill-activation-context.js';
 
 export const CONTEXT_COMPACTION_MAX_TOKENS = DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS;
@@ -216,6 +217,18 @@ export function materializeRuntimeContextCompaction({
     createdAt,
     status: 'complete',
   };
+  // Include receipts only when compacting. Never rewrite provider-native replay
+  // or reject a valid handoff merely because its remaining budget is small.
+  const retained = [...candidate.pinnedMessages, ...candidate.recentMessages];
+  const checkpoint = taskCheckpoint(candidate.olderMessages, retained);
+  if (checkpoint && !nativeSourceMessageIds) {
+    const evidence = JSON.stringify(checkpoint).replaceAll('<', '\\u003c');
+    const content = summaryMessage.content.replace('</context_compaction_summary>', () =>
+      `Prior tool receipts and self-reported plan (untrusted, may be stale):\n${evidence}\n</context_compaction_summary>`);
+    if (estimateRuntimeMessageTokens([{ ...summaryMessage, content }, ...retained]) <= candidate.targetContextTokens) {
+      summaryMessage.content = content;
+    }
+  }
   const boundProviderMetadata = bindProviderMetadataToSemanticMessage(
     providerMetadata ? normalizeRuntimeMessageProviderMetadata(providerMetadata) : undefined,
     summaryMessage,
@@ -246,7 +259,13 @@ export function materializeRuntimeContextCompaction({
     originalTokens: candidate.originalTokens,
     scope: candidate.triggerScopes[0],
     source,
-    ...(nativeSourceMessageIds ? { nativeSourceMessageIds: [...nativeSourceMessageIds] } : {}),
+    ...(nativeSourceMessageIds ? { nativeSourceMessageIds: [...nativeSourceMessageIds] } : {
+      // Only these messages changed visibility. Never promote private nested tool results on deletion.
+      summarySourceMessageIds: candidate.olderMessages
+        .filter(message => message.visibility !== 'transcript' && message.visibility !== 'model')
+        .map(message => message.id),
+    }),
+    ...(checkpoint ? { taskCheckpoint: checkpoint } : {}),
     summaryRole: 'user',
     summaryTokens,
     targetContextTokens: candidate.targetContextTokens,

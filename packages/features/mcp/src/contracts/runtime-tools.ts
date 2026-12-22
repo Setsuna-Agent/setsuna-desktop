@@ -1,4 +1,4 @@
-import type { RuntimeMessageAttachment, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import type { RuntimeMessageAttachment, RuntimeToolDefinition, RuntimeToolDiscoveryFailure } from '@setsuna-desktop/contracts';
 import type { McpOperationContext } from './control.js';
 
 /**
@@ -20,6 +20,7 @@ export type McpToolRunContext = McpToolExecutionContext & {
 };
 
 export type McpToolExternalContext = {
+  discoveryFailure?: RuntimeToolDiscoveryFailure;
   id: string;
   label: string;
   content: string;

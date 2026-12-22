@@ -129,6 +129,28 @@ describe('SidebarThreadRow', () => {
     expect(onArchive).toHaveBeenCalledExactlyOnceWith(thread);
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it('rechecks archive availability when a hovered conversation resumes and later needs input again', async () => {
+    const user = userEvent.setup();
+    const onArchive = vi.fn();
+    const onSelect = vi.fn();
+    const row = (value: RuntimeThreadSummary) => createElement(SidebarThreadRow, {
+      thread: value, threadMenu: menuActions(), menuOpen: false, selected: false, variant: 'project',
+      onArchive, onSelect, onOpenInNewWindow: vi.fn(), onRename: vi.fn(), onTogglePin: vi.fn(), onToggleMenu: vi.fn(),
+    });
+    const waiting: RuntimeThreadSummary = { ...thread, activeTurnId: 'turn-1', activeTurnState: 'waiting_for_input' };
+    const view = render(row(waiting));
+    await user.hover(view.getByRole('button', { name: thread.title }));
+    expect(view.getByRole('button', { name: '归档对话' })).toBeTruthy();
+    view.rerender(row({ ...waiting, activeTurnState: 'running' }));
+    expect(view.queryByRole('button', { name: '归档对话', hidden: true })).toBeNull();
+
+    const interrupted = { ...thread, hasInterruptedUserInput: true } as const;
+    view.rerender(row(interrupted));
+    await user.click(view.getByRole('button', { name: '归档对话' }));
+    expect(onArchive).toHaveBeenCalledExactlyOnceWith(interrupted);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });
 
 const thread: RuntimeThreadSummary = {

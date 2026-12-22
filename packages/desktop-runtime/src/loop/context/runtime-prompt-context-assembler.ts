@@ -17,6 +17,7 @@ import type {
   ToolExternalContext,
   ToolHost,
 } from '../../ports/tool-host.js';
+import type { TurnDiscovery } from '../tools/deferred-tools.js';
 import type { RuntimeToolRouter } from '../tools/tool-router.js';
 import type { RuntimePromptFragment } from './prompt-compiler.js';
 import {
@@ -66,6 +67,7 @@ export class RuntimePromptContextAssembler {
 
   async build({
     config,
+    discovery,
     hookContextMessages,
     responseLanguage,
     skillCatalogContextWindowTokens,
@@ -81,6 +83,7 @@ export class RuntimePromptContextAssembler {
     catalogTools,
   }: {
     config: RuntimeConfigState | null | undefined;
+    discovery?: TurnDiscovery;
     hookContextMessages: RuntimeMessage[];
     responseLanguage?: RuntimeInterfaceLanguage;
     skillCatalogContextWindowTokens?: number;
@@ -100,16 +103,18 @@ export class RuntimePromptContextAssembler {
     const environment = toolContext.environment;
     const permissionToolNames = catalogTools ?? tools;
     const pluginContext = await runtimePluginSelectionContext(skillActivationText,
-      config?.features?.plugins === false ? undefined : this.options.pluginStore, language, catalogTools ?? tools);
+      config?.features?.plugins === false ? undefined : this.options.pluginStore, language, catalogTools ?? tools, discovery?.priorMentions);
     throwIfAborted(toolContext.signal);
     const [skillContext, memoryMessages, projectInstructions, projectWorkflow, toolPrompt, toolExternalContext, threadReferences] = await Promise.all([
       abortable(this.skillContext(
         [...new Set([...skillIds, ...pluginContext.skillIds])],
         config,
         language,
-        { defaultSkillIds: thread.defaultSkillIds, builtinSkillIds },
+        { defaultSkillIds: thread.defaultSkillIds, builtinSkillIds,
+          priorSkillIds: [...(discovery?.priorSkillIds ?? []), ...(pluginContext.priorSkillIds ?? [])] },
         skillCatalogContextWindowTokens,
         tools,
+        discovery,
       ), toolContext.signal),
       this.options.memoryControl().contextMessages(thread.projectId),
       this.options.projectInstructions?.load({
@@ -144,6 +149,12 @@ export class RuntimePromptContextAssembler {
         ...(projectWorkflow ? [projectWorkflowFragment(projectWorkflow, language)] : []),
         ...projectInstructions.map((source, index) => projectInstructionFragment(source, index, language)),
         ...memoryMessages.map(memoryFragment),
+        // Each definition shares the existing placement and token budget machinery. The first
+        // applicable input or completed result batch anchors it, including nested run_code searches.
+        ...Array.from(toolRouter?.toolAdditions ?? [], ([id, tool]): RuntimePromptFragment => ({
+          id, role: 'user', source: 'tool_external_context', trust: 'external', lifecycle: 'turn',
+          content: `<deferred_tool>\n${JSON.stringify(tool).replaceAll('<', '\\u003c')}\n</deferred_tool>`,
+        })),
         ...toolExternalContextFragments(toolExternalContext, config, language),
         ...skillContext.fragments,
         ...pluginContext.fragments,
@@ -166,30 +177,37 @@ export class RuntimePromptContextAssembler {
     activation: SkillActivationContext,
     skillCatalogContextWindowTokens: number | undefined,
     tools: RuntimeToolDefinition[],
+    discovery?: TurnDiscovery,
   ): Promise<RuntimePromptContext> {
     const text = runtimeText(language);
     const snapshot = await this.options.skillRegistry?.resolvePromptContext(skillIds, { ...activation, interfaceLanguage: language });
     if (!snapshot) return { fragments: [], selectedSkills: [] };
     const injections = snapshot.selectedInjections;
     const readSkillAvailable = tools.some((tool) => tool.name === 'read_skill');
-    const catalog = runtimeSkillCatalogPrompt(snapshot.availableSkills, {
+    const catalog = runtimeSkillCatalogPrompt(discovery?.promptSkills(snapshot.availableSkills) ?? snapshot.availableSkills, {
       contextWindowTokens: skillCatalogContextWindowTokens,
       readSkillAvailable,
       listSkillsAvailable: tools.some((tool) => tool.name === 'list_skills'),
       language,
     });
     let remainingBytes = positiveSetting(config?.desktopSettings?.skillPromptMaxBytes) ?? DEFAULT_SKILL_PROMPT_MAX_BYTES;
+    // Allocate current selections first without changing the order at a shared historical anchor.
+    const included = new Set<string>();
+    for (const skill of [...injections].sort((a, b) => Number(!!a.historyOnly) - Number(!!b.historyOnly))) {
+      const bytes = Buffer.byteLength(skill.content.trim(), 'utf8');
+      if (bytes > remainingBytes) continue;
+      remainingBytes -= bytes;
+      included.add(skill.id);
+    }
     const selectedSkillFragments = injections.map((skill): RuntimePromptFragment => {
       const content = skill.content.trim();
-      const contentBytes = Buffer.byteLength(content, 'utf8');
-      const includeContent = contentBytes <= remainingBytes;
-      if (includeContent) remainingBytes -= contentBytes;
+      const includeContent = included.has(skill.id);
       const pathAttribute = skill.path ? ` path="${escapeSkillAttribute(skill.path)}"` : '';
       const contentVersion = skill.contentVersion ?? 'unversioned';
       const contentVersionAttribute = ` content_version="${escapeSkillAttribute(contentVersion)}"`;
       const dependencyGuidance = skillMcpDependencyGuidance(skill, language);
       return {
-        id: `skill_${skill.id}`,
+        id: `skill_${skill.id}`, historyOnly: skill.historyOnly,
         role: 'user',
         source: 'skill',
         trust: 'user',
@@ -221,7 +239,7 @@ export class RuntimePromptContextAssembler {
         }] : []),
         ...selectedSkillFragments,
       ],
-      selectedSkills: injections.map((skill) => ({
+      selectedSkills: injections.filter(skill => !skill.historyOnly).map((skill) => ({
         id: skill.id,
         name: skill.name,
         ...(skill.path ? { path: skill.path } : {}),
@@ -456,7 +474,10 @@ function toolExternalContextFragments(
   const text = runtimeText(language);
   let remainingBytes = positiveSetting(config?.desktopSettings?.toolExternalContextMaxBytes)
     ?? DEFAULT_TOOL_EXTERNAL_CONTEXT_MAX_BYTES;
-  return contexts.flatMap((context, index): RuntimePromptFragment[] => {
+  const occurrences = new Map<string, number>();
+  return contexts.flatMap((context): RuntimePromptFragment[] => {
+    const index = occurrences.get(context.id) ?? 0;
+    occurrences.set(context.id, index + 1);
     const content = context.content.trim();
     if (!content || remainingBytes <= 0) return [];
     const buffer = Buffer.from(content, 'utf8');

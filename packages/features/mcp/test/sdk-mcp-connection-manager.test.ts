@@ -8,6 +8,7 @@ import {
   threadScopeId,
   type SdkMcpConnectionManagerOptions,
 } from '../src/runtime/adapters/sdk/sdk-mcp-connection-manager.js';
+import { capabilityFailure } from '../src/runtime/capability-failure.js';
 import { InMemoryMcpHost } from './support/in-memory-mcp-host.js';
 
 
@@ -130,6 +131,39 @@ describe('SdkMcpConnectionManager', () => {
       });
     } finally {
       await manager.shutdown();
+    }
+  });
+
+  it('respects HTTP status and Retry-After across repeated tool discovery on the same session', async () => {
+    const fixture = await createStatefulHttpMcpServer();
+    const server = { key: 'limited', transport: 'streamableHttp' as const, url: fixture.url };
+    const context = { scopeId: threadScopeId('limited') };
+    let now = Date.now();
+    let calls = 0;
+    const manager = createManager({
+      now: () => now,
+      fetchImpl: async (input, init) => {
+        if (typeof init?.body === 'string' && JSON.parse(init.body).method === 'tools/list') {
+          calls++;
+          if (calls === 1) return new Response('Request ID 429', { status: 503 });
+          if (calls === 2) return new Response('Method not found', { status: 429, headers: { 'Retry-After': '7' } });
+        }
+        return fetch(input, init);
+      },
+    });
+    const discover = () => manager.listTools(server, context).catch(error => capabilityFailure(error, server, 'tools/list'));
+    try {
+      await expect(discover()).resolves.toMatchObject({ status: 'unavailable' });
+      await expect(discover()).resolves.toMatchObject({ status: 'rate_limited', retryAfterSeconds: 7 });
+      now += 6_999;
+      await expect(discover()).resolves.toMatchObject({ status: 'rate_limited' });
+      expect(calls).toBe(2);
+      now++;
+      await expect(discover()).resolves.toMatchObject([{ name: 'tool_v1' }]);
+      expect(calls).toBe(3);
+    } finally {
+      await manager.shutdown();
+      await fixture.close();
     }
   });
 

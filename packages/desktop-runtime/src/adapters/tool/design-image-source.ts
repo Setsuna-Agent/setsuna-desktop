@@ -45,7 +45,7 @@ export async function resolveDesignImageSource(args: Record<string, unknown>, co
   images: ThreadAttachmentImageSource, projects?: Projects) {
   const { sourcePath, attachmentId, crop } = args;
   if (args.action !== 'image' || args.base64 !== undefined || args.url !== undefined || args.source !== undefined
-    || context.programImage || (sourcePath === undefined) === (attachmentId === undefined)) {
+    || context.programBytes || (sourcePath === undefined) === (attachmentId === undefined)) {
     throw new Error('Choose one image source: sourcePath, attachmentId or base64. Pixel crops require a path or attachment.');
   }
   context.signal?.throwIfAborted();

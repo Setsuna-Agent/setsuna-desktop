@@ -4,6 +4,7 @@ import type {
   RuntimeConfigState,
   RuntimeConfiguredModelReference,
   RuntimeEvent,
+  RuntimeEnvironment,
   RuntimeMessage,
   RuntimeInterfaceLanguage,
   RuntimeThread,
@@ -43,6 +44,7 @@ export type CollaborationSubagentTurnInput = Readonly<{
 export type CollaborationTurnExecutionPolicy = Readonly<{ unattended?: boolean }>;
 
 export type CollaborationToolExecutionContext = CollaborationTurnExecutionPolicy & Readonly<{
+  environment?: Pick<RuntimeEnvironment, 'workspaceRoot'>;
   interfaceLanguage?: RuntimeInterfaceLanguage;
   toolCallId?: string;
   signal: AbortSignal;

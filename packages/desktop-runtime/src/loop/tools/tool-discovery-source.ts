@@ -1,4 +1,4 @@
-import type { RuntimePluginReference, RuntimePluginSummary, RuntimeToolDefinition } from '@setsuna-desktop/contracts';
+import { builtinBuilderToolOwners, type RuntimePluginReference, type RuntimePluginSummary, type RuntimeToolDefinition } from '@setsuna-desktop/contracts';
 
 /** Attach installed provenance only after permissions have filtered the live catalog. */
 export function withToolDiscoverySource(
@@ -6,11 +6,16 @@ export function withToolDiscoverySource(
   owner: RuntimePluginReference | undefined,
   plugins: RuntimePluginSummary[],
 ): RuntimeToolDefinition {
-  const source = owner
-    ? { kind: 'extension' as const, id: owner.id, name: owner.name, plugins: [owner] }
+  // Discovery follows all installed providers. The execution profile keeps the single selected owner.
+  const builders = owner ? builtinBuilderToolOwners(plugins, tool.name) : [];
+  const shared = builders.some(plugin => plugin.id === owner?.id) ? builders : [];
+  const primary = shared[0] ?? owner;
+  const source = primary
+    ? { kind: 'extension' as const, id: primary.id, name: primary.name, readOnlyHint: tool.source?.readOnlyHint,
+      plugins: [{ id: primary.id, name: primary.name }] }
     : tool.source;
   if (!source) return tool;
-  const associated = plugins.filter((plugin) => source.kind === 'mcp'
+  const associated = shared.length ? shared : plugins.filter((plugin) => source.kind === 'mcp'
     ? plugin.mcpServers.some((server) => server.key === source.id)
     : plugin.id === owner?.id);
   const references = new Map((source.plugins ?? []).map((plugin) => [plugin.id, plugin]));

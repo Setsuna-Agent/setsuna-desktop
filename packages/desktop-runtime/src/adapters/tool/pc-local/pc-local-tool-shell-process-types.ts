@@ -15,10 +15,12 @@ export type ShellProgressHandler = (progress: Record<string, unknown>) => void;
 
 export type ShellProcessStore = {
   sessions: Map<string, ShellSession>;
+  expired?: Map<string, Pick<ShellSession, 'threadId' | 'root'>>;
 };
 
 export type ShellProcessState = ShellPolicyState & {
   root: string;
+  threadId?: string;
   shellProcessStore?: ShellProcessStore;
   shellProcesses?: Map<string, ShellSession>;
   ownedShellProcessIds?: Set<string>;
@@ -27,6 +29,7 @@ export type ShellProcessState = ShellPolicyState & {
 };
 
 export type ShellCommandExecutionOptions = {
+  advertisedToolNames?: readonly string[];
   interfaceLanguage?: RuntimeInterfaceLanguage;
   signal?: AbortSignal;
   onProgress?: ShellProgressHandler;
@@ -60,9 +63,7 @@ export type ShellSession = {
   startedAt: number;
   finishedAt: number;
   timeout: number | null;
-  timedOut: boolean;
-  terminatedByUser: boolean;
-  aborted: boolean;
+  stopReason?: 'timeout' | 'stopped' | 'cancelled';
   closed: boolean;
   exitCode: number | null;
   signal: NodeJS.Signals | null;
@@ -77,6 +78,7 @@ export type ShellSession = {
   turnId: string;
   toolCallId: string;
   persist: boolean;
+  failure?: ReturnType<typeof import('./pc-local-tool-shell-session-runtime.js').classifyShellSessionFailure>;
   unreadOutput: ShellOutputBuffer;
   stdout: string;
   stderr: string;
@@ -94,8 +96,7 @@ export type ShellSession = {
 
 export type ShellFailureSession = {
   command?: string;
-  timedOut?: boolean;
-  aborted?: boolean;
+  stopReason?: ShellSession['stopReason'];
   exitCode?: number | null;
   signal?: NodeJS.Signals | string | null;
   sandboxed?: boolean;

@@ -27,5 +27,5 @@ export function preparePiRequest(provider: ModelProviderRuntimeConfig, input: Pi
   });
   const request = withKnownPiRequestCompatibility(defaults, model);
   const replayContext = createPiReplayContext(provider, modelId, providers);
-  return { request, model, replayContext, context: normalizeContext(toPiContext(request, replayContext)) };
+  return { request, model, replayContext, context: normalizeContext(toPiContext(request, replayContext, model)) };
 }

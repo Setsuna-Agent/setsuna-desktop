@@ -23,7 +23,7 @@ export type DesignLayerExportRequest =
   | { kind: 'code'; format: DesignCodeFormat; action: 'copy' | 'save' | 'return' }
   | { kind: 'svg'; action: 'save' }
   | { kind: 'image'; scale: DesignPngScale; action: 'copy' | 'save' };
-export type DesignExportRequest = DesignLayerExportRequest | { kind: 'sketch'; action: 'save' } | { kind: 'pptx'; action: 'save' };
+export type DesignExportRequest = DesignLayerExportRequest | { kind: 'sketch'; action: 'save' } | { kind: 'pptx'; action: 'save' | 'artifact' };
 
 export function useDesignExports(output: DesignAssets['output'], loadImage: LoadDesignImage, t: RendererTranslate,
   captureWebImages: CaptureDesignWebImages, layout: Yoga, scheme: DesignAnnotationScheme,
@@ -91,13 +91,16 @@ export function useDesignExports(output: DesignAssets['output'], loadImage: Load
     scope: 'selection' | 'document' = 'selection') {
     // Slides follow prototype playback. Canvas annotations and loose layers stay outside the deck.
     if (request.kind === 'pptx') {
-      if (!present) throw new Error(t('feature.design.exportPreview.unavailable'));
-      return present(async (previewSignal) => {
+      if (fonts?.loading) throw new Error('Fonts are loading.');
+      const render = async (previewSignal: AbortSignal) => {
         const { renderPowerPoint } = await import('./pptx/render-powerpoint.js');
         previewSignal.throwIfAborted();
         const { captured, images, sources } = await prepare({ ...source, paintedLayerIds: designArtboardPaintLayerIds(source) }, previewSignal, false);
         return renderPowerPoint(captured, exportFileName(name, '.pptx'), images, sources, previewSignal);
-      }, signal);
+      };
+      if (request.action === 'artifact') return (await render(signal)).bytes;
+      if (!present) throw new Error(t('feature.design.exportPreview.unavailable'));
+      return present(render, signal);
     }
     let selection = source;
     if (source.document.annotations?.length) {

@@ -57,6 +57,7 @@ export * from './workspace/project-icon.js';
 export * from './workspace/document-preview.js';
 export * from './workspace/file-diff-preview.js';
 export * from './workspace/file-change-groups.js';
+export { fileDiffRecordsFromRun } from './workspace/file-change-data.js';
 export * from './workspace/file-change-preview.js';
 export * from './threads/transcript-order.js';
 export * from './threads/message-deletion.js';

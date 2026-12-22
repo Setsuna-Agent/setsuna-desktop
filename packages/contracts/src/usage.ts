@@ -2,6 +2,8 @@ export type RuntimeUsage = {
   inputTokens?: number;
   /** 输入 Token 中由供应商明确报告为缓存读取命中的数量。 */
   cachedInputTokens?: number;
+  /** 供应商报告的缓存写入量，已计入 inputTokens。 */
+  cacheWriteTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
   /** 处理本次请求的已配置供应商条目的稳定 ID。 */

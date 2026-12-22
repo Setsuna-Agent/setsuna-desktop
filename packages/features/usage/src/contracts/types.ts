@@ -23,6 +23,7 @@ export type RuntimeUsageBucket = Readonly<{
   key: string;
   inputTokens: number;
   cachedInputTokens: number;
+  cacheWriteTokens?: number;
   outputTokens: number;
   totalTokens: number;
   recordCount: number;
@@ -33,6 +34,7 @@ export type RuntimeUsageBucket = Readonly<{
 export type RuntimeUsageSummary = Readonly<{
   inputTokens: number;
   cachedInputTokens: number;
+  cacheWriteTokens?: number;
   outputTokens: number;
   totalTokens: number;
   recordCount: number;

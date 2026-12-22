@@ -131,11 +131,8 @@ export class PluginVerificationToolHost implements ToolHost {
 
   systemPrompt(context: ToolExecutionContext): string {
     const text = runtimeText(context.interfaceLanguage);
-    return [
-      text('Installing and activating an executable Plugin does not prove its handlers work.', "安装并激活可执行插件不能证明其处理函数正常工作。"),
-      text('After configure_plugin, call verify_plugin with representative checks for every user-visible extension tool and Renderer UI action.', "configure_plugin 后，使用 verify_plugin 为每个用户可见的扩展工具和 Renderer UI 操作执行有代表性的检查。"),
-      text('Report only the handlers and API checks that passed. This tool does not test page JavaScript, button clicks, dialogs or rendering; their behavior remains unverified without separate interaction evidence. Repair failed checks and verify again.', "仅报告已通过的处理函数和 API 检查。本工具不测试页面 JavaScript、按钮点击、弹窗或渲染；没有独立交互证据时，这些行为仍未验证。失败时修复后重新检查。"),
-    ].join(' ');
+    return text('After configure_plugin, use verify_plugin for all user-visible handlers. Report only verified behavior. Handler checks do not test the UI.',
+      'configure_plugin 后用 verify_plugin 检查所有用户可见的处理函数。仅报告已验证的行为，处理函数检查不覆盖界面交互。');
   }
 
   async toolRuntimeProfile(name: string, context: ToolExecutionContext) {

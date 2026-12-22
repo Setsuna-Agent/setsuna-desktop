@@ -19,12 +19,12 @@ describe('targeted text edits', () => {
   });
 
   it.each([
-    { source: 'aaaa', edits: [{ old_string: 'aaa', new_string: 'b' }], error: '匹配了多处' },
-    { source: 'abcdef', edits: [{ old_string: 'abcd', new_string: 'X' }, { old_string: 'cdef', new_string: 'Y' }], error: '范围重叠' },
-    { source: 'abcdef', edits: [{ old_string: 'abcdef', new_string: 'X' }, { old_string: 'cd', new_string: 'Y' }], error: '范围重叠' },
-    { source: 'first\nsecond', edits: [{ old_string: 'first', new_string: 'FIRST' }, { old_string: 'missing', new_string: 'SECOND' }], error: 'edits[1]' },
-  ])('rejects ambiguous, overlapping or missing source ranges: $source / $error', ({ source, edits, error }) => {
-    expect(apply(source, edits)).toEqual({ ok: false, error: expect.stringContaining(error) });
+    { source: 'aaaa', edits: [{ old_string: 'aaa', new_string: 'b' }], error: '匹配了多处', conflict: { reason: 'ambiguous', editIndex: 0, candidateLines: [1, 1] } },
+    { source: 'abcdef', edits: [{ old_string: 'abcd', new_string: 'X' }, { old_string: 'cdef', new_string: 'Y' }], error: '范围重叠', conflict: { reason: 'overlap', editIndex: 1 } },
+    { source: 'abcdef', edits: [{ old_string: 'abcdef', new_string: 'X' }, { old_string: 'cd', new_string: 'Y' }], error: '范围重叠', conflict: { reason: 'overlap', editIndex: 1 } },
+    { source: 'first\nsecond', edits: [{ old_string: 'first', new_string: 'FIRST' }, { old_string: 'missing', new_string: 'SECOND' }], error: 'edits[1]', conflict: { reason: 'not_found', editIndex: 1 } },
+  ])('rejects ambiguous, overlapping or missing source ranges: $source / $error', ({ source, edits, error, conflict }) => {
+    expect(apply(source, edits)).toEqual({ ok: false, error: expect.stringContaining(error), conflict });
   });
 
   it('accepts adjacent replacements and an explicit deletion', () => {

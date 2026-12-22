@@ -56,7 +56,9 @@ describe('review steering', () => {
       expect(runTool.mock.calls[0][2].permissionProfile).toBe('danger-full-access');
       expect(runTool.mock.calls[0][2].readOnly).not.toBe(true);
       for (const request of modelClient.requests) {
-        expect(request.tools?.map((tool) => tool.name)).toContain('run_shell_command');
+        // A legacy invocation remains routable, but the model sees only the preferred command schema.
+        expect(request.tools?.map((tool) => tool.name)).toContain('exec_command');
+        expect(request.tools?.map((tool) => tool.name)).not.toContain('run_shell_command');
         expect(request.tools?.map((tool) => tool.name)).not.toContain('write_file');
         expect(request.tools?.map((tool) => tool.name)).not.toContain('apply_patch');
         expect(request.messages.find((message) => message.id === 'desktop_review_policy')?.content)

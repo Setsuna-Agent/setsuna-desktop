@@ -114,7 +114,7 @@ type RuntimeToolCallExecutorOptions = {
 /** 管理工具审批、执行及相关事件投影。 */
 export class RuntimeToolCallExecutor {
   private readonly toolApprovalStore = new ToolApprovalStore();
-  private readonly nestedCalls = new Map<string, { content?: string }>();
+  private readonly nestedCalls = new Map<string, { content?: string; data?: unknown; error?: unknown }>();
   private readonly appServerDynamicToolsByThread = new Map<string, AppServerDynamicToolRegistration>();
   private readonly pendingAppServerDynamicToolCalls = new Map<string, PendingAppServerDynamicToolCall>();
 
@@ -237,6 +237,8 @@ export class RuntimeToolCallExecutor {
     let parsedArguments: unknown;
     try {
       throwIfAborted(context.signal);
+      // Keep a matching result for skipped calls, including calls nested in run_code.
+      await context.assertCurrentInput?.();
       if (toolCall.argumentsError) {
         await this.publishToolCompleted(context.threadId, context.turnId, toolCall, undefined, 'error', toolCall.argumentsError);
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, toolCall.argumentsError, 'error');
@@ -253,19 +255,24 @@ export class RuntimeToolCallExecutor {
           toolCatalog: programTools.map(tool => ({ name: tool.name, description: tool.description })),
           toolNames: programTools.map(tool => tool.name),
           canRunInParallel: (name, args) => toolRouter.canRunInParallel({ id: '', name, arguments: JSON.stringify(args) }, args),
-          callTool: async (name, args, signal, observationStep, png) => {
+          callTool: async (name, args, signal, observationStep, binary) => {
             const nested = { id: this.options.ids.id('tool_call'), name, arguments: JSON.stringify(args) };
-            const capture: { content?: string } = {};
+            const capture: { content?: string; data?: unknown; error?: unknown } = {};
             this.nestedCalls.set(nested.id, capture);
             try {
-              const message = await this.runSingleToolCall(nested, { ...context, signal, programImage: png ? () => png : undefined,
+              const message = await this.runSingleToolCall(nested, { ...context, signal, programBytes: binary ? () => binary : undefined,
                 samplingStepId: observationStep === 0 ? context.samplingStepId : `${toolCall.id}:${observationStep}` }, toolRouter, runtimeConfig, effects);
               // A successful save remains an effect even if later program code fails.
               effects.memorySavedByTool ||= this.options.memoryControl().isSuccessfulRememberMessage(message);
-              if (message.status !== 'complete') throw new Error(message.content);
+              if (capture.error) return { content: message.content, error: capture.error, tool_call_id: nested.id };
+              if (message.status !== 'complete' && !capture.data) throw new Error(message.content);
               programAttachments.push(...message.attachments ?? []);
               const raw = capture.content ?? message.content;
-              return { content: Buffer.byteLength(raw) < TOOL_PROGRAM_VALUE_BYTES / 2 ? raw : message.content,
+              // Measure the JSON crossing the worker boundary, including escaped control characters.
+              const small = Buffer.byteLength(raw) < TOOL_PROGRAM_VALUE_BYTES / 2
+                && Buffer.byteLength(JSON.stringify(raw)) < TOOL_PROGRAM_VALUE_BYTES / 2;
+              return { content: small ? raw : message.content,
+                ...(capture.data ? { data: capture.data } : {}),
                 tool_call_id: nested.id, ...(message.toolResultRef ? { result_id: message.toolResultRef.resultId } : {}) };
             } finally { this.nestedCalls.delete(nested.id); }
           },
@@ -314,7 +321,7 @@ export class RuntimeToolCallExecutor {
           return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'error', undefined, toolRouter);
         }
         content = toolCall.name === SEARCH_TOOLS_TOOL_NAME
-          ? toolRouter.searchTools(parsedArguments)
+          ? toolRouter.searchTools(parsedArguments, context.advertisedToolNames)
           : await toolRouter.runReadToolResult(parsedArguments, context.threadId);
         await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'success', content);
         return this.publishToolMessage(context.threadId, context.turnId, toolCall, content, 'success', undefined, toolRouter);
@@ -339,6 +346,11 @@ export class RuntimeToolCallExecutor {
           return processedResult;
         },
       }, context);
+      const capture = this.nestedCalls.get(toolCall.id);
+      if (capture) {
+        capture.data = execution.programData;
+        capture.error = execution.programError;
+      }
       content = execution.content;
       status = execution.status;
       attachments = execution.result?.attachments;
@@ -384,6 +396,7 @@ export class RuntimeToolCallExecutor {
     const startedAtMs = this.options.clock.now().getTime();
     await this.publishToolStarted(context.threadId, context.turnId, toolCall, parsedArguments);
     const requestId = this.options.ids.id('dynamic_tool_call');
+    await context.assertCurrentInput?.();
     const pending = this.waitForAppServerDynamicToolResponse(requestId, context.signal, APP_SERVER_DYNAMIC_TOOL_TIMEOUT_MS);
     this.options.appServerNotificationBus.publish({
       method: 'item/tool/call',
@@ -454,6 +467,7 @@ export class RuntimeToolCallExecutor {
         toolCall, collaborationEnabledForConfig(currentConfig),
         { control: collaboration, execution: context, gate: this.options.approvalGate, events: this.approvalEvents(context) },
       );
+    await context.assertCurrentInput?.();
     const execution = await collaboration.execute(toolCall.name, parsedArguments, approved ? { ...context, toolCallId: toolCall.id } : context);
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, execution.collabToolCall, 'in_progress');
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, {
@@ -471,6 +485,7 @@ export class RuntimeToolCallExecutor {
   private async runGoalToolCall(toolCall: RuntimeToolCall, parsedArguments: unknown, context: RuntimeToolExecutionContext): Promise<{ content: string }> {
     const startedAtMs = this.options.clock.now().getTime();
     await this.publishToolStarted(context.threadId, context.turnId, toolCall, parsedArguments);
+    await context.assertCurrentInput?.();
     const execution = await this.options.goalCoordinator().execute(toolCall.name, parsedArguments, context);
     await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'success', execution.preview, {
       data: execution.data,

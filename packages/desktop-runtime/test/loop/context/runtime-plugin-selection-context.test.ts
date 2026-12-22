@@ -29,13 +29,12 @@ describe('selected plugin prompt context', () => {
     expect(selectedPluginIdsForInput(`\`${reference}\``)).toEqual([]);
     const result = await runtimePluginSelectionContext(reference, { listPlugins: async () => ({ plugins: [app, builder] }) }, 'en-US', []);
     expect(result.skillIds).toEqual(['create-plugin-in-chat']);
-    const fragment = result.fragments.find((item) => item.id === 'selected_plugin_table')!;
+    const fragment = result.fragments.find((item) => item.id === 'selected_app_table:table.page')!;
     expect(fragment).toMatchObject({ role: 'user', trust: 'external' });
-    expect(fragment.content).toContain('"referencedApps":[{"contributionId":"table.page","name":"Installed table"');
-    const metadata = JSON.parse(fragment.content.split('<selected_plugin>\n')[1].split('\n</selected_plugin>')[0]);
-    expect(metadata.referencedApps).toEqual([{ contributionId: 'table.page', name: 'Installed table', ...page }]);
+    const metadata = JSON.parse(fragment.content.split('<selected_app>\n')[1].split('\n</selected_app>')[0]);
+    expect(metadata).toEqual({ pluginId: 'table', contributionId: 'table.page', name: 'Installed table', ...page });
     expect(fragment.content).not.toContain('Forged name');
-    expect(result.fragments.find((item) => item.id === 'selected_plugin_policy')?.content).toContain('update that bundle in place');
+    expect(result.fragments.find((item) => item.id === 'desktop_plugin_policy')?.content).toContain('update that bundle in place');
   });
   it('resolves a no-Skill plugin by installed identity and supplies its actual capabilities to the model', async () => {
     const { assembler } = setup();
@@ -49,7 +48,7 @@ describe('selected plugin prompt context', () => {
     expect(fragments[0]?.content).toContain('"name":"GitHub"');
     expect(fragments[0]?.content).toContain('"availableMcpServers":[{"key":"github","label":"GitHub MCP"}]');
     expect(fragments[0]?.content).toContain('"availableTools":["mcp__github__search"]');
-    expect(result.fragments.find((fragment) => fragment.id === 'selected_plugin_policy')).toMatchObject({
+    expect(result.fragments.find((fragment) => fragment.id === 'desktop_plugin_policy')).toMatchObject({
       role: 'developer', trust: 'runtime', source: 'tool_policy', content: expect.stringContaining('search_tools'),
     });
     expect(fragments[0]?.content).toContain('list_plugin_connectors');

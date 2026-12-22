@@ -1,4 +1,4 @@
-import type { RuntimeMessage } from '@setsuna-desktop/contracts';
+import { applyRuntimeEventToThread, type RuntimeMessage } from '@setsuna-desktop/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   createRuntimeContextCompactionCandidate,
@@ -43,6 +43,40 @@ describe('runtime context compaction', () => {
       messages = result.messages;
     }
   });
+  it('carries confirmed work through repeated compaction without reviving private or failed results', () => {
+    const base: RuntimeMessage = { id: 'request', role: 'user', content: 'Deliver the deck', createdAt: 'now', status: 'complete' };
+    const plan: RuntimeMessage = { ...base, id: 'plan', role: 'tool', toolName: 'update_plan', content: 'Task plan: [>] Verify' };
+    let messages: RuntimeMessage[] = [
+      base, plan, { ...plan, id: 'failed', status: 'error', content: 'invalid plan' },
+      { ...plan, id: 'private', visibility: 'transcript', content: 'nested plan' },
+      { ...plan, id: 'file', toolName: 'design_export', content: '{"exported":true,"path":"deck.pptx"}\n\n<hook_additional_context>Check the file</hook_additional_context>' },
+    ];
+    for (const round of [1, 2]) {
+      messages.push({ ...base, id: 'history' + round, role: 'assistant', content: 'evidence '.repeat(1500) },
+        { ...base, id: 'last' + round, role: 'user', content: 'Check all pages' });
+      const candidate = createRuntimeContextCompactionCandidate({ force: true, keepRecentMessages: 1, messages })!;
+      const result = materializeRuntimeContextCompaction({ candidate, id: 'summary' + round, createdAt: 'now', summary: 'Continue.' });
+      expect(result.notice.taskCheckpoint).toMatchObject({ reportedPlan: { messageId: 'plan' }, deliverables: [{ messageId: 'file' }] });
+      messages = result.messages;
+      const handoff = messages.find(item => item.id === 'summary' + round)!;
+      expect(handoff.content).toContain('deck.pptx');
+      expect(handoff.content).not.toMatch(/invalid plan|nested plan/u);
+    }
+
+    const projected = applyRuntimeEventToThread({
+      id: 'thread', title: 'History', createdAt: 'now', updatedAt: 'now', archived: false, lastSeq: 1,
+      messageCount: messages.length, lastMessagePreview: 'Check all pages', messages, turns: [],
+      contextCompaction: { status: 'completed', notice: messages.find(item => item.id === 'summary2')!.contextCompaction },
+    }, {
+      id: 'delete', seq: 2, threadId: 'thread', type: 'messages.deleted', createdAt: 'now',
+      payload: { messageIds: ['file'] },
+    });
+    expect(projected.contextCompaction).toBeUndefined();
+    expect(projected.messages.some(item => item.contextCompaction || item.content.includes('deck.pptx'))).toBe(false);
+    expect(projected.messages.filter(item => item.visibility !== 'transcript')).toContainEqual(plan);
+    expect(projected.messages.find(item => item.id === 'private')?.visibility).toBe('transcript');
+  });
+
   it('creates a user-context summary and keeps recent messages when forced', () => {
     const messages = Array.from({ length: 12 }, (_, index): RuntimeMessage => ({
       id: `msg_${index}`,

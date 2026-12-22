@@ -1,7 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { zipSync } from 'fflate';
+import { localEnvironment } from '../../../src/loop/context/runtime-environment-resolver.js';
 import { expect, it, vi } from 'vitest';
 import { resolveDesignImageSource } from '../../../src/adapters/tool/design-image-source.js';
 import { DesignToolHost } from '../../../src/adapters/tool/design-tool-host.js';
@@ -42,6 +44,38 @@ it('imports project artwork only inside the registered root, including through d
     await expect(load('link/logo.svg')).rejects.toThrow();
     expect(imported).toEqual([{ action: 'image', name: 'logo.svg', base64: Buffer.from(svg).toString('base64') }]);
   } finally { await rm(root, { force: true, recursive: true }); }
+});
+
+it('creates a PowerPoint deliverable only in the active workspace and never overwrites an existing file', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'setsuna-deck-'));
+  try {
+    const dir = path.join(root, 'project');
+    await mkdir(dir);
+    const store = new FileWorkspaceProjectStore(path.join(root, 'data'), systemClock);
+    const project = await store.addProject({ path: dir });
+    const host = new DesignToolHost({ threads: { getThread: vi.fn() }, attachments: { resolveForThread: vi.fn() } }, store);
+    const pptx = zipSync(Object.fromEntries(['[Content_Types].xml', '_rels/.rels', 'ppt/presentation.xml', 'ppt/slides/slide1.xml']
+      .map(name => [name, new Uint8Array([1, 2, 3])])));
+    host.bind({
+      definitions: [{ name: 'design_export', description: 'Export', inputSchema: { type: 'object' } }],
+      chatCanvasRole: () => 'owner', scope: () => undefined, join: vi.fn(), leave: vi.fn(),
+      captureSelection: vi.fn(), restoreSelection: vi.fn(),
+      execute: async () => ({ content: 'private editor data', pptx, containsExternalContext: true }),
+    });
+    const save = (name: string, readOnly = false) => host.runTool('design_export',
+      { action: 'artifact', format: 'pptx', path: name },
+      { mainConversation: true, threadId: 'main', projectId: project.id, signal: new AbortController().signal,
+        environment: localEnvironment(project.id, dir), permissionProfile: 'workspace-write', readOnly });
+    await expect(save('../escape.pptx')).rejects.toThrow('filename');
+    await expect(save('draft.pptx', true)).rejects.toThrow('unavailable');
+    const result = await save('draft.pptx');
+    expect(JSON.parse(result.content)).toEqual({ exported: true, path: 'draft.pptx', pages: 1, size: pptx.byteLength });
+    expect(result).not.toHaveProperty('pptx');
+    expect(await readFile(path.join(dir, 'draft.pptx'))).toEqual(Buffer.from(pptx));
+    await writeFile(path.join(dir, 'draft.pptx'), 'user revision');
+    await expect(save('draft.pptx')).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(path.join(dir, 'draft.pptx'), 'utf8')).toEqual('user revision');
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 it('only crops visible attachments from this thread and rejects out-of-bounds pixel coordinates', async () => {

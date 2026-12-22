@@ -18,6 +18,11 @@ describe('FileProjectWorkflowResolver', () => {
     await mkdir(nested, { recursive: true });
     await writeJson(path.join(root, 'package.json'), {
       packageManager: 'pnpm@7.33.7',
+      setsuna: { scriptRequirements: {
+        test: { requires: ['mysql'], writesTestData: true },
+        'test:unit': { requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] },
+          sideEffects: ['writes:temp-files', '<unsafe>'], writesTestData: false },
+      } },
       scripts: {
         build: 'tsc -b',
         test: 'pnpm test:unit && pnpm test:integration',
@@ -34,6 +39,10 @@ describe('FileProjectWorkflowResolver', () => {
 
     const workflow = await new FileProjectWorkflowResolver().resolve({ environment: testEnvironment(root, nested) });
 
+    expect(workflow?.scripts.find(script => script.name === 'test')?.requirements).toBeUndefined();
+    expect(workflow?.scripts.find(script => script.name === 'test:unit')?.requirements).toEqual({
+      requires: ['redis'], optionalFlags: { '--http': ['localhost:3000'] }, sideEffects: ['writes:temp-files'], writesTestData: false,
+    });
     expect(workflow?.packageManager).toEqual({
       name: 'pnpm',
       version: '7.33.7',

@@ -1,7 +1,7 @@
 import type { StoredThreadEvent } from './events.js';
 import { mailboxMessageId, threadMessageReceiptId, threadMessageTranscriptId } from './threads/mailbox.js';
 import { threadFileChangeKey } from './workspace.js';
-import { removeMessagesWithNativeCompaction } from './event-projections/native-compaction.js';
+import { compactionSourceIds, removeMessagesWithCompaction } from './event-projections/native-compaction.js';
 import { projectCompactedMessages } from './event-projections/context-compaction.js';
 import { normalizeLegacyAssistantPhasesForTurn } from './event-projections/assistant-phase.js';
 import { isRuntimeThreadProjectionIgnoredEvent } from './event-projections/dispositions.js';
@@ -749,7 +749,7 @@ function removeThreadMessages(thread: RuntimeThread, ids: Set<string>): void {
       .map(([turnId, operations]) => [turnId, operations.filter((operation) => !ids.has(operation.messageId))]));
   }
   const previous = thread.messages;
-  thread.messages = removeMessagesWithNativeCompaction(previous, ids);
+  thread.messages = removeMessagesWithCompaction(previous, ids);
   clearInterruptedUserInputFlagIfEmpty(thread);
   const remainingIds = new Set(thread.messages.map((message) => message.id));
   if (thread.queuedTurnInputs?.some((input) => input.userInputReply)) {
@@ -759,7 +759,7 @@ function removeThreadMessages(thread: RuntimeThread, ids: Set<string>): void {
   const removedTurnIds = new Set(previous
     .filter((message) => message.turnId && !remainingIds.has(message.id))
     .map((message) => message.turnId!));
-  if (thread.contextCompaction?.notice?.nativeSourceMessageIds?.some((id) => !remainingIds.has(id))) {
+  if (compactionSourceIds(thread.contextCompaction?.notice).some((id) => !remainingIds.has(id))) {
     thread.contextCompaction = undefined;
   }
   pruneRemovedTurns(thread, removedTurnIds);

@@ -8,14 +8,16 @@ import type { PiApi } from './pi-context.js';
 import { piOpenAiRequestPayload, piResponseFormatPayload, type PiModelRequest } from './pi-request-compatibility.js';
 import { getBuiltinCatalogProvider } from './provider-catalog.js';
 
-export type PiResponsesHooks = Pick<OpenAIResponsesOptions, 'onPayload' | 'onProviderStreamEvent'>;
+type PiStreamHooks = Pick<OpenAIResponsesOptions, 'onProviderStreamEvent'> & {
+  onPayload?: (payload: unknown) => unknown;
+};
 
 export function streamForProvider(
   model: Model<PiApi>,
   context: TranscriptContext,
   input: PiModelRequest & Readonly<{ apiKey: string; fetch: typeof fetch; signal: AbortSignal }>,
   catalogProvider?: Provider,
-  hooks?: PiResponsesHooks,
+  hooks?: PiStreamHooks,
 ): AsyncIterable<AssistantMessageEvent> {
   const common = {
     apiKey: input.apiKey,
@@ -44,7 +46,7 @@ export function streamForProvider(
       reasoningSummary: input.thinking ? 'auto' : null,
       onPayload: (payload) => {
         const compatible = piOpenAiRequestPayload(payload, input, typedModel) ?? payload;
-        return hooks?.onPayload ? hooks.onPayload(compatible, typedModel) : compatible;
+        return hooks?.onPayload?.(compatible) ?? compatible;
       },
       onProviderStreamEvent: hooks?.onProviderStreamEvent,
     } satisfies OpenAIResponsesOptions;
@@ -59,7 +61,10 @@ export function streamForProvider(
       toolChoice: anthropicToolChoice(input.toolChoice),
       ...anthropicThinkingOptions(input, typedModel),
       cacheRetention: input.stepSnapshot ? 'short' : 'none',
-      onPayload: (payload) => piResponseFormatPayload(payload, input, 'anthropic-messages'),
+      onPayload: (payload) => {
+        const compatible = piResponseFormatPayload(payload, input, 'anthropic-messages') ?? payload;
+        return hooks?.onPayload?.(compatible) ?? compatible;
+      },
     } satisfies AnthropicOptions;
     return builtinProvider
       ? builtinProvider.stream(typedModel, context, options)
@@ -70,7 +75,10 @@ export function streamForProvider(
     ...common,
     toolChoice: openAiCompletionsToolChoice(input.toolChoice),
     reasoningEffort: reasoningEffort(input),
-    onPayload: (payload) => piOpenAiRequestPayload(payload, input, typedModel),
+    onPayload: (payload) => {
+      const compatible = piOpenAiRequestPayload(payload, input, typedModel) ?? payload;
+      return hooks?.onPayload?.(compatible) ?? compatible;
+    },
   } satisfies OpenAICompletionsOptions;
   return builtinProvider
     ? builtinProvider.stream(typedModel, context, options)

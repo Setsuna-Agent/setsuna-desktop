@@ -20,6 +20,7 @@ import type { PersistentToolApprovalStore } from '../../ports/persistent-tool-ap
 import type { PolicyAmendmentStore } from '../../ports/policy-amendment-store.js';
 import {
   ToolExecutionError,
+  toolProgramFailure,
   type RuntimeToolExecutionContext,
   type ToolExecutionEnvironment,
   type ToolExecutionResult,
@@ -105,6 +106,8 @@ export type ToolOrchestratorRunResult = {
   content: string;
   processed: boolean;
   result?: ToolExecutionResult;
+  programData?: unknown;
+  programError?: unknown;
   status: 'success' | 'error' | 'rejected';
 };
 
@@ -235,6 +238,7 @@ export class ToolOrchestrator {
       const runtimeProfile = runOptions.checkApproval === false
         ? null
         : (await this.options.toolHost.toolRuntimeProfile?.(runToolCall.name, stepContext) ?? null);
+      await stepContext.assertCurrentInput?.();
       const approval = runOptions.checkApproval === false
         ? { decision: 'approve' as const, requiresApproval: false, sandboxBypass: false, fileAccessGrant: undefined }
         : await this.approvals.approveToolCall(
@@ -294,6 +298,8 @@ export class ToolOrchestrator {
           outputDeltaPublishes.push(publish);
         },
       };
+      await stepContext.assertCurrentInput?.();
+      throwIfAborted(stepContext.signal);
       const toolRun = this.options.toolHost.runTool(runToolCall.name, runArguments, toolRunContext);
       const result = await toolRunWithCancellationProfile(toolRun, stepContext.signal, runOptions.waitsForRuntimeCancellation !== false);
       acceptingOutputDeltas = false;
@@ -381,7 +387,7 @@ export class ToolOrchestrator {
         resultPreview: startResultPreview,
         startedAtMs,
       });
-      return { content, processed, status: 'error' };
+      return { content, processed, status: 'error', ...toolProgramFailure(error) };
     }
   }
 
@@ -458,7 +464,7 @@ export class ToolOrchestrator {
           },
         },
         reviewer: this.options.approvalReviewerMode ?? 'user',
-        signal: context.signal,
+        signal: context.signal, steerSignal: context.steerSignal,
       });
       decision = answer.decision;
       automaticReviewFallback = answer.automaticReviewFallback === true;
@@ -468,6 +474,7 @@ export class ToolOrchestrator {
       }
     }
 
+    await context.assertCurrentInput?.();
     const permissionResponse = requestPermissionResponseForDecision(
       decision,
       automaticReviewFallback && decision !== 'reject'
@@ -559,7 +566,7 @@ export class ToolOrchestrator {
     }
     throwIfAborted(context.signal);
 
-    const { content, blocked } = await filterToolResult({
+    const { content, blocked, replaced } = await filterToolResult({
       approvalPolicy, context, environment, events: this.hookEvents(), parsedArguments, result, toolCall,
     }, {
       hookRunner: this.options.hookRunner, extensions: this.options.extensions,
@@ -573,7 +580,9 @@ export class ToolOrchestrator {
       startedAtMs,
     });
     // The UI records the actual execution; the model must also see a failed validation.
-    return { content, processed: true, result, status: blocked ? 'error' : 'success' };
+    // Never expose the original fields if a hook blocked or rewrote the result.
+    return { content, processed: true, result, status: blocked ? 'error' : 'success',
+      ...(!blocked && !replaced && result.content === rawResult.content && result.programData ? { programData: result.programData } : {}) };
   }
 
   private async completeRetryOutcome({
@@ -605,6 +614,8 @@ export class ToolOrchestrator {
     return this.publishRetryTerminal({
       ...completion,
       content: outcome.content,
+      programData: outcome.programData,
+      programError: outcome.programError,
       processed: outcome.processed,
       resultPreview,
       status: outcome.status,
@@ -613,6 +624,8 @@ export class ToolOrchestrator {
 
   private async publishRetryTerminal({
     content,
+    programData,
+    programError,
     outputDeltaPublishes,
     parsedArguments,
     processed,
@@ -622,6 +635,8 @@ export class ToolOrchestrator {
     toolCall,
   }: ToolRunCompletionInput & {
     content: string;
+    programData?: unknown;
+    programError?: unknown;
     processed: boolean;
     resultPreview?: string;
     status: 'error' | 'rejected';
@@ -634,7 +649,7 @@ export class ToolOrchestrator {
       content,
       { resultPreview, startedAtMs },
     );
-    return { content, processed, status };
+    return { content, processed, status, ...(programData ? { programData } : {}), ...(programError ? { programError } : {}) };
   }
 }
 

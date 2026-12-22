@@ -10,6 +10,33 @@ import { shellCommandHiddenBySandbox } from '../../../../src/adapters/tool/pc-lo
 import { createHost, stubWorkspaceDependencyManager, commandAvailableOnPath, nodeCommand } from './pc-local-tool-host.support.js';
 
 describe('pc local shell execution', () => {
+  it('retains unread exits across background refresh and turn cleanup, scoped to the owning thread', async () => {
+    const { host, projectDir, projectId } = await createHost();
+    const context = { projectId, threadId: 'thread_1', turnId: 'first', permissionProfile: 'danger-full-access' as const };
+    await writeFile(path.join(projectDir, 'fail.cjs'), [
+      "process.stdin.once('data', () => {",
+      "  process.stderr.write('last diagnostic'); process.exitCode = 7; process.stdin.destroy();",
+      '});',
+    ].join('\n'));
+    try {
+      const running = await host.runTool('exec_command', { cmd: `${nodeCommand()} fail.cjs`, yield_time_ms: 1 }, context);
+      const sessionId = (running.data as { process_id: string }).process_id;
+      await host.runTool('write_stdin', { session_id: sessionId, chars: 'finish\n' }, context);
+      await expect.poll(async () => {
+        const listed = await host.runTool('list_shell_processes', {}, context);
+        const { processes } = listed.data as { processes: { process_id: string; running: boolean }[] };
+        return processes.find(entry => entry.process_id === sessionId)?.running;
+      }, { timeout: 5000 }).toBe(false);
+      await host.cleanupTurn?.(context, { status: 'completed' });
+      const poll = (threadId: string) => host.runTool('write_stdin', { session_id: sessionId, chars: '' },
+        { ...context, threadId, turnId: 'next' });
+      await expect(poll('other')).rejects.toThrow('Shell process not found');
+      const terminal = { status: 'completed', exitCode: 7, sessionId };
+      await expect(poll('thread_1')).rejects.toMatchObject({ programData: { ...terminal, stderr: 'last diagnostic' } });
+      await expect(poll('thread_1')).rejects.toMatchObject({ programData: { ...terminal, stderr: '' } });
+    } finally { await host.shutdown(); }
+  });
+
   it('returns each stdout and stderr segment once across writes, polls, and completion', async () => {
     const { host, fixtureRoot, projectDir } = await createHost();
     const context = { threadId: 'thread_1', turnId: 'incremental', permissionProfile: 'danger-full-access' as const };
@@ -29,11 +56,13 @@ describe('pc local shell execution', () => {
       const first = await host.runTool('write_stdin', { session_id: sessionId, chars: '', yield_time_ms: 500 }, context);
       expect(first.content).toContain('stdout-segment');
       expect(first.content).toContain('stderr-segment');
-      const empty = await host.runTool('read_shell_process', { process_id: sessionId }, context);
+      // Full-access review can execute the command but only offers read_shell_process to poll it.
+      const empty = await host.runTool('read_shell_process', { process_id: sessionId },
+        { ...context, toolAccess: 'read-only', advertisedToolNames: ['exec_command', 'read_shell_process'] });
+      expect(empty.content).toContain(`read_shell_process({process_id:"${sessionId}"`);
       expect(empty.content).not.toContain('stdout-segment');
       expect(empty.content).not.toContain('stderr-segment');
-      await host.runTool('write_stdin', { session_id: sessionId, chars: 'done\n' }, context);
-      const completed = await host.runTool('write_stdin', { session_id: sessionId, chars: '', yield_time_ms: 500 }, context);
+      const completed = await host.runTool('write_stdin', { session_id: sessionId, chars: 'done\n', yield_time_ms: 1000 }, context);
       expect(completed.content).toContain('Status: completed');
       expect(completed.content).toContain('final-segment');
       expect(completed.content).not.toContain('stdout-segment');
