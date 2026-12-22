@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 2,
+  "id": "deepseek-web-search",
+  "name": "DeepSeek 搜索",
+  "version": "1.2.0",
+  "description": "使用 DeepSeek Search API 搜索实时网页，API Key 在插件详情页安全配置。",
+  "icon": "search",
+  "publisher": "Setsuna",
+  "tags": ["DeepSeek", "搜索", "联网"],
+  "featured": false,
+  "tools": [
+    {
+      "name": "deepseek_search",
+      "description": "通过 DeepSeek Search API 检索网页结果。",
+      "exposure": "direct",
+      "supportsParallel": true,
+      "requiresApproval": false,
+      "requiresSandboxBypassApproval": false
+    }
+  ],
+  "extension": {
+    "apiVersion": 1,
+    "runtime": "node-worker",
+    "entry": "extension/entry.mjs",
+    "capabilities": ["tools", "ui", "network"],
+    "network": {
+      "allowedOrigins": ["https://api.deepseek.com"]
+    },
+    "rendererUi": {
+      "schemaVersion": 2,
+      "actions": [{ "id": "settings.save" }],
+      "contributions": [
+        {
+          "id": "settings",
+          "slot": "renderer.capabilities.plugin.details",
+          "tree": {
+            "type": "stack",
+            "children": [
+              { "type": "field", "name": "apiKey", "label": "DeepSeek API Key", "secret": true },
+              { "type": "button", "actionId": "settings.save", "label": "保存", "variant": "primary" }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

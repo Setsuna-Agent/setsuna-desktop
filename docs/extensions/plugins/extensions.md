@@ -10,6 +10,7 @@ Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命�
 
 - Claude Rules 兼容：在 `session.start` 中发现 `.claude/rules` 路径并追加上下文。
 - 网络搜索：通过 host-managed network API 调用 Tavily keyless 服务并返回可引用来源。
+- [DeepSeek 搜索](../../../plugins/deepseek-web-search/extension/entry.mjs)用插件详情页声明的密钥调用 Search API，返回可引用的网页来源。
 - 图片生成：Bundle 定义 `generate_image`，通过 marketplace 专用 host bridge 使用私有 Images API 配置并保存受管图片。
 - 视觉识别：Bundle 定义 `analyze_image`，通过 marketplace 专用 host bridge 复用视觉模型并校验线程附件归属。
 
