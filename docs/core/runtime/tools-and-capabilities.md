@@ -60,22 +60,31 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 ### `tool-router.ts`
 
-每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
-`visibleToModel: false` 过滤。核心工具 schema 常驻，MCP、扩展和配置管理工具通过 `search_tools`
-与常驻工具一起按名称、动作、对象及来源检索。完整名称或唯一结果默认加载，多个候选只预览。
-中英文查询在本机解析，分句处理否定范围，区分条件筛选、列举和按编号读取。
-工作区限定词优先匹配本地工具，代码查询中的标识符按搜索内容处理。UUID 不参与工具描述匹配。
-命令行先匹配本轮可用的命令工具，再处理普通关键词。只读意图结合工具名和 MCP 读写标注降低误选风险。
-排序无法判定执行权限，调用时仍要检查实时可用性、路径和审批。
-`load: false` 仅预览，`load: true` 选择首项。返回的 `loaded` 记录实际选择，只有选中的定义进入后续采样。
-已加载名称由 turn 持有，
-在本轮跨 router 重建和上下文压缩保留。精确名称只返回对应工具，关键词按相关性匹配。
-下一轮先按当前模型还原可回放历史，再按发现顺序恢复工具名称，包括仍在窗口内的 `run_code` 中成功的 `search_tools`。
-每步都按当前目录和权限重新过滤，并将已发现的定义放在常驻工具、协作、目标和 App Server 工具之后。
-运行时为最近 64 个线程保留首次采样的工具与 Skill 标识集合。后台新到的能力可立即通过 `search_tools` 或 `list_skills` 查询。
-新加载的定义追加到末尾，MCP 的外部说明跟在首次加载的工具结果批次之后。服务说明按激活顺序分配预算。
-权限、已启用项及正文版本仍逐步校验。撤权、修改配置、上下文压缩、线程缓存淘汰或重启都可能改变前缀。
-真实缓存命中还取决于供应商的请求编码、最小长度和缓存时效。
+每步从 `ToolHost` 获取目录，先应用任务级 `allowTool` 与 `visibleToModel: false` 过滤。
+模型根据任务选择目录所用语言的短关键词或完整工具名，`search_tools` 检索工具名、来源、描述与参数名。
+可以传入 `search_tools({query: "pull request", source: "GitHub", readOnly: true})`。
+`source` 精确指定服务或插件的 ID、名称，`local` 只查本地工具。检索器不翻译动词、不解析句式，也不从名称推断读写属性。
+
+只读筛选由 `readOnly: true` 显式开启。服务声明的 `source.readOnlyHint` 优先，本地工具沿用运行时的只读策略。
+已声明可写的工具不进入只读候选，属性未知的集成仅供预览。筛选只影响发现，实际执行仍检查目录、路径、权限和审批。
+`load: false` 只预览。完整名称或唯一且充分匹配的候选可以加载。多个匹配时，即使设置 `load: true` 或 `limit: 1`
+也不选择第一项。模型根据 `previewOnly`、工具说明与读写标注选定工具，用完整名称和所需的过滤条件再次检索。
+
+`loaded` 记录本次新增名称。当前轮跨 router 重建和上下文压缩保留已加载名称。
+下一轮从当前模型可回放的历史恢复，包含仍在窗口内的 `run_code` 子调用。每步按实时权限和最新定义重新生成声明。
+
+- 桌面运行时的顶层工具列表不随检索或选择插件增长。定义在首次选择插件的输入旁或整批搜索结果之后出现一次。
+  MCP 使用说明按激活顺序分配预算，不拆开并行工具调用与回执。
+- Pi 明确支持会话内增量声明时，适配器将当前步骤的授权定义转为原生工具。采样与原生压缩共用同一快照。
+  其他协议保留 `<deferred_tool>` 消息，模型通过 `run_code` 调用 `print(await tools[NAME](args))`。
+  已获准且参数已知的工具也能直接在 `run_code` 内使用。没有程序运行器的宿主继续直接下发工具定义。
+- 最近 64 个线程保留首次采样的工具、来源和 Skill 目录快照。后来启用的能力可通过 `search_tools`、`list_skills` 即时发现。
+  插件、应用页面和 Skill 正文在原输入有效、内容相同且能力仍可用时保持原位置。本轮选择优先分配正文预算。
+  历史选择不授予权限，也不作为当前目标的验收条件。
+
+撤权、切换模型或配置、压缩、重启、淘汰缓存都可能改变前缀。对比请求时需同时核对完整工具定义、系统提示与历史消息。
+供应商实际命中量以 [`model.usage` 诊断](./context-and-environment.md) 为准。
+
 runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否需要审批、能否并行
 以及输出上限仍由 runtime profile 和 orchestrator 决定。
 
@@ -88,6 +97,7 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 
 MCP 的 `tools/list` 故障只随相关搜索返回 `diagnostics`。资源和模板枚举分别返回能力状态。
 模型只读取名称、URI、类型与简短用途，客户端保留原始元数据。连接短时记住明确的拒绝、方法不支持和限流。
+优先采用 HTTP 状态和 RPC 错误码，不用正文中的请求编号推断状态。限流时优先采用服务提供的 `Retry-After` 或 RPC 重试秒数。
 重连或服务发出工具变更通知后重新发现，取消不会记为失败。
 
 `search_text` 和工作区搜索共用 `WorkspaceSearchEngine`。按 `path` 限定范围，`context_lines` 最多五行，
@@ -395,8 +405,9 @@ renderer 通过只读 tool-result catalog 渲染卡片。打开文件和创建�
 
 - 工具 schema、输入校验、Tavily keyless 协议、结果归一化和格式化都位于 Bundle 的 `extension/` 内，runtime 不再包含搜索专用 ToolHost 或 client。
 - `ExtensionToolHost` 根据受控 marketplace manifest 保留稳定的 `web_search` 名称；卸载后 worker 和工具立即从模型能力面消失。
-- 插件 1.2.3 直接提供结构化限流回执。对于仍抛出文本异常的内置市场旧副本，worker 在单次请求返回
-  HTTP 429 时从该请求的响应体或 `Retry-After` 头提取重试时间。无需覆盖用户的插件副本。
+- 从 1.2.3 开始，插件自行返回结构化限流回执。仅市场安装的 1.1.0、1.2.1 和 1.2.2 走
+  [旧版适配](../../../packages/desktop-runtime/src/extensions/legacy-web-search.ts)。单次调用仅发出一个请求且收到 HTTP 429 后抛错时，
+  适配器才从响应体或 `Retry-After` 头提取重试时间。停止支持这批旧包时一并移除适配器。
 - Bundle 通过通用 `ctx.network.request` 访问精确 allowlist origin，不读取或保存 API key；匿名额度由外部服务限流，不保证无限调用。
 - host-managed HTTP 请求复用 runtime 的系统代理链路，并支持 turn cancel、30 秒超时和 512 KiB 响应上限。
 - 只接收有界的 HTTP(S) 标题、URL、摘要和发布时间，去重后最多返回 10 条。
