@@ -40,12 +40,11 @@ export function createTavilySearchClient(sessionId = randomUUID()) {
       const hint = response.headers?.['retry-after'];
       const retry = finiteNumber(objectRecord(objectRecord(payload).error).retry_after_seconds)
         ?? (hint && /^\d+$/u.test(hint) ? Number(hint) : (Date.parse(hint) - Date.now()) / 1000);
-      // The extension boundary transports thrown messages as text. Keep this failure machine-readable.
-      throw new Error(JSON.stringify({
-        service: 'web-search', capability: 'search', status: 'rate_limited', httpStatus: 429,
+      // A rate limit is a tool outcome. Throwing here would mark the extension worker as failed.
+      return { failure: {
+        status: 'rate_limited', httpStatus: 429,
         ...(Number.isFinite(retry) ? { retryAfterSeconds: Math.max(1, Math.ceil(retry)) } : {}),
-        alternative: 'Use search_tools to check for an authorized read-only search provider.',
-      }));
+      } };
     }
     if (response.status < 200 || response.status >= 300) {
       throw tavilyResponseError(response.status, payload);

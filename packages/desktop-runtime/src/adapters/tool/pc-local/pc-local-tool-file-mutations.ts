@@ -36,7 +36,7 @@ type ConflictReason = 'stale' | 'overlap' | 'ambiguous' | 'not_found' | 'target_
 
 function conflict(
   state: PcLocalFileState, target: string | string[], reason: ConflictReason, message: string,
-  hash?: string | null, cause?: Failure,
+  hash?: string | null, cause?: Record<string, unknown>,
 ) {
   const approved = reason === 'preview_changed';
   const targets = typeof target === 'string' ? [target] : target;
@@ -44,12 +44,14 @@ function conflict(
   const failedPath = typeof cause?.path === 'string' ? cause.path : paths.length === 1 ? paths[0] : undefined;
   const detail = {
     code: 'FILE_EDIT_CONFLICT', reason, applied: false,
+    ...(typeof cause?.editIndex === 'number' ? { editIndex: cause.editIndex } : {}),
+    ...(Array.isArray(cause?.candidateLines) ? { candidateLines: cause.candidateLines } : {}),
     ...(failedPath ? { path: failedPath } : { paths }),
     source: cause?.source ?? fileChangeSource(targets[0], hash, state.threadId),
     recovery: approved ? 'review_and_approve_again' : 'read_file_and_replan',
   };
   return errorResult(`${message}\n${JSON.stringify(detail)}`, {
-    ...detail, failure_kind: approved ? 'preview_changed' : 'file_edit_conflict', failure_stage: 'preflight',
+    ...detail, programData: detail, failure_kind: approved ? 'preview_changed' : 'file_edit_conflict', failure_stage: 'preflight',
   });
 }
 
@@ -153,7 +155,7 @@ function targetedContent(
   if (observed?.contentHash && observed.content === undefined && observed.contentHash !== hash) {
     return conflict(state, filePath, 'stale', `${label} 已变化，请重新读取目标区域。`, hash);
   }
-  const apply = (text: string) => operation.type === 'edit'
+  const apply = (text: string): ReturnType<typeof applyTextEdits> => operation.type === 'edit'
     ? applyTextEdits(text, operation.request, label)
     : applyPatchHunks(text, operation.chunks, label, bases.size > 0);
   const updated = apply(current);
@@ -168,7 +170,7 @@ function targetedContent(
     }
   }
   if (!updated.ok) {
-    return conflict(state, filePath, updated.error.includes('匹配了多处') ? 'ambiguous' : 'not_found', updated.error, hash);
+    return conflict(state, filePath, updated.conflict?.reason ?? 'not_found', updated.error, hash, updated.conflict);
   }
   return updated.content;
 }

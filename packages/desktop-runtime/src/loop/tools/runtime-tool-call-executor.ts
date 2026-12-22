@@ -114,7 +114,7 @@ type RuntimeToolCallExecutorOptions = {
 /** 管理工具审批、执行及相关事件投影。 */
 export class RuntimeToolCallExecutor {
   private readonly toolApprovalStore = new ToolApprovalStore();
-  private readonly nestedCalls = new Map<string, { content?: string; data?: unknown }>();
+  private readonly nestedCalls = new Map<string, { content?: string; data?: unknown; error?: unknown }>();
   private readonly appServerDynamicToolsByThread = new Map<string, AppServerDynamicToolRegistration>();
   private readonly pendingAppServerDynamicToolCalls = new Map<string, PendingAppServerDynamicToolCall>();
 
@@ -257,13 +257,14 @@ export class RuntimeToolCallExecutor {
           canRunInParallel: (name, args) => toolRouter.canRunInParallel({ id: '', name, arguments: JSON.stringify(args) }, args),
           callTool: async (name, args, signal, observationStep, binary) => {
             const nested = { id: this.options.ids.id('tool_call'), name, arguments: JSON.stringify(args) };
-            const capture: { content?: string; data?: unknown } = {};
+            const capture: { content?: string; data?: unknown; error?: unknown } = {};
             this.nestedCalls.set(nested.id, capture);
             try {
               const message = await this.runSingleToolCall(nested, { ...context, signal, programBytes: binary ? () => binary : undefined,
                 samplingStepId: observationStep === 0 ? context.samplingStepId : `${toolCall.id}:${observationStep}` }, toolRouter, runtimeConfig, effects);
               // A successful save remains an effect even if later program code fails.
               effects.memorySavedByTool ||= this.options.memoryControl().isSuccessfulRememberMessage(message);
+              if (capture.error) return { content: message.content, error: capture.error, tool_call_id: nested.id };
               if (message.status !== 'complete' && !capture.data) throw new Error(message.content);
               programAttachments.push(...message.attachments ?? []);
               const raw = capture.content ?? message.content;
@@ -346,7 +347,10 @@ export class RuntimeToolCallExecutor {
         },
       }, context);
       const capture = this.nestedCalls.get(toolCall.id);
-      if (capture) capture.data = execution.programData;
+      if (capture) {
+        capture.data = execution.programData;
+        capture.error = execution.programError;
+      }
       content = execution.content;
       status = execution.status;
       attachments = execution.result?.attachments;

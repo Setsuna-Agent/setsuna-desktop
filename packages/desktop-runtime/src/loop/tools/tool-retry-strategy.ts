@@ -5,6 +5,7 @@ import type {
 } from '@setsuna-desktop/contracts';
 import {
   ToolExecutionError,
+  toolProgramFailure,
   type RuntimeToolExecutionContext,
   type ToolExecutionEnvironment,
   type ToolExecutionResult,
@@ -39,6 +40,7 @@ export type ToolRetryOutcome =
   | {
       kind: 'terminal';
       programData?: unknown;
+      programError?: unknown;
       content: string;
       processed: boolean;
       status: 'error' | 'rejected';
@@ -171,7 +173,7 @@ export class ToolRetryStrategy {
       return {
         kind: 'terminal',
         content: `Tool ${toolCall.name} failed after network retry: ${errorMessage(error)}`,
-        programData: error instanceof ToolExecutionError ? error.programData : undefined,
+        ...toolProgramFailure(error),
         processed: true,
         status: 'error',
       };
@@ -229,7 +231,7 @@ export class ToolRetryStrategy {
           return {
             kind: 'terminal',
             content: `Tool ${toolCall.name} failed after sandbox readable-root retry: ${errorMessage(error)}`,
-            programData: error instanceof ToolExecutionError ? error.programData : undefined,
+            ...toolProgramFailure(error),
             processed: true,
             status: 'error',
           };
@@ -290,7 +292,7 @@ export class ToolRetryStrategy {
       return {
         kind: 'terminal',
         content: `Tool ${toolCall.name} failed after sandbox retry: ${errorMessage(error)}`,
-        programData: error instanceof ToolExecutionError ? error.programData : undefined,
+        ...toolProgramFailure(error),
         processed: true,
         status: 'error',
       };

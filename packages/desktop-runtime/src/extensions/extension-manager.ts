@@ -35,10 +35,11 @@ import type {
   InstalledPluginRecord,
   PluginBundleStore,
 } from '../ports/plugin-bundle-store.js';
-import type {
-  ToolExecutionContext,
-  ToolExecutionResult,
-  ToolTurnCleanupOutcome,
+import {
+  ToolExecutionError,
+  type ToolExecutionContext,
+  type ToolExecutionResult,
+  type ToolTurnCleanupOutcome,
 } from '../ports/tool-host.js';
 import {
   ExtensionNetworkCoordinator,
@@ -261,12 +262,14 @@ export class ExtensionManager implements ExtensionRuntime {
         active.plugin.id,
         active.plugin.extension?.capabilities.includes('ui') === true,
         active.plugin.extension?.capabilities.includes('image-generation') === true,
+        tool.localName,
       );
     } catch (error) {
       if (context.signal?.aborted) {
         await this.markStoppedAfterCancellation(active.plugin.id, active.client);
         throw extensionCancellationError(context.signal);
       }
+      if (error instanceof ToolExecutionError) throw error;
       await this.markFailed(active.plugin.id, error, active.client);
       throw error;
     }

@@ -79,6 +79,7 @@ const binaryFactory = `((call, writable) => {
     writeText: (file_path, content) => tools.write_file({file_path, content: String(content)}),
     writeBytes: async (name, data) => {
       const result = JSON.parse(await call('write', JSON.stringify(String(name)), buffer(data)));
+      if (result.error) throw Object.assign(new Error(result.content), { data: result.error });
       // A successful write may have hook context appended or a replacement
       // message. Keep that feedback without misreporting a failed write.
       const [line] = result.content.split('\\n', 1);

@@ -113,6 +113,7 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       for (const name of ${JSON.stringify(toolNames)}) {
         tools[name] = async (args = {}) => {
           const result = JSON.parse(await __call(name, JSON.stringify(args)));
+          if (result.error) throw Object.assign(new Error(result.content), { data: result.error });
           if (name === 'read_file' && result.content?.startsWith('File: ')) {
             Object.defineProperty(result, 'text', { value: result.data?.text ?? result.content.slice(result.content.indexOf('\\n') + 1) });
             // Full JSON files keep the parsed value as .data. Ranges carry line metadata instead.

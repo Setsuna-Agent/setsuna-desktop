@@ -124,6 +124,7 @@ export class ToolExecutionError extends Error {
   readonly failureStage?: string;
   readonly data?: unknown;
   readonly programData?: unknown;
+  readonly programError?: unknown;
 
   constructor(message: string, options: { failureKind?: string; failureStage?: string; data?: unknown; programData?: unknown } = {}) {
     super(message);
@@ -131,9 +132,20 @@ export class ToolExecutionError extends Error {
     this.failureKind = options.failureKind;
     this.failureStage = options.failureStage;
     this.data = options.data;
-    // A normal nonzero process exit is data for QuickJS. Denials and runtime failures must reject.
-    this.programData = options.failureKind === 'process_exit' ? options.programData : undefined;
+    // A child exit or deadline is data for QuickJS. Denials and runtime failures must reject.
+    if (this.failureKind === 'process_exit' || this.failureKind === 'timeout' || this.failureKind === 'cancelled') {
+      this.programData = options.programData;
+    } else if (this.failureKind === 'file_edit_conflict' || this.failureKind === 'preview_changed' || this.failureKind === 'rate_limited') {
+      this.programError = options.programData;
+    }
   }
+}
+
+/** Only expose values intentionally prepared by a tool for the calling script. */
+export function toolProgramFailure(error: unknown): { programData?: unknown; programError?: unknown } {
+  if (!(error instanceof ToolExecutionError)) return {};
+  if (error.programData) return { programData: error.programData };
+  return error.programError ? { programError: error.programError } : {};
 }
 
 export type ToolExecutionPreview = {

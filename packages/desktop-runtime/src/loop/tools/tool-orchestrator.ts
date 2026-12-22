@@ -20,6 +20,7 @@ import type { PersistentToolApprovalStore } from '../../ports/persistent-tool-ap
 import type { PolicyAmendmentStore } from '../../ports/policy-amendment-store.js';
 import {
   ToolExecutionError,
+  toolProgramFailure,
   type RuntimeToolExecutionContext,
   type ToolExecutionEnvironment,
   type ToolExecutionResult,
@@ -106,6 +107,7 @@ export type ToolOrchestratorRunResult = {
   processed: boolean;
   result?: ToolExecutionResult;
   programData?: unknown;
+  programError?: unknown;
   status: 'success' | 'error' | 'rejected';
 };
 
@@ -385,8 +387,7 @@ export class ToolOrchestrator {
         resultPreview: startResultPreview,
         startedAtMs,
       });
-      return { content, processed, status: 'error',
-        ...(error instanceof ToolExecutionError && error.programData ? { programData: error.programData } : {}) };
+      return { content, processed, status: 'error', ...toolProgramFailure(error) };
     }
   }
 
@@ -614,6 +615,7 @@ export class ToolOrchestrator {
       ...completion,
       content: outcome.content,
       programData: outcome.programData,
+      programError: outcome.programError,
       processed: outcome.processed,
       resultPreview,
       status: outcome.status,
@@ -623,6 +625,7 @@ export class ToolOrchestrator {
   private async publishRetryTerminal({
     content,
     programData,
+    programError,
     outputDeltaPublishes,
     parsedArguments,
     processed,
@@ -633,6 +636,7 @@ export class ToolOrchestrator {
   }: ToolRunCompletionInput & {
     content: string;
     programData?: unknown;
+    programError?: unknown;
     processed: boolean;
     resultPreview?: string;
     status: 'error' | 'rejected';
@@ -645,7 +649,7 @@ export class ToolOrchestrator {
       content,
       { resultPreview, startedAtMs },
     );
-    return { content, processed, status, ...(programData ? { programData } : {}) };
+    return { content, processed, status, ...(programData ? { programData } : {}), ...(programError ? { programError } : {}) };
   }
 }
 

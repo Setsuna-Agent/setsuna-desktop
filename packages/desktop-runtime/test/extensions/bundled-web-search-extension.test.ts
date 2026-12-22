@@ -12,6 +12,26 @@ import { ExtensionManager } from '../../src/extensions/extension-manager.js';
 import type { InstalledPluginRecord } from '../../src/ports/plugin-bundle-store.js';
 
 describe('bundled web-search extension', () => {
+  it('reports rate limits without retrying the search or stopping the extension', async () => {
+    const responses = [
+      Response.json({ error: { retry_after_seconds: 2.2 } }, { status: 429 }),
+      new Response('busy', { status: 429, headers: { 'Retry-After': '60' } }),
+      Response.json({ results: [] }),
+    ];
+    const manager = await webSearchManager(path.resolve('plugins/web-search'), async () => responses.shift()!, new Map());
+    const host = new ExtensionToolHost(manager);
+    const search = () => host.runTool(WEB_SEARCH_TOOL_NAME, { query: 'release' }, { threadId: 'thread_1' });
+    try {
+      for (const retryAfterSeconds of [3, 60]) {
+        await expect(search()).rejects.toMatchObject({
+          failureKind: 'rate_limited', programError: { httpStatus: 429, retryAfterSeconds },
+        });
+      }
+      await expect(search()).resolves.toMatchObject({ data: { resultCount: 0 } });
+      expect(responses).toHaveLength(0);
+    } finally { await manager.shutdown(); }
+  });
+
   it('registers a stable direct tool and searches through host-managed networking', async () => {
     const root = path.resolve('plugins/web-search');
     const manifest = await readPluginManifest(root);

@@ -2,7 +2,11 @@
 
 export type TextEdit = { old_string: string; new_string: string };
 export type TextEditRequest = { edits: TextEdit[]; replaceAll: boolean; allowCreate: boolean };
-type EditFailure = { ok: false; error: string };
+type EditFailure = {
+  ok: false;
+  error: string;
+  conflict?: { reason: 'ambiguous' | 'not_found' | 'overlap'; editIndex: number; candidateLines?: number[] };
+};
 type Replacement = { start: number; end: number; text: string; editIndex: number };
 
 export function parseTextEditRequest(args: Record<string, unknown>):
@@ -69,7 +73,11 @@ export function applyTextEdits(content: string, request: TextEditRequest, label:
       matches += 1;
       if (!request.replaceAll && matches > 1) {
         const line = (at: number) => 1 + (normalized.slice(0, at).match(/\n/g)?.length ?? 0);
-        return { ok: false, error: `edits[${editIndex}] 在 ${label} 中匹配了多处（前两处位于第 ${line(firstMatch)}、${line(start)} 行），请提供更精确的上下文。` };
+        const candidateLines = [line(firstMatch), line(start)];
+        return {
+          ok: false, conflict: { reason: 'ambiguous', editIndex, candidateLines },
+          error: `edits[${editIndex}] 在 ${label} 中匹配了多处（前两处位于第 ${candidateLines.join('、')} 行），请提供更精确的上下文。`,
+        };
       }
       const originalStart = originalOffset(start, crlfOffsets);
       const originalEnd = originalOffset(start + oldText.length, crlfOffsets);
@@ -93,7 +101,7 @@ export function applyTextEdits(content: string, request: TextEditRequest, label:
       offset = start + (request.replaceAll ? oldText.length : 1);
     }
     if (!matches) {
-      return { ok: false, error: `没有在 ${label} 中找到 edits[${editIndex}] 的原文，请检查空格、缩进和上下文。` };
+      return { ok: false, conflict: { reason: 'not_found', editIndex }, error: `没有在 ${label} 中找到 edits[${editIndex}] 的原文，请检查空格、缩进和上下文。` };
     }
   }
   replacements.sort((left, right) => left.start - right.start);
@@ -101,7 +109,7 @@ export function applyTextEdits(content: string, request: TextEditRequest, label:
     const previous = replacements[index - 1];
     const current = replacements[index];
     if (previous.end > current.start) {
-      return { ok: false, error: `edits[${previous.editIndex}] 与 edits[${current.editIndex}] 在 ${label} 中范围重叠；请合并为一组替换。` };
+      return { ok: false, conflict: { reason: 'overlap', editIndex: current.editIndex }, error: `edits[${previous.editIndex}] 与 edits[${current.editIndex}] 在 ${label} 中范围重叠；请合并为一组替换。` };
     }
   }
   // Join slices from the original once: repeated full-file splicing is quadratic
