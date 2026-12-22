@@ -174,7 +174,19 @@ export function shellDiagnosticText(run: RuntimeToolRun, t: Translate = defaultT
 }
 
 export function shellContentLine(content: string, pattern: RegExp): string {
-  return pattern.exec(content)?.[1]?.trim() ?? '';
+  return pattern.exec(shellResultHeader(content))?.[1]?.trim() ?? '';
+}
+
+/** 运行字段只出现在第一个输出流之前，程序本身也可以打印同名字段。 */
+export function shellResultHeader(content: string): string {
+  const streamStart = content.search(/^(?:stdout|stderr|error):/im);
+  return streamStart < 0 ? content : content.slice(0, streamStart);
+}
+
+function hasShellRuntimePreamble(header: string): boolean {
+  // 成功命令的精简格式没有 Process Id，须整组识别，避免吞掉普通的 Status 行。
+  return /^Process Id:/im.test(header)
+    || /(?:^|\n)Status: completed\nSandbox: [^\n]+\nExit Code: 0\s*$/i.test(header);
 }
 
 export function shellOutputSegments(
@@ -184,7 +196,7 @@ export function shellOutputSegments(
   const normalized = normalizeShellResultPreview(value);
   if (!normalized) return [];
   const lines = normalized.split('\n');
-  const hasRuntimePreamble = lines.some((line) => /^Process Id:\s*/i.test(line));
+  const hasRuntimePreamble = hasShellRuntimePreamble(shellResultHeader(normalized));
 
   const segments: Array<{
     kind: 'stdout' | 'stderr' | 'message';
@@ -251,21 +263,11 @@ export function normalizeShellStreamText(value: string): string {
 }
 
 export function shellRuntimeDetailLines(value: string | undefined, t: Translate = defaultTranslate): string[] {
-  const lines = String(value || '').replace(/\r\n/g, '\n').split('\n');
-  const hasRuntimePreamble = lines.some((line) => /^Process Id:\s*/i.test(line));
-  let streamStarted = false;
+  const header = shellResultHeader(normalizeShellResultPreview(value));
+  const hasRuntimePreamble = hasShellRuntimePreamble(header);
   const details: string[] = [];
-
-  for (const line of lines) {
-    if (/^(?:stdout|stderr|error):/i.test(line)) {
-      streamStarted = true;
-      continue;
-    }
-    if (legacyShellMetadataLine(line)) {
-      details.push(localizedShellMetadataLine(line, t));
-      continue;
-    }
-    if (hasRuntimePreamble && !streamStarted && runtimeShellMetadataLine(line)) {
+  for (const line of header.split('\n')) {
+    if (legacyShellMetadataLine(line) || (hasRuntimePreamble && runtimeShellMetadataLine(line))) {
       details.push(localizedShellMetadataLine(line, t));
     }
   }
@@ -277,10 +279,11 @@ export function shellMetadataLine(
   streamStarted = false,
   hasRuntimePreamble = true,
 ): boolean {
+  if (streamStarted) return false;
   return (
     /^\$\s+/.test(line)
     || legacyShellMetadataLine(line)
-    || (hasRuntimePreamble && !streamStarted && runtimeShellMetadataLine(line))
+    || (hasRuntimePreamble && runtimeShellMetadataLine(line))
     || /^(?:Process is still running\.|进程仍在运行。)/.test(line)
     || /^Persisted until /.test(line)
   );

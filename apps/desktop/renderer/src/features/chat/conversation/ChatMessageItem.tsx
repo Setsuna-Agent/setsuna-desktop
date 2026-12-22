@@ -48,6 +48,7 @@ import { memoryCitationEntriesFromMessages } from './chatMemoryCitations.js';
 import { visibleMarkdownContent } from './chatThinkingContent.js';
 import { ChatMessageAttachments } from './ChatMessageAttachments.js';
 import { UserMessageContent } from './messages/ChatUserMessageContent.js';
+import { ChatUserInputReply, isUserInputReplyRun } from './messages/ChatUserInputReply.js';
 import { UserMessageMetadata } from './messages/UserMessageMetadata.js';
 import { ChatErrorMessage } from './ChatErrorMessage.js';
 import { ChatMessageFooter } from './ChatMessageFooter.js';
@@ -326,10 +327,11 @@ function AssistantRunContent({
       contextCompactionActive,
       contextCompactions: item.contextCompactions ?? [],
       hookUses,
-      isTimelineToolResult: (run) => isPendingRuntimeUserInput(run) || (run.status === 'success' && (
-        resolveRuntimeFeatureToolResult(resolveFeatureToolResult, run)
-          ?.contribution.placement === 'assistant-timeline'
-      )),
+      isTimelineToolResult: (run) => {
+        if (isPendingRuntimeUserInput(run) || isUserInputReplyRun(run)) return true;
+        return run.status === 'success' && resolveRuntimeFeatureToolResult(resolveFeatureToolResult, run)
+          ?.contribution.placement === 'assistant-timeline';
+      },
       messageOrderIds: item.messageIds,
       showThinkingInTranscript,
     }),
@@ -773,6 +775,7 @@ function assistantTimelineNode(
     );
   }
   if (block.type === 'toolResult') {
+    if (isUserInputReplyRun(block.run)) return <ChatUserInputReply key={block.id} run={block.run} />;
     return (
       <div className="chat-assistant-run__segment chat-assistant-run__tool-result" key={block.id}>
         <RuntimeToolRuns onAnswerApproval={onAnswerApproval} runs={[block.run]} />

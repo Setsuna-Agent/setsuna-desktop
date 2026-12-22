@@ -285,7 +285,9 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 待回答的 `request_user_input` 在工具实际发生的位置显示[提问卡片](../../../apps/desktop/renderer/src/features/chat/tool-runs/RuntimeUserInputActions.tsx)，独立于可折叠的工作记录。等待回答时隐藏所在回复的消息操作栏，重启后恢复的提问也遵循这条规则。
 
-[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。收起工作记录、其他工具更新或切换设计画布与侧栏时保留题号和答案。审批解决后恢复为普通工具历史。
+[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。收起工作记录、其他工具更新或切换设计画布与侧栏时保留题号和答案。
+
+提交成功后，原提问位置显示[用户问答气泡](../../../apps/desktop/renderer/src/features/chat/conversation/messages/ChatUserInputReply.tsx)。气泡按题目顺序展示选项标题和自填原文，收起工作记录后仍可查看。实时更新和历史回放都读取工具结果中保存的提交值，不额外发起一轮对话。跳过、取消、超时和只保留回执的结果不生成问答气泡。
 
 结构化用户输入的 schema 可以持久化，用户答案不写 approval event；答案只在 normal tool result 中回到模型上下文。UI 和 runtime 都要验证字段。
 
@@ -304,7 +306,7 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 工具分组、输出预览和文件差异按内容高度展开，随聊天消息列表滚动。Shell 输出和文件差异的长行按可用宽度换行。
 
-工具摘要与命令标题只展示实际命令、文件等可读目标；读取命令输出时，没有命令信息就展示动作状态，不使用进程或会话 ID 补位。内部编号仅保留在按需展开的运行详情中。
+工具摘要与命令标题只展示实际命令、文件等可读目标。读取命令输出时，没有命令信息就展示动作状态，不使用进程或会话 ID 补位。命令终端的首行始终展示命令，下方展示实际输出。状态、沙箱和退出码收在「运行详情」中，异常退出和终止信号仍在终端底部提示。
 
 展示组件不解析任意工具原始 payload；审批、撤销和 Hook 等不同交互状态也不再共居于同一个协调组件。
 
@@ -402,7 +404,7 @@ SSE 重连和历史加载都从持久记录还原顺序。HTML、CSS 和 JavaScr
 
 `plugin-usage/` 继续从 runtime thread/tool data 投影 Plugin Skill、MCP、Hook 和 resource 的使用归因；这与 Artifact 成品协议没有共享业务 owner，因此不再放在同一目录。
 
-进行中与已完成状态使用 runtime 记录，不根据工具名称在 UI 猜测来源。
+进行中与已完成状态使用 runtime 记录，不根据工具名称在 UI 猜测来源。工具行已显示插件名时，时间线按调用 ID 和插件 ID 省去对应的“已使用插件”行，每次实际调用仍保留。
 
 ## 不变量
 

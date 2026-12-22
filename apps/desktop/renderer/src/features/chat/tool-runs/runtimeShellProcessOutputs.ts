@@ -1,7 +1,7 @@
 import type { RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
 import { isRecord, recordFromJson, stringField } from './runtimeToolRunPresentationUtils.js';
 import { isShellCommandRun, isShellOutputRead, type TranscriptToolRun } from './runtimeToolRunVisibility.js';
-import { normalizeShellResultPreview, shellContentLine, shellMetadataLine } from './RuntimeShellToolRun.js';
+import { normalizeShellResultPreview, shellContentLine, shellMetadataLine, shellResultHeader } from './RuntimeShellToolRun.js';
 
 /** Fold incremental process observations into their command without changing persisted tool records. */
 export function projectShellProcessOutputs(messages: RuntimeMessage[]): RuntimeMessage[] {
@@ -64,10 +64,8 @@ function shellResultProcessId(run: RuntimeToolRun): string {
 function mergeShellProcessPreviews(runs: RuntimeToolRun[]): string {
   const parts = runs.map((run) => {
     const preview = normalizeShellResultPreview(run.resultPreview);
-    const streamStart = preview.search(/^(?:stdout|stderr|error):/im);
-    return streamStart < 0
-      ? { header: preview, output: '' }
-      : { header: preview.slice(0, streamStart), output: preview.slice(streamStart) };
+    const header = shellResultHeader(preview);
+    return { header, output: preview.slice(header.length) };
   });
   // Only the latest observation owns process metadata. Keep every output chunk
   // and earlier warnings; retaining old running notices would hide later chunks.
