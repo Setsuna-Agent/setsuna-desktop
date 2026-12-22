@@ -7,6 +7,29 @@ import { SkillManagementToolHost } from '../../../src/adapters/tool/skill-manage
 import { runtimeSkillCatalogPrompt } from '../../../src/loop/context/runtime-skill-catalog-prompt.js';
 
 describe('skill management tool host', () => {
+  it('resolves duplicate IDs before sorting and keeps identical bodies separately addressable', async () => {
+    const { host, registry, root } = await createSkillHostFixture();
+    try {
+      const extra = path.join(root, 'extra');
+      for (const id of ['builtin-guide', 'frontend-a', 'frontend-b']) {
+        await mkdir(path.join(extra, id), { recursive: true });
+        await writeFile(path.join(extra, id, 'SKILL.md'), `---\nname: A ${id}\n---\nShared workflow`);
+      }
+      await registry.setExtraRoots([extra]);
+      const { skills } = await registry.listSkills();
+      expect(skills.filter(skill => skill.id === 'builtin-guide')).toMatchObject([
+        { kind: 'builtin', shadowed: [{ kind: 'user' }] },
+      ]);
+      const page = JSON.parse((await host.runTool('list_skills', { query: '前端' })).content);
+      expect(page.skills.map((skill: { id: string }) => skill.id)).toEqual(['frontend-a', 'frontend-b']);
+      expect(page.skills[1].same_body_as).toBe('frontend-a');
+      for (const skill of skills) {
+        const result = await host.runTool('read_skill', { skill_id: skill.id, content_version: skill.contentVersion });
+        expect(result.content).toContain(skill.kind === 'builtin' ? 'Use this built-in guide' : 'Shared workflow');
+      }
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
   it('discovers omitted Skills in bounded metadata pages and loads only the requested body', async () => {
     const { host, registry, root } = await createSkillHostFixture();
     try {

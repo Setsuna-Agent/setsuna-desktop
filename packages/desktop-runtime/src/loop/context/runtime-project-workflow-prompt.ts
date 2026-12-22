@@ -32,6 +32,7 @@ export function runtimeProjectWorkflowPrompt(workflow: ProjectWorkflow, language
             `    <script name="${xmlAttribute(script.name)}" cwd="${xmlAttribute(script.cwd)}" source_path="${xmlAttribute(script.sourcePath)}" truncated="${String(script.truncated)}">`,
             script.invocation ? `      <invocation>${xmlText(script.invocation)}</invocation>` : '',
             `      <definition>${xmlText(script.definition)}</definition>`,
+            script.requirements ? `      <requirements>${xmlText(JSON.stringify(script.requirements))}</requirements>` : '',
             '    </script>',
           ].filter(Boolean).join('\n')),
           '  </scripts>',

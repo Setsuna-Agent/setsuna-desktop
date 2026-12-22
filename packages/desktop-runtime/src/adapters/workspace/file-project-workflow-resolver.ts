@@ -288,6 +288,8 @@ function workflowScripts(
     )?.name;
     const scripts = isRecord(manifest.value.scripts) ? manifest.value.scripts : null;
     if (!scripts) continue;
+    const settings = manifest.value.setsuna;
+    const requirements = isRecord(settings) && isRecord(settings.scriptRequirements) ? settings.scriptRequirements : {};
     for (const [name, value] of Object.entries(scripts)) {
       if (!isRelevantScriptName(name) || typeof value !== 'string' || !value.trim()) continue;
       const definition = truncateUtf8(value.trim(), MAX_SCRIPT_DEFINITION_BYTES);
@@ -296,6 +298,7 @@ function workflowScripts(
       scriptsByName.set(name, {
         name,
         definition,
+        requirements: scriptRequirements(requirements[name]),
         ...(manager ? { invocation: scriptInvocation(manager, name) } : {}),
         cwd: manifest.descriptor.directory,
         sourcePath: manifest.descriptor.path,
@@ -329,6 +332,23 @@ function parsePackageManager(value: unknown): { name: ProjectPackageManagerName;
     name: match[1] as ProjectPackageManagerName,
     ...(match[2] ? { version: match[2] } : {}),
   };
+}
+
+// Only attach bounded declarations from the manifest owning this script. Never infer resources by executing it.
+function scriptRequirements(value: unknown): ProjectWorkflowScript['requirements'] {
+  if (!isRecord(value)) return undefined;
+  const resources = (list: unknown) => Array.isArray(list)
+    ? list.filter((item): item is string => typeof item === 'string' && /^[\w.:/@-]{1,96}$/u.test(item)).slice(0, 8) : [];
+  const requires = resources(value.requires);
+  const flags = isRecord(value.optionalFlags) ? Object.entries(value.optionalFlags) : [];
+  const optionalFlags = Object.fromEntries(flags.filter(([flag]) => /^--[\w-]{1,48}$/u.test(flag))
+    .map(([flag, list]) => [flag, resources(list)] as const).filter(([, list]) => list.length).slice(0, 4));
+  const result = {
+    ...(requires.length ? { requires } : {}),
+    ...(Object.keys(optionalFlags).length ? { optionalFlags } : {}),
+    ...(typeof value.writesTestData === 'boolean' ? { writesTestData: value.writesTestData } : {}),
+  };
+  return Object.keys(result).length ? result : undefined;
 }
 
 function isRelevantScriptName(name: string): boolean {

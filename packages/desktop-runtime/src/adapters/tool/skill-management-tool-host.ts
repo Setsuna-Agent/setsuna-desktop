@@ -1,3 +1,4 @@
+import { capabilityTerms } from '../../shared/capability-terms.js';
 import { runtimeText, type RuntimeInterfaceLanguage } from '@setsuna-desktop/contracts';
 import type {
   RuntimeSkillDetail,
@@ -439,15 +440,27 @@ function listSkillsInput(input: unknown): { query: string; offset: number } {
 }
 
 function skillMetadataPage(skills: RuntimeSkillSummary[], input: ReturnType<typeof listSkillsInput>) {
-  const matches = skills.filter((skill) => skill.enabled && (!input.query || [skill.id, skill.name, skill.description]
-    .some((value) => value?.normalize('NFKC').toLowerCase().includes(input.query))));
-  const entries: { id: string; name: string; content_version: string; description?: string }[] = [];
+  const terms = capabilityTerms(input.query);
+  const matches = skills.filter(skill => {
+    if (!skill.enabled) return false;
+    const text = [skill.id, skill.name, skill.description, skill.pluginId].join(' ').normalize('NFKC');
+    if (text.toLowerCase().includes(input.query)) return true;
+    const tokens = new Set(capabilityTerms(text));
+    return terms.length > 0 && terms.every(term => tokens.has(term));
+  });
+  const entries: Record<string, unknown>[] = [];
+  const seenBodies = new Map<string, string>();
   let nextOffset: number | null = null;
   for (let index = input.offset; index < matches.length && entries.length < 20; index += 1) {
     const skill = matches[index];
+    const sameBodyAs = skill.contentVersion ? seenBodies.get(skill.contentVersion) : undefined;
+    if (skill.contentVersion && !sameBodyAs) seenBodies.set(skill.contentVersion, skill.id);
     const entry = {
+      source: skill.pluginId ?? skill.kind,
+      ...(skill.shadowed ? { shadowed: skill.shadowed.slice(0, 5), shadowed_count: skill.shadowed.length } : {}),
+      ...(sameBodyAs ? { same_body_as: sameBodyAs } : {}),
       id: skill.id, name: boundedSingleLine(skill.name, 512), content_version: skill.contentVersion ?? 'unversioned',
-      ...(skill.description ? { description: boundedSingleLine(skill.description, 4_096) } : {}),
+      ...(skill.description && !sameBodyAs ? { description: boundedSingleLine(skill.description, 4_096) } : {}),
     };
     const candidate = { skills: [...entries, entry], next_offset: index + 1 < matches.length ? index + 1 : null };
     // Keep each page valid JSON and preserve exact IDs/versions for the subsequent read_skill call.

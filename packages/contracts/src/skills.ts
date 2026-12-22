@@ -38,6 +38,8 @@ export type RuntimeSkillSummary = {
   icon?: string;
   /** Stable digest of the current SKILL.md instruction body when supplied by the runtime. */
   contentVersion?: string;
+  /** Lower-priority definitions with the same id, never selectable by read_skill. */
+  shadowed?: { kind: RuntimeSkillKind; pluginId?: string; contentVersion: string }[];
   kind: RuntimeSkillKind;
   enabled: boolean;
   description?: string;

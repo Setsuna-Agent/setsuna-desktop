@@ -93,7 +93,8 @@ describe('file skill registry', () => {
     const registry = new FileSkillRegistry(builtinDir, dataDir);
     try {
       await registry.setExtraRoots([extraRoot]);
-      expect((await registry.resolvePromptContext()).availableSkills.filter((skill) => skill.id === 'builtin-demo')).toHaveLength(2);
+      const effective = (await registry.resolvePromptContext()).availableSkills.filter(skill => skill.id === 'builtin-demo');
+      expect(effective).toMatchObject([{ kind: 'builtin', shadowed: [{ kind: 'user' }] }]);
       const selected = await registry.selectedSkillInjections([], { builtinSkillIds: ['builtin-demo'] });
       expect(selected.map((skill) => skill.path)).toEqual([path.join(builtinDir, 'builtin-demo', 'SKILL.md')]);
     } finally {

@@ -21,6 +21,11 @@ export type ProjectWorkflowScript = {
   cwd: string;
   sourcePath: string;
   truncated: boolean;
+  requirements?: {
+    requires?: string[];
+    optionalFlags?: Record<string, string[]>;
+    writesTestData?: boolean;
+  };
 };
 
 export type ProjectWorkflow = {

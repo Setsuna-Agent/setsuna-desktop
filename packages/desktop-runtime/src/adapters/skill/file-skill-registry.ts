@@ -41,6 +41,7 @@ type ParsedSkill = {
   id: string;
   name: string;
   contentVersion: string;
+  shadowed?: RuntimeSkillSummary['shadowed'];
   kind: RuntimeSkillKind;
   description?: string;
   content: string;
@@ -276,7 +277,16 @@ export class FileSkillRegistry implements SkillRegistry, PluginSkillRegistry {
       Promise.all(extraRoots.map((root) => this.readSkillDirectory(root, 'user'))).then((groups) => groups.flat()),
       this.readPluginSkills(language),
     ]);
-    return [...builtinSkills, ...userSkills, ...extraSkills, ...pluginSkills].sort((a, b) => a.name.localeCompare(b.name));
+    // Listing, activation and versioned reads must resolve an id identically, regardless of localization.
+    const effective = new Map<string, ParsedSkill>();
+    for (const skill of [...builtinSkills, ...userSkills, ...extraSkills, ...pluginSkills]) {
+      const prior = effective.get(skill.id);
+      if (!prior) effective.set(skill.id, skill);
+      else (prior.shadowed ??= []).push({
+        kind: skill.kind, pluginId: skill.plugin?.id, contentVersion: skill.contentVersion,
+      });
+    }
+    return [...effective.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
 
   private async readPluginSkills(language?: RuntimeInterfaceLanguage): Promise<ParsedSkill[]> {
@@ -601,6 +611,7 @@ function toSummary(skill: ParsedSkill, state: SkillStateFile): RuntimeSkillSumma
     name: skill.name,
     ...(skill.plugin?.icon ? { icon: skill.plugin.icon } : {}),
     contentVersion: skill.contentVersion,
+    ...(skill.shadowed ? { shadowed: skill.shadowed } : {}),
     kind: skill.kind,
     enabled: skillState?.enabled ?? true,
     description: skill.description,

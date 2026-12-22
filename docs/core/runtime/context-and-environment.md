@@ -157,6 +157,9 @@ HTTP 尝试开始计时，在 `model.*` / `provider.*` 中从模型调用开始�
 
 优先级必须显式，不靠字符串偶然拼接。
 
+同 ID 的 Skill 按内置、用户目录、额外目录的配置顺序、插件顺序选取。列举、激活和按版本读取共用该结果。
+`list_skills` 提供来源与被遮蔽的版本。不同 ID 即使正文相同，依赖和资源仍由各自的 Skill 持有。
+
 ## Project instructions
 
 `FileProjectInstructionLoader` 从 workspace root 到 cwd 查找项目 instructions，并按作用域组合。
@@ -180,6 +183,23 @@ HTTP 尝试开始计时，在 `model.*` / `provider.*` 中从模型调用开始�
 - build/test/lint/typecheck/check/verify/format scripts。
 - 定向子脚本。
 
+仓库可在脚本所属的 `package.json` 中显式声明执行条件。下例只为该包中的 `verify:api` 提供元数据。
+
+```json
+{
+  "setsuna": {
+    "scriptRequirements": {
+      "verify:api": {
+        "requires": ["mysql"],
+        "optionalFlags": { "--http": ["localhost:3000"] },
+        "writesTestData": true
+      }
+    }
+  }
+}
+```
+
+这些声明只随同名脚本展示，不授予权限，也不触发服务探测或脚本试跑。未声明的条件保持未知。
 同层证据冲突时返回 unresolved，不替模型猜 package manager。
 
 输出包含：
