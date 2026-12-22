@@ -439,7 +439,7 @@ function isEmptyStreamingAssistantSegment(segment: RuntimeMessage): boolean {
     && !segment.error;
 }
 
-export function shouldShowAssistantTrailingLoading({
+export function shouldShowAssistantWaiting({
   active,
   hasRenderableContent,
   status,

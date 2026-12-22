@@ -19,12 +19,14 @@ export type WorkHistoryTimelineSection =
 /** One disclosure owns the turn's work, including sections separated by visible results. */
 export function ChatWorkHistoryTimeline({
   active,
+  activity,
   defaultExpanded,
   itemId,
   onExpandedChange,
   sections,
 }: {
   active: boolean;
+  activity?: ReactNode;
   defaultExpanded: boolean;
   itemId: string;
   onExpandedChange: WorkHistoryExpandedChangeHandler;
@@ -32,7 +34,14 @@ export function ChatWorkHistoryTimeline({
 }) {
   const firstWorkIndex = sections.findIndex((section) => section.type === 'work');
   const workSections = sections.filter((section) => section.type === 'work');
-  if (!workSections.length) return <>{sections.map(renderSection)}</>;
+  if (!workSections.length) {
+    // Keep leading cards mounted when the first work panel replaces the trailing indicator.
+    const nodes = sections.map(renderSection);
+    if (active && activity) {
+      nodes.push(<div className="chat-work-history__activity" key={`${itemId}:activity`}>{activity}</div>);
+    }
+    return <>{nodes}</>;
+  }
 
   const followingSections = sections.slice(firstWorkIndex);
   const dispatches = workSections.flatMap((section) => section.dispatchApprovals ?? []);
@@ -47,6 +56,7 @@ export function ChatWorkHistoryTimeline({
   nodes.push(
     <WorkHistoryPanel
       active={active}
+      activity={activity}
       collapseWhenContentFollows={collapseForContent}
       collapseOnCompletion={autoCollapse}
       completedAtMs={timing.completedAtMs}
@@ -67,6 +77,7 @@ export function ChatWorkHistoryTimeline({
 function renderSection(section: WorkHistoryTimelineSection) {
   // Content stays mounted at its keyed position; only work details animate with the panel.
   if (section.type === 'content') return <Fragment key={section.id}>{section.children}</Fragment>;
+  if (!section.hasDetails && !section.persistentChildren) return null;
   return (
     <WorkHistoryDetails key={section.id} persistentChildren={section.persistentChildren}>
       {section.children}

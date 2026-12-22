@@ -1,7 +1,5 @@
 import { Button } from '@setsuna-desktop/renderer-ui';
-import type {
-  RuntimeToolRun,
-} from '@setsuna-desktop/contracts';
+import type { RuntimeToolRun } from '@setsuna-desktop/contracts';
 import type { ResolvedChatToolResult } from '@setsuna-desktop/renderer-contracts/chat';
 import { ChevronDown } from 'lucide-react';
 import {
@@ -27,10 +25,8 @@ import type {
 } from './runtime-tool-run-types.js';
 import { isDisplayableRuntimeToolRun } from './runtimeToolRunVisibility.js';
 import { isActiveRuntimeToolRun, isPendingRuntimeUserInput } from './runtimeToolRunState.js';
-import { displayedGenericToolRunDiagnostic, genericToolRunDetailRuns, toolRunHasDetails } from './runtimeToolRunDetails.js';
-import {
-  ChangeCounts,
-} from './RuntimeFileChangesSummaryCard.js';
+import { displayedGenericToolRunDiagnostic, genericToolRunDetailRuns, mixedToolRunDetailGroups, toolRunHasDetails } from './runtimeToolRunDetails.js';
+import { ChangeCounts } from './RuntimeFileChangesSummaryCard.js';
 import {
   RuntimeFileDiffDisclosure,
   RuntimeFileDiffPreview,
@@ -279,8 +275,13 @@ function ToolRunDisplayPanel({
   // 当流式运行项从单项变为分组或混合分组时，保持此组件及其根 DOM 节点稳定。
   // 同一对话内保留展开选择，新的待授权请求仍会自动展开。
   if (group.type === 'mixed') {
+    const details = mixedToolRunDetailGroups(group.groups, t);
+    if (!details.length && !nestedDetails) {
+      const summary = mixedToolRunGroupSummary(group.groups, 'aggregate', t);
+      return <FlatToolRunRow run={toolRunGroupRuns(group.groups[0])[0]} summary={summary} />;
+    }
     return toolRunBatchPanelNode(group, <>
-      {group.groups.map((childGroup) => renderMixedToolRunChildGroup(childGroup, onAnswerApproval))}
+      {details.map((childGroup) => renderMixedToolRunChildGroup(childGroup, onAnswerApproval))}
       {nestedDetails}
     </>, t, resolveFeatureToolResult);
   }
@@ -596,12 +597,14 @@ function ToolRunGroupApprovals({ runs, onAnswerApproval }: {
 function FlatToolRunRow({
   run,
   nestedDetails,
+  summary: groupSummary,
 }: {
   run: RuntimeToolRun;
   nestedDetails?: ReactNode;
+  summary?: CompactToolRunSummary;
 }) {
   const { t } = useI18n();
-  const summary = toolRunSummary(run, t);
+  const summary = groupSummary ?? toolRunSummary(run, t);
   const kind = toolRunGroupKind(run);
   const summaryNode = (
     <>

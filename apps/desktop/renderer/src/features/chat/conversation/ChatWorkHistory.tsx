@@ -11,21 +11,16 @@ import { shouldCollapseCompletedWorkHistory } from './chatWorkHistoryState.js';
 export function ActiveWorkPlaceholder({
   children,
   segments,
-  showLoading = true,
 }: {
   children?: ReactNode;
   segments: RuntimeMessage[];
-  showLoading?: boolean;
 }) {
   const { t } = useI18n();
 
   return (
-    <WorkHistoryPanel active completedAtMs={null} hasDetails={Boolean(children) || showLoading} startedAtMs={inferActiveTurnStartedAtMs(segments)}>
-      <WorkHistoryDetails>
-        {children}
-        {/* runtime 尚未产出内容时，在工作区内保留明确的进行中反馈。 */}
-        {showLoading ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : null}
-      </WorkHistoryDetails>
+    <WorkHistoryPanel active hasDetails={Boolean(children)} startedAtMs={inferActiveTurnStartedAtMs(segments)}
+      activity={<AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} />}>
+      {children ? <WorkHistoryDetails>{children}</WorkHistoryDetails> : null}
     </WorkHistoryPanel>
   );
 }
@@ -104,6 +99,7 @@ export function WorkHistoryDetails({
 
 export function WorkHistoryPanel({
   active,
+  activity,
   children,
   collapseWhenContentFollows = false,
   collapseOnCompletion = true,
@@ -116,6 +112,8 @@ export function WorkHistoryPanel({
   startedAtMs,
 }: {
   active: boolean;
+  /** 回复末尾的实时状态与工具明细独立，切换状态时保留同一行的高度。 */
+  activity?: ReactNode;
   /** 面板正文；可折叠的明细用 WorkHistoryDetails 包裹，其余节点始终可见。 */
   children?: ReactNode;
   collapseWhenContentFollows?: boolean;
@@ -223,6 +221,7 @@ export function WorkHistoryPanel({
           <div className="chat-work-history__body">{children}</div>
         </WorkHistoryExpandedContext.Provider>
       ) : null}
+      {active && activity !== undefined && <div className="chat-work-history__activity">{activity}</div>}
     </div>
   );
 }

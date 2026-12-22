@@ -41,7 +41,7 @@ import {
 } from './chatAssistantGuidanceTimeline.js';
 import {
   createAssistantRunTimeline,
-  shouldShowAssistantTrailingLoading,
+  shouldShowAssistantWaiting,
   type AssistantRunTimelineBlock,
 } from './chatAssistantTimeline.js';
 import { memoryCitationEntriesFromMessages } from './chatMemoryCitations.js';
@@ -359,8 +359,7 @@ function AssistantRunContent({
     && status !== 'error'
     && !hasWorkBlock
     && !hasAnchoredTimelineContent;
-  // 工具行本身已经提供实时进度，只有模型继续处理且没有活动工具时才显示尾部等待反馈。
-  const showTrailingLoading = !hasActiveThinking && shouldShowAssistantTrailingLoading({
+  const showWaiting = !showActiveWorkPlaceholder && !hasActiveThinking && shouldShowAssistantWaiting({
     active,
     hasRenderableContent,
     status,
@@ -374,9 +373,10 @@ function AssistantRunContent({
         blocks: timelineBlocks,
         guidanceMessages: assistantGuidanceMessages,
         messageOrderIds: item.messageIds,
+        showThinkingInTranscript,
         turnActive: workHistoryState.active,
       }),
-    [active, assistantGuidanceMessages, item.messageIds, timelineBlocks, workHistoryState.active],
+    [assistantGuidanceMessages, item.messageIds, showThinkingInTranscript, timelineBlocks, workHistoryState.active],
   );
   const guidanceBeforeFirstBlock = timelinePlan.placeholderGuidance;
   const leadingGuidance = guidanceBeforeFirstBlock.length ? <GuidanceMessageList handledMessageIds={guidanceMessageIds} markerMode="handled" messages={guidanceBeforeFirstBlock} /> : null;
@@ -423,7 +423,7 @@ function AssistantRunContent({
   return (
     <div className="chat-assistant-run">
       {showActiveWorkPlaceholder ? (
-        <ActiveWorkPlaceholder segments={displaySegments} showLoading={!showTrailingLoading}>
+        <ActiveWorkPlaceholder segments={displaySegments}>
           {leadingGuidance}
         </ActiveWorkPlaceholder>
       ) : leadingGuidance}
@@ -434,6 +434,7 @@ function AssistantRunContent({
         onAnswerApproval,
         onWorkHistoryExpandedChange,
         plan: timelinePlan,
+        showWaiting,
         isPersistentToolResult: (run) =>
           resolveRuntimeFeatureToolResult(
             resolveFeatureToolResult,
@@ -451,7 +452,6 @@ function AssistantRunContent({
           <ChatMessageAttachments attachments={toolAttachments} variant="assistant" />
         </div>
       ) : null}
-      {showTrailingLoading ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : null}
       {fileChanges ? (
         <div className="chat-assistant-run__segment">
           <FileChangesSummaryCard
@@ -571,6 +571,7 @@ function renderAssistantTimelinePlan({
   onAnswerApproval,
   onWorkHistoryExpandedChange,
   plan,
+  showWaiting,
   isPersistentToolResult,
   t,
   workHistoryDefaultExpanded,
@@ -582,6 +583,7 @@ function renderAssistantTimelinePlan({
   onAnswerApproval: AnswerApprovalHandler;
   onWorkHistoryExpandedChange: WorkHistoryExpandedChangeHandler;
   plan: AssistantGuidanceTimelinePlan;
+  showWaiting: boolean;
   isPersistentToolResult: (run: RuntimeToolRun) => boolean;
   t: Translate;
   workHistoryDefaultExpanded: boolean;
@@ -613,9 +615,14 @@ function renderAssistantTimelinePlan({
     if (nodes.length) sections.push({ type: 'content', id: node.block.id, children: nodes });
   });
 
+  const thinking = plan.currentThinking;
+  const activity = thinking
+    ? <ChatThinkingDisclosure key={thinking.id} active content={thinking.content} scrollStateKey={thinking.id} />
+    : showWaiting ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : null;
   return (
     <ChatWorkHistoryTimeline
       active={active}
+      activity={activity}
       defaultExpanded={workHistoryDefaultExpanded}
       itemId={itemId}
       onExpandedChange={onWorkHistoryExpandedChange}
