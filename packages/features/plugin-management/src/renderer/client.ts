@@ -5,6 +5,7 @@ import {
   installMarketplacePlugin,
   readInstalledPlugins,
   readInstalledPluginItem,
+  copyInstalledPluginSecret,
   readInstalledPluginRendererUiState,
   readInstalledPluginRendererUiData,
   readInstalledPluginRendererUiDocument,
@@ -25,6 +26,7 @@ import {
   type PluginManagementHookTarget,
   type PluginManagementItemTarget,
   type PluginManagementPluginTarget,
+  type PluginSecretTarget,
 } from '../contracts/index.js';
 import type {
   RuntimePluginUiRuntimeRequest,
@@ -36,6 +38,9 @@ import type {
 
 export function createPluginManagementClient(transport: FeatureOperationTransport) {
   return Object.freeze({
+    copySecret: (input: PluginSecretTarget, options?: Readonly<{ signal?: AbortSignal }>) => (
+      transport.call(copyInstalledPluginSecret, input, options)
+    ),
     requestRuntimeApi: (input: RuntimePluginUiRuntimeRequest, options?: Readonly<{ signal?: AbortSignal }>) => (
       transport.call(requestInstalledPluginRuntimeApi, input, options)
     ),

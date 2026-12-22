@@ -11,7 +11,9 @@ import type {
 } from '@setsuna-desktop/contracts';
 import {
   isRequiredBuiltinPlugin,
+  runtimePluginUiSecretFields,
 } from '@setsuna-desktop/contracts';
+import type { PluginSecretTarget } from '@setsuna-desktop/feature-plugin-management/contracts';
 import type { McpStore } from '@setsuna-desktop/feature-mcp/contracts';
 import type { WorkspaceDependenciesControl } from '@setsuna-desktop/feature-workspace-dependencies/contracts';
 import { createHash, randomUUID } from 'node:crypto';
@@ -65,6 +67,8 @@ import {
 } from './file-plugin-bundle-model.js';
 import { readManifestItemContent } from './file-plugin-item-content.js';
 import { PluginAppProjectService } from '../plugin-app/project-service.js';
+import type { ExtensionSecretStore } from '../../extensions/extension-secret-store.js';
+import { trustedExtensionBundleHash } from '../../extensions/extension-bundle-trust.js';
 import { readPluginUiDocument } from './plugin-ui-document-reader.js';
 import { sameLegacyMarketplaceSource, samePath } from './legacy-marketplace-source.js';
 import { installedPluginMessages, localizeBundledPlugin, localizedPluginMarkdownPath, pluginText, readBundledPluginMessages } from './bundled-plugin-localization.js';
@@ -88,7 +92,7 @@ export class FilePluginBundleStore implements PluginBundleStore {
     private readonly clock: Clock,
     private readonly extensionState: Pick<ExtensionStateStore, 'deletePlugin'>,
     private readonly bundledPluginsDir?: string,
-    private readonly extensionSecrets?: { deletePlugin(pluginId: string, removeState: () => Promise<void>): Promise<void> },
+    private readonly extensionSecrets?: Pick<ExtensionSecretStore, 'get' | 'deletePlugin'>,
   ) {
     this.indexPath = path.join(dataDir, 'plugins.json');
     this.pluginsDir = path.join(dataDir, 'plugins');
@@ -811,6 +815,25 @@ export class FilePluginBundleStore implements PluginBundleStore {
       label: pluginText(messages, resource.label),
       ...file,
     };
+  }
+
+  async copyRendererUiSecret(input: PluginSecretTarget, write: (value: string) => Promise<void>, signal?: AbortSignal) {
+    // Keep the installed identity stable across trust verification and the clipboard write.
+    await withFileStateUpdate(this.indexPath, async () => {
+      const plugin = (await this.readIndex()).plugins.find((item) => item.id === input.pluginId);
+      const form = plugin?.extension?.rendererUi?.contributions.find((item) => (
+        item.id === input.contributionId && item.slot === 'renderer.capabilities.plugin.details'
+      ));
+      if (!plugin?.extension?.capabilities.includes('ui')
+        || !runtimePluginUiSecretFields(form?.tree).some((field) => field.name === input.name)
+        || !await trustedExtensionBundleHash(plugin)) {
+        throw new Error('Plugin credential is unavailable.');
+      }
+      const value = await this.extensionSecrets?.get(plugin.id, input.name);
+      if (!value) throw new Error('Plugin credential is missing.');
+      signal?.throwIfAborted();
+      await write(value);
+    }, signal);
   }
 
   async readTrustedRendererUiDocument(pluginId: string, contributionId: string) {

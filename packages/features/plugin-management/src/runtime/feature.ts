@@ -8,6 +8,7 @@ import {
 } from '@setsuna-desktop/feature-core/runtime';
 import {
   deleteStandalonePluginHook,
+  copyInstalledPluginSecret,
   requestInstalledPluginRuntimeApi,
   installLocalPlugin,
   installMarketplacePlugin,
@@ -101,6 +102,18 @@ export const pluginManagementRuntimeFeature = defineRuntimeFeature({
     routes.register(context.scope, readInstalledPluginRendererUiState, (input) => (
       preservePluginOperationError(() => host.readRendererUiState(input))
     ));
+    routes.register(context.scope, copyInstalledPluginSecret, async (input, operation) => {
+      try {
+        await host.copySecret(input, operation.signal);
+        return { status: 'completed' as const };
+      } catch {
+        operation.signal?.throwIfAborted();
+        // Native clipboard errors may contain the value. Never send them to the renderer.
+        throw new FeatureOperationFailure({
+          code: 'PLUGIN_OPERATION_FAILED', message: 'Could not copy plugin credential.', retryable: false,
+        });
+      }
+    });
     routes.register(context.scope, runInstalledPluginRendererUiAction, (input, operation) => (
       preservePluginOperationError(
         () => host.runRendererUiAction(input, operation.signal),

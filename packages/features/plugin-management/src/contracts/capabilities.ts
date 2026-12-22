@@ -31,6 +31,7 @@ import type {
   PluginManagementLocalInstallInput,
   PluginManagementPluginTarget,
   PluginManagementSnapshot,
+  PluginSecretTarget,
 } from './types.js';
 
 export type PluginManagementHookMutationResult =
@@ -39,6 +40,7 @@ export type PluginManagementHookMutationResult =
 
 /** Existing runtime adapters exposed through one management-only seam. */
 export interface PluginManagementRuntimeHost {
+  copySecret(input: PluginSecretTarget, signal?: AbortSignal): Promise<void>;
   requestRuntimeApi(input: RuntimePluginUiRuntimeRequest, signal?: AbortSignal): Promise<RuntimeApiResponse>;
   catalogRevision(): Promise<string>;
   readConnectorStatuses(input: PluginManagementPluginTarget): Promise<RuntimePluginConnectorStatus[]>;
@@ -116,6 +118,7 @@ export interface PluginManagementRendererService {
     input: PluginManagementPluginTarget,
     options?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<RuntimePluginRemoveResult>;
+  copySecret(input: PluginSecretTarget, options?: Readonly<{ signal?: AbortSignal }>): Promise<void>;
   runRendererUiAction(
     input: RuntimePluginUiActionInput,
     options?: Readonly<{ signal?: AbortSignal }>,

@@ -80,15 +80,89 @@
   gap: 8px;
 }
 
-.declarative-plugin-ui__secret-input {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.declarative-plugin-ui__secret {
+  min-width: 0;
 }
 
-.declarative-plugin-ui__secret-input > input {
-  flex: 1;
+.declarative-plugin-ui__secret > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--app-font-weight, 500);
+  overflow-wrap: anywhere;
+}
+
+.declarative-plugin-ui__secret > label svg {
+  flex: none;
+  color: var(--app-text-secondary);
+}
+
+.declarative-plugin-ui__secret-input {
+  position: relative;
   min-width: 0;
+}
+
+.declarative-plugin-ui__secret-input > .sd-field {
+  padding-inline-end: 68px;
+}
+
+.declarative-plugin-ui__secret-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 5px;
+  display: flex;
+  align-items: center;
+}
+
+.declarative-plugin-ui__secret-actions .sd-icon-button {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--app-radius-full);
+}
+
+.declarative-plugin-ui[data-inline-secret] {
+  container-type: inline-size;
+  padding: 14px 16px;
+  gap: 8px;
+  border: 0;
+  background: var(--app-surface-muted);
+}
+
+.declarative-plugin-ui[data-inline-secret] > .declarative-plugin-ui__stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.declarative-plugin-ui[data-inline-secret] .declarative-plugin-ui__secret {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(180px, 1fr);
+  align-items: center;
+  column-gap: 20px;
+}
+
+.declarative-plugin-ui[data-inline-secret] > .declarative-plugin-ui__stack > .sd-button {
+  min-width: 72px;
+  min-height: 38px;
+  border-radius: var(--app-radius-control);
+}
+
+@container (max-width: 460px) {
+  .declarative-plugin-ui[data-inline-secret] .declarative-plugin-ui__secret {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 240px) {
+  .declarative-plugin-ui[data-inline-secret] > .declarative-plugin-ui__stack {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+  }
+
+  .declarative-plugin-ui[data-inline-secret] .declarative-plugin-ui__secret {
+    width: 100%;
+  }
 }
 
 .declarative-plugin-ui__approval {

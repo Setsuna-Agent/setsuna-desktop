@@ -22,6 +22,11 @@ export type PluginManagementPluginTarget = Readonly<{
   pluginId: string;
 }>;
 
+export type PluginSecretTarget = PluginManagementPluginTarget & Readonly<{
+  contributionId: string;
+  name: string;
+}>;
+
 export type PluginManagementExtensionTrustInput = PluginManagementPluginTarget & Readonly<{
   trusted: boolean;
 }>;

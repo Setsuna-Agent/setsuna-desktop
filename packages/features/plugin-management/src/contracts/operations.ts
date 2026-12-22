@@ -41,6 +41,7 @@ import type {
   PluginManagementLocalInstallInput,
   PluginManagementPluginTarget,
   PluginManagementSnapshot,
+  PluginSecretTarget,
 } from './types.js';
 
 const emptyInputCodec = defineRuntimeCodec<undefined>((value) => {
@@ -419,6 +420,23 @@ export const setInstalledPluginExtensionTrust = defineFeatureOperation({
   output: pluginListCodec,
   errors: pluginOperationErrors,
   idempotency: 'idempotent',
+});
+
+export const copyInstalledPluginSecret = defineFeatureOperation({
+  id: 'plugin-management.secret.copy',
+  method: 'POST',
+  path: '/v1/features/plugin-management/secret/copy',
+  input: defineRuntimeCodec<PluginSecretTarget>((value) => {
+    const record = objectRecord(value, 'Plugin secret target must be an object.');
+    return Object.freeze({
+      pluginId: nonEmptyText(record.pluginId, 'pluginId'),
+      contributionId: nonEmptyText(record.contributionId, 'contributionId'),
+      name: nonEmptyText(record.name, 'name'),
+    });
+  }),
+  output: rendererUiActionResultCodec,
+  errors: pluginOperationErrors,
+  idempotency: 'non-idempotent',
 });
 
 export const runInstalledPluginRendererUiAction = defineFeatureOperation({

@@ -17,6 +17,7 @@ import type {
   PluginManagementRendererListener,
   PluginManagementRendererService,
   PluginManagementSnapshot,
+  PluginSecretTarget,
 } from '../contracts/index.js';
 import type { PluginManagementClient } from './client.js';
 
@@ -207,6 +208,10 @@ export class RendererPluginManagementService implements PluginManagementRenderer
     );
     await this.refreshPluginState();
     return result;
+  }
+
+  async copySecret(input: PluginSecretTarget, options?: Readonly<{ signal?: AbortSignal }>): Promise<void> {
+    await this.options.scope.runOperation((signal) => this.options.client.copySecret(input, { signal }), options);
   }
 
   async runRendererUiAction(

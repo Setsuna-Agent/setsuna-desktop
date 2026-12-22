@@ -6,7 +6,46 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it, vi } from 'vitest';
 import { DeclarativePluginUiView } from '../../../../src/kernel/declarative-plugin-ui/DeclarativePluginUiView.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it('copies the masked value through the host, prefers an unsaved draft and never copies a pending deletion', async () => {
+  const copySecret = vi.fn(async () => {});
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  const service = {
+    copySecret,
+    readRendererUiData: async () => ({ data: {}, configuredSecrets: ['apiKey'] }),
+    subscribe: () => () => undefined,
+    subscribeRendererUiData: () => () => undefined,
+  } as unknown as PluginManagementRendererService;
+  const contribution: RuntimePluginUiTreeContribution = {
+    id: 'settings', slot: 'renderer.capabilities.plugin.details', tree: { type: 'stack', children: [
+      { type: 'field', name: 'apiKey', label: 'API Key', secret: true },
+      { type: 'button', actionId: 'settings.save', label: 'Save' },
+    ] },
+  };
+  render(<DeclarativePluginUiView contribution={contribution} pluginId="search" service={service}
+    manifest={{ schemaVersion: 2, actions: [{ id: 'settings.save' }], contributions: [contribution] }}
+    translate={(key) => key} />);
+  const input = screen.getByLabelText('API Key') as HTMLInputElement;
+  const copy = screen.getByRole('button', { name: /copySecret$/u }) as HTMLButtonElement;
+  await waitFor(() => expect(copy.disabled).toBe(false));
+  await act(async () => fireEvent.click(copy));
+  expect(copySecret).toHaveBeenCalledExactlyOnceWith(
+    { pluginId: 'search', contributionId: 'settings', name: 'apiKey' }, expect.anything(),
+  );
+  expect(write).not.toHaveBeenCalled();
+  expect(input.value).toBe('');
+  fireEvent.change(input, { target: { value: 'draft-key' } });
+  await act(async () => fireEvent.click(copy));
+  expect(write).toHaveBeenCalledExactlyOnceWith('draft-key');
+  fireEvent.click(screen.getByRole('button', { name: /clearSecret$/u }));
+  fireEvent.click(copy);
+  expect(copySecret).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(1);
+});
 
 it('keeps secret drafts separate from ordinary values, retries failed saves, and clears only on submit', async () => {
   let configured = true;
