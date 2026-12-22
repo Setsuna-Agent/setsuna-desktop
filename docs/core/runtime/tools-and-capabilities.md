@@ -40,7 +40,9 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 `ThreadReadToolHost` 提供常驻只读工具 `read_thread`，通过注入的 `ThreadStore.listMessages`
 分页读取指定会话，不依赖项目、插件安装或 runtime HTTP API。参数为 `thread_id`、可选
 `before` 和 `limit`；默认读取最近 20 条存储记录，上限 100，返回 `next_before` 供向前翻页。
-分页游标沿用存储位置，过滤后的空页不代表历史结束。
+分页游标沿用存储位置。默认跳过空页，`page_by: "visible"` 按符合条件的消息数填充。
+`view` 支持默认对话、用户输入和最终答复（`final`）、失败工具（`failures`）和成功文件修改（`files`）。后三种默认按可见条数分页。
+每次最多扫描五个存储页，连续隐藏记录超过上限时仍应按 `next_before` 续读。
 
 结果只投影正文、消息状态和工具调用；`include_tool_results` 可按需包含工具输出。
 内部提示词、model-only 消息、思考、附件与模型诊断不会复制到目标会话。
@@ -60,11 +62,16 @@ ToolHost 不直接发布 React UI；它返回结构化结果，由 tool executor
 
 每个采样步骤从 `ToolHost` 获取最新目录，先应用任务级 `allowTool` 与显式
 `visibleToModel: false` 过滤。核心工具 schema 常驻，MCP、扩展和配置管理工具通过 `search_tools`
-按能力关键词或名称搜索后加载，在下一次采样时下发 schema。已加载名称由 turn 持有，
+与常驻工具一起按名称、动作、对象及来源检索。完整名称或唯一结果默认加载，多个候选只预览。
+`load: false` 仅预览，`load: true` 选择首项。返回的 `loaded` 记录实际选择，只有选中的定义进入后续采样。
+已加载名称由 turn 持有，
 在本轮跨 router 重建和上下文压缩保留。精确名称只返回对应工具，关键词按相关性匹配。
 下一轮先按当前模型还原可回放历史，再按发现顺序恢复工具名称，包括仍在窗口内的 `run_code` 中成功的 `search_tools`。
 每步都按当前目录和权限重新过滤，并将已发现的定义放在常驻工具、协作、目标和 App Server 工具之后。
-同一轮自动展示的工具来源与 Skill 目录以首次采样为准，后台完成初始化的能力可立即通过 `search_tools` 或 `list_skills` 查询，下一轮再自动列出。主动加载的新能力会带入对应规则，撤权立即生效。搜索只加载定义，不授予执行权限。
+运行时为最近 64 个线程保留首次采样的工具与 Skill 标识集合。后台新到的能力可立即通过 `search_tools` 或 `list_skills` 查询。
+新加载的定义追加到末尾，MCP 的外部说明跟在首次加载的工具结果批次之后。服务说明按激活顺序分配预算。
+权限、已启用项及正文版本仍逐步校验。撤权、修改配置、上下文压缩、线程缓存淘汰或重启都可能改变前缀。
+真实缓存命中还取决于供应商的请求编码、最小长度和缓存时效。
 runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否需要审批、能否并行
 以及输出上限仍由 runtime profile 和 orchestrator 决定。
 
@@ -75,10 +82,13 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 使用规则由 runtime 单独提供：涉及已列出的集成时先发现相关工具，再判断能力是否不可用；
 资源列表不替代工具搜索。每步重新取得目录和插件关联，已撤销的能力不会因先前加载而保留。
 
-普通任务和可运行沙箱 shell 的只读任务通过 `exec_command`
-调用 `rg` 搜索内容、`rg --files` 查找文件，模型目录不再公布 `find_files` 和
-`search_text`。只有无法提供沙箱 shell 的内部只读任务使用这两个直接搜索工具兜底。
-工作区 UI 搜索仍由 `WorkspaceSearchEngine` 提供结构化结果。
+MCP 的 `tools/list` 故障只随相关搜索返回 `diagnostics`。资源和模板枚举分别返回能力状态。
+模型只读取名称、URI、类型与简短用途，客户端保留原始元数据。连接短时记住明确的拒绝、方法不支持和限流。
+重连或服务发出工具变更通知后重新发现，取消不会记为失败。
+
+`search_text` 和工作区搜索共用 `WorkspaceSearchEngine`。按 `path` 限定范围，`context_lines` 最多五行，
+`include_enclosing_symbol` 可在前 24 行查找可能的外层声明，结果以 `~` 标记。该提示基于缩进和声明语法。
+可用 shell 时也可用 `rg` 和 `rg --files`。缺少沙箱 shell 的内部只读任务另有 `find_files`。
 
 模型侧说明区分文件发现与目录列举：`rg --files` 搭配 `-g` 定位源码，直接子目录或空目录
 可用目录工具；只有确认 rg 缺失或无法启动时才回退。两个 shell 入口的命令参数说明保持一致。
@@ -163,6 +173,10 @@ runtime 还追加用于读取超限结果的 `read_tool_result`；工具是否�
 transcript-only 消息，只有 `text` / `print` / `console.log` 输出回到模型，附件沿用现有资产链路。
 `ALL_TOOLS` 提供允许目录，`store/load` 显式保留线程内 JSON，普通变量不跨次保留。
 生成压缩摘要时只从模型可见的工具消息提取结果正文。界面预览仅用于显示，嵌套调用的原始输出不会借此进入摘要。
+
+命令返回的 `data` 包含状态、进程 ID、退出码、信号、两路输出及截断计数。普通非零退出仍记录失败，脚本应检查 `exitCode`。
+独立无匹配搜索另有 `noMatches`。工具故障或拒绝继续抛异常。超出 Worker 预算时先省略较大的输出流，
+用 `omittedBytes` 标记缺失量，结果有 `result_id` 时可分页补读。范围读文件的 `text` 保留原始换行，`content` 保留带行号的展示正文。
 
 程序支持 UTF-8 的 `TextEncoder` 和 `TextDecoder`、`atob`、`btoa` 与 `createZip()`。
 归档通过 `add(path, textOrBytes)` 添加条目，`toBytes()` 返回字节。单个归档最多 512 项，内容和成品各限 8 MiB。
@@ -306,7 +320,9 @@ Runtime Activity Feature 通过自己的 typed operations 为 Chat 提供 thread
 
 Shell 命令通过 `persist: true` 显式保留为后台进程，跨轮次运行，不设置命令超时或存活期限；旧调用中的 `timeout`、`timeout_ms`、`persist_ttl_ms` 不会终止后台进程。用户可通过运行中心或 `terminate_shell_process` 停止它，runtime 关闭时仍会清理进程。`yield_time_ms` 只决定何时返回工具调用，不限制进程运行时间。已退出后台进程的输出暂留 30 分钟供读取，这项清理不会影响活着的进程。
 
-未设置 `persist` 的前台命令默认超时为 2 分钟，模型可通过 `timeout`（或 `exec_command` 的 `timeout_ms`）指定最长 1 小时；任务结束时仍清理本轮的临时进程。
+未设置 `persist` 的前台命令默认超时为 2 分钟，模型可通过 `timeout`（或 `exec_command` 的 `timeout_ms`）指定最长 1 小时；任务结束时仍清理本轮在运行的临时进程。
+异步命令结束后释放进程和计时器，内存中最多保留 30 分钟的终态，最多 128 条和 32 MiB 未读输出。
+按线程及工作区隔离，刷新进程列表不会消费输出。重复读取可确认同一退出状态，日志仅交付一次。过期后先核对副作用再决定是否执行。
 
 ## Structured user input
 
