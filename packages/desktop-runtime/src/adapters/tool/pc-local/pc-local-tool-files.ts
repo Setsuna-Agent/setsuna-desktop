@@ -190,9 +190,11 @@ async function readLockedFile(filePath: string, args: ToolArguments, state: PcLo
     const range = normalizeReadRange(args);
     let prefix = `File: ${formatAccessiblePath(filePath, state).replaceAll('\n', '\\n')}`;
     let body = '';
+    let programData;
     if (range) {
       const streamed = await streamFileRange(opened.handle, range);
       body = streamed.body;
+      programData = { text: streamed.raw, startLine: streamed.startLine, endLine: streamed.endLine, truncated: streamed.truncated };
       if (streamed.reachedEof && streamed.startLine > streamed.totalLines) {
         prefix += ` (EOF: ${streamed.totalLines} lines)`;
       } else {
@@ -214,7 +216,7 @@ async function readLockedFile(filePath: string, args: ToolArguments, state: PcLo
     const prior = observationKey(state, key, true);
     if (prior !== key) state.reads.delete(prior);
     rememberRead(state, key, info, complete ? body : undefined);
-    return okResult(content, `read ${formatAccessiblePath(filePath, state)}`);
+    return okResult(content, `read ${formatAccessiblePath(filePath, state)}`, { programData: programData ?? { text } });
   } finally {
     await opened.handle.close().catch(() => undefined);
   }
@@ -234,6 +236,7 @@ async function streamFilePrefix(handle: FileHandle, maxChars: number): Promise<s
 async function streamFileRange(handle: FileHandle, range: FileReadRange) {
   const startLine = Math.max(1, range.offset || 1);
   const requestedEnd = range.limit === null ? Number.POSITIVE_INFINITY : startLine + Math.max(0, range.limit) - 1;
+  let raw = '';
   let lineNumber = 1;
   let totalLines = 1;
   // Empty source lines and stream boundaries must not duplicate the line prefix.
@@ -273,6 +276,10 @@ async function streamFileRange(handle: FileHandle, range: FileReadRange) {
       const piece = pieces[index];
       const completesLine = index < pieces.length - 1;
       const content = completesLine && piece.endsWith('\r') ? piece.slice(0, -1) : piece;
+      if (lineNumber >= startLine && lineNumber <= requestedEnd) {
+        // Preserve CRLF and the selected line terminator even across stream chunks.
+        raw += (piece + (completesLine ? '\n' : '')).slice(0, MAX_TEXT_BYTES + 1 - raw.length);
+      }
       appendSelected(content);
       if (completesLine) finishLine();
       if ((Number.isFinite(requestedEnd) && lineNumber > requestedEnd) || outputTruncated) {
@@ -282,9 +289,16 @@ async function streamFileRange(handle: FileHandle, range: FileReadRange) {
     }
   }
 
-  const endLine = Math.max(startLine - 1, Math.min(totalLines, requestedEnd));
+  // The display limit may be hit just after a newline. Report only rows actually returned.
+  let end = Math.min(raw.length, MAX_TEXT_BYTES);
+  if (end < raw.length && /[\uD800-\uDBFF]/u.test(raw[end - 1]!)) end -= 1;
+  raw = raw.slice(0, end);
+  const lines = raw.split('\n').length - Number(raw.endsWith('\n'));
+  const endLine = outputTruncated ? startLine + lines - 1 : Math.max(startLine - 1, Math.min(totalLines, requestedEnd));
   const marker = outputTruncated ? '\n[output truncated]' : '';
   return {
+    raw,
+    truncated: outputTruncated,
     body: `${output.replace(/\n$/u, '')}${marker}`,
     startLine,
     endLine,

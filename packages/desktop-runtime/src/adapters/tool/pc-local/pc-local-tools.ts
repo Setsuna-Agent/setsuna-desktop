@@ -311,7 +311,8 @@ export async function cleanupLocalToolTurn(
   const threadId = String(context?.threadId || '');
   const toolCallId = String(context?.toolCallId || '');
   const sessions = [...(shellSessionsMap(state).values?.() || [])]
-    .filter((session) => !session.persist)
+    // A finished command may still have an unread receipt for the next turn.
+    .filter((session) => !session.persist && !session.closed)
     .filter((session) => session.turnId === turnId)
     .filter((session) => !threadId || !session.threadId || session.threadId === threadId)
     .filter((session) => !toolCallId || session.toolCallId === toolCallId)

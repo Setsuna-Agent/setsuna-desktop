@@ -10,8 +10,8 @@ export function runCodeDefinition(language?: RuntimeInterfaceLanguage, canvas = 
   return {
     name: RUN_CODE_TOOL_NAME,
     description: text(
-      'Run isolated JavaScript to compose tools and filter large intermediate results. Use await tools.NAME(args); returns {content, tool_call_id, result_id?}; for JSON use result.data. read_file also returns result.text without its header. Only text(...), print(...) or console.log(...) enters model context. ALL_TOOLS lists allowed names/descriptions. store(key, value) and load(key) explicitly retain JSON across this thread’s calls (2 MiB/value, 4 MiB/thread, 128 keys); values are volatile and idle threads may be evicted. Ordinary variables never persist. Use search_tools first for unknown schemas. Native tool calls remain available. No Node, filesystem, network or imports. Up to 64 calls, 6 concurrent safe reads, 120 seconds, 64 KiB printed output. Writes and approvals use normal policy; a failed program may have effects, so inspect before retrying. Await all calls. Example: const r = await tools.read_file({file_path:"README.md"}); print(r.content.slice(0,1000));',
-      '执行隔离 JavaScript，组合工具并筛选大型中间结果。使用 await tools.工具名(参数)，返回 {content, tool_call_id, result_id?}，JSON 可直接读 result.data，read_file 的 result.text 不含文件头；仅 text(...)、print(...) 或 console.log(...) 的内容进入模型上下文。ALL_TOOLS 列出允许工具的名称与描述。通过 store(key, value)/load(key) 显式跨调用保留本线程 JSON 数据（单值 2 MiB、线程 4 MiB、128 个键）；数据不跨重启，闲置线程可能淘汰。普通变量不保留。未知工具先用 search_tools 获取结构，也可继续直接调用工具。没有 Node、文件系统、网络或 import。最多 64 次调用、6 个安全读取并发、120 秒、64 KiB 输出。写入与审批遵循原有策略；程序失败可能已有副作用，重试前检查。必须 await 所有调用。示例：const r = await tools.read_file({file_path:"README.md"}); print(r.content.slice(0,1000));',
+      'Run isolated JavaScript to compose tools and filter large intermediate results. Use await tools.NAME(args); returns {content, tool_call_id, result_id?}; for JSON use result.data. read_file.text preserves raw ranges. Commands return data {status,sessionId,exitCode,signal,stdout,stderr,truncated,noMatches} even for nonzero exits; check exitCode. Tool errors throw. Only text(...), print(...) or console.log(...) enters model context. ALL_TOOLS lists allowed names/descriptions. store(key, value) and load(key) explicitly retain JSON across this thread’s calls (2 MiB/value, 4 MiB/thread, 128 keys); values are volatile and idle threads may be evicted. Ordinary variables never persist. Use search_tools first for unknown schemas. Native tool calls remain available. No Node, filesystem, network or imports. Up to 64 calls, 6 concurrent safe reads, 120 seconds, 64 KiB printed output. Writes and approvals use normal policy; a failed program may have effects, so inspect before retrying. Await all calls. Example: const r = await tools.read_file({file_path:"README.md"}); print(r.content.slice(0,1000));',
+      '执行隔离 JavaScript，组合工具并筛选大型中间结果。使用 await tools.工具名(参数)，返回 {content, tool_call_id, result_id?}，JSON 可直接读 result.data，read_file 的 result.text 保留原始片段。命令返回 data {status,sessionId,exitCode,signal,stdout,stderr,truncated,noMatches}，非零退出需检查 exitCode，工具错误才抛异常；仅 text(...)、print(...) 或 console.log(...) 的内容进入模型上下文。ALL_TOOLS 列出允许工具的名称与描述。通过 store(key, value)/load(key) 显式跨调用保留本线程 JSON 数据（单值 2 MiB、线程 4 MiB、128 个键）；数据不跨重启，闲置线程可能淘汰。普通变量不保留。未知工具先用 search_tools 获取结构，也可继续直接调用工具。没有 Node、文件系统、网络或 import。最多 64 次调用、6 个安全读取并发、120 秒、64 KiB 输出。写入与审批遵循原有策略；程序失败可能已有副作用，重试前检查。必须 await 所有调用。示例：const r = await tools.read_file({file_path:"README.md"}); print(r.content.slice(0,1000));',
     ) + text(
       ' UTF-8 TextEncoder/TextDecoder and atob/btoa are available. For ZIPs use const zip=createZip(); zip.add(path,textOrBytes); zip.toBytes().',
       ' 支持 UTF-8 TextEncoder/TextDecoder、atob/btoa。创建 ZIP 用 const zip=createZip(); zip.add(path,textOrBytes); zip.toBytes()。',
@@ -34,7 +34,7 @@ export async function runToolProgram(input: {
   toolCatalog?: Array<{ name: string; description: string }>;
   signal: AbortSignal;
   canRunInParallel(name: string, args: unknown): Promise<boolean>;
-  callTool(name: string, args: unknown, signal: AbortSignal, observationStep: number, binary?: Uint8Array): Promise<{ content: string; tool_call_id: string; result_id?: string }>;
+  callTool(name: string, args: unknown, signal: AbortSignal, observationStep: number, binary?: Uint8Array): Promise<{ content: string; tool_call_id: string; result_id?: string; data?: unknown }>;
 }): Promise<string> {
   const code = input.arguments && typeof input.arguments === 'object' ? (input.arguments as Record<string, unknown>).code : undefined;
   if (typeof code !== 'string' || !code.trim() || Buffer.byteLength(code) > 32_768) throw new Error('run_code requires code within 32 KiB.');
@@ -59,7 +59,23 @@ export async function runToolProgram(input: {
             activeCalls.add(call);
             try {
               const result = await input.callTool(name, args, AbortSignal.any([input.signal, call.signal]), submittedStep, binary);
-              if (Buffer.byteLength(JSON.stringify(result)) > TOOL_PROGRAM_VALUE_BYTES) throw new Error('Result too large; request a smaller range.');
+              if (Buffer.byteLength(JSON.stringify(result)) > TOOL_PROGRAM_VALUE_BYTES) {
+                if (!result.data || typeof result.data !== 'object') throw new Error('Result too large; request a smaller range.');
+                const data = { ...result.data } as Record<string, unknown>;
+                // Drop the larger stream first. A short diagnostic is often the only clue to a failed command.
+                const streams = ['stdout', 'stderr'].map(key => ({
+                  key, bytes: typeof data[key] === 'string' ? Buffer.byteLength(data[key]) : 0,
+                })).sort((a, b) => b.bytes - a.bytes);
+                for (const { key, bytes } of streams) {
+                  if (!bytes) continue;
+                  data[key] = '';
+                  data.omittedBytes = Number(data.omittedBytes ?? 0) + bytes;
+                  data.truncated = true;
+                  const reduced = { ...result, data };
+                  if (Buffer.byteLength(JSON.stringify(reduced)) <= TOOL_PROGRAM_VALUE_BYTES) return reduced;
+                }
+                throw new Error('Result too large; request a smaller range.');
+              }
               return result;
             } finally { activeCalls.delete(call); }
           }).then(resolve, reject);

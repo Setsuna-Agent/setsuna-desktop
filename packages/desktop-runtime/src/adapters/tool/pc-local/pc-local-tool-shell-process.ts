@@ -56,6 +56,7 @@ import {
 } from './pc-local-tool-utils.js';
 import {
   appendShellOutput,
+  classifyShellSessionFailure,
   completedShellResult,
   createShellSessionTempDirectory,
   flushShellProgress,
@@ -102,6 +103,7 @@ export async function closeShellProcessStore(
     Promise.race([session.done, sleep(SHELL_GRACEFUL_KILL_MS + 1000)])
   ));
   store.sessions.clear();
+  store.expired?.clear();
 }
 
 /** Terminate a persisted process only when it belongs to the requested conversation. */
@@ -157,10 +159,9 @@ function lookupShellSession(
   state: ShellProcessState,
   processId: string,
 ): ShellSession | null {
+  pruneShellProcessStore(state.shellProcessStore);
   const session = shellSessionsMap(state).get(processId);
-  if (!session) return null;
-  if (session.root && path.resolve(session.root) !== path.resolve(state.root)) return null;
-  return session;
+  return session && isShellSessionVisibleToState(state, session) ? session : null;
 }
 
 /**
@@ -175,7 +176,6 @@ export function shellStdinApprovalReason(
   const processId = String(args?.process_id || '').trim();
   const input = String(args?.input ?? '');
   if (!processId || !input) return null;
-  pruneShellProcessStore(state.shellProcessStore);
   const session = lookupShellSession(state, processId);
   if (!session || session.closed || session.sandboxed) return null;
   const originalCommand = shortSingleLine(session.command);
@@ -190,15 +190,37 @@ export function removeShellSession(state: ShellProcessState, processId: string):
   state.ownedShellProcessIds?.delete?.(processId);
 }
 
+// A list refresh (including from a different thread) must never consume terminal output.
+// Only completed sessions count toward retention. Keep a bounded, owner-scoped expiry hint.
+const MAX_FINISHED_SESSIONS = 128;
+const MAX_RETAINED_OUTPUT = 32 * 1024 * 1024;
+
 export function pruneShellProcessStore(store?: ShellProcessStore): void {
-  const sessions = store?.sessions;
-  if (!sessions || typeof sessions[Symbol.iterator] !== 'function') return;
-  for (const [id, session] of sessions) {
-    // Retain finished background output briefly without limiting a live service.
-    if (session.closed && (!session.persist || Date.now() - session.finishedAt >= COMPLETED_SHELL_RETENTION_MS)) {
-      sessions.delete(id);
-    }
+  if (!store) return;
+  const now = Date.now();
+  const finished = [...store.sessions.values()].filter(s => s.closed).sort((a, b) => b.finishedAt - a.finishedAt);
+  let bytes = 0;
+  for (const [index, session] of finished.entries()) {
+    bytes += session.unreadOutput.byteLength;
+    if (index < MAX_FINISHED_SESSIONS && bytes <= MAX_RETAINED_OUTPUT
+      && now - session.finishedAt < COMPLETED_SHELL_RETENTION_MS) continue;
+    store.sessions.delete(session.id);
+    const expired = store.expired ??= new Map();
+    expired.set(session.id, { threadId: session.threadId, root: session.root });
+    if (expired.size > MAX_FINISHED_SESSIONS) expired.delete(expired.keys().next().value!);
   }
+}
+
+function missingShellProcess(state: ShellProcessState, id: string) {
+  const expired = state.shellProcessStore?.expired?.get(id);
+  if (expired && isShellSessionVisibleToState(state, expired)) {
+    return errorResult(`Shell result expired: ${id}. Verify prior effects before retrying.`, {
+      failure_kind: 'process_expired', failure_stage: 'validation',
+    });
+  }
+  return errorResult(`Shell process not found: ${id}`, {
+    failure_kind: 'process_not_found', failure_stage: 'validation',
+  });
 }
 
 export function shellSessionsMap(state: ShellProcessState): Map<string, ShellSession> {
@@ -341,18 +363,12 @@ export async function readShellProcess(
     });
   }
   const session = lookupShellSession(state, processId);
-  if (!session) {
-    return errorResult(`Shell process not found or already closed: ${processId}`, {
-      failure_kind: 'process_not_found',
-      failure_stage: 'validation',
-    });
-  }
+  if (!session) return missingShellProcess(state, processId);
 
   const waitMs = boundedInteger(args?.wait_ms, 0, 0, MAX_SHELL_YIELD_MS);
   if (waitMs > 0 && !session.closed) await waitForShellSession(session, waitMs);
   if (!session.closed) return runningShellResult(session, state.root, options);
 
-  if (!session.persist) removeShellSession(state, session.id);
   return completedShellResult(session, state.root, options.interfaceLanguage);
 }
 
@@ -394,7 +410,6 @@ export async function writeShellProcess(
   state: ShellProcessState,
   options: ShellCommandExecutionOptions = {},
 ) {
-  pruneShellProcessStore(state.shellProcessStore);
   const processId = String(args?.process_id || '').trim();
   const input = String(args?.input ?? '');
   if (!processId) {
@@ -404,12 +419,7 @@ export async function writeShellProcess(
     });
   }
   const session = lookupShellSession(state, processId);
-  if (!session) {
-    return errorResult(`Shell process not found or already closed: ${processId}`, {
-      failure_kind: 'process_not_found',
-      failure_stage: 'validation',
-    });
-  }
+  if (!session) return missingShellProcess(state, processId);
   if (session.closed || !session.child?.stdin?.writable) {
     return errorResult(`Shell process is not accepting stdin: ${processId}`, {
       failure_kind: 'stdin_closed',
@@ -430,7 +440,6 @@ export async function terminateShellProcess(
   args: ToolArguments,
   state: ShellProcessState,
 ) {
-  pruneShellProcessStore(state.shellProcessStore);
   const processId = String(args?.process_id || '').trim();
   if (!processId) {
     return errorResult('Process id is required.', {
@@ -439,12 +448,7 @@ export async function terminateShellProcess(
     });
   }
   const session = lookupShellSession(state, processId);
-  if (!session) {
-    return errorResult(`Shell process not found or already closed: ${processId}`, {
-      failure_kind: 'process_not_found',
-      failure_stage: 'validation',
-    });
-  }
+  if (!session) return missingShellProcess(state, processId);
 
   session.terminatedByUser = true;
   terminateShellSession(session, 'SIGTERM');
@@ -588,6 +592,18 @@ async function startShellSession({
     if (session.killTimer) clearTimeout(session.killTimer);
     signal?.removeEventListener('abort', abort);
     flushShellProgress(session, root);
+    // Classify while the diagnostic tail and sandbox paths are still available.
+    session.failure = classifyShellSessionFailure(session);
+    session.child = session.onProgress = null;
+    session.timeoutTimer = session.killTimer = null;
+    session.environment = {};
+    session.toolchainCommands = {};
+    session.toolchainReadableRoots = [];
+    session.stdoutOmittedChars += session.stdout.length;
+    session.stderrOmittedChars += session.stderr.length;
+    session.stdout = session.stderr = '';
+    state.ownedShellProcessIds?.delete(session.id);
+    pruneShellProcessStore(state.shellProcessStore);
     void removeShellSessionTempDirectory(session)
       .finally(() => session.resolveDone(session));
   };

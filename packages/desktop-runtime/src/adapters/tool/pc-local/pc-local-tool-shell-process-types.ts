@@ -15,10 +15,12 @@ export type ShellProgressHandler = (progress: Record<string, unknown>) => void;
 
 export type ShellProcessStore = {
   sessions: Map<string, ShellSession>;
+  expired?: Map<string, Pick<ShellSession, 'threadId' | 'root'>>;
 };
 
 export type ShellProcessState = ShellPolicyState & {
   root: string;
+  threadId?: string;
   shellProcessStore?: ShellProcessStore;
   shellProcesses?: Map<string, ShellSession>;
   ownedShellProcessIds?: Set<string>;
@@ -78,6 +80,7 @@ export type ShellSession = {
   turnId: string;
   toolCallId: string;
   persist: boolean;
+  failure?: ReturnType<typeof import('./pc-local-tool-shell-session-runtime.js').classifyShellSessionFailure>;
   unreadOutput: ShellOutputBuffer;
   stdout: string;
   stderr: string;

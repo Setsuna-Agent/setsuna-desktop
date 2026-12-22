@@ -38,6 +38,7 @@ export type ToolRetryOutcome =
     }
   | {
       kind: 'terminal';
+      programData?: unknown;
       content: string;
       processed: boolean;
       status: 'error' | 'rejected';
@@ -170,6 +171,7 @@ export class ToolRetryStrategy {
       return {
         kind: 'terminal',
         content: `Tool ${toolCall.name} failed after network retry: ${errorMessage(error)}`,
+        programData: error instanceof ToolExecutionError ? error.programData : undefined,
         processed: true,
         status: 'error',
       };
@@ -227,6 +229,7 @@ export class ToolRetryStrategy {
           return {
             kind: 'terminal',
             content: `Tool ${toolCall.name} failed after sandbox readable-root retry: ${errorMessage(error)}`,
+            programData: error instanceof ToolExecutionError ? error.programData : undefined,
             processed: true,
             status: 'error',
           };
@@ -287,6 +290,7 @@ export class ToolRetryStrategy {
       return {
         kind: 'terminal',
         content: `Tool ${toolCall.name} failed after sandbox retry: ${errorMessage(error)}`,
+        programData: error instanceof ToolExecutionError ? error.programData : undefined,
         processed: true,
         status: 'error',
       };

@@ -9,6 +9,7 @@ import type {
   RuntimeThreadGoalExecutionOptions,
   RuntimeToolChoice,
   RuntimeToolDefinition,
+  RuntimeToolDiscoveryFailure,
 } from '@setsuna-desktop/contracts';
 
 export type ToolExecutionEnvironment = RuntimeEnvironment;
@@ -106,6 +107,8 @@ export type ToolOutputDelta = {
 
 export type ToolExecutionResult = {
   content: string;
+  /** Private to the originating program. Never persist output a second time as event data. */
+  programData?: unknown;
   attachments?: RuntimeMessage['attachments'];
   preview?: string;
   data?: unknown;
@@ -120,13 +123,16 @@ export class ToolExecutionError extends Error {
   readonly failureKind?: string;
   readonly failureStage?: string;
   readonly data?: unknown;
+  readonly programData?: unknown;
 
-  constructor(message: string, options: { failureKind?: string; failureStage?: string; data?: unknown } = {}) {
+  constructor(message: string, options: { failureKind?: string; failureStage?: string; data?: unknown; programData?: unknown } = {}) {
     super(message);
     this.name = 'ToolExecutionError';
     this.failureKind = options.failureKind;
     this.failureStage = options.failureStage;
     this.data = options.data;
+    // A normal nonzero process exit is data for QuickJS. Denials and runtime failures must reject.
+    this.programData = options.failureKind === 'process_exit' ? options.programData : undefined;
   }
 }
 
@@ -140,6 +146,7 @@ export type ToolExecutionPreview = {
 };
 
 export type ToolExternalContext = {
+  discoveryFailure?: RuntimeToolDiscoveryFailure;
   id: string;
   label: string;
   content: string;

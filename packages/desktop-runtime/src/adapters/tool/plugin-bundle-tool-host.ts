@@ -240,7 +240,7 @@ export class PluginBundleToolHost implements ToolHost {
         ...resource,
       })));
       return {
-        content: resources.length ? JSON.stringify({ resources }, null, 2) : 'No matching plugin resources are installed.',
+        content: JSON.stringify({ resources }),
         containsExternalContext: true,
         data: { resources },
       };

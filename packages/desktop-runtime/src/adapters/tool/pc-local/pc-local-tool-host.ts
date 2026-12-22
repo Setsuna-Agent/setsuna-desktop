@@ -424,7 +424,8 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
           }
         : undefined,
     }) as Record<string, unknown>;
-    const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(result) : result;
+    const { programData, ...metadata } = result;
+    const data = BOUNDED_OUTPUT_PC_TOOL_NAMES.has(normalized.name) ? shellResultMetadata(metadata) : metadata;
     if (!result?.ok) {
       if (stringArg(result.failure_kind) === 'cancelled') {
         const reason = context.signal?.reason;
@@ -438,6 +439,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
       // 才能根据真实标准错误作出响应，而不是仅凭退出码猜测。
       throw new ToolExecutionError(stringArg(result?.content || result?.display || `Local tool failed: ${normalized.name}`), {
         data,
+        programData,
         failureKind: stringArg(result.failure_kind),
         failureStage: stringArg(result.failure_stage),
       });
@@ -446,6 +448,7 @@ export class PcLocalToolHost implements ToolHost, BackgroundShellProcessManager 
     return {
       content: stringArg(result.content || result.display),
       preview: result.diff ? previewPayload(result) : undefined,
+      programData,
       data,
     };
   }

@@ -105,6 +105,7 @@ export type ToolOrchestratorRunResult = {
   content: string;
   processed: boolean;
   result?: ToolExecutionResult;
+  programData?: unknown;
   status: 'success' | 'error' | 'rejected';
 };
 
@@ -384,7 +385,8 @@ export class ToolOrchestrator {
         resultPreview: startResultPreview,
         startedAtMs,
       });
-      return { content, processed, status: 'error' };
+      return { content, processed, status: 'error',
+        ...(error instanceof ToolExecutionError && error.programData ? { programData: error.programData } : {}) };
     }
   }
 
@@ -563,7 +565,7 @@ export class ToolOrchestrator {
     }
     throwIfAborted(context.signal);
 
-    const { content, blocked } = await filterToolResult({
+    const { content, blocked, replaced } = await filterToolResult({
       approvalPolicy, context, environment, events: this.hookEvents(), parsedArguments, result, toolCall,
     }, {
       hookRunner: this.options.hookRunner, extensions: this.options.extensions,
@@ -577,7 +579,9 @@ export class ToolOrchestrator {
       startedAtMs,
     });
     // The UI records the actual execution; the model must also see a failed validation.
-    return { content, processed: true, result, status: blocked ? 'error' : 'success' };
+    // Never expose the original fields if a hook blocked or rewrote the result.
+    return { content, processed: true, result, status: blocked ? 'error' : 'success',
+      ...(!blocked && !replaced && result.content === rawResult.content && result.programData ? { programData: result.programData } : {}) };
   }
 
   private async completeRetryOutcome({
@@ -609,6 +613,7 @@ export class ToolOrchestrator {
     return this.publishRetryTerminal({
       ...completion,
       content: outcome.content,
+      programData: outcome.programData,
       processed: outcome.processed,
       resultPreview,
       status: outcome.status,
@@ -617,6 +622,7 @@ export class ToolOrchestrator {
 
   private async publishRetryTerminal({
     content,
+    programData,
     outputDeltaPublishes,
     parsedArguments,
     processed,
@@ -626,6 +632,7 @@ export class ToolOrchestrator {
     toolCall,
   }: ToolRunCompletionInput & {
     content: string;
+    programData?: unknown;
     processed: boolean;
     resultPreview?: string;
     status: 'error' | 'rejected';
@@ -638,7 +645,7 @@ export class ToolOrchestrator {
       content,
       { resultPreview, startedAtMs },
     );
-    return { content, processed, status };
+    return { content, processed, status, ...(programData ? { programData } : {}) };
   }
 }
 

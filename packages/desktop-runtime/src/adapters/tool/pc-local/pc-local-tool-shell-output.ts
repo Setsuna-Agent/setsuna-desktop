@@ -22,6 +22,8 @@ export class ShellOutputBuffer {
 
   constructor(private readonly maxBytes = TOOL_OUTPUT_LOCAL_HARD_CAP_BYTES) {}
 
+  get byteLength(): number { return this.sizeBytes; }
+
   append(stream: OutputStream, text: string): void {
     if (!text) return;
     const bytes = Buffer.from(text, 'utf8');

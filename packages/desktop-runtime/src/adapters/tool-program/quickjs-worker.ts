@@ -113,12 +113,15 @@ async function execute(code: string, toolNames: string[], snapshot: [string, str
       for (const name of ${JSON.stringify(toolNames)}) {
         tools[name] = async (args = {}) => {
           const result = JSON.parse(await __call(name, JSON.stringify(args)));
-          // Preserve the original envelope for existing scripts, but parse the file body alone.
           if (name === 'read_file' && result.content?.startsWith('File: ')) {
-            Object.defineProperty(result, 'text', { value: result.content.slice(result.content.indexOf('\\n') + 1) });
+            Object.defineProperty(result, 'text', { value: result.data?.text ?? result.content.slice(result.content.indexOf('\\n') + 1) });
+            // Full JSON files keep the parsed value as .data. Ranges carry line metadata instead.
+            if (result.data?.startLine === undefined) delete result.data;
           }
+          // Raw fields are available to scripts without doubling printed output.
+          if (result.data) Object.defineProperty(result, 'data', { enumerable: false });
           const content = (result.text ?? result.content)?.trimStart();
-          if (content) {
+          if (content && !result.data) {
             try {
               // Keep printing the original envelope from duplicating the payload.
               Object.defineProperty(result, 'data', { value: JSON.parse(content) });

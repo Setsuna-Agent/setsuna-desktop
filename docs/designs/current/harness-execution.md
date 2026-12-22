@@ -15,7 +15,7 @@ run_code({ code }) → disposable Worker / QuickJS WASM
 ```
 
 - 当前各供应商共用 JSON tool schema，入口为 `run_code({ code })`。支持 JavaScript、顶层 `await`、`Promise.all` 和条件/循环。
-- 每次执行创建新的 QuickJS context；普通变量消失。`text`、`print`、`console.log` 输出文本，根表达式返回值和中间工具结果不自动进入模型上下文。工具返回失败会拒绝 Promise，可在脚本中捕获。
+- 每次执行创建新的 QuickJS context；普通变量消失。`text`、`print`、`console.log` 输出文本，根表达式返回值和中间工具结果不自动进入模型上下文。工具失败会拒绝 Promise。已运行命令的普通非零退出返回 `data.exitCode`，脚本需显式判断。
 - `tools` 只包含当前请求经过权限过滤的 host 工具及 runtime 的 `search_tools` / `read_tool_result`。`ALL_TOOLS` 提供名称与描述，未知 schema 用 `search_tools` 查询。Goal、协作、AppServer 动态工具与递归 `run_code` 不进入程序目录。
 - 程序没有 Node、宿主文件系统、网络、包导入能力；真实外部操作必须走工具代理。引擎及内嵌 WASM 仅在首次执行时由 Worker 加载，runtime ready 不等待它。
 - 嵌套工具继续发布开始/结束事件和 transcript-only 结果，程序可从 `content` 读取处理后的文本。`read_file` 另提供不含文件头的 `text`，有效 JSON 值也可以直接读取 `data`。图片等附件复用既有资产链路附加到父结果。工具批次另行返回记忆保存状态：成功的 `remember_memory` 即使后续脚本失败也抑制轮次结束时的重复自动保存，保存失败则保留既有兜底逻辑。
