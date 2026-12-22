@@ -536,7 +536,8 @@ export class SdkMcpConnectionManager {
     } catch (error) {
       connection.state = 'error';
       connection.lastError = asError(error);
-      connection.retryAfter = this.now() + 1_000;
+      const failure = capabilityFailure(error, connection.server, 'initialize');
+      connection.retryAfter = this.now() + (failure.status === 'rate_limited' ? failure.retryAfterSeconds ?? 30 : 1) * 1000;
       connection.updatedAt = new Date(this.now()).toISOString();
       if (!(error instanceof McpOAuthLoginRequiredError) && (connection.server.oauthClientId || connection.server.oauthResource)) {
         this.oauth.recordAuthError(connection.serverKey, error);

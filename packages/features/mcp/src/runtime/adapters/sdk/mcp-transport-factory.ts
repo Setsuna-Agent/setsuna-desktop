@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { extractWWWAuthenticateParams } from '@modelcontextprotocol/sdk/client/auth.js';
 import { mcpDeviceOAuthProvider } from './mcp-device-oauth-provider.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { RuntimeMcpServerInput } from '@setsuna-desktop/contracts';
 import type { McpNetworkEnvironment } from '../../../contracts/control.js';
 import type { McpOAuthCoordinator } from './mcp-oauth-coordinator.js';
@@ -61,6 +61,17 @@ export async function createMcpTransport(
     requestInit: { headers },
     fetch: async (input, init) => {
       const response = await send(input, init);
+      // The SDK keeps the HTTP status but discards Retry-After. Keep it on this request's own error.
+      if (response.status === 429 && init?.method === 'POST' && String(input) === url.href) {
+        const header = response.headers.get('Retry-After')?.trim();
+        if (header) {
+          const delay = /^\d+$/u.test(header) ? Number(header) : (Date.parse(header) - Date.now()) / 1000;
+          if (Number.isFinite(delay) && delay > 0) {
+            await response.body?.cancel().catch(() => undefined);
+            throw Object.assign(new StreamableHTTPError(429, 'Too many requests'), { retryAfterSeconds: Math.ceil(delay) });
+          }
+        }
+      }
       // Capture the MCP endpoint's challenge before the SDK handles OAuth discovery.
       if (!hasAuthorization && (response.status === 401 || response.status === 403) && init?.method === 'POST' && String(input) === url.href) {
         const challenge = extractWWWAuthenticateParams(response);
