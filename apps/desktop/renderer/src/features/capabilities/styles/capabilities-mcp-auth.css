@@ -29,7 +29,7 @@
 }
 
 .desktop-mcp-auth-dialog .sd-settings-dialog__title-icon {
-  color: var(--sd-palette-blue);
+  color: inherit;
 }
 
 .desktop-mcp-connection__identity {

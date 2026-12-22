@@ -16,7 +16,7 @@ export function CollaborationAgentReferenceLabel({ role, displayName = role, onO
   const avatar = useChatAgentRole(role)?.avatar;
   return (
     <ChatInlineReference
-      icon={<CollaborationFeatureAvatar identity={{ displayName, avatarSeed: role, avatar }} size={14} />}
+      icon={<CollaborationFeatureAvatar identity={{ displayName, avatarSeed: role, avatar }} />}
       label={displayName}
       title={displayName}
       onActivate={onOpen && (() => onOpen(role))}

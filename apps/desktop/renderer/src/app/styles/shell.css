@@ -141,12 +141,14 @@
 }
 
 .app-topbar__nav {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   gap: var(--app-topbar-navigation-item-gap);
 }
 
 .app-thread-history-navigation {
-  display: contents;
+  display: inline-flex;
+  gap: inherit;
+  margin-inline-start: auto;
 }
 
 .app-thread-history-navigation > .sd-shortcut-tooltip-target {

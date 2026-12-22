@@ -138,7 +138,6 @@ function TitlebarNavigation({
   const { t } = useI18n();
   return (
     <div className="app-topbar__nav">
-      {actions}
       {sidebarToggle}
       {onNewChat ? (
         <ShortcutTooltip commandId="app.newChat" label={t('app.newChat')}>
@@ -148,6 +147,7 @@ function TitlebarNavigation({
         </ShortcutTooltip>
       ) : null}
       {navigation}
+      {actions}
     </div>
   );
 }

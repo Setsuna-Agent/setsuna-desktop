@@ -13,11 +13,7 @@
 }
 
 .chat-tool-run {
-  /* 工具汇总与子项统一使用中性色，图标与文字不按执行结果染色。 */
   --chat-tool-run-color: var(--app-text-muted);
-  --chat-tool-run-title-color: var(--chat-tool-run-color);
-  /* 图标独立于标题颜色，悬停时保持中性；每层记录重置，避免染色子项。 */
-  --chat-tool-run-icon-color: var(--chat-tool-run-color);
   /* 根节点保持确定宽度，避免 fit-content 与子项百分比上限形成内在尺寸循环，
      导致文件名和工具名在仍有可用空间时就按 min-content 提前省略。 */
   width: 100%;
@@ -43,26 +39,30 @@
   padding: 2px 6px;
   border: 0;
   border-radius: var(--app-radius-sm);
-  color: var(--chat-tool-run-title-color);
   background: transparent;
   cursor: pointer;
   font: inherit;
   list-style: none;
   text-align: left;
   overflow: hidden;
-  transition: color 220ms ease;
 }
 
 .chat-tool-run__summary::-webkit-details-marker {
   display: none;
 }
 
-/* 工作记录的行标题是状态而非正文，扁平行用的是 div，不在全局 summary 规则内；
-   展开后的输出、预览和错误仍可选中复制。 */
+/* 悬停反馈只作用于当前记录，图标、动作和名称同步变色。展开后的输出仍可选中复制。 */
+.chat-plugin-use-record,
 .chat-tool-run__summary,
 .chat-tool-run__group-title,
 .chat-tool-run__inspection-item {
+  color: var(--chat-tool-run-color, var(--app-text-muted));
+  transition: color 220ms ease;
   user-select: none;
+
+  &:hover {
+    color: var(--app-text);
+  }
 }
 
 /* 原生 details 的展开收起动画（参考 beUI Collapsible）：只过渡内容槽高度和透明度，
@@ -111,7 +111,7 @@ details.chat-thinking-disclosure[open]::details-content {
 .chat-tool-run__chevron {
   flex: 0 0 auto;
   justify-self: start;
-  color: color-mix(in srgb, var(--chat-tool-run-icon-color) 76%, transparent);
+  color: color-mix(in srgb, var(--chat-tool-run-color) 76%, transparent);
   opacity: 0;
   transform: rotate(-90deg);
   transition: opacity 0.14s ease, transform 0.16s ease;
@@ -153,7 +153,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-workspace-path-label.chat-tool-run__file-list-target {
   display: inline-flex;
   align-items: center;
-  color: var(--chat-tool-run-title-color);
+  color: inherit;
   line-height: var(--chat-tool-run-line-height);
 }
 
@@ -163,7 +163,6 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  color: var(--chat-tool-run-icon-color);
   filter: grayscale(1);
   vertical-align: 0;
 }
@@ -360,7 +359,10 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   width: 14px;
   height: 20px;
   flex: 0 0 14px;
-  color: var(--chat-tool-run-icon-color);
+}
+
+.chat-work-history__plugin-icon {
+  filter: grayscale(1);
 }
 
 .chat-tool-run__icon:has(> .chat-work-history__plugin-icon) {
@@ -398,11 +400,9 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 
 .chat-tool-run__title {
   flex: 0 0 auto;
-  color: var(--chat-tool-run-title-color);
   font-size: var(--chat-tool-run-font-size);
   font-weight: var(--app-font-weight);
   line-height: var(--chat-tool-run-line-height);
-  transition: color 220ms ease;
 }
 
 .chat-tool-run__title:only-child {
@@ -412,14 +412,12 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__target {
   flex: 0 1 auto;
   max-width: 100%;
-  color: var(--chat-tool-run-title-color);
   font-size: var(--chat-tool-run-font-size);
   line-height: var(--chat-tool-run-line-height);
 }
 
 .chat-tool-run__status {
   flex: 0 0 auto;
-  color: var(--app-text-muted);
   font-size: var(--chat-tool-run-font-size);
   line-height: var(--chat-tool-run-line-height);
   white-space: nowrap;
@@ -501,7 +499,6 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   gap: 8px;
   min-height: var(--chat-tool-run-row-min-height);
   min-width: 0;
-  color: var(--chat-tool-run-title-color);
   font-size: var(--chat-tool-run-font-size);
   line-height: var(--chat-tool-run-line-height);
 }
@@ -526,14 +523,12 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
   gap: 8px;
   min-height: var(--chat-tool-run-row-min-height);
   min-width: 0;
-  color: var(--chat-tool-run-title-color);
   font-size: var(--chat-tool-run-font-size);
   line-height: var(--chat-tool-run-line-height);
 }
 
 .chat-tool-run__action-label {
   flex: 0 0 auto;
-  color: var(--chat-tool-run-title-color);
   white-space: nowrap;
 }
 
@@ -542,12 +537,6 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 .chat-tool-run__inspection-item {
   --chat-change-count-add-color: var(--chat-tool-run-color);
   --chat-change-count-del-color: var(--chat-tool-run-color);
-}
-
-/* 只有悬停强调当前行标题；展开、焦点与右键菜单不保留文字高亮。 */
-.chat-tool-run__summary:hover,
-.chat-tool-run__inspection-item:hover {
-  --chat-tool-run-title-color: var(--app-text);
 }
 
 .chat-tool-run__inspection-item .chat-tool-run__file-list-target .chat-markdown__file-icon {
@@ -749,8 +738,7 @@ a.chat-markdown__file-link.chat-tool-run__file-list-target,
 
 /* 提问不是权限审批：去掉警告色，与普通工具行同一灰度，等待状态只靠标题扫光提示。 */
 .chat-tool-run--pending_approval:has(.chat-tool-run__user-input) {
-  --chat-tool-run-icon-color: var(--app-text-secondary);
-  --chat-tool-run-title-color: var(--app-text-secondary);
+  --chat-tool-run-color: var(--app-text-secondary);
   color: var(--app-text-secondary);
 }
 

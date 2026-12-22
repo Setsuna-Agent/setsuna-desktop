@@ -76,20 +76,6 @@ export function PluginDetailItem({
   ) : <div className="desktop-capabilities-plugin-detail__item is-static">{content}</div>;
 }
 
-export function PluginDetailItemIcon({
-  children,
-  kind,
-}: Readonly<{
-  children: ReactNode;
-  kind?: 'mcp';
-}>) {
-  return (
-    <span
-      aria-hidden="true"
-      className="desktop-capabilities-plugin-detail__item-icon desktop-icon-tile"
-      data-kind={kind}
-    >
-      {children}
-    </span>
-  );
+export function PluginDetailItemIcon({ children }: Readonly<{ children: ReactNode }>) {
+  return <span aria-hidden="true" className="desktop-capabilities-plugin-detail__item-icon">{children}</span>;
 }

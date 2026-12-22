@@ -11,7 +11,7 @@ export function useOpenChatDesign() { return useContext(Navigation); }
 
 export function ChatDesignLabel({ owner }: { owner: DesignConversationOwner }) {
   const open = useOpenChatDesign();
-  return <ChatInlineReference icon={<PanelsTopLeft size={14} />} label={chatDesignTitle(owner)} title={owner.ref.path}
+  return <ChatInlineReference icon={<PanelsTopLeft />} label={chatDesignTitle(owner)} title={owner.ref.path}
     onActivate={open && (() => open(owner))} />;
 }
 

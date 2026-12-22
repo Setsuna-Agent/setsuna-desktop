@@ -10,9 +10,7 @@ export function SkillIcon({
     <span
       className={[
         'desktop-skill-icon',
-        'desktop-icon-tile',
         `desktop-skill-icon--${variant}`,
-        variant === 'inline' ? 'desktop-skill-icon--unframed' : undefined,
         className,
       ].filter(Boolean).join(' ')}
       data-skill-icon="skill"

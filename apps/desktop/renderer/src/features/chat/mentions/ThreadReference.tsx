@@ -13,7 +13,7 @@ export function ThreadReferenceLabel({ thread, onOpen }: {
 }) {
   const label = thread.title || thread.id;
   return <ChatInlineReference
-    icon={<MessageSquare size={14} />}
+    icon={<MessageSquare />}
     label={label}
     onActivate={onOpen && (() => onOpen(thread.id))}
     title={label}

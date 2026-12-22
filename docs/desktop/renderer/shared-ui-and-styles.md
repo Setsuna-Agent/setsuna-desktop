@@ -6,7 +6,7 @@
 
 视觉层级、组件选型、交互与验收目标见 [UI/UX 设计规范](../../design.md)；本文维护当前实现与样式所有权。
 
-应用与项目图标、内置应用模板、插件/Skill 图标、Git 分支图和终端 ANSI 彩色输出共用鲜亮色板。TypeScript 色值由 `renderer-ui/src/styles/palette.ts` 的 `VIVID_PALETTE` 提供，CSS 使用同目录 `palette.css` 的 `--sd-palette-*`；两份定义保持一致。明暗主题保留相同的识别色，背景、正文、分隔线与禁用态继续使用宿主的中性 token；终端由 xterm 的最小对比度调整保证彩色文字可读。应用生成指南与 Documents 插件预设同步采用相同配色。
+应用与项目图标、内置应用模板、Git 分支图和终端 ANSI 彩色输出共用鲜亮色板。TypeScript 色值由 `renderer-ui/src/styles/palette.ts` 的 `VIVID_PALETTE` 提供，CSS 使用同目录 `palette.css` 的 `--sd-palette-*`。明暗主题保留相同的识别色，背景、正文、分隔线与禁用态继续使用宿主的中性 token。终端由 xterm 的最小对比度调整保证彩色文字可读。应用生成指南与 Documents 插件预设同步采用相同配色。
 
 项目图标选择器使用 `shared/ui/project-icon-presets.ts` 的 24 个精选图案，避开系统功能按钮使用的符号；各项目入口统一通过 `ProjectIcon` 展示。候选清单独立于 contracts 的完整图标键集合，旧项目图标继续支持显示、改色、保存和同步，恢复默认仍使用文件夹。
 
@@ -14,9 +14,9 @@
 
 Skill 列表、详情、命令菜单和聊天引用统一通过 `shared/ui/SkillIcon` 展示固定的魔杖图标，插件来源的 Skill 也沿用同一图标。`SettingsViewUi.SkillIcon` 只接收尺寸变体和样式类名，不接收 Skill 或插件元数据。
 
-插件、Skill 和 MCP 在目录主区和详情使用 `plugin-icons.css` 的纯白底。侧栏、菜单、应用导航和聊天引用中的图标使用透明底。线条采用浅亮色，Skill 使用亮紫色，MCP 使用亮蓝色。插件图片优先使用浅色主题图稿，侧栏功能入口图标使用中性色。
+插件、Skill、MCP 和工具的线条图标默认跟随名称文字颜色，使用透明底。聊天词槽中的线条图标与名称共用主题色。插件自带的图片和用户上传的图标保留原色，仅在对话的工作记录中以灰度显示。
 
-插件默认头像与内置应用复用 `shared/ui/IconAvatar` 的线条图标和尺寸变体。`plugin-icon-presets.ts` 集中维护内置插件的图标与配色，未知插件使用紫色的 Box 图标。用户的插件图标覆盖优先于插件提供的图片和默认图标。未覆盖时，设置页使用已有内置应用的头像回退，并优先使用该应用选择的颜色。
+插件默认头像与内置应用复用 `shared/ui/IconAvatar` 的线条图标和尺寸变体。`plugin-icon-presets.ts` 维护内置插件的图案，未知插件使用 Box。用户设置的插件图标优先于插件提供的图片和默认图标。设置页回退到内置应用头像时只复用图案。插件列表与详情保留用户为插件手动选择的颜色。
 
 已安装插件的详情页图标可点击编辑，复用 `shared/ui/icon-avatars/` 的图库、配色与图片上传控件，编辑器按需加载。`shared/preferences/pluginIconAppearance.ts` 按稳定插件 ID 保存本机偏好，`PluginIcon` 统一订阅同窗口通知及跨窗口 storage 事件，因此目录、聊天引用与工具归属图标同步更新。插件覆盖与内置应用按页面保存的外观相互独立；保存、取消和恢复默认不修改 Bundle、信任哈希或业务数据，插件更新也不会覆盖用户选择。
 

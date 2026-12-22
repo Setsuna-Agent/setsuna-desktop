@@ -71,9 +71,7 @@ a.chat-markdown__file-link {
   white-space: nowrap;
 }
 
-a.chat-markdown__file-link:hover,
-a.chat-markdown__file-link:not([data-markdown-link='workspace-tool']):is(:focus-visible, [data-context-menu-open]),
-:is(.chat-tool-run__summary, .chat-tool-run__inspection-item):hover a.chat-markdown__file-link {
+a.chat-markdown__file-link:not([data-markdown-link='workspace-tool']):is(:hover, :focus-visible, [data-context-menu-open]) {
   color: color-mix(in srgb, var(--app-primary-hover) 82%, var(--app-text));
   background: transparent;
   text-decoration: underline;

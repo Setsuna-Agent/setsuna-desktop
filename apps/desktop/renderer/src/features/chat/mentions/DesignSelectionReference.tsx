@@ -39,7 +39,7 @@ function DesignSelectionLabel({ reference }: { reference: DesignSelectionReferen
   const design = useContext(DesignSelections);
   const reveal = (design?.documentId ? design.documentId === reference.documentId : reference.ref) ? design?.reveal : undefined;
   const Icon = reference.ids.length === 1 && reference.boards.includes(reference.ids[0]) ? Frame : Layers;
-  return <ChatInlineReference className="chat-design-selection" icon={<Icon size={14} />} label={reference.label} title={reference.label}
+  return <ChatInlineReference className="chat-design-selection" icon={<Icon />} label={reference.label} title={reference.label}
     onActivate={reveal && (() => reveal(reference))} />;
 }
 

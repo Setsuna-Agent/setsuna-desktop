@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Check, MessageCircle, Settings } from 'lucide-react';
+import { Check, MessageCircle } from 'lucide-react';
 import { PointMenu, useToast, type MenuItem } from '@setsuna-desktop/renderer-ui';
 import type { RendererTranslate } from '@setsuna-desktop/feature-core/renderer';
 import type { ComponentActions } from '../components/DesignComponentActions.js';
@@ -45,7 +45,7 @@ export function DesignLayerMenu({ point, actions, hasSelection, components, onAd
       extra: shortcut ? <span className="sd-menu__extra">{shortcut}</span> : undefined, onClick: actions[key] };
   };
   const settingsMenu: MenuItem = {
-    key: 'settings', label: t('feature.design.canvasSettings'), icon: <Settings size={14} />,
+    key: 'settings', label: t('feature.design.canvasSettings'),
     children: settingsKeys.map((key): MenuItem => ({
       key, label: t(`feature.design.${key}`),
       extra: settings[key] ? <Check size={14} className="sd-menu__extra" aria-hidden="true" /> : null,

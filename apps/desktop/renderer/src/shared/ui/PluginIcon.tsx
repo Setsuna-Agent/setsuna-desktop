@@ -13,31 +13,32 @@ export type PluginIconFallback = (color?: IconColor) => ReactNode;
 /** User overrides follow the installed identity across settings, mentions and tool runs. */
 export function PluginIcon({ renderDefault, ...props }: PluginIconProps & { renderDefault?: PluginIconFallback }) {
   const { appearance } = usePluginIconAppearance(props.pluginId);
+  const color = props.variant === 'inline' ? 'text' : appearance.avatarColor;
   if (appearance.avatar) {
-    return <PresetAvatar avatar={appearance.avatar} color={appearance.avatarColor}
+    return <PresetAvatar avatar={appearance.avatar} color={color}
       className={['desktop-plugin-icon', props.className].filter(Boolean).join(' ')} variant={props.variant ?? 'card'} />;
   }
-  return renderDefault ? renderDefault(appearance.avatarColor) : <DefaultPluginIcon {...props} color={appearance.avatarColor} />;
+  return renderDefault ? renderDefault(color) : <DefaultPluginIcon {...props} color={color} />;
 }
 
-/** Repository artwork stays inert; missing or failed images use a color-and-glyph avatar. */
+/** Repository artwork stays inert. Missing or failed images use the plugin glyph. */
 export function DefaultPluginIcon({
   className,
   name,
   iconImage,
   pluginId,
   variant = 'card',
-  color,
+  color = 'text',
 }: PluginIconProps & { color?: IconColor }) {
   const [failedImages, setFailedImages] = useState<readonly string[]>([]);
-  const light = isRuntimePluginIconDataUrl(iconImage?.light) && !failedImages.includes(iconImage.light) ? iconImage.light : undefined;
-  const dark = isRuntimePluginIconDataUrl(iconImage?.dark) && !failedImages.includes(iconImage.dark) ? iconImage.dark : undefined;
-  const imageSource = light ?? dark;
+  const { Icon, artwork } = resolvePluginIconPreset(name, pluginId);
+  const images = [iconImage?.light, iconImage?.dark].filter(isRuntimePluginIconDataUrl);
+  if (artwork) images.push(artwork);
+  const imageSource = images.find((src) => !failedImages.includes(src));
   const classes = ['desktop-plugin-icon', className].filter(Boolean).join(' ');
 
   if (!imageSource) {
-    const preset = resolvePluginIconPreset(name, pluginId);
-    return <IconAvatar Icon={preset.Icon} color={color ?? preset.color} className={classes} variant={variant} />;
+    return <IconAvatar Icon={Icon} color={color} className={classes} variant={variant} />;
   }
 
   return (
