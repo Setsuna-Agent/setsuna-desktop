@@ -1,4 +1,6 @@
 import { WEB_SEARCH_PLUGIN_ID, WEB_SEARCH_TOOL_NAME } from '@setsuna-desktop/contracts';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +14,43 @@ import { ExtensionManager } from '../../src/extensions/extension-manager.js';
 import type { InstalledPluginRecord } from '../../src/ports/plugin-bundle-store.js';
 
 describe('bundled web-search extension', () => {
+  it('keeps concurrent HTTP rate limits separate when an installed search client throws plain text', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'setsuna-legacy-search-'));
+    let manager: ExtensionManager | undefined;
+    try {
+      await cp(path.resolve('plugins/web-search'), root, { recursive: true });
+      // Keep the registration intact and simulate a legacy client that only throws a message.
+      await writeFile(path.join(root, 'extension', 'tavily-client.mjs'), `
+        export const createTavilySearchClient = () => async ({ query }, network) => {
+          await network.request('https://api.tavily.com/' + query);
+          throw new Error('Search failed');
+        };
+      `);
+      let release!: () => void;
+      const bothStarted = new Promise<void>(resolve => { release = resolve; });
+      let calls = 0;
+      manager = await webSearchManager(root, async url => {
+        if (++calls === 2) release();
+        await bothStarted;
+        if (String(url).endsWith('/body')) return Response.json({ error: { retry_after_seconds: 2.2 } }, { status: 429 });
+        if (String(url).endsWith('/header')) return new Response('busy', { status: 429, headers: { 'Retry-After': '60' } });
+        return new Response('unavailable', { status: 503 });
+      }, new Map());
+      const host = new ExtensionToolHost(manager);
+      const search = (query: string) => host.runTool(WEB_SEARCH_TOOL_NAME, { query }, { threadId: 'thread_1' });
+      await Promise.all(['body', 'header'].map(async (query, i) => {
+        await expect(search(query)).rejects.toMatchObject({
+          programError: { service: 'web-search', status: 'rate_limited', httpStatus: 429, retryAfterSeconds: [3, 60][i] },
+        });
+      }));
+      await expect(search('other')).rejects.toThrow('Search failed');
+      expect(calls).toBe(3);
+    } finally {
+      await manager?.shutdown();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('reports rate limits without retrying the search or stopping the extension', async () => {
     const responses = [
       Response.json({ error: { retry_after_seconds: 2.2 } }, { status: 429 }),

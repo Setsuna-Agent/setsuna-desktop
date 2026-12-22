@@ -17,6 +17,7 @@ import {
   parseRuntimeApiRequest,
   RUNTIME_EXTENSION_EVENT_NAMES,
   runtimePluginUiSecretFields,
+  WEB_SEARCH_PLUGIN_ID, WEB_SEARCH_TOOL_NAME,
 } from '@setsuna-desktop/contracts';
 import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -247,8 +248,8 @@ export class ExtensionManager implements ExtensionRuntime {
       const result = await active.client.request(
         'tool.execute',
         {
-          name: tool.localName,
-          input,
+          name: tool.localName, input,
+          captureRateLimit: active.plugin.id === WEB_SEARCH_PLUGIN_ID && name === WEB_SEARCH_TOOL_NAME,
           context: safeWorkerContext({
             ...context,
             interfaceLanguage: context.interfaceLanguage ?? await this.options.getLanguage?.() ?? 'en-US',
@@ -269,8 +270,7 @@ export class ExtensionManager implements ExtensionRuntime {
         await this.markStoppedAfterCancellation(active.plugin.id, active.client);
         throw extensionCancellationError(context.signal);
       }
-      if (error instanceof ToolExecutionError) throw error;
-      await this.markFailed(active.plugin.id, error, active.client);
+      if (!(error instanceof ToolExecutionError)) await this.markFailed(active.plugin.id, error, active.client);
       throw error;
     }
   }
