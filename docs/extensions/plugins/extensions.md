@@ -8,7 +8,6 @@ Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命�
 
 从侧栏打开“插件”，在市场中选择并安装所需的扩展。随应用发布的扩展包括以下几种。
 
-- 任务清单：通过 thread scope Extension State 保存任务。
 - Claude Rules 兼容：在 `session.start` 中发现 `.claude/rules` 路径并追加上下文。
 - 网络搜索：通过 host-managed network API 调用 Tavily keyless 服务并返回可引用来源。
 - 图片生成：Bundle 定义 `generate_image`，通过 marketplace 专用 host bridge 使用私有 Images API 配置并保存受管图片。

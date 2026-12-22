@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 为团队分发 Skill、资源或 MCP 配置 | [目录和清单](bundles.md#目录示例) · [连接器配置](bundles.md#插件连接器配置) | 安装后检查能力归属。连接器另查凭据和工具发现。 |
 | 在工具执行前后运行命令 | [Hook 清单示例](../../../plugins/protect-secret-paths/.setsuna-plugin/plugin.json) · [清单约束](bundles.md#manifest) | 核对事件、匹配器、平台命令和超时。仅使用命令 Hook 时无需启动扩展 worker。 |
-| 注册新工具并保存对话级状态 | [最小可执行扩展](extensions.md#最小-bundle) · [任务清单的声明](../../../plugins/todo/.setsuna-plugin/plugin.json)和[实现](../../../plugins/todo/extension/entry.mjs) | 对照声明与注册名，在两个对话里分别调用，验证[状态作用域](extensions.md#状态)。 |
+| 注册新工具并保存对话级状态 | [最小可执行扩展](extensions.md#最小-bundle) · [状态作用域](extensions.md#状态) | 对照声明与注册名，添加 `state` 能力后，在两个对话里分别调用，确认状态相互隔离。 |
 | 在插件详情里显示设置表单 | [宿主组件与数据绑定](bundles.md#renderer-ui宿主组件与沙箱页面) · [设置示例](../../../plugins/plugin-builder/skills/create-plugin-in-chat/references/plugin-settings.md) | 核对插槽、状态键、可执行动作和敏感字段。 |
 | 在某次工具结果下面显示交互内容 | [对话卡片](bundles.md#对话-htmlcssjs-卡片) · [卡片写法](../../../plugins/plugin-builder/skills/create-plugin-in-chat/references/conversation-cards.md) | 分别测试插件详情的静态预览与工具真实返回的 `plugin.ui-card@1`，再重开对话。 |
 | 在主内容区打开独立页面 | [React 自定义应用](react-apps.md) · [页面清单与加载](bundles.md#应用创建入口) | 验证安装构建、菜单入口、项目切换、允许的宿主调用和更新后重新打开。 |

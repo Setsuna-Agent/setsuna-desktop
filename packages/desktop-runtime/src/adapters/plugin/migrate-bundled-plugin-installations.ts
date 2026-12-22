@@ -5,10 +5,11 @@ import { readJsonFile } from '../store/json-file.js';
 import { requiredBundleDirectory, type PluginIndexFile } from './file-plugin-bundle-model.js';
 import { sameLegacyMarketplaceSource } from './legacy-marketplace-source.js';
 
-// Core owns question handling, project guidance and compaction status. The other
-// retired hooks only repeated review advice or inferred unfinished work from keywords.
+// Core owns questions, planning (update_plan), project guidance and compaction status.
+// Retired hooks repeated review advice or inferred unfinished work from keywords.
 const RETIRED_BUNDLED_PLUGIN_IDS = new Set([
   'question',
+  'todo',
   'audit-file-mutations',
   'session-start-project-guidance',
   'compact-warning',

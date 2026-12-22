@@ -196,7 +196,7 @@ describe('bundled content localization', () => {
       expect(JSON.stringify(plugin), plugin.id).not.toMatch(han);
     }
     await marketplace.installPlugin('documents');
-    await marketplace.installPlugin('todo');
+    await marketplace.installPlugin('web-search');
     await marketplace.installPlugin('context7-docs');
     const records = await plugins.listInstalledRecords();
     const before = await readFile(path.join(root, 'plugins.json'), 'utf8');
@@ -211,8 +211,8 @@ describe('bundled content localization', () => {
     expect(chinese.plugins.map((plugin) => plugin.id).sort()).toEqual(english.plugins.map((plugin) => plugin.id).sort());
     for (const plugin of chinese.plugins) expect(plugin.name, plugin.id).toMatch(han);
     const installed = (await plugins.listPlugins()).plugins;
-    expect(installed.find((plugin) => plugin.id === 'todo')).toMatchObject({
-      name: '任务清单', extension: { trust: 'trusted' },
+    expect(installed.find((plugin) => plugin.id === 'web-search')).toMatchObject({
+      name: '网络搜索', extension: { trust: 'trusted' },
     });
     const chineseSkill = await skills.getSkill('documents.documents');
     expect(chineseSkill?.content).toContain('# Word 文档处理');
@@ -231,16 +231,17 @@ describe('bundled content localization', () => {
     await language('en-US');
     expect(await skills.getSkill('documents.documents')).toMatchObject({ name: 'My 文档', content: '# 自定义 workflow' });
     // 旧安装副本没有翻译文件时，展示仍可使用当前应用的文案，不改写安装记录。
-    const todo = records.find((plugin) => plugin.id === 'todo')!;
-    await rm(path.join(todo.installPath, '.setsuna-plugin', 'i18n.json'));
-    expect((await plugins.listPlugins()).plugins.find((plugin) => plugin.id === 'todo')?.name).toBe('Todo List');
+    const search = records.find((plugin) => plugin.id === 'web-search')!;
+    await rm(path.join(search.installPath, '.setsuna-plugin', 'i18n.json'));
+    expect((await plugins.listPlugins()).plugins.find((plugin) => plugin.id === 'web-search')?.name).toBe('Web Search');
   });
 
   it('updates cached extension tool descriptions and result language without translating parameters or user content', async () => {
     const { plugins, marketplace, language, state, config } = await fixture();
-    await marketplace.installPlugin('todo');
+    await marketplace.installPlugin('web-search');
     const manager = new ExtensionManager(plugins, state, { handle: async () => null }, {
       bundledPluginsDir: catalogRoot,
+      networkFetch: async () => Response.json({ results: [] }),
       getLanguage: async () => (await config.getConfig()).desktopSettings?.interfaceLanguage ?? 'zh-CN',
       workerEntryPath: path.resolve('packages/desktop-runtime/src/extensions/extension-worker-entry.ts'),
       workerExecArgv: ['--import', pathToFileURL(path.resolve('node_modules/tsx/dist/loader.mjs')).href],
@@ -254,10 +255,14 @@ describe('bundled content localization', () => {
       expect(english.description).not.toMatch(han);
       expect(withoutDescriptions(chinese.inputSchema)).toEqual(withoutDescriptions(english.inputSchema));
       expect(chinese.name).toBe(english.name);
-      const input = { action: 'add', text: '保留用户内容' };
-      expect(await manager.runTool(chinese.name, input, zhContext)).toMatchObject({ content: '已添加任务 #1：保留用户内容' });
+      const input = { query: '保留用户内容' };
+      const zhResult = await manager.runTool(chinese.name, input, zhContext);
+      expect(zhResult.content).toContain(input.query);
+      expect(zhResult.content.replace(input.query, '')).toMatch(han);
       await language('en-US');
-      expect(await manager.runTool(english.name, input, enContext)).toMatchObject({ content: 'Added todo #2: 保留用户内容' });
+      const enResult = await manager.runTool(english.name, input, enContext);
+      expect(enResult.content).toContain(input.query);
+      expect(enResult.content.replace(input.query, '')).not.toMatch(han);
       expect((await manager.listStatuses()).extensions[0]?.tools[0]?.description).not.toMatch(han);
     } finally {
       await manager.shutdown();
@@ -267,8 +272,8 @@ describe('bundled content localization', () => {
   it('does not translate a local plugin that reuses a bundled ID or mutate executable schema fields', async () => {
     const { plugins, language } = await fixture();
     await language('en-US');
-    const installed = await plugins.installPlugin({ path: path.join(catalogRoot, 'todo') });
-    expect(installed.plugin).toMatchObject({ installationSource: 'local', name: '任务清单' });
+    const installed = await plugins.installPlugin({ path: path.join(catalogRoot, 'web-search') });
+    expect(installed.plugin).toMatchObject({ installationSource: 'local', name: '网络搜索' });
     const schema = {
       name: 'Do not translate', description: 'Translate me',
       properties: { description: { type: 'string', description: 'Translate me', enum: ['Translate me'] } },

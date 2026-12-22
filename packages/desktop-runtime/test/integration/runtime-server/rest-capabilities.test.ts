@@ -47,13 +47,13 @@ describe('runtime server REST skills and capabilities', () => {
       enabled: false,
     });
     for (const [interfaceLanguage, skillName, pluginName] of [
-      ['en-US', 'Create Skill in Chat', 'Todo List'],
-      ['zh-CN', '对话创建Skill', '任务清单'],
+      ['en-US', 'Create Skill in Chat', 'Web Search'],
+      ['zh-CN', '对话创建Skill', '网络搜索'],
     ]) {
       await harness.runtimeFetch('/v1/config', { method: 'PUT', body: JSON.stringify({ desktopSettings: { interfaceLanguage } }) });
       await expect(harness.runtimeFetch('/v1/features/skills/create-skill-in-chat')).resolves.toMatchObject({ name: skillName, enabled: false });
       await expect(harness.runtimeFetch('/v1/features/plugin-management')).resolves.toMatchObject({
-        marketplace: expect.arrayContaining([expect.objectContaining({ id: 'todo', name: pluginName })]),
+        marketplace: expect.arrayContaining([expect.objectContaining({ id: 'web-search', name: pluginName })]),
       });
     }
   });
@@ -90,16 +90,6 @@ describe('runtime server REST skills and capabilities', () => {
             name: 'Context7 文档查询',
             icon: 'context7',
             featured: false,
-            installed: false,
-          }),
-          expect.objectContaining({
-            id: 'todo',
-            name: '任务清单',
-            icon: 'todo',
-            publisher: 'Setsuna',
-            tags: expect.arrayContaining(['任务', '状态']),
-            tools: [expect.objectContaining({ name: 'todo' })],
-            extension: { apiVersion: 1, runtime: 'node-worker', capabilities: ['tools', 'state'] },
             installed: false,
           }),
           expect.objectContaining({
@@ -350,16 +340,16 @@ describe('runtime server REST skills and capabilities', () => {
         data: [{ hooks: [] }],
       });
 
-      await expect(harness.runtimeFetch('/v1/features/plugin-management/marketplace/todo/install', {
+      await expect(harness.runtimeFetch('/v1/features/plugin-management/marketplace/web-search/install', {
         method: 'POST',
       })).resolves.toMatchObject({
         plugin: {
-          id: 'todo',
+          id: 'web-search',
           extension: { trust: 'trusted' },
         },
       });
-      await expect(harness.runtimeFetch('/v1/features/plugin-management/installed/todo', { method: 'DELETE' })).resolves.toMatchObject({
-        pluginId: 'todo',
+      await expect(harness.runtimeFetch('/v1/features/plugin-management/installed/web-search', { method: 'DELETE' })).resolves.toMatchObject({
+        pluginId: 'web-search',
       });
     });
   
