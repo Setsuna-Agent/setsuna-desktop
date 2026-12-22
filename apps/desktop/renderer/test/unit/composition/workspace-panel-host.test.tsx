@@ -331,7 +331,7 @@ const panelProps = {
   activeProject: { id: 'project_1', name: 'Fixture', path: '/repo', createdAt: '', updatedAt: '' },
   entryOperationPending: false,
   fileDraft: {
-    canEdit: false, confirmDiscardChanges: async () => true, confirmDiscardAllChanges: async () => true, hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: () => undefined, isFileDirty: () => false, content: '',
+    canEdit: false, confirmDiscardChanges: async () => true, confirmDiscardAllChanges: async () => true, hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: () => undefined, getDraftContent: noop, isFileDirty: () => false, content: '',
     dirty: false, editing: false, error: null, errorMessage: null, preparing: false,
     save: async () => false, saving: false, isSaving: () => false, updateContent: noop, relocateEntry: noop,
   },

@@ -5,7 +5,7 @@ import { createAssistantRunTimeline } from '../../../../../src/features/chat/con
 import { reconcileRuntimePluginUsesByTurn, runtimePluginUsesByTurn } from '../../../../../src/features/chat/plugin-usage/runtimePluginUsage.js';
 
 describe('plugin usage transcript order', () => {
-  it('appends native and MCP plugin records at their first calls while preserving earlier text and guidance', () => {
+  it('keeps each native call once while preserving guidance and separate CLI and MCP attribution', () => {
     const before = assistant('before', 1, '先检查本地仓库。');
     before.toolRuns = [{ id: 'local', name: 'run_shell_command', status: 'success' }];
     const guidance: RuntimeMessage = { ...assistant('guidance', 2, '也查一下远端。'), role: 'user' };
@@ -15,13 +15,14 @@ describe('plugin usage transcript order', () => {
     const initial = thread([before, guidance, search]);
     const initialUses = runtimePluginUsesByTurn(initial, [], plugins);
     const initialOrder = transcriptOrder(initial, initialUses, [guidance]);
-    expect(initialOrder).toEqual(['text:before', 'tool:local', 'guidance:guidance', 'text:search', 'plugin:web-search', 'tool:web']);
+    expect(initialOrder).toEqual(['text:before', 'tool:local', 'guidance:guidance', 'text:search', 'tool:web']);
 
     const completeSearch: RuntimeMessage = {
       ...search,
       toolRuns: [
         { ...search.toolRuns[0]!, status: 'success' },
-        { id: 'middle', name: 'run_shell_command', status: 'success' },
+        { ...search.toolRuns[0]!, id: 'web_again', status: 'success' },
+        { id: 'cli', name: 'run_shell_command', status: 'success', plugin: { id: 'github-cli', name: 'GitHub CLI' } },
         { id: 'github', name: 'mcp__github-server__get_me', status: 'success' },
         { id: 'github_again', name: 'mcp__github-server__list_repos', status: 'success' },
       ],
@@ -30,7 +31,8 @@ describe('plugin usage transcript order', () => {
     const completed = thread([before, guidance, completeSearch, answer]);
     const uses = reconcileRuntimePluginUsesByTurn(initialUses, runtimePluginUsesByTurn(completed, [], plugins));
     expect(transcriptOrder(completed, uses, [guidance])).toEqual([
-      ...initialOrder, 'tool:middle', 'plugin:github', 'tool:github', 'tool:github_again', 'text:answer',
+      ...initialOrder, 'tool:web_again', 'plugin:github-cli', 'tool:cli',
+      'plugin:github', 'tool:github', 'tool:github_again', 'text:answer',
     ]);
   });
 

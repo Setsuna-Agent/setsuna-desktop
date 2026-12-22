@@ -2,14 +2,13 @@
 
 ## Pi extension examples
 
-Setsuna's built-in Todo List and Claude Rules Compatibility plugins run on the Setsuna-native extension API. Their interaction and operation design was informed by, and adapted from, these MIT-licensed Pi examples at commit `936aff00918de1187f085f123c2812d8f2d67745`:
+Setsuna's Claude Rules Compatibility plugin runs on the Setsuna-native extension API. Its design was adapted from the MIT-licensed Pi example at commit `936aff00918de1187f085f123c2812d8f2d67745`.
 
-- `packages/coding-agent/examples/extensions/todo.ts`
 - `packages/coding-agent/examples/extensions/claude-rules.ts`
 
 Source: <https://github.com/earendil-works/pi/tree/936aff00918de1187f085f123c2812d8f2d67745/packages/coding-agent/examples/extensions>
 
-The bundled plugins do not include or load the Pi runtime, packages, renderer, or extension ABI.
+The plugin does not include or load the Pi runtime, packages, renderer, or extension ABI.
 
 MIT License
 

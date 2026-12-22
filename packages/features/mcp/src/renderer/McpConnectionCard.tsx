@@ -40,7 +40,7 @@ export function McpConnectionCard({ server, authAction, error, onLogin, onLogout
 
   return <section className="desktop-mcp-connection" aria-label={translate('feature.mcp.connection')}>
     <div className="desktop-mcp-connection__row">
-      <span className="desktop-mcp-connection__icon desktop-icon-tile" aria-hidden="true">{github ? <Github size={22} /> : <Plug size={20} />}</span>
+      <span className="desktop-mcp-connection__icon" aria-hidden="true">{github ? <Github size={22} /> : <Plug size={20} />}</span>
       <div className="desktop-mcp-connection__identity">
         <strong>{name}</strong>
         <span>{github ? translate('feature.mcp.connection.githubDescription') : server.description || translate('feature.mcp.connection.description')}</span>

@@ -1,4 +1,5 @@
 import type { CollaborationAgentSummary } from './agents.js';
+import { isBuiltinCollaborationRole } from './agent-role-text.js';
 import type { CollaborationAgentIdentity } from './state.js';
 
 /** The approval card and the eventual child use the same name and generated avatar. */
@@ -10,7 +11,8 @@ export function collaborationAgentIdentity(
 ): Pick<CollaborationAgentIdentity, 'displayName' | 'avatarSeed'> {
   return {
     displayName: role.displayName ?? availableAgentName(requestedName, assignedNames),
-    avatarSeed: role.name === 'default' && !role.displayName ? generatedAvatarSeed : role.name,
+    // Parallel instances of a built-in role need distinct identities. Custom roles keep their stable avatar.
+    avatarSeed: isBuiltinCollaborationRole(role.name) && !role.avatar ? generatedAvatarSeed : role.name,
   };
 }
 

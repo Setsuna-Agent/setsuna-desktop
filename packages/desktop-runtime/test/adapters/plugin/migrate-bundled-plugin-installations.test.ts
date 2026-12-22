@@ -23,18 +23,22 @@ describe('bundled plugin installation migrations', () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it.each(['marketplace', 'legacy'] as const)('retires a %s question bundle once during concurrent catalog and tool reads', async (source) => {
-    const { plugins, extensionState, dataDir, indexPath } = await fixture(source);
+  it.each([
+    ['marketplace', 'question'],
+    ['legacy', 'question'],
+    ['marketplace', 'todo'],
+  ] as const)('retires a %s %s bundle once during concurrent catalog and tool reads', async (source, id) => {
+    const { plugins, extensionState, dataDir, indexPath } = await fixture(source, { id });
     const remove = vi.spyOn(plugins, 'removePlugin');
-    await extensionState.set('question', 'thread:thread_1', 'value', 'old');
+    await extensionState.set(id, 'thread:thread_1', 'value', 'old');
 
     const [catalog, records] = await Promise.all([plugins.listPlugins(), plugins.listInstalledRecords()]);
 
     expect(catalog.plugins).toEqual([]);
     expect(records).toEqual([]);
-    expect(remove).toHaveBeenCalledExactlyOnceWith('question');
-    await expect(stat(path.join(dataDir, 'plugins', 'question'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(extensionState.get('question', 'thread:thread_1', 'value')).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(id);
+    await expect(stat(path.join(dataDir, 'plugins', id))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(extensionState.get(id, 'thread:thread_1', 'value')).resolves.toBeUndefined();
     expect(JSON.parse(await readFile(indexPath, 'utf8')).plugins).toEqual([]);
   });
 
@@ -93,9 +97,8 @@ describe('bundled plugin installation migrations', () => {
 
 async function fixture(
   source: 'marketplace' | 'legacy' | 'local' | 'repository' | 'unverified-legacy',
-  hook?: { id: string; eventName: RuntimeHookEventName },
+  { id, eventName }: { id: string; eventName?: RuntimeHookEventName } = { id: 'question' },
 ) {
-  const id = hook?.id ?? 'question';
   const root = await mkdtemp(path.join(tmpdir(), 'setsuna-bundled-migration-'));
   roots.push(root);
   const appCatalog = (location: string) => path.join(root, location, 'Setsuna Desktop.app', 'Contents', 'Resources', 'app.asar', 'plugins');
@@ -107,12 +110,12 @@ async function fixture(
   await mkdir(bundledPluginsDir, { recursive: true });
   await writeFile(path.join(bundleDir, '.setsuna-plugin', 'plugin.json'), JSON.stringify({
     schemaVersion: 2, id, name: 'Legacy Plugin',
-    ...(hook ? { hooks: [{
-      id: hook.id, name: 'Legacy hook', eventName: hook.eventName,
+    ...(eventName ? { hooks: [{
+      id, name: 'Legacy hook', eventName,
       command: 'node {{pluginRoot}}/hook.mjs',
     }] } : {}),
   }));
-  if (hook) await writeFile(path.join(bundleDir, 'hook.mjs'), 'process.exit(0);\n');
+  if (eventName) await writeFile(path.join(bundleDir, 'hook.mjs'), 'process.exit(0);\n');
   const runtime = await createPluginRuntime(root, bundledPluginsDir);
   const legacy = source === 'legacy' || source === 'unverified-legacy';
   await runtime.plugins.installPlugin({ path: bundleDir }, {

@@ -8,9 +8,9 @@ Setsuna 的可执行扩展允许插件动态注册工具、订阅 Agent 生命�
 
 从侧栏打开“插件”，在市场中选择并安装所需的扩展。随应用发布的扩展包括以下几种。
 
-- 任务清单：通过 thread scope Extension State 保存任务。
 - Claude Rules 兼容：在 `session.start` 中发现 `.claude/rules` 路径并追加上下文。
 - 网络搜索：通过 host-managed network API 调用 Tavily keyless 服务并返回可引用来源。
+- [DeepSeek 搜索](../../../plugins/deepseek-web-search/extension/entry.mjs)用插件详情页声明的密钥调用 Search API，返回可引用的网页来源。
 - 图片生成：Bundle 定义 `generate_image`，通过 marketplace 专用 host bridge 使用私有 Images API 配置并保存受管图片。
 - 视觉识别：Bundle 定义 `analyze_image`，通过 marketplace 专用 host bridge 复用视觉模型并校验线程附件归属。
 
@@ -134,6 +134,8 @@ handler 可以返回：
 ### `api.onUiAction(actionId, handler)`
 
 插件详情页的 `field.secret: true` 由宿主保存到现有系统加密凭据库；宿主在调用 handler 前应用 `secretChanges`，省略或空字符串保留，`null` 明确删除。该字段不会进入 `input.values`，handler 失败不回滚已经保存的凭据。Tool/Event/UI action handler 可用 `await context.secrets.get(name)` 读取自身插件详情声明的密钥，结果是字符串或 `null`；无写入、枚举其他插件或 renderer reveal API。名称和插件归属在 host dispatch 校验，不依赖 worker helper。普通配置仍使用 `ctx.state`，密钥不得写入 state、工具结果或日志。
+
+在插件详情页复制密钥时，输入框有新值就复制草稿。复制已保存的密钥时，宿主先核验安装包的信任状态和表单字段声明，再将凭据直接写入系统剪贴板。Renderer 只收到完成状态。插件和内置应用不能通过 Runtime API 发起这项操作。
 
 `ExtensionSecretStore` 按需使用 `DesktopNativeBridge` 的 OS 加密凭据库，普通状态文件仅保存不可被 worker scope 访问的随机凭据引用。未使用密钥的插件不会访问凭据库；密钥初始化不进入启动就绪链路。保存与卸载共享插件 mutation gate，成功卸载删除密钥和引用；状态清理失败时从仅保留在内存中的副本恢复密钥，恢复失败明确报告。加密存储不可用时操作失败，不回退到明文文件。
 

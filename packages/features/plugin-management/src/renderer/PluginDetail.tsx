@@ -322,7 +322,7 @@ export function PluginDetail({
                     name: server.bearerTokenEnvVar,
                   })] : []),
                 ].join(' · ')}
-                icon={<PluginDetailItemIcon kind="mcp"><Plug size={16} /></PluginDetailItemIcon>}
+                icon={<PluginDetailItemIcon><Plug size={16} /></PluginDetailItemIcon>}
                 key={server.key}
                 title={server.label}
                 viewLabel={translate('feature.pluginManagement.viewItem', { title: server.label })}

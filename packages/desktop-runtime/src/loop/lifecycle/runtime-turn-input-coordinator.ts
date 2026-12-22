@@ -21,6 +21,8 @@ import { RuntimeTurnTaskRegistry, runtimeTaskSupportsSteering, type RuntimeTurnT
 
 export type DeliverMailboxInput = {
   content: string;
+  /** Set by the collaboration host after checking the sender's recorded ownership. */
+  fromCollaboration?: boolean;
   deliveryMode?: RuntimeMailboxDelivery['deliveryMode'];
   expectedTurnId?: string;
   fromAgentId?: string;
@@ -168,13 +170,11 @@ export class RuntimeTurnInputCoordinator {
       triggerTurn: triggerTurn || undefined,
     };
 
-    if (active && !active.controller.signal.aborted && !turnTaskCanReceiveMailbox(active) && input.expectedTurnId) {
-      throw new Error(`active ${active.taskKind} turn cannot receive mailbox input`);
-    }
-    if (active && !active.controller.signal.aborted && turnTaskCanReceiveMailbox(active)) {
+    if (active && turnTaskCanReceiveMailbox(active, input)) {
       await this.deliverToActiveTask(active, delivery);
       return { accepted: true, turnId: active.turnId };
     }
+    if (active && input.expectedTurnId) throw new Error(`active ${active.taskKind} turn cannot receive mailbox input`);
 
     if (triggerTurn && !active) {
       const turnId = this.options.ids.id('turn');
@@ -347,7 +347,8 @@ function turnTaskCanConsumeThreadMessages(task: RuntimeTurnTask): boolean {
   return task.taskKind === 'regular' || task.taskKind === 'goal';
 }
 
-function turnTaskCanReceiveMailbox(task: RuntimeTurnTask): boolean {
-  return (task.taskKind === 'regular' || task.taskKind === 'goal' || task.taskKind === 'subagent')
-    && task.acceptingSteers && !task.controller.signal.aborted;
+function turnTaskCanReceiveMailbox(task: RuntimeTurnTask, input?: DeliverMailboxInput): boolean {
+  if (!task.acceptingSteers || task.controller.signal.aborted) return false;
+  if (task.taskKind === 'review') return input?.fromCollaboration === true && input.expectedTurnId === task.turnId;
+  return task.taskKind === 'regular' || task.taskKind === 'goal' || task.taskKind === 'subagent';
 }

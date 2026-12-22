@@ -23,6 +23,10 @@ export type StartReviewResult = Readonly<{
 
 /** Feature-owned request passed through the narrow runtime host into Core turn scheduling. */
 export type ReviewTurnRequest = Readonly<{
+  collaboration?: Readonly<{
+    reviewerInstructions: string;
+    verifierInstructions: string;
+  }>;
   /** Conversation model retained for thread binding; review sampling uses its own context budget. */
   conversationModelSelection?: RuntimeConfiguredModelReference;
   developerInstructions: string;

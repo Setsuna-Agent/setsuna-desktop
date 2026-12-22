@@ -71,7 +71,7 @@
   min-width: 0;
   padding: 0;
   border: 0;
-  color: inherit;
+  color: var(--app-text);
   background: transparent;
   text-align: left;
 }
@@ -121,7 +121,6 @@ button.desktop-capability-list-item__identity:is(:hover, :active):not(:disabled)
 }
 
 .desktop-capability-list-item__copy strong {
-  color: var(--app-text);
   font-size: var(--app-ui-font-size, 13px);
   font-weight: var(--app-font-weight-semibold, 600);
   line-height: 19px;

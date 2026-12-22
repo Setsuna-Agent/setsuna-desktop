@@ -114,6 +114,7 @@ const desktop: SetsunaDesktopBridge['desktop'] = {
   },
   copyWorkspaceFilePath: (workspaceRoot, filePath) =>
     ipcRenderer.invoke('desktop:copy-workspace-file-path', { workspaceRoot, filePath }),
+  copyWorkspaceFile: (file) => ipcRenderer.invoke('desktop:copy-workspace-file', file),
   revealWorkspaceFile: (workspaceRoot, filePath) =>
     ipcRenderer.invoke('desktop:reveal-workspace-file', { workspaceRoot, filePath }),
   createWorkspaceFilePreview: (workspaceRoot, filePath, options) =>

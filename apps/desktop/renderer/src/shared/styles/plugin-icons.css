@@ -1,21 +1,19 @@
-:where(.desktop-icon-tile, .desktop-plugin-icon) {
-  --desktop-icon-tile-foreground: color-mix(in srgb, var(--desktop-icon-avatar-color, var(--sd-palette-blue)) 88%, #ffffff);
+/* 只有显式配色的头像和状态图标使用色块，普通线条图标跟随名称。 */
+:where(.desktop-icon-tile) {
+  --desktop-icon-tile-foreground: color-mix(in srgb, var(--desktop-icon-avatar-color) 88%, #ffffff);
   color: var(--desktop-icon-tile-foreground);
+}
+
+:where(.desktop-icon-tile, .desktop-plugin-icon:has(> .desktop-plugin-icon__artwork)) {
   background: #ffffff;
 }
 
-/* 侧栏、菜单与内联图标直接显示图案。 */
-:where(
-  .desktop-icon-avatar-size--inline,
-  .desktop-icon-avatar-size--menu,
-  .desktop-skill-icon--inline,
-  .desktop-skill-icon--menu,
-  .desktop-capabilities-create-menu__icon
-) {
+:where(.desktop-icon-avatar-size--inline, .desktop-icon-avatar-size--menu) {
   background: transparent;
 }
 
-.desktop-plugin-icon {
+.desktop-plugin-icon,
+.desktop-skill-icon {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -29,17 +27,6 @@
   object-fit: contain;
 }
 
-.desktop-skill-icon {
-  --desktop-icon-avatar-color: var(--sd-palette-purple);
-
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
 .desktop-skill-icon > svg {
   width: 60%;
   height: 60%;
@@ -49,7 +36,12 @@
 .desktop-skill-icon--inline {
   width: var(--desktop-inline-icon-size);
   height: var(--desktop-inline-icon-size);
-  border-radius: 5px;
+  overflow: visible;
+}
+
+.desktop-skill-icon--inline > svg {
+  width: 78%;
+  height: 78%;
 }
 
 .desktop-skill-icon--menu {
@@ -62,14 +54,4 @@
   width: 40px;
   height: 40px;
   border-radius: 11px;
-}
-
-.desktop-skill-icon.desktop-skill-icon--unframed {
-  overflow: visible;
-  border-radius: 0;
-}
-
-.desktop-skill-icon.desktop-skill-icon--unframed > svg {
-  width: 78%;
-  height: 78%;
 }

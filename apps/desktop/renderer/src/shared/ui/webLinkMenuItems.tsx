@@ -8,6 +8,7 @@ export function webLinkMenuItems(
   href: string,
   translate: Translate,
   onOpenInAppBrowser?: (url: string) => void,
+  openInAppLabel = translate('chat.markdown.openInAppBrowser'),
 ): MenuItem[] {
   return [
     {
@@ -20,7 +21,7 @@ export function webLinkMenuItems(
     },
     { type: 'divider' },
     {
-      key: 'open-in-app', label: translate('chat.markdown.openInAppBrowser'), icon: <Globe2 size={14} />,
+      key: 'open-in-app', label: openInAppLabel, icon: <Globe2 size={14} />,
       disabled: !onOpenInAppBrowser,
       // Explicit menu actions bypass the preference used by a normal link click.
       onClick: () => onOpenInAppBrowser?.(href),

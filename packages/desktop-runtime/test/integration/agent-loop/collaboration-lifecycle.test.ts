@@ -1,4 +1,5 @@
 import type { ModelRequest, ModelStreamEvent } from '@setsuna-desktop/contracts';
+import { createReviewTurnRequest } from '@setsuna-desktop/feature-review/runtime';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
@@ -6,7 +7,10 @@ import { InMemoryEventBus } from '../../../src/adapters/event/in-memory-event-bu
 import { systemClock } from '../../../src/ports/clock.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
 import { bindTestCollaborationFeature, childThreadIdFromCollaborationToolMessages, MultiAgentConfigStore } from '../../support/agent-loop/collaboration.js';
-import { mkDataDir, waitForTestState, waitForTurnCompleted } from '../../support/agent-loop/shared.js';
+import {
+  CapturingToolHost, ContextWindowConfigStore, mkDataDir, TestConfigStore,
+  waitForTestState, waitForTurnCompleted, WORKSPACE_READ_FILE_TOOL,
+} from '../../support/agent-loop/shared.js';
 
 function gate() {
   let release!: () => void;
@@ -15,6 +19,81 @@ function gate() {
 }
 
 describe('collaboration lifecycle through AgentLoop and SQLite', () => {
+  it('starts one read-only reviewer without automatic delegation and checks each report before the reviewer finishes', async () => {
+    const ids = new RandomIdGenerator();
+    const store = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const parent = await store.createThread({ title: 'Review', projectId: 'project' });
+    const config = await new ContextWindowConfigStore(200_000).getConfig();
+    const provider = config.providers[0]!;
+    const reviewer = { ...provider.models[0]!, id: 'reviewer', code: 'reviewer' };
+    const toolHost = new CapturingToolHost([WORKSPACE_READ_FILE_TOOL, { name: 'write_file', description: 'Write', inputSchema: {} }]);
+    const reports = ['first.ts', 'second.ts'].map((path) => ({ path, checked: gate() }));
+    const childRequests: ModelRequest[] = [];
+    const parentRequests: ModelRequest[] = [];
+    const loop = new AgentLoop({
+      threadStore: store, ids, clock: systemClock, eventBus: new InMemoryEventBus(), toolHost,
+      configStore: new TestConfigStore({
+        ...config, features: { multi_agent: false }, providers: [{ ...provider, models: [...provider.models, reviewer] }],
+      }),
+      modelClient: { async *stream(request): AsyncGenerator<ModelStreamEvent> {
+        const child = request.messages.some((message) => message.inputKind === 'subagent_task');
+        let call;
+        if (child) {
+          const index = childRequests.length;
+          childRequests.push(request);
+          if (index) await reports[index - 1]!.checked.promise;
+          const report = reports[index];
+          if (report) call = {
+            id: `report_${index}`, name: 'send_input',
+            arguments: JSON.stringify({ thread_id: parent.id, content: `Candidate in ${report.path}:7` }),
+          };
+        } else {
+          parentRequests.push(request);
+          const report = reports.find(({ path }) => request.messages.some((message) => message.content.includes(`Candidate in ${path}:7`))
+            && !request.messages.some((message) => message.toolCallId === path));
+          if (report) call = { id: report.path, name: 'workspace_read_file', arguments: JSON.stringify({ path: report.path }) };
+        }
+        if (call) {
+          yield { type: 'tool_calls', toolCalls: [call] };
+          yield { type: 'done', finishReason: 'tool_calls' };
+        } else {
+          yield { type: 'text_delta', text: child ? 'Inspection finished.' : 'Verified.\n\n[P1] Confirmed — first.ts:7\nThe second case is guarded.' };
+          yield { type: 'done', finishReason: 'stop' };
+        }
+      } },
+    });
+    const control = bindTestCollaborationFeature(loop, store);
+    try {
+      const started = await loop.startReviewTurn(parent.id, createReviewTurnRequest(
+        { type: 'uncommittedChanges' }, 'en-US', { providerId: provider.id, modelId: reviewer.id },
+      ));
+      for (const { path, checked } of reports) {
+        await waitForTestState(() => toolHost.calls, (calls) => calls.some((call) => (call.input as { path: string }).path === path),
+          () => `The parent did not inspect ${path} while the reviewer was running`);
+        const { state } = await control.readState(parent.id);
+        expect(state.executions).toMatchObject([{ status: 'running', parentTurnId: started.turnId }]);
+        expect(loop.activeTurnId(parent.id)).toBe(started.turnId);
+        checked.release();
+      }
+      const events = await waitForTurnCompleted(store, parent.id, started.turnId);
+      expect(events.some((event) => event.type === 'approval.requested')).toBe(false);
+      expect(childRequests[0]?.tools?.map((tool) => tool.name)).toContain('send_input');
+      expect(childRequests.every((request) => request.model === reviewer.code)).toBe(true);
+      expect(parentRequests.every((request) => request.model === provider.models[0]!.code)).toBe(true);
+      for (const request of [...parentRequests, ...childRequests]) {
+        expect(request.tools?.some((tool) => ['write_file', 'spawn_agent'].includes(tool.name))).toBe(false);
+      }
+      const saved = await store.getThread(parent.id);
+      expect(saved?.messages.filter((message) => message.reviewMode?.kind === 'exited').map((message) => message.reviewMode?.findings))
+        .toMatchObject([[{ path: 'first.ts', startLine: 7 }]]);
+      expect((await control.readState(parent.id)).state.executions).toMatchObject([{ status: 'completed', delivery: 'delivered' }]);
+    } finally {
+      reports.forEach(({ checked }) => checked.release());
+      await loop.shutdown();
+      await store.close();
+    }
+  });
+
   it('delivers a completed child before the next tool step without an explicit wait or a premature final answer', async () => {
     const ids = new RandomIdGenerator();
     const store = createTestThreadStore(await mkDataDir(), systemClock, ids);

@@ -476,26 +476,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  width: fit-content;
   max-width: 100%;
   min-height: 24px;
-  color: var(--app-text-muted);
   font-size: var(--app-ui-font-size, 13px);
   line-height: 20px;
-  /* 与工具记录行一致，属于状态行；也避免双击插件名时选中前面的状态文字。 */
-  user-select: none;
-}
-
-.chat-plugin-use-record:is(:hover, :has(:focus-visible)) {
-  color: var(--app-text);
-}
-
-/* 工具行的插件图标始终保持中性；独立插件使用记录保留原有交互。 */
-.chat-plugin-use-record:not(:hover, :focus-visible, :has(:focus-visible), :has(a[data-context-menu-open])) .chat-work-history__plugin-icon,
-:is(.chat-tool-run__summary, .chat-tool-run__inspection-item) .chat-work-history__plugin-icon {
-  color: inherit;
-  background: transparent;
-  filter: grayscale(1);
 }
 
 .chat-plugin-uses__status {
@@ -521,18 +506,12 @@ button.chat-plugin-use {
   background: transparent;
   cursor: pointer;
   text-align: left;
+  transition: none;
 }
 
-/* Match file activity: emphasize the hovered/focused row without a button fill. */
-button.chat-plugin-use:is(:hover, :active):not(:disabled),
-.chat-plugin-use-record:is(:hover, :has(:focus-visible)) button.chat-plugin-use:not(:disabled) {
-  color: var(--app-primary);
+button.chat-plugin-use:is(:hover, :active):not(:disabled) {
+  color: inherit;
   background: transparent;
-}
-
-.chat-plugin-use-record:is(:hover, :has(:focus-visible)) button.chat-plugin-use .chat-plugin-use__name {
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 button.chat-plugin-use:focus-visible {

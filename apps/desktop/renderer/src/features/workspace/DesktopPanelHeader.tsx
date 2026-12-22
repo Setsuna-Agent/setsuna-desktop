@@ -18,7 +18,7 @@ import { usePanelTabCloseTransition } from './hooks/usePanelTabCloseTransition.j
 import { usePanelTabScroll } from './hooks/usePanelTabScroll.js';
 import { DesktopPanelIcon, desktopPanelTitle } from './PanelChrome.js';
 import { workspaceFileLabel } from './workspaceEntryPaths.js';
-import { PanelTabContextMenu } from './PanelTabContextMenu.js';
+import { PanelTabContextMenu, type PanelTabMenu } from './PanelTabContextMenu.js';
 import {
   canMoveDesktopPanelAcrossSlots,
   type DesktopPanelDropPlacement,
@@ -73,6 +73,7 @@ export function DesktopPanelHeader({
   activePanel,
   activePanelId,
   bottomBarActive = false,
+  getTabMenu,
   onClose,
   onClosePanel,
   onClosePanels,
@@ -91,6 +92,7 @@ export function DesktopPanelHeader({
   activePanel: DesktopPanelType;
   activePanelId?: string | null;
   bottomBarActive?: boolean;
+  getTabMenu?: PanelTabMenu;
   onClose: () => void;
   onClosePanel?: (panelId: string) => void;
   onClosePanels?: (panelIds: readonly string[]) => void;
@@ -437,6 +439,9 @@ export function DesktopPanelHeader({
               );
               return onClosePanels ? (
                 <PanelTabContextMenu key={panel.id} panel={panel} panels={tabPanels} disabled={closing}
+                  getTabMenu={getTabMenu}
+                  onMoveToBottom={placement === 'side' && onMovePanel && canMoveDesktopPanelAcrossSlots(panel, tabPanels)
+                    ? () => onMovePanel(panel.id, 'bottom', null, 'after') : undefined}
                   onClosePanels={onClosePanels} onOpenChange={(open) => { if (open) clearDragState(false); }}>
                   {tab}
                 </PanelTabContextMenu>

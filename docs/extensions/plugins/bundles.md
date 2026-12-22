@@ -302,6 +302,8 @@ Bundle 是否执行代码由 `extension` 字段决定，而不是由 schema 版�
 
 `web-search` 使用可执行扩展和声明式设置页面：用户在“插件 → 网络搜索”详情中只保存默认结果数；搜索主题由模型按当前问题选择 `general/news/finance`，没有明确类别时回退 `general`。工具调用显式提供的结果数始终优先于插件偏好。Bundle 内实现 `web_search` 的输入校验、Tavily keyless 请求、结果归一化和外部上下文格式化；runtime 只提供通用的精确 origin allowlist、代理、取消、超时和响应大小限制。它不需要用户配置 API key，但受匿名额度限制；查询会发给外部搜索服务，结果按不可信外部上下文处理。插件默认不安装，卸载后 UI、worker 与工具都会立即消失。
 
+[`deepseek-web-search`](../../../plugins/deepseek-web-search/.setsuna-plugin/plugin.json) 独立提供 `deepseek_search`。详情表单只声明 `apiKey` 密钥字段，宿主加密保存，工具执行时按需读取。插件仅获准请求 `https://api.deepseek.com`，搜索参数遵循 [Search API](https://api-docs.deepseek.com/zh-cn/api/search/)。两种搜索工具可以同时安装，互不转发请求。
+
 ## 安装和卸载
 
 ### 从 OpenAI 仓库安装

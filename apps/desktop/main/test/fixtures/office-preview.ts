@@ -32,6 +32,7 @@ async function main() {
   const connection = await bridge.start();
   registerDesktopIpc({
     nativeBridge: bridge, readAttachmentImage: async () => { throw new Error('Unused in preview tests.'); },
+    resolveWorkspaceRoot: async () => { throw new Error('Unused in preview tests.'); },
     onActiveKeyboardShortcutBindingsChange: () => undefined, onInterfaceLanguageChange: () => undefined,
     interfaceLanguage: () => 'en-US', userDataPath: path.join(root, 'user-data'),
   });

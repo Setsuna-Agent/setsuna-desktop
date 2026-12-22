@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { WorkspaceTopbar } from '../../features/workspace/WorkspaceTopbar.js';
 import type { DesktopWorkspacePanelsState } from '../../features/workspace/hooks/useDesktopWorkspacePanels.js';
 import type { ProjectWorkspaceState } from '../../features/workspace/hooks/useProjectWorkspace.js';
+import { useWorkspaceTabMenu } from '../../features/workspace/hooks/useWorkspaceTabMenu.js';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
 import { AppTooltip } from '../../shared/ui/primitives.js';
@@ -20,6 +21,7 @@ export function AppWorkspaceToolbar({
   onToggleMaximized: () => void;
 }) {
   const { t } = useI18n();
+  const getTabMenu = useWorkspaceTabMenu(projectWorkspace, workspacePanels);
   if (!workspacePanels.sidePanelPresent) return null;
 
   const maximizeLabel = t(workspaceMaximized ? 'workspace.panel.restoreWidth' : 'workspace.panel.maximize');
@@ -57,6 +59,7 @@ export function AppWorkspaceToolbar({
       project={projectWorkspace.project}
       isFileDirty={projectWorkspace.isFileDirty}
       bottomPanelOpen={workspacePanels.bottomPanelVisible}
+      getTabMenu={getTabMenu}
       onClosePanel={(panelId) => workspacePanels.closeDesktopPanelItem('side', panelId)}
       onClosePanels={(panelIds) => workspacePanels.closeDesktopPanelItems('side', panelIds)}
       onOpenOverview={() => workspacePanels.openDesktopPanel('side', 'overview')}

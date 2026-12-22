@@ -15,6 +15,7 @@ import {
 } from '../workspace/file-opening.js';
 import { copyChatImage, readGeneratedImageAsset, revealChatImage, saveChatImage, type AttachmentImageReader } from '../workspace/generated-image-actions.js';
 import { writeImageToClipboard } from '../workspace/image-clipboard.js';
+import { copyWorkspaceFile, writeFileToClipboard, type ResolveWorkspaceRoot } from '../workspace/file-clipboard.js';
 import { desktopWindows } from '../window/registry.js';
 import { isDesktopRendererSender } from './sender.js';
 import { registerWorkspaceEntryWatchIpc } from './workspace-entry-watch-ipc.js';
@@ -28,6 +29,7 @@ import { registerDesignOutputIpc } from './design-output-ipc.js';
 type DesktopIpcOptions = {
   nativeBridge: DesktopNativeBridgeServer;
   readAttachmentImage: AttachmentImageReader;
+  resolveWorkspaceRoot: ResolveWorkspaceRoot;
   onActiveKeyboardShortcutBindingsChange: (bindings: readonly string[], senderId: number) => void;
   onInterfaceLanguageChange: (locale: RuntimeInterfaceLanguage) => void;
   interfaceLanguage: () => RuntimeInterfaceLanguage;
@@ -37,6 +39,7 @@ type DesktopIpcOptions = {
 export function registerDesktopIpc({
   nativeBridge,
   readAttachmentImage,
+  resolveWorkspaceRoot,
   onActiveKeyboardShortcutBindingsChange,
   onInterfaceLanguageChange,
   interfaceLanguage,
@@ -62,6 +65,7 @@ export function registerDesktopIpc({
     'desktop:open-workspace-directory',
     'desktop:open-workspace-file',
     'desktop:copy-workspace-file-path',
+    'desktop:copy-workspace-file',
     'desktop:reveal-workspace-file',
     'desktop:create-workspace-file-preview',
     'desktop:release-workspace-file-preview',
@@ -203,6 +207,12 @@ export function registerDesktopIpc({
   ipcMain.handle('desktop:copy-workspace-file-path', async (event, input) => {
     if (!isDesktopRendererSender(event.sender)) return { ok: false, error: 'Desktop renderer is unavailable.' };
     return copyWorkspaceFilePath(input?.workspaceRoot, input?.filePath, (targetPath) => clipboard.writeText(targetPath));
+  });
+  ipcMain.handle('desktop:copy-workspace-file', (event, input) => {
+    if (!isDesktopRendererSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
+      return { ok: false, error: 'Desktop renderer is unavailable.' };
+    }
+    return copyWorkspaceFile(input, resolveWorkspaceRoot, (target) => writeFileToClipboard(target, clipboard));
   });
   ipcMain.handle('desktop:reveal-workspace-file', async (event, input) => {
     if (!isDesktopRendererSender(event.sender)) return { ok: false, error: 'Desktop renderer is unavailable.' };

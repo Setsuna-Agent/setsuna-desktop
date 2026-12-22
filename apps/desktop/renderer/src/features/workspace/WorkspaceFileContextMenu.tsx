@@ -1,7 +1,7 @@
-import type { MenuItem } from '@setsuna-desktop/renderer-ui';
+import type { MenuItem, MenuProps } from '@setsuna-desktop/renderer-ui';
 import type { WorkspaceEntry } from '@setsuna-desktop/contracts';
 import { resolveWorkspaceApp } from '@setsuna-desktop/feature-workspace-apps/contracts';
-import { Code2, Copy, FilePlus2, FolderOpen, FolderPlus, MessageSquare, PanelRightOpen, Pencil, Trash2 } from 'lucide-react';
+import { Code2, Copy, FilePlus2, FileText, Files, FolderOpen, FolderPlus, MessageSquare, PanelRightOpen, Pencil, Trash2 } from 'lucide-react';
 import { useRef, type MouseEvent } from 'react';
 import type { SourceLineRange } from '../../shared/code/fileLineSelection.js';
 import { translate, useI18n, type Translate } from '../../shared/i18n/I18nProvider.js';
@@ -10,13 +10,13 @@ import { TextEditingPointMenu } from '../../shared/ui/TextEditingPointMenu.js';
 import { WorkspaceAppGlyph, workspaceOpenWithMenu } from '../../composition/workspace-apps-feature-adapter.js';
 import type { DesktopWorkspaceApp } from './model.js';
 import { workspaceEntryParent } from './workspaceEntryPaths.js';
-import type { WorkspaceImageSource } from './media/workspaceImageClipboard.js';
+import type { WorkspaceFileCopyActions } from './hooks/useWorkspaceFileCopy.js';
 
 export type WorkspaceFileContextTarget = {
   filePath: string;
   /** Identifies the exact originating control, including repeated references to one file. */
   triggerId?: string;
-  image?: WorkspaceImageSource;
+  copy?: WorkspaceFileCopyActions;
   line?: number;
   selectedLines?: SourceLineRange;
   type?: WorkspaceEntry['type'];
@@ -29,31 +29,12 @@ export type WorkspaceSourceContextMenuHandler = (event: MouseEvent<HTMLElement>,
 
 const defaultTranslate: Translate = (key, params) => translate('zh-CN', key, params);
 
-export function WorkspaceFileContextMenu({
-  openOnly = false,
-  selectedWorkspaceApp: preferredApp,
-  target,
-  workspaceApps,
-  onAddToConversation,
-  onClose,
-  onCopyPath,
-  onCopyImage,
-  onCreateEntry,
-  onRenameEntry,
-  onDeleteEntry,
-  entryActionsDisabled,
-  onOpenWithApp,
-  onOpenProjectFile,
-  onReveal,
-}: {
+type WorkspaceFileMenuOptions = {
   openOnly?: boolean;
   selectedWorkspaceApp: DesktopWorkspaceApp | null;
-  target: WorkspaceFileContextTarget | null;
   workspaceApps: DesktopWorkspaceApp[];
-  onAddToConversation: (filePath: string, type: WorkspaceEntry['type'], selectedLines?: SourceLineRange) => void;
-  onClose: () => void;
+  onAddToConversation?: (filePath: string, type: WorkspaceEntry['type'], selectedLines?: SourceLineRange) => void;
   onCopyPath: (filePath: string) => void;
-  onCopyImage?: (source: WorkspaceImageSource) => void;
   onCreateEntry?: (parentPath: string, type: WorkspaceEntry['type']) => void;
   onRenameEntry?: (entryPath: string, type: WorkspaceEntry['type']) => void;
   onDeleteEntry?: (entryPath: string) => void;
@@ -61,16 +42,34 @@ export function WorkspaceFileContextMenu({
   onOpenWithApp: (appId: string, filePath: string, line?: number) => void;
   onOpenProjectFile?: (filePath: string, line?: number) => void;
   onReveal: (filePath: string) => void;
+};
+
+export function WorkspaceFileContextMenu({ target, onClose, ...options }: WorkspaceFileMenuOptions & {
+  target: WorkspaceFileContextTarget | null;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
   const latestTarget = useRef(target);
   // Keep the closing request until another right-click invalidates its focus callback.
   if (target) latestTarget.current = target;
   if (!target) return null;
+  return <TextEditingPointMenu key={`${target.filePath}:${target.x}:${target.y}`} x={target.x} y={target.y}
+    textTarget={target.textTarget} isCurrent={() => latestTarget.current === target}
+    menu={workspaceFileMenu(target, options, t)} onClose={onClose} />;
+}
+
+export function workspaceFileMenu(
+  target: Pick<WorkspaceFileContextTarget, 'filePath' | 'line' | 'selectedLines' | 'type' | 'copy'>,
+  {
+    openOnly, selectedWorkspaceApp: preferredApp, workspaceApps, onAddToConversation, onCopyPath,
+    onCreateEntry, onRenameEntry, onDeleteEntry, entryActionsDisabled, onOpenWithApp, onOpenProjectFile, onReveal,
+  }: WorkspaceFileMenuOptions,
+  t: Translate,
+): MenuProps {
   const directory = target.type === 'directory';
   const selectedWorkspaceApp = resolveWorkspaceApp(workspaceApps, preferredApp, directory ? null : target.filePath);
   const workspaceRoot = directory && !target.filePath;
-  const image = target.image;
+  const copy = directory ? undefined : target.copy;
   const selectedLines = target.selectedLines;
   const openItems: MenuItem[] = directory ? [] : [
     ...(onOpenProjectFile ? [{
@@ -93,12 +92,7 @@ export function WorkspaceFileContextMenu({
       onOpen: (appId) => onOpenWithApp(appId, target.filePath, target.line),
     }),
   ];
-  const items: MenuItem[] = openOnly ? openItems : [
-    ...(image && onCopyImage ? [
-      { key: 'copy-image', label: t('workspace.fileMenu.copyImage'), icon: <Copy size={14} />,
-        onClick: () => onCopyImage(image) },
-      { type: 'divider' as const },
-    ] : []),
+  const items: MenuProps['items'] = openOnly ? openItems : [
     ...(onCreateEntry ? [
       { key: 'new-file', label: t('workspace.fileMenu.newFile'), icon: <FilePlus2 size={14} />, disabled: entryActionsDisabled,
         onClick: () => onCreateEntry(directory ? target.filePath : workspaceEntryParent(target.filePath), 'file') },
@@ -115,14 +109,17 @@ export function WorkspaceFileContextMenu({
       ...openItems,
       { type: 'divider' as const },
     ] : []),
+    copy?.image ? { key: 'copy-image', label: t('workspace.fileMenu.copyImage'), icon: <Copy size={14} />, onClick: copy.image } : null,
+    copy?.content ? { key: 'copy-content', label: t('workspace.fileMenu.copyContent'), icon: <FileText size={14} />, onClick: copy.content } : null,
+    copy ? { key: 'copy-file', label: t('workspace.fileMenu.copyFile'), icon: <Files size={14} />, onClick: copy.file } : null,
     ...(!workspaceRoot ? [
       { key: 'copy', label: t(directory ? 'workspace.fileMenu.copyDirectoryPath' : 'workspace.fileMenu.copyPath'), icon: <Copy size={14} />, onClick: () => onCopyPath(target.filePath) },
       { key: 'reveal', label: workspaceFileRevealLabel(window.setsunaDesktop?.desktop.platform, t), icon: <FolderOpen size={14} />, onClick: () => onReveal(target.filePath) },
-      { key: 'add', label: t('workspace.fileMenu.addToChat'), icon: <MessageSquare size={14} />,
+      onAddToConversation ? { key: 'add', label: t('workspace.fileMenu.addToChat'), icon: <MessageSquare size={14} />,
         extra: selectedLines && <span className="sd-menu__extra">{selectedLines.endLine
           ? t('workspace.fileMenu.selectedLineRange', { line: selectedLines.line, endLine: selectedLines.endLine })
           : t('workspace.fileMenu.selectedLine', { line: selectedLines.line })}</span>,
-        onClick: () => onAddToConversation(target.filePath, target.type ?? 'file', selectedLines) },
+        onClick: () => onAddToConversation(target.filePath, target.type ?? 'file', selectedLines) } : null,
     ] : []),
     ...(onDeleteEntry && !workspaceRoot ? [
       { type: 'divider' as const },
@@ -130,9 +127,7 @@ export function WorkspaceFileContextMenu({
         disabled: entryActionsDisabled, onClick: () => onDeleteEntry(target.filePath) },
     ] : []),
   ];
-  return <TextEditingPointMenu key={`${target.filePath}:${target.x}:${target.y}`} x={target.x} y={target.y}
-    textTarget={target.textTarget} isCurrent={() => latestTarget.current === target}
-    menu={{ items, selectedKeys: selectedWorkspaceApp ? [selectedWorkspaceApp.id] : [] }} onClose={onClose} />;
+  return { items, selectedKeys: selectedWorkspaceApp ? [selectedWorkspaceApp.id] : [] };
 }
 
 export function workspaceFileRevealLabel(platform?: string, t: Translate = defaultTranslate): string {

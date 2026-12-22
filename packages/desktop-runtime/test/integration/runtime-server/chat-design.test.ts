@@ -6,15 +6,16 @@ import { readRequestText } from '../../support/runtime-server/shared.js';
 
 it('discovers linked drafts and isolates project and personal canvas requests without a live editor', async () => {
   const harness = await createRuntimeServerTestHarness();
-  let next: { id: string; input: unknown } | undefined;
+  let next: { id: string; input: unknown; waitForCanvasTool?: boolean } | undefined;
   let tools: string[] = [];
   let actions: string[] | undefined;
   const provider = createServer(async (request, response) => {
     const body = JSON.parse(await readRequestText(request));
-    const call = body.tools?.length ? next : undefined;
+    const canvas = body.tools?.find((item: { function: { name: string } }) => item.function.name === chatDesignTool);
+    const call = body.tools?.length && (!next?.waitForCanvasTool || canvas) ? next : undefined;
     if (call) {
       next = undefined;
-      actions = body.tools.find((item: { function: { name: string } }) => item.function.name === chatDesignTool)?.function.parameters.properties.action.enum;
+      actions = canvas?.function.parameters.properties.action.enum;
     }
     if (call) tools = body.tools?.map((item: { function: { name: string } }) => item.function.name) ?? [];
     const delta = call ? { tool_calls: [{ index: 0, id: call.id, type: 'function', function: {
@@ -54,7 +55,8 @@ it('discovers linked drafts and isolates project and personal canvas requests wi
     expect(await list(a.id)).toEqual([owner]);
     expect(await list(b.id)).toEqual([]);
     await harness.runtimeFetch('/v1/config', { method: 'PUT', body: JSON.stringify({ permissionProfile: 'danger-full-access' }) });
-    next = { id: 'review_create', input: { action: 'create', name: 'Forbidden' } };
+    // The reviewer runs first. Only the main conversation can open a canvas.
+    next = { id: 'review_create', input: { action: 'create', name: 'Forbidden' }, waitForCanvasTool: true };
     const review = await post('/v1/features/desktop-review/threads/' + chat.id + '/reviews', { language: 'en-US', target: { type: 'uncommittedChanges' } });
     const reviewed = await harness.waitForCompletedTurn(chat.id, review.turnId);
     expect(actions).toEqual(['list', 'open']);

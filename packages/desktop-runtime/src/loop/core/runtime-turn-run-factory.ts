@@ -1,7 +1,6 @@
 import type {
   ModelRequest,
   RegenerateMessageInput,
-  RuntimeInterfaceLanguage,
   RuntimeMessage,
   RuntimeTaskKind,
   RuntimeThread,
@@ -50,10 +49,7 @@ export type RuntimeTurnExecutionOptions = {
   userInputReply?: RuntimeMessage['userInputReply'];
   publishUserMessage?: boolean;
   queuedInputId?: string;
-  review?: {
-    displayText: string;
-    language: RuntimeInterfaceLanguage;
-  };
+  review?: ReviewTurnRequest;
   runtimeContextMessages?: RuntimeMessage[];
   taskKind?: RuntimeTaskKind;
   userMessage?: RuntimeMessage;
@@ -227,6 +223,7 @@ export class RuntimeTurnRunFactory {
       });
     }
     if (input.contextMessages?.length) thread = await this.requireThread(threadId);
+    const reviewOptions = input.review ? reviewTurnOptions(input.review, turnId, this.options.clock.now().toISOString()) : undefined;
     const run = this.options.turnTasks.run({
       turnId,
       threadId,
@@ -247,8 +244,10 @@ export class RuntimeTurnRunFactory {
       threadId,
       turnId,
       options: {
+        ...reviewOptions,
         unattended: execution.unattended,
         runtimeContextMessages: [
+          ...(reviewOptions?.runtimeContextMessages ?? []),
           ...(input.configuration?.instructions ? [{
             id: `collaboration_role_${turnId}`, turnId, role: 'developer' as const,
             content: input.configuration.instructions, createdAt: this.options.clock.now().toISOString(),
@@ -314,6 +313,7 @@ export class RuntimeTurnRunFactory {
       turnId,
       options: {
         ...reviewTurnOptions(input, turnId, this.options.clock.now().toISOString()),
+        taskKind: 'review',
         userMessage: {
           id: turnId,
           turnId,
@@ -524,7 +524,7 @@ function reviewTurnOptions(
 ): RuntimeTurnExecutionOptions {
   return {
     modelInput: request.prompt.trim(),
-    review: { displayText: request.displayText.trim(), language: request.language },
+    review: { ...request, displayText: request.displayText.trim() },
     runtimeContextMessages: [{
       id: 'desktop_review_policy',
       turnId,
@@ -535,7 +535,6 @@ function reviewTurnOptions(
       createdAt,
       content: request.developerInstructions,
     }],
-    taskKind: 'review',
   };
 }
 

@@ -35,6 +35,20 @@ describe('runtime server REST runtime state', () => {
     }
   });
 
+  it('resolves a native file action against the selected root and refuses it after removal', async () => {
+    const roots = ['main', 'secondary'].map((id) => ({ id, path: path.join(harness.runtimeDataDir, id) }));
+    for (const root of roots) await mkdir(root.path);
+    const project = await harness.runtimeFetch('/v1/projects', {
+      method: 'POST', body: JSON.stringify({ roots }),
+    });
+    const resolveRoot = () => harness.runtimeFetch(`/v1/workspace/root?projectId=${project.id}&rootId=secondary`);
+    await expect(resolveRoot()).resolves.toEqual({ path: project.roots[1].path });
+    await harness.runtimeFetch(`/v1/projects/${project.id}`, {
+      method: 'PATCH', body: JSON.stringify({ roots: [roots[0]] }),
+    });
+    await expect(resolveRoot()).rejects.toThrow('Workspace directory is no longer associated');
+  });
+
   it('creates, renames, moves and deletes workspace entries through REST', async () => {
     const projectPath = path.join(harness.runtimeDataDir, 'entry-project');
     await mkdir(projectPath);

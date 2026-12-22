@@ -130,6 +130,7 @@ export function ChatComposer({
   contextCompacting = false,
   contextUsage,
   currentThread,
+  parentThread,
   draft,
   draftSendIntent,
   retrievingQueuedInput,
@@ -178,6 +179,7 @@ export function ChatComposer({
   contextCompacting?: boolean;
   contextUsage: ChatContextTokenUsage;
   currentThread: RuntimeThread | null;
+  parentThread?: RuntimeThread | null;
   draft: string;
   draftSendIntent?: ChatComposerSendIntent;
   retrievingQueuedInput?: boolean;
@@ -247,7 +249,9 @@ export function ChatComposer({
   const sendQueuedTurnInputNow = queuedTurnActions.sendQueuedTurnInputNow;
   const getComposerEditor = useCallback(() => senderRef.current, []);
   const getComposerInputElement = useCallback(() => getComposerEditor()?.inputElement ?? null, [getComposerEditor]);
-  const { selectedThreadModel, turnModelSelection, selectModel, defaultThinking: projectThinking } = useComposerModelSelection({ preferenceKey, config, currentThread, activeProject, onSelectModel });
+  const { selectedThreadModel, turnModelSelection, selectModel, defaultThinking: projectThinking } = useComposerModelSelection({
+    preferenceKey, config, currentThread, parentThread, activeProject, onSelectModel,
+  });
   const activeComposerTurn = useMemo(
     () => composerActiveTurn(currentThread, activeTurnId),
     [activeTurnId, currentThread?.turns],

@@ -205,7 +205,6 @@
 }
 
 .desktop-capabilities-plugin-detail__item-icon {
-  --desktop-icon-avatar-color: var(--sd-palette-purple);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -218,10 +217,6 @@
   width: 60%;
   height: 60%;
   stroke-width: 2;
-}
-
-.desktop-capabilities-plugin-detail__item-icon[data-kind='mcp'] {
-  --desktop-icon-avatar-color: var(--sd-palette-blue);
 }
 
 .desktop-capabilities-plugin-detail__item-badges span {
@@ -329,7 +324,7 @@
   padding: 12px 10px;
   border: 0;
   border-radius: 8px;
-  color: inherit;
+  color: var(--app-text);
   background: transparent;
   text-align: left;
   white-space: normal;
@@ -370,7 +365,6 @@
 }
 
 .desktop-capabilities-plugin-detail__item-body strong {
-  color: var(--app-text);
   font-size: var(--app-ui-font-size, 13px);
   font-weight: var(--app-font-weight, 500);
   line-height: 20px;

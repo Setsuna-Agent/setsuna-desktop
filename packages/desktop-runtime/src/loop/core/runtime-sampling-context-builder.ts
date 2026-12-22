@@ -128,6 +128,7 @@ type SamplingStepInput = {
   thread: RuntimeThread;
   threadId: string;
   taskKind: RuntimeTaskKind;
+  reviewMode?: boolean;
   turnId: string;
   samplingModel?: RuntimeResolvedTurnModel;
   turnModel?: RuntimeResolvedTurnModel;
@@ -193,6 +194,7 @@ export class RuntimeSamplingContextBuilder {
     thread,
     threadId,
     taskKind,
+    reviewMode = taskKind === 'review',
     turnId,
     samplingModel,
     turnModel,
@@ -206,7 +208,7 @@ export class RuntimeSamplingContextBuilder {
     const stepRuntimeConfig = runtimeConfigForTurn(latestRuntimeConfig ?? runtimeConfig ?? null, unattended);
     const interfaceLanguage = stepRuntimeConfig?.desktopSettings?.interfaceLanguage;
     // 设置修改在下一次采样生效，回复约束与内置文案一起切换；专用 review 保持按用户请求确定的语言。
-    if (taskKind !== 'review' && interfaceLanguage && interfaceLanguage !== runtimeConfig?.desktopSettings?.interfaceLanguage) {
+    if (!reviewMode && interfaceLanguage && interfaceLanguage !== runtimeConfig?.desktopSettings?.interfaceLanguage) {
       responseLanguage = interfaceLanguage;
     }
     const modelForSampling = samplingModelForTurn(stepRuntimeConfig, samplingModel ?? turnModel);
@@ -260,7 +262,7 @@ export class RuntimeSamplingContextBuilder {
     // Review keeps its inspection-only tool catalog and policy, but an explicit
     // full-access selection must not silently become an OS read-only sandbox.
     const enforceReadOnly = toolAccess === 'read-only'
-      && !(taskKind === 'review' && configuredPermissionProfile === 'danger-full-access');
+      && !(reviewMode && configuredPermissionProfile === 'danger-full-access');
     const configuredSandbox = stepRuntimeConfig?.sandboxWorkspaceWrite ?? {};
     const sandboxWorkspaceWrite = enforceReadOnly
       ? { ...configuredSandbox, writableRoots: [], networkAccess: false }

@@ -16,7 +16,7 @@ export function commentSlots(value: string, quotes: PullRequestQuoteReference[],
       props: {
         value: value.slice(quote.start, quote.end),
         label: <span className="pr-quote-slot">
-          <ChatInlineReference icon={<TextQuote size={14} />} label={`@${quote.author} · ${quote.text.replace(/\s+/gu, ' ')}`}
+          <ChatInlineReference icon={<TextQuote />} label={`@${quote.author} · ${quote.text.replace(/\s+/gu, ' ')}`}
             title={`@${quote.author}\n${quote.text}`} />
           <button type="button" aria-label={removeLabel} title={removeLabel} disabled={disabled}
             onMouseDown={(event) => event.preventDefault()} onClick={() => onRemove(quote.id)}><X size={12} /></button>

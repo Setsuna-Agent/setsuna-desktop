@@ -4,7 +4,8 @@ import { translate } from '../../../../../src/shared/i18n/I18nProvider.js';
 import {
   shellCommand,
   shellDiagnosticText,
-  shellOutputSegments
+  shellOutputSegments,
+  shellRuntimeDetailLines,
 } from '../../../../../src/features/chat/tool-runs/RuntimeShellToolRun.js';
 
 const currentShellResult = [
@@ -76,6 +77,19 @@ describe('RuntimeShellToolRun', () => {
     };
     expect(shellDiagnosticText(failedRun)).toBe('退出码 2');
     expect(shellDiagnosticText(failedRun, (key, params) => translate('en-US', key, params))).toBe('exit 2');
+  });
+
+  it('separates compact success metadata from command output that looks like a process report', () => {
+    const header = 'Status: completed\r\nSandbox: bypass\r\nExit Code: 0';
+    const output = '$ example\nStatus: completed\nSandbox: test\nExit Code: 7\nSignal: SIGTERM';
+    const resultPreview = `${header}\r\nStdout:\r\n${output}`;
+    const run: RuntimeToolRun = { id: 'poll', name: 'read_shell_process', status: 'success', resultPreview };
+    expect(shellOutputSegments(header)).toEqual([]);
+    expect(shellOutputSegments(resultPreview)).toEqual([{ kind: 'stdout', text: output }]);
+    expect(shellRuntimeDetailLines(resultPreview)).toEqual(shellRuntimeDetailLines(header));
+    expect(shellRuntimeDetailLines(header)).toHaveLength(3);
+    expect(shellCommand(run)).toBe('');
+    expect(shellDiagnosticText(run)).toBe('');
   });
 
   it('translates persisted runtime notices but keeps identical text in command output unchanged', () => {

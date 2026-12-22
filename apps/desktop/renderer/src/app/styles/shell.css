@@ -141,12 +141,14 @@
 }
 
 .app-topbar__nav {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   gap: var(--app-topbar-navigation-item-gap);
 }
 
 .app-thread-history-navigation {
-  display: contents;
+  display: inline-flex;
+  gap: inherit;
+  margin-inline-start: auto;
 }
 
 .app-thread-history-navigation > .sd-shortcut-tooltip-target {
@@ -228,6 +230,13 @@
 .app-topbar select,
 .app-window-controls {
   -webkit-app-region: no-drag;
+}
+
+/* Electron 的窗口拖拽区收不到外部点击。工作区菜单打开期间让顶栏空白处也能关闭菜单。 */
+.app-topbar:has(.app-topbar__workspace [data-overlay-open]) {
+  &, .app-topbar__route-slot {
+    -webkit-app-region: no-drag;
+  }
 }
 
 .app-topbar__right {

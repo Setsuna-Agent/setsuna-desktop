@@ -12,6 +12,42 @@ import { createRuntimeApiClient } from '../../../src/server/runtime-api-client.j
 import { readValidatedFileText } from '../../../src/adapters/tool/pc-local/pc-local-tool-secure-read.js';
 import { installedAppBuilder } from '../../support/app-builder.js';
 
+it('copies a declared credential only from trusted desktop settings without returning its value', async () => {
+  const harness = await createRuntimeServerTestHarness();
+  const write = vi.spyOn(InMemoryDesktopNativeBridge.prototype, 'writeClipboardText');
+  const pluginId = 'deepseek-web-search';
+  const base = '/v1/features/plugin-management';
+  const target = { pluginId, contributionId: 'settings', name: 'apiKey' };
+  const copy = (input = target) => harness.runtimeFetch(`${base}/secret/copy`, {
+    method: 'POST', body: JSON.stringify(input),
+  });
+  try {
+    await harness.runtimeFetch(`${base}/marketplace/${pluginId}/install`, { method: 'POST' });
+    await harness.runtimeFetch(`${base}/installed/${pluginId}/renderer-ui/actions/settings.save`, {
+      method: 'POST',
+      body: JSON.stringify({
+        context: { contributionId: 'settings', surface: 'renderer.capabilities.plugin.details' },
+        values: {}, secretChanges: { apiKey: 'private-test-key' },
+      }),
+    });
+    await expect(copy()).resolves.toEqual({ status: 'completed' });
+    expect(write).toHaveBeenCalledExactlyOnceWith('private-test-key');
+    write.mockRejectedValueOnce(new Error('Clipboard failed with private-test-key'));
+    const failedCopy = copy();
+    await expect(failedCopy).rejects.toThrow('Could not copy plugin credential.');
+    await expect(failedCopy).rejects.not.toThrow('private-test-key');
+    write.mockClear();
+    await expect(copy({ ...target, contributionId: 'other' })).rejects.toThrow();
+    await expect(copy({ ...target, name: 'undeclared' })).rejects.toThrow();
+    await writeFile(path.join(harness.runtimeDataDir, 'runtime', 'plugins', pluginId, 'modified.txt'), 'changed');
+    await expect(copy()).rejects.toThrow();
+    expect(write).not.toHaveBeenCalled();
+  } finally {
+    write.mockRestore();
+    await harness.close();
+  }
+});
+
 it('prevents the authoring tool from reading a denied file through the desktop project API', async () => {
   const harness = await createRuntimeServerTestHarness();
   try {
@@ -137,6 +173,10 @@ it('lets a trusted projectless application read and mutate real backend data, an
     await expect(call({
       path: '/v1/features/plugin-management/install-local?from=sidebar', method: 'POST', body: { path: source },
     })).rejects.toThrow('directory picker');
+    await expect(call({
+      path: '/v1/features/plugin-management/secret/copy?from=app', method: 'POST',
+      body: { pluginId: 'deepseek-web-search', contributionId: 'settings', name: 'apiKey' },
+    })).rejects.toThrow('desktop settings');
 
     const project = await call({ path: '/v1/projects', method: 'POST', body: { name: 'Existing project' } });
     expect(project.ok).toBe(true);

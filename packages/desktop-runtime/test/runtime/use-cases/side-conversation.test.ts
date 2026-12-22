@@ -146,7 +146,8 @@ describe('side conversations', () => {
       await runtime.threadStore.recover();
       const sideConversationHost = createSideConversationRuntimeHost(runtime);
       const project = await runtime.workspaceProjects.addProject({ name: 'Portable project' });
-      const parent = await runtime.threadStore.createThread({ projectId: project.id });
+      const modelBinding = { providerId: 'provider', modelId: 'main', modelCode: 'main-code' };
+      const parent = await runtime.threadStore.createThread({ projectId: project.id, modelBinding });
       await runtime.threadStore.appendEvent(parent.id, {
         id: 'event_parent_turn_started',
         threadId: parent.id,
@@ -262,6 +263,7 @@ describe('side conversations', () => {
         kind: 'side',
         forkedFromId: parent.id,
         projectId: project.id,
+        modelBinding,
         memoryMode: 'disabled',
       });
       expect(side.activeTurnId ?? null).toBeNull();

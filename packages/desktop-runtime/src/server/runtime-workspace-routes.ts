@@ -147,6 +147,14 @@ export async function handleRuntimeWorkspaceRequest(
     return true;
   }
 
+  if (request.method === 'GET' && url.pathname === '/v1/workspace/root') {
+    // Native file actions need the registered directory without the status endpoint's file count scan.
+    const projectId = runtimeQueryId(url.searchParams.get('projectId'), 'Project id');
+    const target = workspaceTarget(projectId, url.searchParams.get('rootId'));
+    sendJson(response, 200, { path: await runtime.workspaceProjects.resolveWorkspaceRoot(target) });
+    return true;
+  }
+
   if (request.method === 'GET' && url.pathname === '/v1/workspace/status') {
     if (url.searchParams.has('threadId')) {
       const threadId = runtimeQueryId(url.searchParams.get('threadId'), 'Thread id');

@@ -13,7 +13,7 @@ export function useWorkspaceFileActions(
 ) {
   const { t } = useI18n();
   const openFileWithWorkspaceApp = useCallback(
-    async (appId: string, filePath?: string | null, line?: number) => {
+    async (appId: string, filePath?: string | null, line?: number, rootId?: string) => {
       if (!activeProject?.path) return;
       if (!workspaceApps.some((app) => app.id === appId)) {
         setError(t('workspace.panels.appUnavailable'));
@@ -22,7 +22,7 @@ export function useWorkspaceFileActions(
       try {
         const api = window.setsunaDesktop?.workspaceApps;
         if (!api) throw new Error(t('workspace.panels.externalOpenUnsupported'));
-        const target = resolveFileTarget(activeProject, filePath ?? '.');
+        const target = resolveFileTarget(activeProject, filePath ?? '.', rootId);
         // Remember the choice before launching so native completion order cannot override it.
         onSelectWorkspaceApp(appId);
         await api.open(target.root.path, appId, filePath == null ? null : target.path, line ?? null);
@@ -42,7 +42,7 @@ export function useWorkspaceFileActions(
     [openFileWithWorkspaceApp, selectedWorkspaceApp, workspaceApps],
   );
 
-  const copyWorkspaceFilePath = useCallback(async (filePath: string) => {
+  const copyWorkspaceFilePath = useCallback(async (filePath: string, rootId?: string) => {
     if (!activeProject?.path) return;
     const api = window.setsunaDesktop?.desktop;
     if (!api) {
@@ -50,7 +50,7 @@ export function useWorkspaceFileActions(
       return;
     }
     try {
-      const target = resolveFileTarget(activeProject, filePath);
+      const target = resolveFileTarget(activeProject, filePath, rootId);
       const result = await api.copyWorkspaceFilePath(target.root.path, target.path);
       if (!result.ok) setError(result.error);
     } catch (unknownError) {
@@ -74,7 +74,7 @@ export function useWorkspaceFileActions(
     }
   }, [activeProject, setError, t]);
 
-  const revealWorkspaceFile = useCallback(async (filePath: string) => {
+  const revealWorkspaceFile = useCallback(async (filePath: string, rootId?: string) => {
     if (!activeProject?.path) return;
     const api = window.setsunaDesktop?.desktop;
     if (!api) {
@@ -82,7 +82,7 @@ export function useWorkspaceFileActions(
       return;
     }
     try {
-      const target = resolveFileTarget(activeProject, filePath);
+      const target = resolveFileTarget(activeProject, filePath, rootId);
       const result = await api.revealWorkspaceFile(target.root.path, target.path);
       if (!result.ok) setError(result.error);
     } catch (unknownError) {
@@ -93,9 +93,9 @@ export function useWorkspaceFileActions(
   return { copyWorkspaceFilePath, openFileInWorkspaceApp, openFileWithWorkspaceApp, openWorkspaceDirectory, revealWorkspaceFile };
 }
 
-function resolveFileTarget(project: WorkspaceProject, filePath: string) {
+function resolveFileTarget(project: WorkspaceProject, filePath: string, rootId?: string) {
   // Native bridges accept a trusted root and a relative path, even when UI routing uses absolute references.
-  const target = resolveWorkspaceFileReference(project, filePath);
+  const target = resolveWorkspaceFileReference(project, filePath, rootId);
   if (!target) throw new Error('File path must stay inside the workspace.');
   return target;
 }

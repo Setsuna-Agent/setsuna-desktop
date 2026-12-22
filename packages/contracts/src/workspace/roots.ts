@@ -1,4 +1,4 @@
-import type { WorkspaceFileRead, WorkspaceProject, WorkspaceProjectRoot, WorkspaceProjectTarget } from '../workspace.js';
+import type { WorkspaceFileTarget, WorkspaceProject, WorkspaceProjectRoot, WorkspaceProjectTarget } from '../workspace.js';
 
 /** Stable legacy identity lets existing projects migrate without invalidating references. */
 export function workspaceProjectRoots(project: WorkspaceProject | null | undefined): WorkspaceProjectRoot[] {
@@ -37,7 +37,7 @@ export function workspaceTargetKey(target: WorkspaceProjectTarget): string {
   return JSON.stringify([workspaceTargetProjectId(target), workspaceTargetRootId(target) ?? null]);
 }
 
-export function workspaceFileKey(file: Pick<WorkspaceFileRead, 'projectId' | 'rootId' | 'path'>): string {
+export function workspaceFileKey(file: WorkspaceFileTarget): string {
   return JSON.stringify([file.projectId, file.rootId ?? null, file.path]);
 }
 

@@ -63,8 +63,6 @@ export const capabilitiesZhCN = {
   'capabilities.plugin.protect-generated-folders.description': '阻止直接改动依赖目录和常见构建产物，降低误写文件的概率。',
   'capabilities.plugin.protect-secret-paths.name': '保护密钥文件路径',
   'capabilities.plugin.protect-secret-paths.description': '读取、写入或修改参数中出现密钥与凭证文件路径时直接拦截。',
-  'capabilities.plugin.todo.name': '任务清单',
-  'capabilities.plugin.todo.description': '让模型在当前会话中添加、查看、完成和清空任务。',
   'capabilities.plugin.claude-rules.name': 'Claude Rules 兼容',
   'capabilities.plugin.claude-rules.description': '发现项目中的 .claude/rules Markdown 文件，并把可用规则路径加入会话上下文。',
 } as const;
@@ -134,8 +132,6 @@ export const capabilitiesEnUS = {
   'capabilities.plugin.protect-generated-folders.description': 'Prevents direct changes to dependency directories and common build outputs.',
   'capabilities.plugin.protect-secret-paths.name': 'Protect Secret File Paths',
   'capabilities.plugin.protect-secret-paths.description': 'Blocks reads or writes whose arguments include credential or secret-file paths.',
-  'capabilities.plugin.todo.name': 'Todo List',
-  'capabilities.plugin.todo.description': 'Lets the model add, list, complete, and clear tasks in the current conversation.',
   'capabilities.plugin.claude-rules.name': 'Claude Rules Compatibility',
   'capabilities.plugin.claude-rules.description': 'Discovers Markdown files under .claude/rules and adds their paths to conversation context.',
 } satisfies Record<keyof typeof capabilitiesZhCN, string>;

@@ -18,7 +18,7 @@ type RuntimeCollaborationTurnServices = Readonly<{
   cancelTurn(threadId: string, turnId: string): Promise<boolean>;
   deliverMailboxInput(
     threadId: string,
-    input: Parameters<CollaborationRuntimeHost['deliverMailbox']>[1],
+    input: Parameters<CollaborationRuntimeHost['deliverMailbox']>[1] & { fromCollaboration: true },
     execution?: Parameters<CollaborationRuntimeHost['deliverMailbox']>[2],
   ): ReturnType<CollaborationRuntimeHost['deliverMailbox']>;
   startSubagentTurn(
@@ -75,7 +75,8 @@ export function createRuntimeCollaborationHost(
       return task ? task.inputQueue.waitForInput(signal) : Promise.reject(new TurnCancelledError());
     },
     cancelTurn: (threadId, turnId) => dependencies.turns.cancelTurn(threadId, turnId),
-    deliverMailbox: (threadId, input, execution) => dependencies.turns.deliverMailboxInput(threadId, input, execution),
+    deliverMailbox: (threadId, input, execution) =>
+      dependencies.turns.deliverMailboxInput(threadId, { ...input, fromCollaboration: true }, execution),
     startTurn: async (threadId, input, execution) => {
       const started = await dependencies.turns.startSubagentTurn(threadId, input, execution);
       if ('queuedInputId' in started && !started.turnId) {

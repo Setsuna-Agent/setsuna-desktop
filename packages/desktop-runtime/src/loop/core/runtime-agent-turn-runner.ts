@@ -108,6 +108,9 @@ export class RuntimeAgentTurnRunner {
     // Direct ordinary resumes keep delegated provenance; explicit review/goal modes keep their own policy.
     const taskKind = (options.taskKind === undefined || options.taskKind === 'regular')
       && thread.kind !== 'side' && thread.parentThreadId ? 'subagent' : options.taskKind ?? 'regular';
+    // A reviewer keeps its subagent lifecycle and mailbox, with the same inspection policy as its parent.
+    const review = options.review;
+    const reviewMode = taskKind === 'review' || Boolean(review);
     const selectedSkillIds = [...new Set(skillIds.map((skillId) => skillId.trim()).filter(Boolean))];
     const selectedSkillReferences = normalizeRuntimeSkillReferences({
       content: text,
@@ -150,8 +153,8 @@ export class RuntimeAgentTurnRunner {
           : undefined,
       conversationMessages: thread.messages,
       // 审查沿用用户请求的语言，界面语言只作为兜底；普通对话跟随已选界面语言。
-      fallback: options.review?.language ?? 'zh-CN',
-      interfaceLanguage: taskKind === 'review' ? undefined : runtimeConfig?.desktopSettings?.interfaceLanguage ?? 'zh-CN',
+      fallback: review?.language ?? 'zh-CN',
+      interfaceLanguage: reviewMode ? undefined : runtimeConfig?.desktopSettings?.interfaceLanguage ?? 'zh-CN',
     });
     // A child can keep using earlier skills without recording them as fresh choices on a user's resume message.
     let activeSkillIds = [...new Set([...selectedSkillIds, ...(inheritedSkillIds ?? [])])];
@@ -178,7 +181,7 @@ export class RuntimeAgentTurnRunner {
     } else if (userMessage.userInputReply) {
       await this.recordFormInput(threadId, turnId, userMessage, { ...userMessage.userInputReply, modelInput: null });
     }
-    if (options.review) await this.options.turnFinalizer.publishReviewModeMessage(threadId, turnId, 'entered', options.review.displayText);
+    if (review && taskKind === 'review') await this.options.turnFinalizer.publishReviewModeMessage(threadId, turnId, 'entered', review.displayText);
     let usage: RuntimeUsage | undefined;
     let cleanupStatus: ToolTurnCleanupOutcome['status'] = 'completed';
     let cleanupEnvironment: RuntimeEnvironment | undefined;
@@ -261,6 +264,26 @@ export class RuntimeAgentTurnRunner {
       let conversationMessages = includeUserMessageInConversation
         ? [...thread.messages, modelUserMessage]
         : thread.messages.map((message) => message.id === userMessage.id ? modelUserMessage : message);
+      const reviewer = taskKind === 'review' && !thread.parentThreadId && thread.kind !== 'side'
+        ? this.options.collaborationControl() : undefined;
+      if (review?.collaboration && reviewer?.available) {
+        await reviewer.startReview({
+          inputMessageId: userMessage.id,
+          displayText: review.displayText,
+          prompt: modelUserMessage.content,
+          developerInstructions: review.collaboration.reviewerInstructions,
+          language: responseLanguage,
+          modelBinding: samplingModel?.binding,
+        }, { threadId, turnId, signal, interfaceLanguage: review.language });
+        additionalContextMessages.push({
+          id: 'desktop_review_verification', turnId, role: 'developer', promptSource: 'review',
+          content: review.collaboration.verifierInstructions, visibility: 'model', status: 'complete', createdAt,
+        });
+        // The reviewer uses the dedicated model. Wake the conversation model on the first
+        // report, user steer or child completion, then use the normal step-by-step join.
+        samplingModel = turnModel;
+        conversationMessages.push(...await reviewer.collectPendingChildren(threadId, turnId, signal));
+      }
       // review turn 展示给用户的是简短文案，发给模型的是完整 review prompt，两者在这里分流。
       runtimeConfig = runtimeConfig ?? await this.options.configStore?.getConfig().catch(() => null);
       let explicitMemoryUserContent = options.threadMessageTurn ? '' : userMessage.content;
@@ -272,7 +295,7 @@ export class RuntimeAgentTurnRunner {
         conversationMessages.push(...messages);
         for (const message of messages) {
           attachEditorContext(message);
-          responseLanguage = (taskKind !== 'review' && runtimeConfig?.desktopSettings?.interfaceLanguage
+          responseLanguage = (!reviewMode && runtimeConfig?.desktopSettings?.interfaceLanguage
             ? requestedRuntimeResponseLanguage(message.content)
             : inferRuntimeResponseLanguage(message.content)) ?? responseLanguage;
         }
@@ -330,10 +353,11 @@ export class RuntimeAgentTurnRunner {
           thread,
           threadId,
           taskKind,
+          reviewMode,
           turnId,
           samplingModel,
           turnModel,
-          toolAccess: taskKind === 'review' || options.threadMessageTurn ? 'read-only' : 'all',
+          toolAccess: reviewMode || options.threadMessageTurn ? 'read-only' : 'all',
           threadMessageTurn: options.threadMessageTurn,
           regeneratedInputId: options.userMessage?.id,
         });
@@ -496,7 +520,7 @@ export class RuntimeAgentTurnRunner {
             memoryCitation: roundMemoryCitation,
             providerMetadata: assistantMessage.providerMetadata,
             content: roundText,
-            review: options.review ? {
+            review: review && taskKind === 'review' ? {
               content: roundText,
               language: responseLanguage,
             } : undefined,

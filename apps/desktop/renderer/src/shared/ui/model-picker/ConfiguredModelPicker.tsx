@@ -56,7 +56,7 @@ export function ConfiguredModelPicker({
 
   return (
     <Dropdown modal placement="bottomRight" disabled={disabled} open={open} onOpenChange={changeOpen}
-      search={{ inputRef: searchRef, label: t('chat.model.search'), value: query, onChange: setQuery, navigation }}
+      search={{ inputRef: searchRef, label: t('chat.model.search'), value: query, onChange: setQuery, navigation, scrollToSelectedOnOpen: true }}
       menu={{ items, selectedKeys: [selectedKey] }}>
       <button type="button" aria-label={accessibleLabel} disabled={disabled} title={label}
         className={`sd-field sd-select-field${triggerIcon ? ' sd-select-field--with-icon' : ''}${open ? ' is-open' : ''} ${className}`.trim()}>

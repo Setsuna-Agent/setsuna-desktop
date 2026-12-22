@@ -1,9 +1,10 @@
-.plugin-icon-edit-button {
+.sd-button.plugin-icon-edit-button {
   flex-shrink: 0;
   min-width: 0;
   height: auto;
   border: 0;
   padding: 0;
+  color: inherit;
 }
 
 .plugin-icon-dialog {

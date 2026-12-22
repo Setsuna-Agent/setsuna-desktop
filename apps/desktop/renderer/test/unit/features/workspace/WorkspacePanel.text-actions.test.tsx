@@ -104,6 +104,27 @@ it.each(['unselected paragraph', 'file tree'])('keeps file actions when right-cl
   expect(executeTextEdit).not.toHaveBeenCalled();
 });
 
+it('copies an unopened tree file only when the runtime returns complete text', async () => {
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const text = { ...file, rootId: 'primary', path: 'notes.txt', preview: { kind: 'text' }, content: 'first\nsecond\n' };
+  const request = vi.fn().mockResolvedValueOnce({ ...text, content: 'first', truncated: true }).mockResolvedValueOnce(text);
+  Object.assign(window.setsunaDesktop!, { runtime: { request } });
+  render(<Preview />);
+  const entry = await screen.findByRole('button', { name: 'notes.txt' });
+  fireEvent.contextMenu(entry);
+  const copy = await screen.findByRole('menuitem', { name: '复制文件内容' });
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(copy);
+  await screen.findByText('无法获取文件的完整文本。');
+  expect(writeText).not.toHaveBeenCalled();
+
+  fireEvent.contextMenu(entry);
+  fireEvent.click(await screen.findByRole('menuitem', { name: '复制文件内容' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(text.content));
+  expect(request).toHaveBeenLastCalledWith({ path: '/v1/projects/project/read?path=notes.txt&mode=edit&rootId=primary' });
+  expect(executeTextEdit).not.toHaveBeenCalled();
+});
+
 function openCodeMenu(target: HTMLElement) {
   // Chromium retargets a bubbling shadow event to the host while preserving its composed path.
   const root = target.getRootNode() as ShadowRoot;
@@ -196,7 +217,7 @@ it('keeps file actions at a code caret, pastes into the editor and cites its sel
 
 const noop = () => undefined;
 const searchEntries = async () => ({
-  entries: [{ kind: 'file' as const, name: file.path, path: file.path, parent: '' }],
+  entries: [file.path, 'notes.txt'].map((path) => ({ kind: 'file' as const, name: path, path, parent: '' })),
   query: '', scanned: 1, truncated: false, workspaceRoot: '/repo',
 });
 
@@ -210,7 +231,7 @@ function Preview({ currentFile = file, editing = false }: { currentFile?: Worksp
     fileDraft={{ content, editing, canEdit: editing, dirty: false,
       error: null, errorMessage: null, preparing: false, saving: false, isSaving: () => false,
       save: async () => true, confirmDiscardChanges: async () => true, confirmDiscardAllChanges: async () => true,
-      hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: noop, isFileDirty: () => false, updateContent: setContent, relocateEntry: noop }}
+      hasUnsavedChanges: false, hasDirtyEntry: () => false, discardEntry: noop, getDraftContent: () => editing ? content : undefined, isFileDirty: () => false, updateContent: setContent, relocateEntry: noop }}
     latestReviewSummary={null} latestReviewFindings={[]} reviewError={null} reviewFocusRequest={null}
     reviewLoading={false} reviewState={null} selectedWorkspaceApp={null} workspaceApps={[]}
     onAddFileToConversation={addFileToConversation} onCopyFilePath={copyFilePath} onCreateEntry={async () => null}

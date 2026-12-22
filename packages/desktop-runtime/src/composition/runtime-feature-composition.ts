@@ -335,6 +335,9 @@ export async function activateBuiltinRuntimeFeatures(
       provideHostCapability(
         pluginManagementRuntimeHostCapability,
         Object.freeze({
+          copySecret: (input, signal) => runtime.pluginStore.copyRendererUiSecret(
+            input, (text) => runtime.nativeBridge.writeClipboardText(text), signal,
+          ),
           catalogRevision: async () => {
             await runtime.installDefaultPlugins();
             return runtime.pluginStore.catalogRevision();

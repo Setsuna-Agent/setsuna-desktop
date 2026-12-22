@@ -19,6 +19,7 @@ type MenuSearch = Readonly<{
   value: string;
   onChange(value: string): void;
   activateFirstOnEnter?: boolean;
+  scrollToSelectedOnOpen?: boolean;
   navigation?: Readonly<{
     label: string;
     sections: readonly Readonly<{ key: string; label: string; icon: ReactNode }>[];
@@ -158,6 +159,18 @@ function MenuSearchContent({ search, children }: { search: MenuSearch; children:
   const pendingGroup = useRef<string | null>(null);
   const { clearSearch } = useUiLabels();
   const { navigation } = search;
+
+  useLayoutEffect(() => {
+    if (!search.scrollToSelectedOnOpen) return;
+    const list = listRef.current;
+    const selected = list?.querySelector<HTMLElement>('.sd-menu__item.is-selected');
+    if (!list || !selected) return;
+    // Radix sets the available height during placement. Scroll only this list and keep search focused.
+    const frame = requestAnimationFrame(() => {
+      list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [search.scrollToSelectedOnOpen]);
 
   useLayoutEffect(() => {
     if (search.value || pendingGroup.current === null) return;

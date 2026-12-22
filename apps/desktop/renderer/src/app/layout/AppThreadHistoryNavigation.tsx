@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useI18n } from '../../shared/i18n/I18nProvider.js';
 import { IconButton } from '../../shared/ui/primitives.js';
 import { ShortcutTooltip } from '../../shared/ui/ShortcutTooltip.js';
@@ -26,7 +26,7 @@ export function AppThreadHistoryNavigation({
           title=""
           onClick={onGoBack}
         >
-          <ArrowLeft size={15} />
+          <ChevronLeft size={15} />
         </IconButton>
       </ShortcutTooltip>
       <ShortcutTooltip commandId="navigation.goForward" label={t('threadHistory.forward')}>
@@ -37,7 +37,7 @@ export function AppThreadHistoryNavigation({
           title=""
           onClick={onGoForward}
         >
-          <ArrowRight size={15} />
+          <ChevronRight size={15} />
         </IconButton>
       </ShortcutTooltip>
     </span>

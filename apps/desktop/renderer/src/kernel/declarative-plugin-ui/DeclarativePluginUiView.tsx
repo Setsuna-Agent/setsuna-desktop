@@ -1,5 +1,6 @@
 import { validPluginUiScalarValue } from '@setsuna-desktop/contracts';
 import { Switch, TextField as UiTextField, SelectField as UiSelectField, Button as UiButton, ToastNotice } from '@setsuna-desktop/renderer-ui';
+import { Check } from 'lucide-react';
 
 import type {
   RuntimePluginUiAction,
@@ -69,6 +70,10 @@ function DeclarativePluginUiViewInstance({
   const { t } = useI18n();
   const translateFeature: RendererTranslate = translate ?? t;
   const { id: contributionId, stateKey, tree: node } = contribution;
+  const inlineSecret = contribution.slot === 'renderer.capabilities.plugin.details'
+    && node.type === 'stack' && node.children.length === 2
+    && node.children[0].type === 'field' && node.children[0].secret === true
+    && node.children[1].type === 'button';
   const dataState = useDeclarativePluginUiData({
     contribution,
     pluginId,
@@ -116,6 +121,12 @@ function DeclarativePluginUiViewInstance({
   }, [contributionId, initialValues, pluginId, service, stateKey]);
 
   useEffect(() => () => actionController.current?.abort(), [contributionId, pluginId]);
+
+  useEffect(() => {
+    if (!inlineSecret || actionState.state !== 'completed') return;
+    const timer = setTimeout(() => setActionState({ state: 'idle' }), 1600);
+    return () => clearTimeout(timer);
+  }, [inlineSecret, actionState]);
 
   const updateValue = (name: string, value: string) => {
     dirtyFields.current.add(name);
@@ -208,12 +219,15 @@ function DeclarativePluginUiViewInstance({
       ? 'page'
       : 'settings';
   return (
-    <div className={`declarative-plugin-ui declarative-plugin-ui--${mode}${mode === 'settings' ? ' sd-settings-form' : ''}`}>
+    <div className={`declarative-plugin-ui declarative-plugin-ui--${mode}${mode === 'settings' ? ' sd-settings-form' : ''}`}
+      data-inline-secret={inlineSecret || undefined}>
       {renderNode(contribution.tree, 'root', {
         actions,
         actionState,
         data: dataState.data,
         configuredSecrets: dataState.configuredSecrets,
+        copySecret: (name, signal) => service.copySecret({ pluginId, contributionId, name }, { signal }),
+        inlineSecret,
         disabled,
         requestAction,
         settingsUi,
@@ -232,7 +246,8 @@ function DeclarativePluginUiViewInstance({
           translate={translateFeature}
         />
       ) : null}
-      <div aria-live="polite" className="declarative-plugin-ui__action-status">
+      <div aria-live="polite" className={inlineSecret && actionState.state !== 'error'
+        ? 'sd-visually-hidden' : 'declarative-plugin-ui__action-status'}>
         {status}
       </div>
       {failure ? <ToastNotice message={failure} /> : null}
@@ -245,6 +260,8 @@ type RenderContext = Readonly<{
   actionState: ActionState;
   data: RuntimePluginUiData;
   configuredSecrets: readonly string[];
+  copySecret(name: string, signal: AbortSignal): Promise<void>;
+  inlineSecret: boolean;
   secretChanges: Readonly<Record<string, string | null>>;
   disabled: boolean;
   requestAction(action: RuntimePluginUiAction): void;
@@ -308,6 +325,7 @@ function renderNode(node: RuntimePluginUiNode, path: string, context: RenderCont
         change={context.secretChanges[node.name]}
         disabled={context.disabled}
         onChange={(value) => context.updateSecret(node.name, value)}
+        onCopySaved={(signal) => context.copySecret(node.name, signal)}
         translate={context.translate}
       />
     );
@@ -365,32 +383,22 @@ function renderNode(node: RuntimePluginUiNode, path: string, context: RenderCont
   }
   const action = context.actions.get(node.actionId);
   if (!action) return null;
-  const label = context.actionState.state === 'running' && context.actionState.actionId === action.id
-    ? context.translate('feature.pluginManagement.rendererUi.working')
-    : node.label;
-  if (context.settingsUi) {
-    const Button = context.settingsUi.Button;
-    return (
-      <Button
-        disabled={context.disabled}
-        key={path}
-        onClick={() => context.requestAction(action)}
-        type="button"
-        variant={node.variant ?? 'secondary'}
-      >
-        {label}
-      </Button>
-    );
-  }
+  const Button = context.settingsUi?.Button ?? UiButton;
+  const running = context.actionState.state === 'running' && context.actionState.actionId === action.id;
+  const completed = context.inlineSecret && context.actionState.state === 'completed';
+  const label = running ? context.translate('feature.pluginManagement.rendererUi.working') : node.label;
   return (
-    <UiButton variant={node.variant ?? 'secondary'}
+    <Button variant={node.variant ?? 'secondary'}
       disabled={context.disabled}
+      aria-busy={running || undefined}
+      aria-label={completed ? context.translate('feature.pluginManagement.rendererUi.completed') : label}
       key={path}
       onClick={() => context.requestAction(action)}
       type="button"
     >
-      {label}
-    </UiButton>
+      {completed ? <Check aria-hidden="true" size={16} /> : context.inlineSecret && running
+        ? <span className="sd-spinner" aria-hidden="true" /> : label}
+    </Button>
   );
 }
 

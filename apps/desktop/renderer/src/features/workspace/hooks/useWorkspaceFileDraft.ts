@@ -4,6 +4,7 @@ import {
   workspaceFileKey,
   type DesktopRuntimeClient,
   type WorkspaceFileRead,
+  type WorkspaceFileTarget,
   type WorkspaceProject,
 } from '@setsuna-desktop/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,13 +22,11 @@ type WorkspaceFileDraftOptions = {
   onBackgroundFileSaved?: (file: WorkspaceFileRead) => void;
 };
 
-type WorkspaceFileDraftTarget = Pick<WorkspaceFileRead, 'projectId' | 'rootId' | 'path'>;
-
 type WorkspaceFileDraftSession = {
   content: string;
   error: string | null;
   expectedRevision: string;
-  file: WorkspaceFileDraftTarget;
+  file: WorkspaceFileTarget;
   originalContent: string;
   saving: boolean;
 };
@@ -52,7 +51,7 @@ export function useWorkspaceFileDraft({
   const currentFileKeyRef = useRef(fileKey);
   const previousFileKeyRef = useRef(fileKey);
   const editRequestRef = useRef<object | null>(null);
-  const saveRequestRef = useRef<{ file: WorkspaceFileDraftTarget } | null>(null);
+  const saveRequestRef = useRef<{ file: WorkspaceFileTarget } | null>(null);
   currentFileKeyRef.current = fileKey;
   const activeSession = fileKey ? sessions[fileKey] ?? null : null;
   const updateSession = useCallback((key: string | null, value: WorkspaceFileDraftSession | null | ((current: WorkspaceFileDraftSession | null) => WorkspaceFileDraftSession | null)) => {
@@ -71,11 +70,13 @@ export function useWorkspaceFileDraft({
     updateSession(currentFileKeyRef.current, value);
   }, [updateSession]);
   const hasUnsavedChanges = Object.values(sessions).some((item) => item.content !== item.originalContent);
-  const isFileDirty = useCallback((target: Pick<WorkspaceFileRead, 'projectId' | 'rootId' | 'path'>) => {
+  const getDraftContent = useCallback((target: WorkspaceFileTarget): string | undefined =>
+    sessionsRef.current[workspaceFileKey(target)]?.content, []);
+  const isFileDirty = useCallback((target: WorkspaceFileTarget) => {
     const draft = sessions[workspaceFileKey(target)];
     return Boolean(draft && draft.content !== draft.originalContent);
   }, [sessions]);
-  const hasDirtyEntry = useCallback((target: WorkspaceFileDraftTarget) => Object.values(sessions)
+  const hasDirtyEntry = useCallback((target: WorkspaceFileTarget) => Object.values(sessions)
     .some((draft) => isDraftWithinEntry(draft.file, target) && draft.content !== draft.originalContent), [sessions]);
   const editing = Boolean(activeSession);
   const dirty = Boolean(activeSession && activeSession.content !== activeSession.originalContent);
@@ -163,12 +164,12 @@ export function useWorkspaceFileDraft({
   }, [fileKey, updateSession]);
 
   // Mutations also check the request ref, because React may not have rendered saving=true yet.
-  const isSaving = useCallback((target?: WorkspaceFileDraftTarget) => {
+  const isSaving = useCallback((target?: WorkspaceFileTarget) => {
     const request = saveRequestRef.current;
     return Boolean(request && (!target || isDraftWithinEntry(request.file, target)));
   }, []);
 
-  const relocateEntry = useCallback((target: WorkspaceFileDraftTarget, nextPath: string) => {
+  const relocateEntry = useCallback((target: WorkspaceFileTarget, nextPath: string) => {
     if (file && isDraftWithinEntry(file, target)) {
       const nextKey = workspaceFileKey({ ...file, path: renamedWorkspaceEntryPath(file.path, target.path, nextPath) });
       editRequestRef.current = null;
@@ -191,7 +192,7 @@ export function useWorkspaceFileDraft({
     });
   }, [file]);
 
-  const discardEntry = useCallback((target: WorkspaceFileDraftTarget) => {
+  const discardEntry = useCallback((target: WorkspaceFileTarget) => {
     if (file && isDraftWithinEntry(file, target)) {
       editRequestRef.current = null;
       setPrepareError(null);
@@ -201,7 +202,7 @@ export function useWorkspaceFileDraft({
       .filter(([, draft]) => !isDraftWithinEntry(draft.file, target))));
   }, [file]);
 
-  const discardDrafts = useCallback(async (targets: readonly WorkspaceFileDraftTarget[] | null, isCurrent: () => boolean) => {
+  const discardDrafts = useCallback(async (targets: readonly WorkspaceFileTarget[] | null, isCurrent: () => boolean) => {
     const keys = targets && new Set(targets.map(workspaceFileKey));
     const savingTarget = () => {
       const request = saveRequestRef.current;
@@ -235,7 +236,7 @@ export function useWorkspaceFileDraft({
   }, [confirm, project, sessions, t]);
 
   const confirmDiscardChanges = useCallback((
-    targets: readonly WorkspaceFileDraftTarget[] = file ? [file] : [],
+    targets: readonly WorkspaceFileTarget[] = file ? [file] : [],
     isCurrent = () => currentFileKeyRef.current === fileKey,
   ) => discardDrafts(targets, isCurrent), [discardDrafts, file, fileKey]);
   const confirmDiscardAllChanges = useCallback(() => discardDrafts(null, () => true), [discardDrafts]);
@@ -292,6 +293,7 @@ export function useWorkspaceFileDraft({
     confirmDiscardAllChanges,
     hasUnsavedChanges,
     hasDirtyEntry,
+    getDraftContent,
     isFileDirty,
     discardEntry,
     content: activeSession?.content ?? file?.content ?? '',
@@ -312,6 +314,7 @@ export function useWorkspaceFileDraft({
     confirmDiscardAllChanges,
     hasUnsavedChanges,
     hasDirtyEntry,
+    getDraftContent,
     isFileDirty,
     discardEntry,
     dirty,
@@ -370,7 +373,7 @@ export function reconcileWorkspaceFileDraftAfterSave(
 
 export type WorkspaceFileDraftState = ReturnType<typeof useWorkspaceFileDraft>;
 
-function isDraftWithinEntry(file: WorkspaceFileDraftTarget, entry: WorkspaceFileDraftTarget): boolean {
+function isDraftWithinEntry(file: WorkspaceFileTarget, entry: WorkspaceFileTarget): boolean {
   return file.projectId === entry.projectId && file.rootId === entry.rootId
     && isWorkspaceEntryWithin(file.path, entry.path);
 }

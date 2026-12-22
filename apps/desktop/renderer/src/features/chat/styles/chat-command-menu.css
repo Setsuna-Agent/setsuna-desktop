@@ -207,6 +207,10 @@ kbd.chat-command-menu__item-desc {
   color: var(--desktop-icon-tile-foreground, var(--app-text-secondary));
 }
 
+.chat-command-menu__item-icon:is(.desktop-skill-icon, .desktop-plugin-icon) {
+  color: inherit;
+}
+
 .chat-command-popover .chat-command-menu__item-title {
   font-weight: var(--app-font-weight, 500);
 }

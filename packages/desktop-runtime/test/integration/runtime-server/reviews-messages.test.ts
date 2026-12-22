@@ -128,13 +128,15 @@ describe('runtime server reviews and message mutations', () => {
   it.each([
     {
       name: 'Feature',
+      delegated: true,
       path: (threadId: string) => `/v1/features/desktop-review/threads/${encodeURIComponent(threadId)}/reviews`,
     },
     {
       name: 'legacy REST compatibility',
+      delegated: false,
       path: (threadId: string) => `/v1/threads/${encodeURIComponent(threadId)}/reviews`,
     },
-  ])('starts reviews through the $name route', async ({ path }) => {
+  ])('starts reviews through the $name route', async ({ path, delegated }) => {
       const reviewResponse = [
         'Review completed.',
         '',
@@ -195,6 +197,10 @@ describe('runtime server reviews and message mutations', () => {
               && message.reviewMode?.kind === 'exited',
           ),
         );
+        const { state } = await harness.runtimeFetch(`/v1/features/collaboration/threads/${thread.id}/state`);
+        expect(state.executions).toMatchObject(delegated
+          ? [{ parentTurnId: started.turnId, status: 'completed', delivery: 'delivered' }]
+          : []);
         expect(updated.messages.find((message) => (
           message.turnId === started.turnId && message.reviewMode?.kind === 'exited'
         ))?.reviewMode).toMatchObject({

@@ -82,7 +82,10 @@ export function ChatModelPicker({
     key: 'models',
     label: t('chat.model.label'),
     extra: <span className="chat-model-menu__current-model">{modelLabel}</span>,
-    submenuSearch: { inputRef: searchRef, label: t('chat.model.search'), value: query, onChange: setQuery, navigation: modelMenu.navigation },
+    submenuSearch: {
+      inputRef: searchRef, label: t('chat.model.search'), value: query, onChange: setQuery,
+      navigation: modelMenu.navigation, scrollToSelectedOnOpen: true,
+    },
     children: modelMenu.items,
   });
 

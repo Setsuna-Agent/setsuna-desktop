@@ -227,8 +227,12 @@
   min-width: 0;
 }
 
-.chat-bubble-item--user {
+.chat-bubble-item--user,
+.chat-user-input-reply {
   --chat-message-padding-block: 10px;
+}
+
+.chat-bubble-item--user {
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
@@ -414,7 +418,10 @@
 }
 
 .chat-inline-reference__icon {
+  --desktop-inline-icon-size: 12px;
+
   display: inline-flex;
+  flex: none;
   align-self: center;
   align-items: center;
   justify-content: center;
@@ -422,11 +429,15 @@
   height: var(--desktop-inline-icon-size);
   margin: 0;
   line-height: 1;
-}
 
-.chat-inline-reference__icon > * {
-  width: 100%;
-  height: 100%;
+  /* 直接传入的图标和带外框的图标共用词槽尺寸，避免套用头像或列表的缩放比例。 */
+  & > *,
+  & > span > :is(svg, img) {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
 }
 
 .chat-inline-reference__label {
@@ -670,6 +681,11 @@
   background: var(--chat-message-user-bg);
   box-shadow: none;
   overflow-wrap: anywhere;
+}
+
+.chat-user-input-reply {
+  & :is(dl, dd) { margin: 0; }
+  & dt { opacity: 0.75; }
 }
 
 /* 夜间气泡和全局选区的浅主题色接近；使用亮底深字区分实际复制范围。 */

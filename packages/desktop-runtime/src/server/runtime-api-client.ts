@@ -1,5 +1,5 @@
 import { parseRuntimeApiRequest, parseThreadDeletionOptions, RUNTIME_API_MAX_BYTES, type RuntimeApiResponse } from '@setsuna-desktop/contracts';
-import { installLocalPlugin } from '@setsuna-desktop/feature-plugin-management/contracts';
+import { copyInstalledPluginSecret, installLocalPlugin } from '@setsuna-desktop/feature-plugin-management/contracts';
 import { isDesignPackageTransferPath } from '@setsuna-desktop/feature-design/contracts';
 import type { RuntimeApi } from '../ports/runtime-api.js';
 import type { DesktopNativeBridge } from '../ports/secret-store.js';
@@ -15,6 +15,10 @@ export function createRuntimeApiClient(options: {
     async request(value, signal): Promise<RuntimeApiResponse> {
       const input = parseRuntimeApiRequest(value);
       const pathname = new URL(input.path, 'http://runtime.local').pathname;
+      // Only the desktop settings UI may initiate a credential copy, never a plugin or app.
+      if (pathname === copyInstalledPluginSecret.path) {
+        throw new Error('Copying a plugin credential requires the desktop settings UI.');
+      }
       if (pathname === installLocalPlugin.path) {
         throw new Error('Local plugin import requires the desktop native directory picker.');
       }

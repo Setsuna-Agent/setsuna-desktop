@@ -58,13 +58,7 @@ export function createAssistantRunTimeline(
     showThinkingInTranscript?: boolean;
   } = {},
 ): AssistantRunTimelineBlock[] {
-  const parsedSegments = segments.map((segment, index) => parseAssistantSegment(
-    segment,
-    options.showThinkingInTranscript === true,
-    pluginUses,
-    index === 0,
-    options.hookUses ?? [],
-  ));
+  const parsedSegments = segments.map((segment) => parseAssistantSegment(segment, options.showThinkingInTranscript === true));
   const finalStartIndex = assistantFinalStartIndex(parsedSegments);
   const finalStarted = finalStartIndex >= 0;
   const blocks: AssistantRunTimelineBlock[] = [];
@@ -144,7 +138,8 @@ export function createAssistantRunTimeline(
     const hasTimelineToolResult = parsed.toolRuns.some((run) => !dispatchGroups?.has(run.id) && options.isTimelineToolResult?.(run) === true);
     // Walk the item stream directly so retained thinking and any work that follows
     // final content stay at their real transcript positions.
-    parsed.items.forEach((item) => {
+    const items = interleaveRuntimeActivities(message, parsed.items, pluginUses, index === 0, options);
+    items.forEach((item) => {
       if (item.type === 'thinking') {
         appendWork(parsed.segment, {
           items: [item],
@@ -297,9 +292,6 @@ type ParsedAssistantSegment = {
 function parseAssistantSegment(
   segment: RuntimeMessage,
   showThinkingInTranscript: boolean,
-  pluginUses: RuntimePluginUse[],
-  includeUnanchoredPlugins: boolean,
-  hookUses: RuntimeHookUse[],
 ): ParsedAssistantSegment {
   const contentSegments: AssistantWorkContentSegment[] = [];
   const items: AssistantWorkItem[] = [];
@@ -381,7 +373,7 @@ function parseAssistantSegment(
   return {
     segment,
     contentSegments,
-    items: interleaveRuntimeActivities(segment, items, pluginUses, includeUnanchoredPlugins, hookUses),
+    items,
     thinkingSegments,
     toolRuns,
   };
