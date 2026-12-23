@@ -5,7 +5,8 @@ import path from 'node:path';
 export function canonicalFilesystemPath(filePath: string): string {
   const resolved = path.resolve(filePath);
   try {
-    return realpathSync(resolved);
+    // Match file observations and async realpath even when Windows supplies an 8.3 alias.
+    return realpathSync.native(resolved);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     try {

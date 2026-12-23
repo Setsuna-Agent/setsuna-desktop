@@ -31,7 +31,6 @@ const DEFAULT_CONFIG = Buffer.from([
 ].join('\n'));
 const DIRECT_OUTPUTS = {
   binary: 'curl.exe',
-  caBundle: 'curl-ca-bundle.crt',
   curlLicense: 'LICENSE-CURL.txt',
 };
 
@@ -46,21 +45,11 @@ export async function prepareSandboxCurl(options = {}) {
   const target = targetForPlatform(manifest, options.platform ?? process.platform, options.arch ?? process.arch);
   const projectDir = path.resolve(options.projectDir ?? defaultProjectDir);
   const destination = preparedSandboxCurlDirectory(projectDir);
-  const archivePath = cachedArchivePath(projectDir, target);
-  await mkdir(path.dirname(archivePath), { recursive: true });
-
-  let archive = await readFile(archivePath).catch((error) => {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (archive && !archiveMatchesTarget(archive, target)) {
-    await rm(archivePath, { force: true });
-    archive = null;
-  }
-  if (!archive) {
-    archive = await downloadSandboxCurlArchive(target, { fetchImpl: options.fetchImpl });
-    await writeFileAtomically(archivePath, archive);
-  }
+  // curl-for-win ships the Mozilla trust bundle separately from the executable.
+  const { content: archive, filePath: archivePath } = await loadPinnedFile(
+    projectDir, target.archive, 'zip', options.fetchImpl,
+  );
+  const { content: caBundle } = await loadPinnedFile(projectDir, manifest.caBundle, 'pem', options.fetchImpl);
 
   const members = extractArchiveMembers(archive, target.archiveFormat, Object.values(target.members));
   await mkdir(destination, { recursive: true });
@@ -71,6 +60,8 @@ export async function prepareSandboxCurl(options = {}) {
     fileDigests[outputName] = sha256(content);
   }
 
+  await writeFileAtomically(path.join(destination, 'curl-ca-bundle.crt'), caBundle);
+  fileDigests['curl-ca-bundle.crt'] = sha256(caBundle);
   await writeFileAtomically(path.join(destination, '_curlrc'), DEFAULT_CONFIG);
   fileDigests._curlrc = sha256(DEFAULT_CONFIG);
 
@@ -90,9 +81,9 @@ export async function prepareSandboxCurl(options = {}) {
     build: manifest.build,
     tlsBackend: 'LibreSSL',
     trustMode: 'windows-native+mozilla-bundle',
-    source: target.url,
-    archiveSize: target.archiveSize,
-    archiveSha256: target.archiveSha256,
+    source: target.archive.url,
+    archiveSize: target.archive.size,
+    archiveSha256: target.archive.sha256,
     files: fileDigests,
   }, null, 2)}\n`));
 
@@ -118,9 +109,9 @@ export async function verifyPreparedSandboxCurl(options = {}) {
     || metadata?.build !== manifest.build
     || metadata?.tlsBackend !== 'LibreSSL'
     || metadata?.trustMode !== 'windows-native+mozilla-bundle'
-    || metadata?.source !== target.url
-    || metadata?.archiveSize !== target.archiveSize
-    || metadata?.archiveSha256 !== target.archiveSha256
+    || metadata?.source !== target.archive.url
+    || metadata?.archiveSize !== target.archive.size
+    || metadata?.archiveSha256 !== target.archive.sha256
   ) {
     throw new Error('Prepared sandbox curl metadata is invalid.');
   }
@@ -130,6 +121,9 @@ export async function verifyPreparedSandboxCurl(options = {}) {
     || Object.keys(metadata.files).some((name) => !REQUIRED_FILES.includes(name))
   ) {
     throw new Error('Prepared sandbox curl file manifest is invalid.');
+  }
+  if (metadata.files['curl-ca-bundle.crt'] !== manifest.caBundle.sha256) {
+    throw new Error('Prepared sandbox curl CA bundle differs from the pinned Mozilla bundle.');
   }
   for (const [name, expectedDigest] of Object.entries(metadata.files)) {
     const actual = await readFile(path.join(destination, name));
@@ -175,11 +169,21 @@ function targetForPlatform(manifest, platform, arch) {
   return target;
 }
 
-function cachedArchivePath(projectDir, target) {
-  return path.join(projectDir, '.cache', 'sandbox-curl', 'downloads', `${target.archiveSha256}.zip`);
+async function loadPinnedFile(projectDir, target, extension, fetchImpl) {
+  const filePath = path.join(projectDir, '.cache', 'sandbox-curl', 'downloads', `${target.sha256}.${extension}`);
+  const cached = await readFile(filePath).catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (cached && matchesPin(cached, target)) return { content: cached, filePath };
+
+  const content = await downloadSandboxCurlFile(target, { fetchImpl });
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFileAtomically(filePath, content);
+  return { content, filePath };
 }
 
-export async function downloadSandboxCurlArchive(target, options = {}) {
+export async function downloadSandboxCurlFile(target, options = {}) {
   const retryDelaysMs = options.retryDelaysMs ?? DOWNLOAD_RETRY_DELAYS_MS;
   const totalAttempts = retryDelaysMs.length + 1;
   const logger = options.logger ?? console;
@@ -188,7 +192,7 @@ export async function downloadSandboxCurlArchive(target, options = {}) {
   for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
     logger.info(`[sandbox-curl] Downloading ${target.url} (attempt ${attempt}/${totalAttempts})...`);
     try {
-      return await downloadArchiveAttempt(target, options.fetchImpl, options.timeoutMs);
+      return await downloadFileAttempt(target, options.fetchImpl, options.timeoutMs);
     } catch (error) {
       lastError = error;
       const retryDelayMs = retryDelaysMs[attempt - 1];
@@ -207,7 +211,7 @@ export async function downloadSandboxCurlArchive(target, options = {}) {
   );
 }
 
-async function downloadArchiveAttempt(target, fetchImpl, timeoutMs = DOWNLOAD_TIMEOUT_MS) {
+async function downloadFileAttempt(target, fetchImpl, timeoutMs = DOWNLOAD_TIMEOUT_MS) {
   const abort = new globalThis.AbortController();
   const proxyAgent = fetchImpl ? null : new EnvHttpProxyAgent();
   const timer = setTimeout(() => {
@@ -219,11 +223,11 @@ async function downloadArchiveAttempt(target, fetchImpl, timeoutMs = DOWNLOAD_TI
       ...(proxyAgent ? { dispatcher: proxyAgent } : {}),
     });
     if (!response.ok) throw new Error(`Failed to download sandbox curl: HTTP ${response.status}`);
-    const archive = Buffer.from(await response.arrayBuffer());
-    if (!archiveMatchesTarget(archive, target)) {
-      throw new Error('Downloaded sandbox curl archive failed size or SHA-256 verification.');
+    const content = Buffer.from(await response.arrayBuffer());
+    if (!matchesPin(content, target)) {
+      throw new Error('Downloaded sandbox curl file failed size or SHA-256 verification.');
     }
-    return archive;
+    return content;
   } finally {
     clearTimeout(timer);
     await proxyAgent?.close();
@@ -238,8 +242,8 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function archiveMatchesTarget(archive, target) {
-  return archive.length === target.archiveSize && sha256(archive) === target.archiveSha256;
+function matchesPin(content, target) {
+  return content.length === target.size && sha256(content) === target.sha256;
 }
 
 function requiredMember(members, memberPath) {
@@ -261,10 +265,12 @@ function combinedThirdPartyLicenses(target, members) {
 function sandboxCurlNotice(manifest, target) {
   return [
     `${manifest.name} ${manifest.build}`,
-    `Source: ${target.url}`,
+    `Source: ${target.archive.url}`,
     'TLS backend: LibreSSL (selected because Windows Schannel cannot acquire default credentials under the restricted sandbox token).',
     'Trust: Windows ROOT/CA stores plus the bundled Mozilla CA file (configured by _curlrc).',
     '',
+    `Mozilla CA bundle: ${manifest.caBundle.url}`,
+    'Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/',
     'The curl license and bundled dependency licenses are included beside this file.',
     '',
   ].join('\n');
@@ -305,14 +311,16 @@ function validateManifest(manifest) {
     || target.platform !== 'win32'
     || target.arch !== 'x64'
     || target.archiveFormat !== 'zip'
-    || !target.url
-    || !Number.isSafeInteger(target.archiveSize)
-    || target.archiveSize <= 0
-    || !/^[a-f0-9]{64}$/u.test(target.archiveSha256)
   ) {
     throw new Error('Sandbox curl win-x64 target is invalid.');
   }
-  for (const key of [...Object.keys(DIRECT_OUTPUTS), 'brotliLicense', 'certdataLicense', 'libpslLicense',
+  for (const source of [target.archive, manifest.caBundle]) {
+    if (!source?.url || !Number.isSafeInteger(source.size) || source.size <= 0
+      || !/^[a-f0-9]{64}$/u.test(source.sha256)) {
+      throw new Error('Sandbox curl download must have a URL, size and SHA-256.');
+    }
+  }
+  for (const key of [...Object.keys(DIRECT_OUTPUTS), 'brotliLicense', 'libpslLicense',
     'libresslLicense', 'libssh2License', 'nghttp2License', 'nghttp3License', 'ngtcp2License',
     'pslLicense', 'zlibngLicense', 'zstdLicense']) {
     if (!target.members?.[key]) throw new Error(`Sandbox curl manifest is missing ${key}.`);
