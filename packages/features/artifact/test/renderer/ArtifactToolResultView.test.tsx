@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolveWorkspaceFileReference } from '@setsuna-desktop/contracts';
 import type { ArtifactRendererHost, RuntimeArtifact } from '../../src/contracts/index.js';
 import { ArtifactToolResultView } from '../../src/renderer/ArtifactToolResultView.js';
 import { ArtifactNavigationProvider } from '../../src/renderer/context.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 const artifact: RuntimeArtifact = {
   id: 'artifact', kind: 'file', name: 'report.md', path: 'docs/report.md',
   projectId: 'project', workspaceRoot: '/repo', mimeType: 'text/markdown', size: 128,
@@ -34,7 +38,7 @@ it.each([
   await user.click(screen.getByRole('button', { name: 'feature.artifact.openMode' }));
   expect(screen.queryByRole('menuitem', { name: 'feature.artifact.openInBrowser' })).toBeNull();
   await user.click(await screen.findByRole('menuitem', { name: 'feature.artifact.showInFiles' }));
-  await waitFor(() => expect(onShowInFiles).toHaveBeenCalledExactlyOnceWith(path));
+  await waitFor(() => expect(onShowInFiles).toHaveBeenCalledExactlyOnceWith(`/repo/${path}`));
   expect(host.createWorkspaceFilePreview).not.toHaveBeenCalled();
   expect(onOpenBrowser).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'feature.artifact.openMode' }));
@@ -100,16 +104,58 @@ it('blocks other open actions while revealing and reports native failures before
   await waitFor(() => expect(host.openWorkspaceFile).toHaveBeenCalledExactlyOnceWith('/repo', 'docs/report.md'));
 });
 
-it('opens the artifact with the system default app only on double-click', async () => {
-  const user = userEvent.setup();
+it('keeps the publishing root and honors double-clicks before and during file preview', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const roots = [{ id: 'new', path: '/other' }, { id: 'original', path: '/repo' }];
+  const project = { id: 'project', name: 'Project', path: '/other', roots, createdAt: '', updatedAt: '' };
+  const onShowInFiles = vi.fn();
   const host = { ...hostDefaults, createWorkspaceFilePreview: vi.fn(), openWorkspaceFile: vi.fn().mockResolvedValue({ ok: true }) };
-  render(<ArtifactToolResultView host={host} payload={artifact} threadId="thread" translate={(key) => key} />);
+  render(<ArtifactNavigationProvider projectId="project" onOpenBrowser={vi.fn()} onShowInFiles={onShowInFiles}>
+    <ArtifactToolResultView host={host} payload={artifact} threadId="thread" translate={(key) => key} />
+  </ArtifactNavigationProvider>);
   const name = screen.getByText(artifact.name);
-  await user.click(name);
+  fireEvent.click(name, { detail: 1 });
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(resolveWorkspaceFileReference(project, onShowInFiles.mock.calls[0]![0]))
+    .toMatchObject({ root: { id: 'original' }, path: artifact.path });
   expect(host.openWorkspaceFile).not.toHaveBeenCalled();
-  await user.dblClick(name);
-  await waitFor(() => expect(host.openWorkspaceFile).toHaveBeenCalledExactlyOnceWith('/repo', 'docs/report.md'));
+
+  fireEvent.click(name, { detail: 1 });
+  fireEvent.click(name, { detail: 2 });
+  fireEvent.dblClick(name, { detail: 2 });
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(onShowInFiles).toHaveBeenCalledTimes(1);
+  expect(host.openWorkspaceFile).toHaveBeenCalledExactlyOnceWith('/repo', 'docs/report.md');
   expect(host.createWorkspaceFilePreview).not.toHaveBeenCalled();
+
+  // The system may recognize a double-click after Files has started reading the file.
+  const preview = Promise.withResolvers<void>();
+  onShowInFiles.mockReturnValueOnce(preview.promise);
+  fireEvent.click(name, { detail: 1 });
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(onShowInFiles).toHaveBeenCalledTimes(2);
+  fireEvent.click(name, { detail: 2 });
+  fireEvent.dblClick(name, { detail: 2 });
+  await act(async () => { preview.resolve(); await preview.promise; });
+  expect(host.openWorkspaceFile).toHaveBeenCalledTimes(2);
+});
+
+it('cancels a pending card click on project change and cannot open it in the new project', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const onShowInFiles = vi.fn();
+  const host = { ...hostDefaults, openWorkspaceFile: vi.fn() };
+  const card = (projectId: string) => (
+    <ArtifactNavigationProvider projectId={projectId} onOpenBrowser={vi.fn()} onShowInFiles={onShowInFiles}>
+      <ArtifactToolResultView host={host} payload={artifact} threadId="thread" translate={(key) => key} />
+    </ArtifactNavigationProvider>
+  );
+  const view = render(card('project'));
+  fireEvent.click(screen.getByText(artifact.name), { detail: 1 });
+  view.rerender(card('another-project'));
+  fireEvent.click(screen.getByText(artifact.name), { detail: 1 });
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(onShowInFiles).not.toHaveBeenCalled();
+  expect(host.openWorkspaceFile).not.toHaveBeenCalled();
 });
 
 it('does not open the default app when the open-mode button is double-clicked', async () => {
