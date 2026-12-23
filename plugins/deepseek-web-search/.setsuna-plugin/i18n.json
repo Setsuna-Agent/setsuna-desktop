@@ -1,7 +1,7 @@
 {
   "en-US": {
     "DeepSeek 搜索": "DeepSeek Search",
-    "使用 DeepSeek Search API 搜索实时网页，API Key 在插件详情页安全配置。": "Search the web with the DeepSeek Search API. Configure your API key securely in the plugin settings.",
+    "使用 DeepSeek Search API 搜索实时网页。": "Search the web with the DeepSeek Search API.",
     "搜索": "Search",
     "联网": "Web",
     "保存": "Save",
