@@ -1,7 +1,7 @@
 import type { ChatToolResultViewProps } from '@setsuna-desktop/renderer-contracts/chat';
 import { Button, Dropdown, ToastNotice, type MenuProps } from '@setsuna-desktop/renderer-ui';
 import { ChevronDown, ExternalLink, FolderOpen, Globe2 } from 'lucide-react';
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { ArtifactRendererHost, RuntimeArtifact } from '../contracts/index.js';
 import { openArtifactInBrowser, runArtifactNativeFileAction } from './artifact-actions.js';
 import { artifactTypeLabel, isMarkdownArtifact } from './artifact-model.js';
@@ -12,6 +12,7 @@ import './artifact.css';
 export function ArtifactToolResultView({
   host,
   payload,
+  threadId,
   translate,
 }: ChatToolResultViewProps<RuntimeArtifact> & Readonly<{ host: ArtifactRendererHost }>) {
   const navigation = useArtifactNavigation();
@@ -19,9 +20,17 @@ export function ArtifactToolResultView({
   const onShowInFiles = navigation?.projectId === payload.projectId ? navigation.onShowInFiles : undefined;
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pendingClick = useRef<number>();
+  const cancelPendingClick = () => {
+    window.clearTimeout(pendingClick.current);
+    pendingClick.current = undefined;
+  };
+  useEffect(() => cancelPendingClick, [threadId, payload.id, onShowInFiles]);
+
   const handleDragStart = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    cancelPendingClick();
     if (!host.startFileDrag) return;
     setError(null);
     void host.startFileDrag({ kind: 'workspace-file', workspaceRoot: payload.workspaceRoot, filePath: payload.path })
@@ -52,16 +61,18 @@ export function ArtifactToolResultView({
     },
   ];
 
-  const handleShowInFiles = async () => {
+  const handleShowInFiles = async (source: 'card' | 'menu') => {
     if (opening || !onShowInFiles) return;
-    setOpening(true);
+    // A double-click can still arrive while the card's single-click preview loads.
+    if (source === 'menu') setOpening(true);
     setError(null);
     try {
-      await onShowInFiles(payload.path);
+      // Keep the publishing directory even if another project root becomes primary.
+      await onShowInFiles(`${payload.workspaceRoot}/${payload.path}`);
     } catch (openError) {
       setError(openError instanceof Error ? openError.message : translate('feature.artifact.openFailed'));
     } finally {
-      setOpening(false);
+      if (source === 'menu') setOpening(false);
     }
   };
 
@@ -101,44 +112,61 @@ export function ArtifactToolResultView({
     }
   };
 
+  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented || opening || !onShowInFiles || event.detail > 1) return;
+    cancelPendingClick();
+    if (event.detail === 0) {
+      void handleShowInFiles('card');
+      return;
+    }
+    // A double-click opens the system app. Wait before moving the card by opening Files.
+    pendingClick.current = window.setTimeout(() => {
+      pendingClick.current = undefined;
+      void handleShowInFiles('card');
+    }, 250);
+  };
+
+  const handleCardDoubleClick = (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented) return;
+    cancelPendingClick();
+    void handleNativeFileAction(host.openWorkspaceFile);
+  };
+
+  const CardBody = onShowInFiles ? Button : 'div';
   return (
     <section className="artifact-result" aria-label={translate('feature.artifact.list')}>
-      <article className="artifact-card" draggable={Boolean(host.startFileDrag)} onDragStart={handleDragStart}
-        onDoubleClick={(event) => {
-          // The open-mode button and its portalled menu keep their own actions.
-          if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, [role="menuitem"]'))) return;
-          void handleNativeFileAction(host.openWorkspaceFile);
-        }}>
-        <div className="artifact-card__body">
+      <article className="artifact-card" draggable={Boolean(host.startFileDrag)} onDragStart={handleDragStart}>
+        <CardBody className="artifact-card__body" onClick={handleCardClick} onDoubleClick={handleCardDoubleClick}>
           <span className="artifact-card__icon"><ArtifactFileIcon path={payload.path} /></span>
           <span className="artifact-card__metadata">
             <span className="artifact-card__name" title={payload.path}>{payload.name}</span>
             <span className="artifact-card__type">{artifactTypeLabel(payload, translate)}</span>
           </span>
-          <Dropdown
-            rootClassName="artifact-open-menu"
-            trigger={['click']}
-            placement="bottomRight"
-            menu={{
-              items: openMenuItems,
-              onClick: ({ key }) => {
-                if (key === 'show-in-files') void handleShowInFiles();
-                if (key === 'system-folder') void handleNativeFileAction(host.revealWorkspaceFile);
-                if (key === 'built-in-browser') void handleOpenInBrowser();
-                if (key === 'system-default') void handleNativeFileAction(host.openWorkspaceFile);
-              },
-            }}
+        </CardBody>
+        <Dropdown
+          rootClassName="artifact-open-menu"
+          trigger={['click']}
+          placement="bottomRight"
+          onOpenChange={cancelPendingClick}
+          menu={{
+            items: openMenuItems,
+            onClick: ({ key }) => {
+              if (key === 'show-in-files') void handleShowInFiles('menu');
+              if (key === 'system-folder') void handleNativeFileAction(host.revealWorkspaceFile);
+              if (key === 'built-in-browser') void handleOpenInBrowser();
+              if (key === 'system-default') void handleNativeFileAction(host.openWorkspaceFile);
+            },
+          }}
+        >
+          <Button
+            className="artifact-card__open"
+            loading={opening}
+            aria-label={translate('feature.artifact.openMode', { name: payload.name })}
           >
-            <Button
-              className="artifact-card__open"
-              loading={opening}
-              aria-label={translate('feature.artifact.openMode', { name: payload.name })}
-            >
-              <span>{translate('feature.artifact.openWith')}</span>
-              <ChevronDown size={13} />
-            </Button>
-          </Dropdown>
-        </div>
+            <span>{translate('feature.artifact.openWith')}</span>
+            <ChevronDown size={13} />
+          </Button>
+        </Dropdown>
         {error ? (
           <ToastNotice message={translate('feature.artifact.error', { error })} />
         ) : null}

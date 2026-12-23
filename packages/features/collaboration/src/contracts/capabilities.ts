@@ -55,6 +55,8 @@ export type CollaborationSubagentTurnInput = Readonly<{
 export type CollaborationTurnExecutionPolicy = Readonly<{ unattended?: boolean }>;
 
 export type CollaborationToolExecutionContext = CollaborationTurnExecutionPolicy & Readonly<{
+  /** Only present on the one read-only spawn authorized by the review command. */
+  reviewDispatch?: CollaborationReview;
   environment?: Pick<RuntimeEnvironment, 'workspaceRoot'>;
   interfaceLanguage?: RuntimeInterfaceLanguage;
   toolCallId?: string;
@@ -117,11 +119,10 @@ export interface CollaborationRuntimeHost {
 export interface CollaborationControl {
   readonly available: boolean;
   shutdown(): void;
-  /** The user's review command authorizes exactly one read-only reviewer. */
-  startReview(review: CollaborationReview, context: CollaborationToolExecutionContext): Promise<void>;
   /** Includes interactive turns where dispatch requires an explicit user decision. */
   enabled(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): boolean;
-  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): readonly RuntimeToolDefinition[];
+  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy,
+    reviewLanguage?: RuntimeInterfaceLanguage): readonly RuntimeToolDefinition[];
   isToolName(name: string): boolean;
   /** Resolves the exact task and recipient for consent, without starting or resuming a child. */
   describeDispatch(name: CollaborationDispatchTool, input: unknown, context: CollaborationToolExecutionContext): Promise<CollaborationDispatchDetails>;
@@ -166,7 +167,6 @@ export function createNoopCollaborationControl(): CollaborationControl {
   return Object.freeze({
     available: false,
     shutdown: () => undefined,
-    startReview: unavailable,
     enabled: () => false,
     toolDefinitions: () => [],
     isToolName: () => false,

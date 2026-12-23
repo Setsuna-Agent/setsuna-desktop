@@ -64,8 +64,8 @@ import { useWorkspaceFileActions } from './useWorkspaceFileActions.js';
 import { useCommitMessagePanel } from './useCommitMessagePanel.js';
 import { useTerminalPanelExit, type TerminalSessionsByPanelId } from './useTerminalPanelExit.js';
 
-// Keep panel contents mounted while the drawer's grid track transitions. Keep
-// this duration aligned with the shared --app-sidebar-motion-duration in shell.css.
+// Keep the outgoing panel mounted while it slides out of the collapsed track.
+// Match --app-sidebar-motion-duration in shell.css.
 const SIDE_PANEL_TRANSITION_DURATION_MS = 220;
 
 type SidePanelTransitionPhase = 'opening' | 'closing' | null;

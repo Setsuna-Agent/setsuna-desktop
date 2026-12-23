@@ -5,19 +5,24 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pinScreenshot } from './pinned-screenshot.js';
 import { pickScreenshot } from './screenshot-picker.js';
 import { writeImageToClipboard } from '../workspace/image-clipboard.js';
+import { revealDesktopWindow } from '../window/tray.js';
 
 let capturing = false;
 
 export async function captureScreenshot(
-  owner: BrowserWindow, hideWindow: boolean, language: RuntimeInterfaceLanguage,
+  owner: BrowserWindow | null, hideWindow: boolean, language: RuntimeInterfaceLanguage,
 ): Promise<DesktopImageDataResult | null> {
   // All chat windows share the desktop. A second command must not capture an open editor.
-  if (capturing || owner.isDestroyed() || !owner.isVisible()) return null;
+  if (capturing || owner?.isDestroyed()) return null;
   capturing = true;
   try {
+    const foreground = owner?.isFocused();
     const selection = await selectScreenshot(owner, hideWindow, language);
-    if (!selection || owner.isDestroyed()) return null;
-    if (selection.action === 'attach') return { ok: true, type: 'image/png', data: selection.png };
+    if (!selection || owner?.isDestroyed()) return null;
+    if (selection.action === 'attach') {
+      if (owner && !foreground) revealDesktopWindow(owner);
+      return { ok: true, type: 'image/png', data: selection.png };
+    }
     if (selection.action === 'pin') {
       await pinScreenshot(owner, selection.png, language);
       return null;
@@ -26,9 +31,11 @@ export async function captureScreenshot(
       await writeImageToClipboard(nativeImage.createFromBuffer(Buffer.from(selection.png)), clipboard);
       return null;
     }
-    const destination = await dialog.showSaveDialog(owner, {
+    const options = {
       defaultPath: `Screenshot-${Date.now()}.png`, filters: [{ name: 'PNG', extensions: ['png'] }],
-    });
+    };
+    const destination = owner && foreground
+      ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
     if (!destination.canceled && destination.filePath) await writeFile(destination.filePath, selection.png);
     return null;
   } catch (error) {
@@ -39,18 +46,19 @@ export async function captureScreenshot(
   }
 }
 
-async function selectScreenshot(owner: BrowserWindow, hideWindow: boolean, language: RuntimeInterfaceLanguage) {
-  const requester = owner.webContents;
+async function selectScreenshot(owner: BrowserWindow | null, hideWindow: boolean, language: RuntimeInterfaceLanguage) {
+  const requester = owner?.webContents;
   const controller = new AbortController();
   const { signal } = controller;
   const abort = () => controller.abort();
-  owner.once('closed', abort);
-  requester.once('render-process-gone', abort);
-  let hidden = false;
+  owner?.once('closed', abort);
+  requester?.once('render-process-gone', abort);
+  // Restore only the window we hid, and preserve background focus for non-draft actions.
+  const hidden = hideWindow && owner?.isVisible() && !owner.isMinimized() ? owner : null;
+  const focused = hidden?.isFocused();
   try {
-    if (hideWindow) {
-      owner.hide();
-      hidden = true;
+    if (hidden) {
+      hidden.hide();
       // The Windows sampler waits for DWM to compose the hide before it reads any pixels.
       if (process.platform !== 'win32') await delay(250, undefined, { signal });
     }
@@ -59,9 +67,12 @@ async function selectScreenshot(owner: BrowserWindow, hideWindow: boolean, langu
     if (signal.aborted) return null;
     throw error;
   } finally {
-    owner.off('closed', abort);
-    requester.off('render-process-gone', abort);
+    owner?.off('closed', abort);
+    requester?.off('render-process-gone', abort);
     controller.abort();
-    if (hidden && !owner.isDestroyed()) owner.show();
+    if (hidden && !hidden.isDestroyed()) {
+      if (focused) hidden.show();
+      else hidden.showInactive();
+    }
   }
 }

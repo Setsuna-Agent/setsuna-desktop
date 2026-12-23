@@ -24,6 +24,7 @@ export type StartReviewResult = Readonly<{
 /** Feature-owned request passed through the narrow runtime host into Core turn scheduling. */
 export type ReviewTurnRequest = Readonly<{
   collaboration?: Readonly<{
+    dispatchInstructions: string;
     reviewerInstructions: string;
     verifierInstructions: string;
   }>;

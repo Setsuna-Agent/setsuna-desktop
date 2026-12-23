@@ -34,8 +34,20 @@ export function persistentOutputScript(label: string): string {
   ].join('\n');
 }
 
+type CaptureToolCall = { name: string; arguments: Record<string, unknown> };
+
+export function createReviewCaptureServer(reply: string) {
+  return createOpenAiCaptureServer(body => {
+    const tools = (body.tools as { function: { name: string } }[] | undefined)?.map(tool => tool.function.name);
+    if (tools?.includes('spawn_agent') && !tools.includes('resume_agent')) {
+      return { name: 'spawn_agent', arguments: { prompt: 'I will delegate the diff inspection and verify each finding.' } };
+    }
+    return reply;
+  });
+}
+
 export async function createOpenAiCaptureServer(
-  reply: string | ((body: Record<string, unknown>) => string) = 'Captured.',
+  reply: string | ((body: Record<string, unknown>) => string | CaptureToolCall) = 'Captured.',
   beforeFinish?: (body: Record<string, unknown>) => Promise<void>,
 ): Promise<{
   baseUrl: string;
@@ -60,11 +72,14 @@ export async function createOpenAiCaptureServer(
       requestHeaders.push(request.headers);
       const body = JSON.parse(await readRequestText(request)) as Record<string, unknown>;
       resolveBody(body);
-      const responseText = typeof reply === 'function' ? reply(body) : reply;
+      const result = typeof reply === 'function' ? reply(body) : reply;
+      const delta = typeof result === 'string' ? { content: result } : {
+        tool_calls: [{ index: 0, id: 'capture_call', type: 'function', function: { name: result.name, arguments: JSON.stringify(result.arguments) } }],
+      };
       response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
-      if (responseText) response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: responseText } }] })}\n\n`);
+      if (result) response.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
       await beforeFinish?.(body);
-      response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: typeof result === 'string' ? 'stop' : 'tool_calls' }] })}\n\n`);
       response.write('data: [DONE]\n\n');
       response.end();
     } catch (error) {

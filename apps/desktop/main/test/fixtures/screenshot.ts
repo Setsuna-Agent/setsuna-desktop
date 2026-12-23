@@ -94,8 +94,12 @@ async function main() {
   let captureFailure = false;
   const visibilityAtCapture: boolean[] = [];
   let visible = true;
-  owner.hide = () => { visible = false; };
-  owner.show = () => { visible = true; };
+  let focused = true;
+  owner.hide = () => { visible = focused = false; };
+  owner.show = () => { visible = focused = true; };
+  owner.showInactive = () => { visible = true; };
+  owner.focus = () => { focused = true; };
+  owner.isFocused = () => focused;
   owner.isVisible = () => visible;
   const keys = new Map<string, () => void>();
   globalShortcut.isRegistered = key => keys.has(key);
@@ -402,6 +406,20 @@ async function main() {
       assert.equal(keys.size, 0, 'a display change releases the picker shortcuts');
       assert.ok(visible, 'a display change restores the hidden owner');
     }
+
+    focused = false;
+    const background = await startPicker(true);
+    keys.get('Escape')!();
+    assert.equal(await background.result, null);
+    assert.ok(visible && !focused, 'restoring a background window after capture must not take focus');
+    owner.hide();
+    const tray = await startPicker(true);
+    keys.get('Escape')!();
+    assert.equal(await tray.result, null);
+    assert.ok(!visible && !focused, 'a hidden owner stays hidden on cancellation');
+    const attached = await open(false);
+    await click(attached.contents, 'Add to draft', true);
+    assert.ok((await attached.result)?.ok && visible && focused, 'only Add to draft reveals the hidden owner');
 
     captureFailure = true;
     assert.deepEqual(await captureScreenshot(owner, true, 'en-US'), { ok: false, error: mac

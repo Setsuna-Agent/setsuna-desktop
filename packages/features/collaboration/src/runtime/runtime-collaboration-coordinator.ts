@@ -1,4 +1,4 @@
-import type { RuntimeConfigState, RuntimeEvent, RuntimeMessage, RuntimeThread, RuntimeCollabToolName } from '@setsuna-desktop/contracts';
+import type { RuntimeConfigState, RuntimeEvent, RuntimeInterfaceLanguage, RuntimeMessage, RuntimeThread, RuntimeCollabToolName } from '@setsuna-desktop/contracts';
 import type { FeatureProjectionStore } from '@setsuna-desktop/feature-core/runtime';
 import {
   collaborationSpawnResultEnvelope, cloneCollaborationState, isTerminalCollaborationTaskStatus,
@@ -19,7 +19,7 @@ import { assignmentOverlaps } from './collaboration-assignments.js';
 import { CollaborationLedger } from './collaboration-ledger.js';
 import { childAgentOutput, executionOutput, resultDetails, resultPage, resultSummary, COLLABORATION_RESULT_PAGE_CHARS } from './collaboration-results.js';
 import { buildCollaborationHandoff, parentTurnContext } from './collaboration-handoff.js';
-import { collaborationToolDefinitions, isCollaborationToolName } from './collaboration-tools.js';
+import { collaborationToolDefinitions, isCollaborationToolName, reviewSpawnTool } from './collaboration-tools.js';
 import { listCollaborationAgentProfiles, resolveCollaborationAgentConfiguration } from './collaboration-agent-configuration.js';
 import { waitForCollaborationActivity, waitForTaskSettlement } from './collaboration-wait.js';
 
@@ -54,8 +54,11 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
   enabled(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy): boolean {
     return !this.stopped && (!execution?.unattended || collaborationEnabledForConfig(config));
   }
-  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy) {
-    return this.enabled(config, execution) ? collaborationToolDefinitions(config?.desktopSettings?.interfaceLanguage ?? 'zh-CN') : [];
+  toolDefinitions(config: RuntimeConfigState | null | undefined, execution?: CollaborationTurnExecutionPolicy,
+    reviewLanguage?: RuntimeInterfaceLanguage) {
+    if (!this.enabled(config, execution)) return [];
+    if (reviewLanguage) return [reviewSpawnTool(reviewLanguage)];
+    return collaborationToolDefinitions(config?.desktopSettings?.interfaceLanguage ?? 'zh-CN');
   }
   isToolName(name: string): boolean { return isCollaborationToolName(name); }
 
@@ -248,17 +251,29 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     }
   }
 
-  async startReview(review: CollaborationReview, context: CollaborationToolExecutionContext): Promise<void> {
-    await this.dispatch(context.threadId, async () => {
-      this.assertRunning(context);
-      const parent = await this.requireRoot(context.threadId);
-      const name = review.language === 'zh-CN' ? '审查' : 'Reviewer';
-      // The review command owns the model and policy. A model-authored spawn cannot opt into this path.
-      await this.launchAgent(parent, context, {
-        name, title: review.displayText.slice(0, 80), prompt: review.displayText, contextMode: 'fresh',
+  private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
+    const parent = await this.requireRoot(context.threadId);
+    const review = context.reviewDispatch;
+    if (review) {
+      // Only the public task description comes from the call. The command owns the scope, policy and model.
+      const prompt = requiredString(input, ['prompt'], 'prompt');
+      if (Object.keys(input).some(key => key !== 'prompt')) throw new Error('Review delegation accepts only prompt.');
+      return this.launchAgent(parent, context, {
+        name: review.language === 'zh-CN' ? '审查' : 'Reviewer',
+        title: review.displayText.slice(0, 80), prompt, contextMode: 'fresh', review,
         role: { name: 'default' }, configuration: { role: 'default', instructions: '', modelBinding: review.modelBinding },
-        review,
       });
+    }
+    const assignedFiles = collaborationAssignedFiles(input.assigned_files ?? []);
+    const prompt = spawnPrompt(input, assignedFiles);
+    const contextMode = input.context_mode ?? 'fresh';
+    if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
+    const { role, configuration } = await resolveCollaborationAgentConfiguration(
+      this.options.host, parent, await this.agentSettings(), input, context.interfaceLanguage ?? 'zh-CN',
+    );
+    return this.launchAgent(parent, context, {
+      role, configuration, name: agentRequestName(input, role.name, context), title: collaborationTitle(input, prompt),
+      prompt, contextMode, assignedFiles,
     });
   }
 
@@ -273,7 +288,7 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     contextMode: 'fresh' | 'snapshot';
     assignedFiles?: readonly string[];
     review?: CollaborationReview;
-  }) {
+  }): Promise<CollaborationToolExecutionResult> {
     const { state } = await this.readState(context.threadId);
     this.assertRunning(context);
     const child = await this.options.host.createThread({
@@ -295,22 +310,6 @@ export class RuntimeCollaborationCoordinator implements CollaborationControl {
     await this.options.host.retainAttachments(parent.id, child.id, handoff.attachments);
     await this.startExecution(task, execution, prompt, context, { featureId: child.featureId, index: state.tasks.length }, true,
       { ...handoff, ...(review ? { review } : {}) });
-    return { child, task, execution, state, modelIdentity, identity };
-  }
-
-  private async spawnAgent(input: Record<string, unknown>, context: CollaborationToolExecutionContext): Promise<CollaborationToolExecutionResult> {
-    const assignedFiles = collaborationAssignedFiles(input.assigned_files ?? []);
-    const prompt = spawnPrompt(input, assignedFiles);
-    const contextMode = input.context_mode ?? 'fresh';
-    if (contextMode !== 'fresh' && contextMode !== 'snapshot') throw new Error('context_mode must be fresh or snapshot.');
-    const parent = await this.requireRoot(context.threadId);
-    const { role, configuration } = await resolveCollaborationAgentConfiguration(
-      this.options.host, parent, await this.agentSettings(), input, context.interfaceLanguage ?? 'zh-CN',
-    );
-    const { child, task, execution, state, modelIdentity, identity } = await this.launchAgent(parent, context, {
-      role, configuration, name: agentRequestName(input, role.name, context), title: collaborationTitle(input, prompt),
-      prompt, contextMode, assignedFiles,
-    });
     const overlaps = assignedFiles.length ? await assignmentOverlaps(state, context.environment?.workspaceRoot) : undefined;
     const modelData = {
       ...(overlaps ? { assignedFiles, overlaps: overlaps(task) } : {}),

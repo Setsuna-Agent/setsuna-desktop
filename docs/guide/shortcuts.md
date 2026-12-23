@@ -34,7 +34,7 @@
 | 截图 | `⌥ ⌘ S` | `Ctrl+Alt+S` |
 | 隐藏当前窗口并截图 | `⌥ ⇧ ⌘ S` | `Ctrl+Alt+Shift+S` |
 
-`⌘` 是 Command，`⌥` 是 Option，`⇧` 是 Shift。截图时可选择取色、标注、复制、保存或贴到屏幕，只有「添加到草稿」会把图片交给输入框。[截图与贴图](../desktop/screenshots.md)
+`⌘` 是 Command，`⌥` 是 Option，`⇧` 是 Shift。两组截图快捷键在全系统生效。在设置页、其他应用中或 Setsuna 最小化时都能截图。只有「添加到草稿」会把图片交给输入框。[截图与贴图](../desktop/screenshots.md)
 
 ## 工作区和终端
 
@@ -63,7 +63,7 @@
 3. 如果其他操作已使用该组合，先核对冲突提示中的操作名。确认替换会解除原操作对这组键的绑定。
 4. 只改错一项时，使用该行的恢复按钮。「恢复默认」会重置当前平台的全部绑定。
 
-某个按键无反应时，先检查绑定，再确认当前页面有对应的操作对象。例如，刷新需要可见的浏览器页面，截图需要可接收附件的输入框。
+某个按键无反应时，先检查绑定，再确认当前页面有对应的操作对象。例如，刷新需要可见的浏览器页面。录制快捷键时会暂停全局截图。如果系统或其他应用已占用截图组合，可以在这里改键或清除绑定。
 
 维护默认值时对照[命令清单](../../apps/desktop/renderer/src/shared/shortcuts/keyboardShortcutCommands.ts)、[录制与冲突处理](../../apps/desktop/renderer/src/features/settings/shortcuts/KeyboardShortcutsSettings.tsx)和[应用快捷键分发](../../apps/desktop/renderer/src/app/controller/useAppKeyboardShortcuts.ts)。
 

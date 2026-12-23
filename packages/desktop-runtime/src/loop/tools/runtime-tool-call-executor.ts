@@ -16,7 +16,7 @@ import {
   type RuntimeToolCallDelta,
 } from '@setsuna-desktop/contracts';
 import type { GoalControl } from '@setsuna-desktop/feature-goal/contracts';
-import { collaborationEnabledForConfig, isCollaborationDispatchTool, type CollaborationControl } from '@setsuna-desktop/feature-collaboration/contracts';
+import { collaborationEnabledForConfig, isCollaborationDispatchTool, type CollaborationControl, type CollaborationReview } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { MemoryControl } from '@setsuna-desktop/feature-memory/contracts';
 import { createRuntimeToolHookRunner } from '../../hooks/runtime-hooks.js';
 import type { AppServerNotificationBus } from '../../ports/app-server-notification-bus.js';
@@ -167,9 +167,12 @@ export class RuntimeToolCallExecutor {
     return this.appServerDynamicToolsByThread.get(threadId)?.tools;
   }
 
-  async runToolCalls(toolCalls: RuntimeToolCall[], context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null, runtimeConfig: RuntimeConfigState | null | undefined): Promise<ToolCallBatchResult> {
+  async runToolCalls(toolCalls: RuntimeToolCall[], context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null,
+    runtimeConfig: RuntimeConfigState | null | undefined, reviewDispatch?: CollaborationReview): Promise<ToolCallBatchResult> {
     const messages: RuntimeMessage[] = [];
-    const dispatchBatch = new CollaborationDispatchApprovalBatch(toolCalls);
+    const dispatchBatch = new CollaborationDispatchApprovalBatch(toolCalls,
+      context.mainConversation && context.toolAccess === 'read-only' && context.advertisedToolNames?.includes('spawn_agent')
+        ? reviewDispatch : undefined);
     const effects: ToolCallBatchEffects = { memorySavedByTool: false };
     for (let index = 0; index < toolCalls.length; ) {
       const parallelBatch = toolRouter
@@ -230,7 +233,8 @@ export class RuntimeToolCallExecutor {
    * @param context 当前工具执行上下文。
    * @param toolRouter 当前 sampling step 捕获的工具路由器。
    */
-  private async runSingleToolCall(toolCall: RuntimeToolCall, context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null, runtimeConfig: RuntimeConfigState | null | undefined, effects: ToolCallBatchEffects, dispatchBatch?: CollaborationDispatchApprovalBatch): Promise<RuntimeMessage> {
+  private async runSingleToolCall(toolCall: RuntimeToolCall, context: RuntimeToolExecutionContext, toolRouter: RuntimeToolRouter | null,
+    runtimeConfig: RuntimeConfigState | null | undefined, effects: ToolCallBatchEffects, dispatchBatch?: CollaborationDispatchApprovalBatch): Promise<RuntimeMessage> {
     let content = '';
     let status: 'success' | 'error' | 'rejected' = 'error';
     let attachments: RuntimeMessage['attachments'];
@@ -283,12 +287,13 @@ export class RuntimeToolCallExecutor {
       const collaborationCall = this.options.collaborationControl().isToolName(toolCall.name);
       const goalCall = this.options.goalCoordinator().isToolName(toolCall.name);
       const restricted = context.toolAccess === 'read-only' || context.toolAccess === 'none';
-      // These dispatch paths bypass the host's filtered catalog. Child reports are still allowed in read-only turns.
+      // These dispatch paths bypass the host's filtered catalog. Recheck both read-only exceptions here.
       const childReport = context.toolAccess === 'read-only' && context.mainConversation === false && toolCall.name === 'send_input';
+      const readOnlyBlocked = restricted && !childReport && !dispatchBatch?.reviewFor(toolCall);
       const featureToolWithheld = collaborationCall ? toolRouter?.withholdsCollaborationTools : toolRouter?.withholdsRuntimeFeatureTools;
       if (
         (collaborationCall || goalCall)
-        && ((restricted && !childReport) || featureToolWithheld || (await this.options.threadStore.getThread(context.threadId))?.kind === 'side')
+        && (readOnlyBlocked || featureToolWithheld || (await this.options.threadStore.getThread(context.threadId))?.kind === 'side')
       ) {
         content = `Tool ${toolCall.name} is unavailable in this conversation.`;
         await this.publishToolCompleted(context.threadId, context.turnId, toolCall, parsedArguments, 'error', content);
@@ -468,7 +473,8 @@ export class RuntimeToolCallExecutor {
         { control: collaboration, execution: context, gate: this.options.approvalGate, events: this.approvalEvents(context) },
       );
     await context.assertCurrentInput?.();
-    const execution = await collaboration.execute(toolCall.name, parsedArguments, approved ? { ...context, toolCallId: toolCall.id } : context);
+    const execution = await collaboration.execute(toolCall.name, parsedArguments, approved
+      ? { ...context, toolCallId: toolCall.id, reviewDispatch: dispatchBatch?.reviewFor(toolCall) } : context);
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, execution.collabToolCall, 'in_progress');
     await this.publishCollaborationItem(context.threadId, context.turnId, toolCall.id, {
       ...execution.collabToolCall,

@@ -116,13 +116,17 @@ export function createChatAttachmentStore(client: ChatAttachmentClient, t: Trans
     }));
   };
 
-  const addScreenshot = async (capture: () => Promise<DesktopImageDataResult | null>) => {
+  const addScreenshot = async (capture: () => Promise<DesktopImageDataResult | null>, onAttach?: () => void) => {
     const revision = draftRevision;
     const result = await capture();
     // Switching chats retains this store. Replacing or discarding the draft invalidates its open editor.
     if (revision !== draftRevision || !result) return;
     if (!result.ok) throw new Error(result.error);
+    if (sending || items.filter(item => item.status !== 'removing').length >= maxChatAttachments) {
+      throw new Error(t('chat.composer.attachmentAddFailed'));
+    }
     const file = new File([new Uint8Array(result.data)], `Screenshot-${Date.now()}.png`, { type: result.type });
+    onAttach?.();
     await addFiles([file]);
   };
 

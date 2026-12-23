@@ -330,7 +330,7 @@ export function ChatComposer({
     || submitting
     || queuedTurnEdit.retrieving
     || modeController.reviewModeEnabled;
-  const screenshotTarget = useChatScreenshotTarget('draft', attachmentPickerDisabled ? undefined : captureScreenshot);
+  const screenshotTarget = useChatScreenshotTarget('draft', captureScreenshot, attachmentPickerDisabled);
   const composerDrop = useChatComposerDrop({
     disabled: submitting || queuedTurnEdit.retrieving || modeController.reviewModeEnabled,
     filesDisabled: attachmentPickerDisabled,

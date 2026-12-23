@@ -35,7 +35,7 @@ import {
 } from '../controller/useAppKeyboardShortcuts.js';
 import { workspaceTabShortcutHandlers } from '../controller/workspaceTabShortcuts.js';
 import { chatCancelShortcut } from '../controller/chatCancelShortcut.js';
-import { chatScreenshotShortcutHandlers } from '../controller/chatScreenshotShortcuts.js';
+import { useChatScreenshotShortcuts } from '../controller/chatScreenshotShortcuts.js';
 import { useAppNavigationHistory, type AppNavigationLocation } from '../controller/useAppNavigationHistory.js';
 import { useSidebarThreadNavigation } from '../controller/useSidebarThreadNavigation.js';
 import { useSidebarHoverPreview } from '../controller/useSidebarHoverPreview.js';
@@ -326,6 +326,9 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     navigation.startCurrentThread();
   }, [navigation]);
   const getShortcutTarget = useShortcutTarget();
+  const screenshotShortcuts = useChatScreenshotShortcuts(
+    { attachmentStore, draftSendIntent, retrievingQueuedInput }, !pendingChatThreadId, conversationReady ? undefined : openChat,
+  );
   useEffect(() => window.setsunaDesktop?.windowControls.onNewChat?.(() => { void navigation.startGlobalThread(); }), [navigation]);
   const shortcutHandlers = useMemo<AppKeyboardShortcutHandlers>(() => ({
     'app.newChat': {
@@ -406,7 +409,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
         setFocusComposerRequest((request) => request + 1);
       },
     },
-    ...chatScreenshotShortcutHandlers(conversationReady || activeView === 'design'),
+    ...screenshotShortcuts,
     'chat.find': {
       enabled: conversationReady && (
         (chatReady && Boolean(runtime.currentThread?.messages.length))
@@ -492,6 +495,7 @@ export function AppReadyLayout({ controller }: { controller: DesktopAppControlle
     openAutomation,
     openCapabilities,
     openChat,
+    screenshotShortcuts,
     openDesign,
     openPullRequests,
     openChangesPanel,

@@ -74,6 +74,12 @@ const desktop: SetsunaDesktopBridge['desktop'] = {
     ipcRenderer.invoke('desktop:set-active-keyboard-shortcut-bindings', bindings),
   setKeyboardShortcutRecording: (recording) =>
     ipcRenderer.invoke('desktop:set-keyboard-shortcut-recording', recording),
+  setScreenshotShortcuts: (shortcuts) => ipcRenderer.invoke('desktop:set-screenshot-shortcuts', shortcuts),
+  onScreenshotShortcut(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) => callback(request);
+    ipcRenderer.on('desktop:screenshot-shortcut', listener);
+    return () => ipcRenderer.off('desktop:screenshot-shortcut', listener);
+  },
   onKeyboardShortcutInput(callback) {
     const listener = (
       _event: Electron.IpcRendererEvent,

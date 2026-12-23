@@ -37,6 +37,17 @@ body:is(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing, .des
   grid-column: conversation;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the conversation's center at the same layout position on both sides
+     of a toggle. Only translate transitions, so a quick reversal stays continuous. */
+  .app-shell--inspector-open:not(.desktop-agent-page--workspace-focused)
+  .app-conversation-content--active [data-chat-workspace='main'] {
+    grid-column: 1 / -1;
+    margin-inline: calc(var(--app-workspace-track-width) / 2);
+    translate: calc(var(--app-workspace-track-width) / -2) 0;
+  }
+}
+
 .app-shell--chat:not(.desktop-agent-page--workspace-focused):has(
   .app-conversation-content--active [data-chat-workspace='main'] .chat-messages:not(.chat-messages--starter)
 ) {

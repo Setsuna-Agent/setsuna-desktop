@@ -1,11 +1,5 @@
-/* Interpolate each pane once. The titlebar and the workbench read the same width on every frame. */
+/* The titlebar and workbench share the left sidebar's live width. */
 @property --app-sidebar-track-width {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-
-@property --app-workspace-track-width {
   syntax: '<length>';
   inherits: true;
   initial-value: 0px;
@@ -37,21 +31,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing) .app-shell {
-    transition-duration: var(--app-sidebar-motion-duration);
-    transition-timing-function: var(--app-sidebar-motion-easing);
-
-    &[data-sidebar-transition='resize'] {
-      transition-property: --app-sidebar-track-width;
-    }
-
-    &:is(.desktop-agent-page--workspace-opening, .desktop-agent-page--workspace-closing) {
-      transition-property: --app-workspace-track-width;
-
-      &[data-sidebar-transition='resize'] {
-        transition-property: --app-sidebar-track-width, --app-workspace-track-width;
-      }
-    }
+  body:not(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing) .app-shell[data-sidebar-transition='resize'] {
+    transition: --app-sidebar-track-width var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
   }
 }
 
@@ -199,6 +180,7 @@
   box-shadow: var(--app-focus-ring);
 }
 
+.app-topbar__workspace:empty,
 .app-topbar__route-slot:empty,
 .app-topbar__actions:empty {
   display: none;
@@ -754,22 +736,49 @@ body.desktop-terminal-resizing {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Commit the split once. Animating the inherited grid width would remeasure
+     the transcript, charts and virtualized file views on every frame. */
+  body:not(.desktop-agent-sidebar-resizing, .desktop-agent-workspace-resizing)
   :is(.desktop-agent-page--workspace-opening, .desktop-agent-page--workspace-closing):not(.desktop-agent-page--workspace-focused) {
-    :is(.desktop-workspace-panel-slot:not([hidden]), .app-topbar__workspace) {
+    --app-workspace-motion: var(--app-sidebar-motion-duration) var(--app-sidebar-motion-easing);
+
+    :is(.desktop-workspace-panel-slot:not([hidden]), .app-topbar__workspace:not(:empty)) {
       pointer-events: none;
+      transition: translate var(--app-workspace-motion);
+
+      @starting-style {
+        translate: var(--app-workspace-surface-width) 0;
+      }
     }
 
-    /* Clip the tab strip and panel from the same edge, keeping their contents at full width. */
-    .desktop-workspace-panel-slot:not([hidden]) > .desktop-workspace-panel {
-      width: var(--app-workspace-surface-width);
-      will-change: transform;
+    /* The closing track is already zero. Anchor the outgoing layers at its right edge. */
+    &.desktop-agent-page--workspace-closing {
+      :is(.desktop-workspace-panel-slot:not([hidden]), .app-topbar__workspace:not(:empty)) {
+        justify-self: end;
+        width: var(--app-workspace-surface-width);
+        translate: var(--app-workspace-surface-width) 0;
+      }
+
+      .app-topbar__workspace:not(:empty) {
+        width: max(0px, calc(var(--app-workspace-surface-width) - var(--app-titlebar-control-width)));
+      }
     }
 
-    .app-topbar__workspace > * {
-      position: absolute;
-      inset-inline-end: 0;
-      width: max(0px, calc(var(--app-workspace-surface-width) - var(--app-titlebar-control-width)));
-      will-change: transform;
+    .app-topbar__workspace {
+      background: var(--desktop-agent-main-bg);
+    }
+
+    .app-window-controls {
+      z-index: 3;
+      background: var(--desktop-agent-main-bg);
+    }
+
+    .app-conversation-content--active {
+      overflow-x: clip;
+    }
+
+    [data-chat-workspace='main'] {
+      transition: translate var(--app-workspace-motion);
     }
   }
 }
