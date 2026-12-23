@@ -327,7 +327,7 @@ export function deniedGlobRegExpSourcesForState(state: PcLocalPathState): string
 function pathCandidatesForGlob(filePath: string): string[] {
   const candidates = [normalizeGlobPath(path.resolve(filePath))];
   try {
-    const real = normalizeGlobPath(realpathSync(path.resolve(filePath)));
+    const real = normalizeGlobPath(realpathSync.native(path.resolve(filePath)));
     if (!candidates.includes(real)) candidates.push(real);
   } catch {
     // 缺失路径仍需进行词法匹配，确保未来创建的被拒路径继续受到阻止。
@@ -356,23 +356,13 @@ export function workspaceRelativePath(filePath: string, root?: string): string {
 export function realWorkspaceRoot(root?: string | null): string {
   const workspaceRoot = path.resolve(root || process.cwd());
   try {
-    return realpathSync(workspaceRoot);
+    return realpathSync.native(workspaceRoot);
   } catch {
     return workspaceRoot;
   }
 }
 
 export function realPathIfExists(filePath: string): string {
-  const resolved = resolvePolicyPath(filePath);
-  if (isWindowsAbsolutePolicyPath(resolved) && process.platform !== 'win32') return resolved;
-  try {
-    return realpathSync(resolved);
-  } catch {
-    return resolved;
-  }
-}
-
-function nativeRealPathIfExists(filePath: string): string {
   const resolved = resolvePolicyPath(filePath);
   if (isWindowsAbsolutePolicyPath(resolved) && process.platform !== 'win32') return resolved;
   try {
@@ -385,13 +375,13 @@ function nativeRealPathIfExists(filePath: string): string {
 function realWorkspaceTargetPath(absolutePath: string, workspaceRoot: string): string {
   const resolved = path.resolve(absolutePath);
   try {
-    return realpathSync(resolved);
+    return realpathSync.native(resolved);
   } catch (error) {
     if (!isNodeErrorCode(error, 'ENOENT')) throw error;
   }
 
   const { ancestor, missingParts } = nearestExistingAncestor(resolved, workspaceRoot);
-  const realAncestor = realpathSync(ancestor);
+  const realAncestor = realpathSync.native(ancestor);
   if (!isPathInsideWorkspace(realAncestor, workspaceRoot)) {
     throw new Error('路径不在当前工作区内。');
   }
@@ -441,16 +431,12 @@ export function normalizePermissionProfile(value: unknown): RuntimePermissionPro
 
 function policyPathVariants(filePath: string, workspaceRoot: string | undefined): string[] {
   const resolved = resolvePolicyPath(filePath);
-  const variants = [
-    resolved,
-    realPathIfExists(resolved),
-    nativeRealPathIfExists(resolved),
-  ];
+  const variants = [resolved, realPathIfExists(resolved)];
   // Windows 临时路径可能以短名称传入，而工作区存储保留规范根目录；
   // 将现有配置路径通过工作区根目录映射回来。
   const equivalent = workspaceEquivalentPath(resolved, workspaceRoot);
   if (equivalent) {
-    variants.push(equivalent, realPathIfExists(equivalent), nativeRealPathIfExists(equivalent));
+    variants.push(equivalent, realPathIfExists(equivalent));
   }
   return [...new Set(variants.map((item) => resolvePolicyPath(item)))];
 }
