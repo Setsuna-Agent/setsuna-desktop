@@ -1,12 +1,12 @@
 import type { RuntimeThread } from '@setsuna-desktop/contracts';
 import { expect, it } from 'vitest';
 import { createRuntimeServerTestHarness } from '../../support/runtime-server/harness.js';
-import { createOpenAiCaptureServer, withTimeout } from '../../support/runtime-server/shared.js';
+import { createReviewCaptureServer, withTimeout } from '../../support/runtime-server/shared.js';
 
 it('edits a persisted review in place, preserving review policy/model and validating before rewriting history', async () => {
   const harness = await createRuntimeServerTestHarness();
   const providers = await Promise.all(['conversation', 'original_review', 'edited_review'].map(async (id) => ({
-    id, ...await createOpenAiCaptureServer(`Response from ${id}.`),
+    id, ...await createReviewCaptureServer(`Response from ${id}.`),
   })));
   const settingsPath = '/v1/features/desktop-review/settings';
   try {

@@ -141,7 +141,7 @@ export class RuntimePromptContextAssembler {
         ...(toolPolicy ? [toolPolicyFragment(toolPolicy)] : []),
         ...(thread.kind !== 'side' && thread.parentThreadId
           ? [collaborationModeFragment(language, thread.parentThreadId)]
-          : tools.some((tool) => tool.name === 'spawn_agent')
+          : toolContext.toolAccess !== 'read-only' && tools.some((tool) => tool.name === 'spawn_agent')
             ? [collaborationModeFragment(language, undefined, collaborationRoles)] : []),
         environmentFragment(environment, language),
         permissionsFragment(config, toolContext, permissionToolNames),

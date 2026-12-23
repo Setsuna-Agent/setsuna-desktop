@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRuntimeServerTestHarness, type RuntimeServerTestHarness } from '../../support/runtime-server/harness.js';
 import {
   createOpenAiCaptureServer,
+  createReviewCaptureServer,
   withTimeout
 } from '../../support/runtime-server/shared.js';
 
@@ -144,7 +145,7 @@ describe('runtime server reviews and message mutations', () => {
         'Only expose the scoped review route and preserve <think>literal examples</think>.',
       ].join('\n');
       const defaultCapture = await createOpenAiCaptureServer('Wrong provider.');
-      const selectedCapture = await createOpenAiCaptureServer(reviewResponse);
+      const selectedCapture = await createReviewCaptureServer(reviewResponse);
       try {
         await harness.runtimeFetch('/v1/config', {
           method: 'PUT',
@@ -201,6 +202,10 @@ describe('runtime server reviews and message mutations', () => {
         expect(state.executions).toMatchObject(delegated
           ? [{ parentTurnId: started.turnId, status: 'completed', delivery: 'delivered' }]
           : []);
+        if (delegated) {
+          const announcement = updated.messages.find(message => message.toolCalls?.some(call => call.name === 'spawn_agent'));
+          expect(announcement).toMatchObject({ role: 'assistant', phase: 'commentary', content: state.tasks[0].objective });
+        }
         expect(updated.messages.find((message) => (
           message.turnId === started.turnId && message.reviewMode?.kind === 'exited'
         ))?.reviewMode).toMatchObject({

@@ -1,7 +1,7 @@
 import { runtimeText, type RuntimeToolCall } from '@setsuna-desktop/contracts';
 import {
   isCollaborationDispatchTool, type CollaborationControl, type CollaborationDispatchMember,
-  type CollaborationToolExecutionContext,
+  type CollaborationReview, type CollaborationToolExecutionContext,
 } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { ApprovalGate } from '../../ports/approval-gate.js';
 import { parseToolArguments } from '../core/agent-loop-tool-utils.js';
@@ -21,9 +21,19 @@ export class CollaborationDispatchApprovalBatch {
   private plan?: Promise<Map<RuntimeToolCall, CollaborationDispatchMember | Error>>;
   private decision?: Promise<void>;
 
-  constructor(private readonly calls: readonly RuntimeToolCall[]) {}
+  private readonly reviewCall?: RuntimeToolCall;
+
+  constructor(private readonly calls: readonly RuntimeToolCall[], private readonly review?: CollaborationReview) {
+    // Match the actual top-level call. Neither another spawn in the batch nor a nested program inherits consent.
+    if (review) this.reviewCall = calls.find(call => call.name === 'spawn_agent');
+  }
+
+  reviewFor(call: RuntimeToolCall): CollaborationReview | undefined {
+    return call === this.reviewCall ? this.review : undefined;
+  }
 
   async authorize(call: RuntimeToolCall, automatic: boolean, context: ApprovalContext): Promise<boolean> {
+    if (this.reviewFor(call)) return true;
     if (automatic && !this.plan) return false;
     if (!context.gate) throw new Error('User approval for agent collaboration is unavailable.');
     const plan = await (this.plan ??= this.describeRemaining(call, context));

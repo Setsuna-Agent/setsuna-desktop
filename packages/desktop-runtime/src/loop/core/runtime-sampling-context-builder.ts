@@ -129,6 +129,7 @@ type SamplingStepInput = {
   threadId: string;
   taskKind: RuntimeTaskKind;
   reviewMode?: boolean;
+  reviewDispatchMessage?: RuntimeMessage;
   turnId: string;
   samplingModel?: RuntimeResolvedTurnModel;
   turnModel?: RuntimeResolvedTurnModel;
@@ -195,6 +196,7 @@ export class RuntimeSamplingContextBuilder {
     threadId,
     taskKind,
     reviewMode = taskKind === 'review',
+    reviewDispatchMessage,
     turnId,
     samplingModel,
     turnModel,
@@ -337,7 +339,7 @@ export class RuntimeSamplingContextBuilder {
     const goalTools = thread.parentThreadId || thread.kind === 'side'
       ? [] : goalControl.toolDefinitions(stepGoal, goalCompletionPending, toolContext.interfaceLanguage);
     const collaborationControl = this.options.collaborationControl();
-    const collaborationTools = collaborationControl.toolDefinitions(stepRuntimeConfig, toolContext)
+    const collaborationTools = collaborationControl.toolDefinitions(stepRuntimeConfig, toolContext, reviewDispatchMessage ? responseLanguage : undefined)
       .filter((tool) => taskKind !== 'subagent' || tool.name === 'send_input');
     // A Feature-owned conversation (e.g. an assistant) may confine the turn to its own tools.
     const exclusiveTools = toolAccess === 'none' ? null : await this.options.toolHost?.exclusiveToolScope?.(toolContext) ?? null;
@@ -380,6 +382,7 @@ export class RuntimeSamplingContextBuilder {
     const tools = toolAccess === 'read-only'
       ? scopedTools?.filter((tool) => (
           readOnlyAllowsTool(tool.name) || tool.name === READ_TOOL_RESULT_TOOL_NAME || tool.name === SEARCH_TOOLS_TOOL_NAME || tool.name === RUN_CODE_TOOL_NAME
+          || (reviewDispatchMessage && tool.name === 'spawn_agent')
           || (taskKind === 'subagent' && tool.name === 'send_input')
         ))
       : scopedTools;
@@ -404,6 +407,7 @@ export class RuntimeSamplingContextBuilder {
           ? goalControl.continuationContextMessages(stepGoal, toolContext.interfaceLanguage)
           : []),
         ...hookContextMessages,
+        ...(reviewDispatchMessage && advertisedToolNames.includes('spawn_agent') ? [reviewDispatchMessage] : []),
         ...(attachmentContext.contextMessage ? [attachmentContext.contextMessage] : []),
       ],
       responseLanguage,

@@ -1,4 +1,5 @@
 import type { ModelRequest, ModelStreamEvent } from '@setsuna-desktop/contracts';
+import { readCollaborationSpawnResult } from '@setsuna-desktop/feature-collaboration/contracts';
 import { createReviewTurnRequest } from '@setsuna-desktop/feature-review/runtime';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
@@ -19,7 +20,7 @@ function gate() {
 }
 
 describe('collaboration lifecycle through AgentLoop and SQLite', () => {
-  it('starts one read-only reviewer without automatic delegation and checks each report before the reviewer finishes', async () => {
+  it('lets the parent introduce and dispatch one read-only reviewer, then verify each report before completion', async () => {
     const ids = new RandomIdGenerator();
     const store = createTestThreadStore(await mkDataDir(), systemClock, ids);
     const parent = await store.createThread({ title: 'Review', projectId: 'project' });
@@ -28,6 +29,8 @@ describe('collaboration lifecycle through AgentLoop and SQLite', () => {
     const reviewer = { ...provider.models[0]!, id: 'reviewer', code: 'reviewer' };
     const toolHost = new CapturingToolHost([WORKSPACE_READ_FILE_TOOL, { name: 'write_file', description: 'Write', inputSchema: {} }]);
     const reports = ['first.ts', 'second.ts'].map((path) => ({ path, checked: gate() }));
+    const dispatch = gate();
+    const introduction = 'I will ask a reviewer to inspect the diff and check each finding.';
     const childRequests: ModelRequest[] = [];
     const parentRequests: ModelRequest[] = [];
     const loop = new AgentLoop({
@@ -49,6 +52,14 @@ describe('collaboration lifecycle through AgentLoop and SQLite', () => {
           };
         } else {
           parentRequests.push(request);
+          if (parentRequests.length === 1) {
+            yield { type: 'text_delta', text: introduction };
+            await dispatch.promise;
+            const spawn = { id: 'review_spawn', name: 'spawn_agent', arguments: '{"prompt":"Inspect the uncommitted changes."}' };
+            yield { type: 'tool_calls', toolCalls: [spawn, { ...spawn, id: 'duplicate_spawn' }] };
+            yield { type: 'done', finishReason: 'tool_calls' };
+            return;
+          }
           const report = reports.find(({ path }) => request.messages.some((message) => message.content.includes(`Candidate in ${path}:7`))
             && !request.messages.some((message) => message.toolCallId === path));
           if (report) call = { id: report.path, name: 'workspace_read_file', arguments: JSON.stringify({ path: report.path }) };
@@ -67,11 +78,21 @@ describe('collaboration lifecycle through AgentLoop and SQLite', () => {
       const started = await loop.startReviewTurn(parent.id, createReviewTurnRequest(
         { type: 'uncommittedChanges' }, 'en-US', { providerId: provider.id, modelId: reviewer.id },
       ));
+      await waitForTestState(() => parentRequests, requests => requests.length > 0, () => 'Expected the conversation model first');
+      expect(parentRequests[0]?.tools?.map(tool => tool.name)).toContain('spawn_agent');
+      expect((await control.readState(parent.id)).state.tasks).toEqual([]);
+      dispatch.release();
       for (const { path, checked } of reports) {
         await waitForTestState(() => toolHost.calls, (calls) => calls.some((call) => (call.input as { path: string }).path === path),
           () => `The parent did not inspect ${path} while the reviewer was running`);
         const { state } = await control.readState(parent.id);
         expect(state.executions).toMatchObject([{ status: 'running', parentTurnId: started.turnId }]);
+        const message = (await store.getThread(parent.id))?.messages.find(item => item.toolCalls?.some(call => call.id === 'review_spawn'));
+        expect(message).toMatchObject({ role: 'assistant', phase: 'commentary', content: introduction });
+        expect(readCollaborationSpawnResult(message?.toolRuns?.find(run => run.id === 'review_spawn')?.data)).toMatchObject({
+          parentThreadId: parent.id, childThreadId: state.tasks[0]!.childThreadId, taskId: state.tasks[0]!.id,
+        });
+        expect(message?.toolRuns?.find(run => run.id === 'duplicate_spawn')?.status).toBe('error');
         expect(loop.activeTurnId(parent.id)).toBe(started.turnId);
         checked.release();
       }
@@ -80,14 +101,14 @@ describe('collaboration lifecycle through AgentLoop and SQLite', () => {
       expect(childRequests[0]?.tools?.map((tool) => tool.name)).toContain('send_input');
       expect(childRequests.every((request) => request.model === reviewer.code)).toBe(true);
       expect(parentRequests.every((request) => request.model === provider.models[0]!.code)).toBe(true);
-      for (const request of [...parentRequests, ...childRequests]) {
-        expect(request.tools?.some((tool) => ['write_file', 'spawn_agent'].includes(tool.name))).toBe(false);
-      }
+      expect([...parentRequests, ...childRequests].flatMap(request => request.tools?.map(tool => tool.name))).not.toContain('write_file');
+      expect([...parentRequests.slice(1), ...childRequests].flatMap(request => request.tools?.map(tool => tool.name))).not.toContain('spawn_agent');
       const saved = await store.getThread(parent.id);
       expect(saved?.messages.filter((message) => message.reviewMode?.kind === 'exited').map((message) => message.reviewMode?.findings))
         .toMatchObject([[{ path: 'first.ts', startLine: 7 }]]);
       expect((await control.readState(parent.id)).state.executions).toMatchObject([{ status: 'completed', delivery: 'delivered' }]);
     } finally {
+      dispatch.release();
       reports.forEach(({ checked }) => checked.release());
       await loop.shutdown();
       await store.close();

@@ -2,6 +2,22 @@ import { runtimeText, type RuntimeInterfaceLanguage, type RuntimeToolDefinition 
 
 const COLLABORATION_TOOL_NAMES = new Set(['spawn_agent', 'send_input', 'resume_agent', 'interrupt_agent', 'wait', 'close_agent', 'read_agent_result', 'list_agent_profiles']);
 
+export function reviewSpawnTool(language: RuntimeInterfaceLanguage): RuntimeToolDefinition {
+  const text = runtimeText(language);
+  return {
+    name: 'spawn_agent',
+    description: text('Delegate this review to one read-only reviewer. The original request and review model are supplied automatically.',
+      '将本次审查委派给一个只读审查子代理。审查请求和审查模型由系统传入。'),
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['prompt'],
+      properties: { prompt: { type: 'string', description: text(
+        'One public sentence describing the review assignment and what you will verify. Shown in chat if there is no separate introduction.',
+        '用一句面向用户的话说明审查分工和你将复核的内容。没有单独的开场说明时，这句话会显示在主对话中。',
+      ) } },
+    },
+  };
+}
+
 export function collaborationToolDefinitions(language?: RuntimeInterfaceLanguage): readonly RuntimeToolDefinition[] {
   const text = runtimeText(language);
   return [

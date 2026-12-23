@@ -13,7 +13,7 @@ import type { ExtensionRuntime } from '../../ports/extension-runtime.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
 import type { ThreadStore } from '../../ports/thread-store.js';
 import type { ToolExecutionContext, ToolHost, ToolTurnCleanupOutcome } from '../../ports/tool-host.js';
-import type { CollaborationControl } from '@setsuna-desktop/feature-collaboration/contracts';
+import type { CollaborationControl, CollaborationReview } from '@setsuna-desktop/feature-collaboration/contracts';
 import type { MemoryControl } from '@setsuna-desktop/feature-memory/contracts';
 import type {
   ThreadTitleGenerationControl,
@@ -32,6 +32,7 @@ import type { RuntimeTurnTerminationCoordinator } from '../lifecycle/runtime-tur
 import type { RuntimeQueuedSteer } from '../lifecycle/turn-input-queue.js';
 import type { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
 import type { RuntimeToolCallExecutor } from '../tools/runtime-tool-call-executor.js';
+import { parseToolArguments } from './agent-loop-tool-utils.js';
 import type { RuntimeModelSampler } from './runtime-model-sampler.js';
 import type { RuntimePromptSuggestions } from './runtime-prompt-suggestions.js';
 import { assertNewToolCallBatchInvariants } from './runtime-model-message-order.js';
@@ -266,25 +267,19 @@ export class RuntimeAgentTurnRunner {
       let conversationMessages = includeUserMessageInConversation
         ? [...thread.messages, modelUserMessage]
         : thread.messages.map((message) => message.id === userMessage.id ? modelUserMessage : message);
-      const reviewer = taskKind === 'review' && !thread.parentThreadId && thread.kind !== 'side'
-        ? this.options.collaborationControl() : undefined;
-      if (review?.collaboration && reviewer?.available) {
-        await reviewer.startReview({
+      let reviewDispatch: CollaborationReview | undefined;
+      if (review?.collaboration && taskKind === 'review' && !thread.parentThreadId && thread.kind !== 'side'
+        && this.options.collaborationControl().available) {
+        // Reserve the dedicated model for the reviewer. The conversation model owns the first step and the tool call.
+        reviewDispatch = {
           inputMessageId: userMessage.id,
           displayText: review.displayText,
           prompt: modelUserMessage.content,
           developerInstructions: review.collaboration.reviewerInstructions,
           language: responseLanguage,
           modelBinding: samplingModel?.binding,
-        }, { threadId, turnId, signal, interfaceLanguage: review.language });
-        additionalContextMessages.push({
-          id: 'desktop_review_verification', turnId, role: 'developer', promptSource: 'review',
-          content: review.collaboration.verifierInstructions, visibility: 'model', status: 'complete', createdAt,
-        });
-        // The reviewer uses the dedicated model. Wake the conversation model on the first
-        // report, user steer or child completion, then use the normal step-by-step join.
+        };
         samplingModel = turnModel;
-        conversationMessages.push(...await reviewer.collectPendingChildren(threadId, turnId, signal));
       }
       // review turn 展示给用户的是简短文案，发给模型的是完整 review prompt，两者在这里分流。
       runtimeConfig = runtimeConfig ?? await this.options.configStore?.getConfig().catch(() => null);
@@ -343,6 +338,10 @@ export class RuntimeAgentTurnRunner {
           conversationSeq,
           conversationMessages,
           hookContextMessages: additionalContextMessages,
+          reviewDispatchMessage: reviewDispatch && review?.collaboration ? {
+            id: 'desktop_review_dispatch', turnId, role: 'developer', promptSource: 'review',
+            content: review.collaboration.dispatchInstructions, visibility: 'model', status: 'complete', createdAt,
+          } : undefined,
           responseLanguage,
           runtimeConfig,
           unattended: options.unattended,
@@ -409,14 +408,21 @@ export class RuntimeAgentTurnRunner {
           id: this.options.ids.id('event'), threadId, turnId, type: 'thread.context_usage_calibrated',
           createdAt: this.options.clock.now().toISOString(), payload: { baseline },
         });
-        let roundText = sampled.text;
+        const roundText = sampled.text;
 
         if (toolCalls.length) {
           throwIfAborted(signal);
           assertNewToolCallBatchInvariants(toolCalls);
+          // Tool-only providers put the public introduction in the scoped call. Preserve the original model history for replay.
+          const introduction = reviewDispatch && !roundText.trim() && stepContext.toolContext.advertisedToolNames?.includes('spawn_agent')
+            ? reviewIntroduction(toolCalls) : undefined;
+          if (introduction) {
+            await this.options.publishAssistantItemDelta(threadId, turnId, assistantMessageId, introduction);
+            await this.options.publishAssistantDelta(threadId, turnId, assistantMessageId, introduction);
+          }
           // 先把 toolCalls 挂到 assistant 消息上，再执行工具，UI 才能把后续 toolRuns 归到正确气泡。
           await this.options.completeMessage(threadId, turnId, assistantMessageId, {
-            content: roundText,
+            content: introduction ?? roundText,
             phase: 'commentary',
             toolCalls,
             usage: sampled.usage,
@@ -436,9 +442,19 @@ export class RuntimeAgentTurnRunner {
             stepContext.toolContext.assertCurrentInput = () => runningTask.inputQueue.assertCurrentInput();
             stepContext.toolContext.steerSignal = runningTask.inputQueue.steerSignal;
           }
-          const execution = await this.options.toolExecutor.runToolCalls(toolCalls, stepContext.toolContext, stepContext.toolRouter, stepContext.runtimeConfig);
+          const execution = await this.options.toolExecutor.runToolCalls(toolCalls, stepContext.toolContext, stepContext.toolRouter,
+            stepContext.runtimeConfig, reviewDispatch);
           memorySavedByTool ||= execution.memorySavedByTool;
           conversationMessages.push(...execution.messages);
+          if (reviewDispatch && review?.collaboration && execution.messages.some(message => message.toolName === 'spawn_agent' && message.status === 'complete')) {
+            reviewDispatch = undefined;
+            additionalContextMessages.push({
+              id: 'desktop_review_verification', turnId, role: 'developer', promptSource: 'review',
+              content: review.collaboration.verifierInstructions, visibility: 'model', status: 'complete', createdAt,
+            });
+            // After publishing the task card, wait for the first report, user input or completion.
+            conversationMessages.push(...await collaboration.collectPendingChildren(threadId, turnId, signal));
+          }
           continue;
         }
 
@@ -713,4 +729,12 @@ export class RuntimeAgentTurnRunner {
       }).catch(() => undefined);
     }
   }
+}
+
+function reviewIntroduction(toolCalls: RuntimeToolCall[]): string | undefined {
+  const spawn = toolCalls.find(call => call.name === 'spawn_agent');
+  if (!spawn || spawn.argumentsError) return undefined;
+  const input = parseToolArguments(spawn.arguments);
+  return input && typeof input === 'object' && 'prompt' in input && typeof input.prompt === 'string'
+    ? input.prompt.trim() || undefined : undefined;
 }

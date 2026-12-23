@@ -55,12 +55,13 @@ it('discovers linked drafts and isolates project and personal canvas requests wi
     expect(await list(a.id)).toEqual([owner]);
     expect(await list(b.id)).toEqual([]);
     await harness.runtimeFetch('/v1/config', { method: 'PUT', body: JSON.stringify({ permissionProfile: 'danger-full-access' }) });
-    // The reviewer runs first. Only the main conversation can open a canvas.
+    // The main conversation may inspect the canvas during review but cannot create one.
     next = { id: 'review_create', input: { action: 'create', name: 'Forbidden' }, waitForCanvasTool: true };
     const review = await post('/v1/features/desktop-review/threads/' + chat.id + '/reviews', { language: 'en-US', target: { type: 'uncommittedChanges' } });
     const reviewed = await harness.waitForCompletedTurn(chat.id, review.turnId);
     expect(actions).toEqual(['list', 'open']);
     expect(reviewed.messages.flatMap((item) => item.toolRuns ?? []).find((item) => item.id === 'review_create')?.status).toBe('error');
+    expect((await harness.runtimeFetch('/v1/features/collaboration/threads/' + chat.id + '/state')).state.tasks).toEqual([]);
     const side = await post('/v1/features/side-conversation/threads/' + chat.id, {});
     expect((await call(side.threadId, 'side_create', { action: 'create', name: 'Forbidden' }, 'Design a screen')).status).toBe('error');
     expect(tools).not.toContain(chatDesignTool);
