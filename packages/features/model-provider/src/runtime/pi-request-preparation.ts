@@ -1,5 +1,5 @@
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
-import type { Provider } from '@earendil-works/pi-ai';
+import { clampThinkingLevel, type Provider } from '@earendil-works/pi-ai';
 import { DEFAULT_MODEL_MAX_OUTPUT_TOKENS, type ModelRequest } from '@setsuna-desktop/contracts';
 import type { ModelProviderRuntimeConfig } from '../contracts/index.js';
 import { createPiModel, createPiReplayContext, toPiContext } from './pi-context.js';
@@ -25,6 +25,15 @@ export function preparePiRequest(provider: ModelProviderRuntimeConfig, input: Pi
     forceAdaptiveThinking: input.anthropicThinkingMode === 'adaptive' || usesAdaptiveAnthropicThinking(defaults),
     providers,
   });
+  // Some models count mandatory reasoning against the same limit as the visible response.
+  if (!thinking && input.maxOutputTokensWithRequiredThinking && model.reasoning && model.thinkingLevelMap?.off === null) {
+    defaults.maxOutputTokens = Math.min(model.maxTokens, input.maxOutputTokensWithRequiredThinking);
+    // Always-on Anthropic models use their native thinking defaults in the compatibility layer.
+    if (model.api !== 'anthropic-messages') {
+      defaults.thinking = true;
+      defaults.reasoningEffort = clampThinkingLevel(model, 'off');
+    }
+  }
   const request = withKnownPiRequestCompatibility(defaults, model);
   const replayContext = createPiReplayContext(provider, modelId, providers);
   return { request, model, replayContext, context: normalizeContext(toPiContext(request, replayContext, model)) };

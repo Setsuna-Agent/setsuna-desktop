@@ -67,7 +67,7 @@ export class PiModelClient implements ModelProviderSamplingService {
           diagnostics.record('model.completed');
           return;
         } catch (error) {
-          if (emitted || request.signal?.aborted) throw error;
+          if (emitted || request.signal?.aborted || request.allowRetries === false) throw error;
           const retryRequest = nextPiCompatibilityRetry(currentRequest, error, compatibilityModel.api);
           if (!retryRequest) throw error;
           diagnostics.record('model.compatibility_retry');
@@ -117,8 +117,7 @@ export class PiModelClient implements ModelProviderSamplingService {
     const fetch = diagnostics.wrapFetch(this.providerFetch(provider, request.sessionId, transportFailure));
     const catalogProviderId = builtinCatalogProviderIdForConfig(provider, this.providers);
     const catalogProvider = catalogProviderId ? getBuiltinCatalogProvider(catalogProviderId, this.providers) : undefined;
-    // All stream attempts and their backoff share this sampling step's total deadline.
-    yield* streamWithModelTimeout((signal) => recoverIncompletePiStream(() => {
+    const streamOnce = (signal: AbortSignal) => {
       const events = streamForProvider(model, context, {
         ...request,
         signal,
@@ -134,7 +133,11 @@ export class PiModelClient implements ModelProviderSamplingService {
         },
       });
       return bridgePiStream(events, provider, replayContext, transportFailure);
-    }, signal), request.signal);
+    };
+    // All stream attempts and their backoff share this sampling step's total deadline.
+    yield* streamWithModelTimeout((signal) => request.allowRetries === false
+      ? streamOnce(signal)
+      : recoverIncompletePiStream(() => streamOnce(signal), signal), request.signal);
   }
 
   private publishProviderReplayDebug(request: ModelRequest, replayContext: ReturnType<typeof createPiReplayContext>): void {

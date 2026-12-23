@@ -80,6 +80,16 @@ export async function handleRuntimeTurnRequest(
     return true;
   }
 
+  const suggestionMatch = url.pathname.match(/^\/v1\/threads\/([^/]+)\/turns\/([^/]+)\/prompt-suggestion$/u);
+  if (suggestionMatch && request.method === 'GET') {
+    const threadId = decodeRuntimeId(suggestionMatch[1], 'Thread id');
+    const turnId = decodeRuntimeId(suggestionMatch[2], 'Turn id');
+    const suggestion = await runtime.agentLoop.getPromptSuggestion(threadId, turnId);
+    runtime.modelLatencyLog.record({ threadId, turnId, phase: suggestion ? 'prompt_suggestion.returned' : 'prompt_suggestion.empty' });
+    sendJson(response, 200, suggestion);
+    return true;
+  }
+
   const steerTurnMatch = url.pathname.match(
     /^\/v1\/threads\/([^/]+)\/turns\/([^/]+)\/steer$/u,
   );

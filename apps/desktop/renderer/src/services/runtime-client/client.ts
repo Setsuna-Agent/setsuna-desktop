@@ -180,6 +180,11 @@ export function createDesktopRuntimeClient(): DesktopRuntimeClient {
         method: 'POST',
       });
     },
+    getPromptSuggestion(threadId, turnId) {
+      return request<string | null>({
+        path: `/v1/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/prompt-suggestion`,
+      });
+    },
     sendTurn(threadId: string, input: SendTurnInput) {
       return request<StartTurnResponse>({
         path: `/v1/threads/${encodeURIComponent(threadId)}/turns`,

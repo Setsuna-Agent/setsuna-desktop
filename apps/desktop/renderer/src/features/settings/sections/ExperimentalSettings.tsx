@@ -17,14 +17,14 @@ export function ExperimentalSettings({ config, onSave }: {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const saveBackgroundCompaction = async (enabled: boolean) => {
+  const saveFeature = async (feature: 'backgroundContextCompaction' | 'promptSuggestions', enabled: boolean) => {
     setSaving(true);
     setSaveError(null);
     try {
-      await onSave({ features: { ...config.features, backgroundContextCompaction: enabled } });
+      await onSave({ features: { ...config.features, [feature]: enabled } });
     } catch (error) {
       setSaveError(errorMessage(error, t('settings.runtime.saveError', {
-        label: t('settings.experimental.backgroundCompaction'),
+        label: t(feature === 'promptSuggestions' ? 'settings.experimental.promptSuggestions' : 'settings.experimental.backgroundCompaction'),
       })));
     } finally {
       setSaving(false);
@@ -51,7 +51,14 @@ export function ExperimentalSettings({ config, onSave }: {
           )}
           checked={config.features?.backgroundContextCompaction === true}
           disabled={saving}
-          onChange={(enabled) => void saveBackgroundCompaction(enabled)}
+          onChange={(enabled) => void saveFeature('backgroundContextCompaction', enabled)}
+        />
+        <SettingsToggle
+          label={t('settings.experimental.promptSuggestions')}
+          description={t('settings.experimental.promptSuggestionsDescription')}
+          checked={config.features?.promptSuggestions === true}
+          disabled={saving}
+          onChange={(enabled) => void saveFeature('promptSuggestions', enabled)}
         />
       </SettingsGroup>
       {detailsOpen ? (

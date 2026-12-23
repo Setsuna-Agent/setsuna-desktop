@@ -34,7 +34,10 @@ export function persistentOutputScript(label: string): string {
   ].join('\n');
 }
 
-export async function createOpenAiCaptureServer(responseText = 'Captured.', beforeFinish?: () => Promise<void>): Promise<{
+export async function createOpenAiCaptureServer(
+  reply: string | ((body: Record<string, unknown>) => string) = 'Captured.',
+  beforeFinish?: (body: Record<string, unknown>) => Promise<void>,
+): Promise<{
   baseUrl: string;
   nextBody: Promise<Record<string, unknown>>;
   requestHeaders: IncomingMessage['headers'][];
@@ -55,10 +58,12 @@ export async function createOpenAiCaptureServer(responseText = 'Captured.', befo
         return;
       }
       requestHeaders.push(request.headers);
-      resolveBody(JSON.parse(await readRequestText(request)) as Record<string, unknown>);
+      const body = JSON.parse(await readRequestText(request)) as Record<string, unknown>;
+      resolveBody(body);
+      const responseText = typeof reply === 'function' ? reply(body) : reply;
       response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
       if (responseText) response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: responseText } }] })}\n\n`);
-      await beforeFinish?.();
+      await beforeFinish?.(body);
       response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
       response.write('data: [DONE]\n\n');
       response.end();

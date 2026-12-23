@@ -123,6 +123,7 @@ export type RuntimeDesktopSettings = {
 
 export const RUNTIME_TASK_MODEL_IDS = [
   'contextCompaction',
+  'promptSuggestions',
 ] as const;
 
 export type RuntimeTaskModelId = typeof RUNTIME_TASK_MODEL_IDS[number];

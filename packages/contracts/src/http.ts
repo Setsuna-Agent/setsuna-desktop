@@ -111,6 +111,7 @@ export type DesktopRuntimeClient = {
   deleteThread(threadId: string, options?: ThreadDeletionOptions): Promise<void>;
   clearThreadContext(threadId: string): Promise<RuntimeThread>;
   compactThreadContext(threadId: string): Promise<RuntimeThread>;
+  getPromptSuggestion(threadId: string, turnId: string): Promise<string | null>;
   sendTurn(threadId: string, input: SendTurnInput): Promise<StartTurnResponse>;
   steerTurn(threadId: string, turnId: string, input: SteerTurnInput): Promise<SendTurnResponse>;
   queueTurnInput(threadId: string, input: QueueTurnInput): Promise<QueuedTurnInputResponse>;

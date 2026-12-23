@@ -66,7 +66,7 @@
 | `PersonalizationSettings.tsx` | Global prompt、Setsuna style |
 | `RuntimeSettings.tsx` | Approval、permission、developer features、runtime 行为 |
 | `ExperimentalSettings.tsx` | 实验功能开关，以及触发时机、结果使用、用量与关闭行为说明 |
-| `TaskModelSettings.tsx` | 宿主上下文压缩模型选择；其他专用模型由各 Feature 贡献 |
+| `TaskModelSettings.tsx` | 宿主提供上下文压缩和追问预输入的模型选择，其他专用模型由各 Feature 贡献 |
 | `ArchivedThreadsSettings.tsx` | 归档线程管理 |
 | [WorktreeSettings.tsx](../../../apps/desktop/renderer/src/features/settings/worktrees/WorktreeSettings.tsx) | 项目工作树、环境脚本、仓库规则与归档恢复 |
 | [StorageSettings.tsx](../../../apps/desktop/renderer/src/features/settings/storage/StorageSettings.tsx) | 分类磁盘占用、历史对话及附件、设计资源、缓存和日志清理 |
@@ -83,7 +83,9 @@ Network Proxy 同样通过 Settings page Slot 提供完整“代理服务器”�
 
 `shared/ui/SettingsViewUi.tsx` 是 Settings View 的宿主设计系统入口。它把 `@setsuna-desktop/renderer-ui` 的基础控件和宿主设置页布局样式注入 Feature，统一 focus、disabled、danger/primary、密度与可访问性；Feature 只为预览卡片、业务结果等特有 presentation 写 scoped CSS，并使用 `tokens.css` 公开的 `--sd-*` 语义 token。完整页面默认由宿主渲染标题；需要把 Feature 状态动作放进标题栏时，contribution 声明 `pageHeading: 'view'`，再使用注入的 `ui.PageHeading`，不能用正文定位或负 margin 模拟标题 action。
 
-“实验性功能”是设置侧栏“系统”组中的独立页面，其中“后台上下文压缩”开关保存 `features.backgroundContextCompaction`，默认关闭。简短说明后提供主题色“查看详情”按钮，点击共享 Dialog 展示触发时机、结果使用、用量与限制、关闭行为四部分，明确后台任务在自动压缩阈值的约 80% 开始尝试、结果需校验后使用、原始聊天记录保留、无效结果仍可能产生模型用量，以及关闭后仍会按需自动压缩。沿用共享 runtime 偏好保存链路，保留其他 feature flags；保存完成后生效，失败使用 Toast 且保持已确认状态。关闭会通过 ConfigStore 订阅取消后台候选。专用模型页只负责选择压缩模型。
+“实验性功能”是设置侧栏“系统”组中的独立页面，其中“后台上下文压缩”开关保存 `features.backgroundContextCompaction`，默认关闭。简短说明后提供主题色“查看详情”按钮，点击共享 Dialog 展示触发时机、结果使用、用量与限制、关闭行为四部分，明确后台任务在自动压缩阈值的约 80% 开始尝试、结果需校验后使用、原始聊天记录保留、无效结果仍可能产生模型用量，以及关闭后仍会按需自动压缩。沿用共享 runtime 偏好保存链路，保留其他 feature flags；保存完成后生效，失败使用 Toast 且保持已确认状态。关闭会通过 ConfigStore 订阅取消后台候选。
+
+“追问预输入”开关保存 `features.promptSuggestions`，默认关闭。开启时，专用模型页显示追问预输入的模型选择器，配置保存在 `taskModels.promptSuggestions`。未设置或引用失效时跟随当前对话模型。关闭功能会保留选择并取消待处理的预测。
 
 ### Provider settings
 

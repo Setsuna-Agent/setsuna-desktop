@@ -13,7 +13,7 @@ export type RuntimeUsage = {
   model?: string;
 };
 
-export const RUNTIME_USAGE_SOURCES = ['conversation', 'title', 'memory', 'compaction', 'approval-review', 'vision'] as const;
+export const RUNTIME_USAGE_SOURCES = ['conversation', 'title', 'memory', 'compaction', 'approval-review', 'vision', 'prompt-suggestion'] as const;
 export type RuntimeUsageSource = typeof RUNTIME_USAGE_SOURCES[number];
 export const RUNTIME_USAGE_RESULTS = ['success', 'error', 'cancelled'] as const;
 export type RuntimeUsageResult = typeof RUNTIME_USAGE_RESULTS[number];
