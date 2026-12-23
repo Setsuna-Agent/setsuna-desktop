@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { DesktopNativeBridgeServer } from '../runtime/native-bridge-server.js';
 import { normalizeNativeInterfaceLanguage } from '../i18n/native-messages.js';
 import { registerWindowKeyboardShortcuts } from '../window/keyboard-shortcuts.js';
+import type { ScreenshotShortcuts } from '../screenshot/screenshot-shortcuts.js';
 import {
   copyWorkspaceFilePath,
   createWorkspaceFilePreviewUrl,
@@ -28,6 +29,7 @@ import { registerDesignOutputIpc } from './design-output-ipc.js';
 
 type DesktopIpcOptions = {
   nativeBridge: DesktopNativeBridgeServer;
+  screenshotShortcuts?: Promise<ScreenshotShortcuts>;
   readAttachmentImage: AttachmentImageReader;
   resolveWorkspaceRoot: ResolveWorkspaceRoot;
   onActiveKeyboardShortcutBindingsChange: (bindings: readonly string[], senderId: number) => void;
@@ -38,6 +40,7 @@ type DesktopIpcOptions = {
 
 export function registerDesktopIpc({
   nativeBridge,
+  screenshotShortcuts,
   readAttachmentImage,
   resolveWorkspaceRoot,
   onActiveKeyboardShortcutBindingsChange,
@@ -53,6 +56,7 @@ export function registerDesktopIpc({
     'desktop:set-interface-language',
     'desktop:set-keyboard-shortcut-recording',
     'desktop:select-directory',
+    'desktop:set-screenshot-shortcuts',
     'desktop:capture-screenshot',
     'desktop:get-user-profile',
     'desktop:open-external',
@@ -136,6 +140,15 @@ export function registerDesktopIpc({
     return result.canceled ? null : result.filePaths[0] ?? null;
   });
   ipcMain.handle('desktop:get-user-profile', async () => getDesktopUserProfile());
+  ipcMain.handle('desktop:set-screenshot-shortcuts', async (event, value: unknown) => {
+    const owner = desktopWindows.get(event.sender.id);
+    if (!owner || event.senderFrame !== event.sender.mainFrame || !screenshotShortcuts) {
+      throw new Error('Desktop renderer is unavailable.');
+    }
+    const shortcuts = await screenshotShortcuts;
+    if (owner.isDestroyed() || event.senderFrame !== event.sender.mainFrame) return [];
+    return shortcuts.update(owner, value);
+  });
   ipcMain.handle('desktop:capture-screenshot', async (event, hideWindow: unknown) => {
     const owner = desktopWindows.get(event.sender.id);
     if (!owner || event.senderFrame !== event.sender.mainFrame || typeof hideWindow !== 'boolean') {

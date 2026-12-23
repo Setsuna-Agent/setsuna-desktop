@@ -29,7 +29,7 @@ export function InlineChatInput(props: InlineChatInputProps) {
   const { commands, attachments, locked } = editor;
   const disabled = locked || attachments.busy;
   const canSubmit = !disabled && Boolean(editor.draft.trim() || attachments.sendableAttachments.length);
-  const screenshotTarget = useChatScreenshotTarget('inline', locked || attachments.atLimit ? undefined : attachments.captureScreenshot);
+  const screenshotTarget = useChatScreenshotTarget('inline', attachments.captureScreenshot, locked || attachments.atLimit);
   return (
     <div className="chat-user-edit" {...screenshotTarget} {...editor.clipboard}>
       {props.heading}

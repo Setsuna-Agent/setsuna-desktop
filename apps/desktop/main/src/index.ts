@@ -76,6 +76,7 @@ import {
   prepareDesktopAppIdentity,
 } from './app-identity.js';
 import { registerMainWindowNavigationGuards } from './window/navigation.js';
+import { ScreenshotShortcuts } from './screenshot/screenshot-shortcuts.js';
 import { desktopWindows } from './window/registry.js';
 import { registerThreadWindowIpc } from './window/thread-windows.js';
 import { desktopRendererBaseUrl, loadDesktopRenderer } from './window/renderer-loading.js';
@@ -182,6 +183,18 @@ const dataRootCoordinator = new DesktopDataRootCoordinator({
   bootMode: desktopDataRootBootMode,
   getRuntimeHost: () => desktopRelaunchRequested ? null : runtimeHost,
   requestRelaunch: requestDesktopRelaunch,
+});
+
+const screenshotShortcuts = new ScreenshotShortcuts({
+  keys: globalShortcut,
+  captureWithoutWindow: async () => {
+    if (process.platform !== 'darwin' || isAppQuitting || updateInstallCoordinator.active) return null;
+    const { captureScreenshot } = await import('./screenshot/capture-screenshot.js');
+    return captureScreenshot(null, false, interfaceLanguage);
+  },
+  openWindow: async () => {
+    if (!isAppQuitting && !updateInstallCoordinator.active && !desktopWindows.all().length) await createWindow();
+  },
 });
 
 async function createWindow(): Promise<void> {
@@ -424,6 +437,9 @@ async function createWindow(): Promise<void> {
   });
   requestRuntime = (input) => currentRuntimeHost.request(input);
   runtimeHost = currentRuntimeHost;
+  // A renderer can submit bindings on its first commit. Native registration waits for the splash, never the reverse.
+  let enableScreenshotShortcuts!: (shortcuts: ScreenshotShortcuts) => void;
+  const shortcutsAfterReveal = new Promise<ScreenshotShortcuts>(resolve => { enableScreenshotShortcuts = resolve; });
   await loadDesktopRenderer(currentMainWindow, {
     onDiagnostic: recordDiagnostic,
     ...desktopRendererLocation(),
@@ -444,6 +460,7 @@ async function createWindow(): Promise<void> {
       if (startupClosedBeforeHandoff) return;
       await currentDesktopUpdaterLifecycle.initialize();
       registerDesktopIpc({
+        screenshotShortcuts: shortcutsAfterReveal,
         interfaceLanguage: () => interfaceLanguage,
         readAttachmentImage: (threadId, assetId) => currentRuntimeHost.readAttachmentImage(threadId, assetId),
         resolveWorkspaceRoot: async (projectId, rootId) => {
@@ -505,6 +522,7 @@ async function createWindow(): Promise<void> {
   await waitForRendererFirstPaint(currentMainWindow);
   startupInProgress = false;
   startupSplashLayer.reveal();
+  enableScreenshotShortcuts(screenshotShortcuts);
   activatedMainFeatures.designMcp.restore();
   currentDesktopTray.refreshMenu();
   void currentActivityPreferences.initialize().catch((error) => console.error('[desktop] preferences initialization failed', error));
@@ -712,6 +730,7 @@ function shutdownDesktopServices(relaunch?: DesktopRelaunchReason): Promise<void
 const ownsDesktopInstance = bootstrapInstanceLock !== null && app.requestSingleInstanceLock();
 const releaseBootstrapInstanceLock = () => bootstrapInstanceLock?.release();
 app.once('will-quit', releaseBootstrapInstanceLock);
+app.once('will-quit', () => screenshotShortcuts.dispose());
 process.once('exit', releaseBootstrapInstanceLock);
 
 if (!ownsDesktopInstance) {

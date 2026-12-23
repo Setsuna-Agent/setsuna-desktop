@@ -5,8 +5,8 @@ import { createScreenshotWindow, screenshotPage } from './screenshot-editor.js';
 const isScreenCoordinate = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= -0x80000000 && value <= 0x7fffffff;
 
-export async function pinScreenshot(owner: BrowserWindow, png: Uint8Array, language: RuntimeInterfaceLanguage) {
-  const display = screen.getDisplayMatching(owner.getBounds());
+export async function pinScreenshot(owner: BrowserWindow | null, png: Uint8Array, language: RuntimeInterfaceLanguage) {
+  const display = owner ? screen.getDisplayMatching(owner.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const { workArea } = display;
   const size = nativeImage.createFromBuffer(Buffer.from(png)).getSize();
   const scale = Math.min(1 / display.scaleFactor, workArea.width / size.width, workArea.height / size.height);
@@ -18,8 +18,8 @@ export async function pinScreenshot(owner: BrowserWindow, png: Uint8Array, langu
     alwaysOnTop: true, transparent: true, hasShadow: false, resizable: false, useContentSize: true, acceptFirstMouse: true,
   });
   const close = () => { if (!pin.isDestroyed()) pin.destroy(); };
-  owner.once('closed', close);
-  pin.once('closed', () => owner.off('closed', close));
+  owner?.once('closed', close);
+  pin.once('closed', () => owner?.off('closed', close));
   const contents = pin.webContents;
   contents.once('render-process-gone', close);
   contents.ipc.handleOnce('screenshot-editor:load', (event) =>
@@ -33,6 +33,6 @@ export async function pinScreenshot(owner: BrowserWindow, png: Uint8Array, langu
     await pin.loadFile(screenshotPage(), { hash: 'pin' });
   } catch (error) {
     close();
-    if (!owner.isDestroyed()) throw error;
+    if (!owner?.isDestroyed()) throw error;
   }
 }

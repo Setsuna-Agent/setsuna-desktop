@@ -95,6 +95,15 @@ export type DesktopImageDataResult =
   | { ok: true; data: Uint8Array; type: string }
   | { ok: false; error: string };
 
+export type DesktopScreenshotShortcuts = {
+  capture: readonly string[];
+  hideWindow: readonly string[];
+  recording: boolean;
+};
+
+/** With no open window on macOS, capture can finish before a draft exists. */
+export type DesktopScreenshotRequest = { hideWindow: boolean } | { result: DesktopImageDataResult };
+
 export type DesktopUserProfile = {
   username: string;
   displayName: string;
@@ -178,6 +187,8 @@ export type SetsunaDesktopBridge = {
     setActiveKeyboardShortcutBindings(bindings: readonly string[]): Promise<boolean>;
     setKeyboardShortcutRecording(recording: boolean): Promise<boolean>;
     onKeyboardShortcutInput(callback: (input: DesktopKeyboardShortcutInput) => void): () => void;
+    setScreenshotShortcuts(shortcuts: DesktopScreenshotShortcuts): Promise<readonly string[]>;
+    onScreenshotShortcut(callback: (request: DesktopScreenshotRequest) => void): () => void;
     chooseDesignDirectory(): Promise<{ id: string; path: string } | null>;
     selectDirectory(options?: { title?: string }): Promise<string | null>;
     /** Only confirmation adds the edited PNG to the originating draft. */

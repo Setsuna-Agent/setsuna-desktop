@@ -9,7 +9,7 @@
 3. 调整选区，用矩形、椭圆、直线、箭头、画笔或文字标出问题。发送前检查选区，裁掉不需要的内容，必要时使用马赛克。选中标注后可以删除，工具条支持撤销和重做。
 4. 点「添加到草稿」，确认附件出现在要发送的对话中。写清希望 AI 关注的位置，再发送消息。例如「看右下角的错误信息，帮我定位是哪一步失败了」。
 
-在编辑已有消息的输入框中触发截图时，图片会交给这次编辑。取消截图不会新建附件。
+在设置页或其他应用中，也可以直接按截图快捷键。选择「添加到草稿」时，图片会回到最近使用的 Setsuna 窗口。焦点在消息编辑框时，图片会交给这次编辑。页面上没有输入框时，会打开该窗口保留的对话草稿。macOS 关闭最后一个窗口后，只要应用仍在运行，也可以截图。
 
 ## 把截图用在别处
 
@@ -25,7 +25,7 @@
 
 | 现象 | 检查方法 |
 | --- | --- |
-| 再次触发没有反应 | 各窗口共用一次截图操作。先完成或取消已打开的截图，再回到可添加附件的输入框。 |
+| 再次触发没有反应 | 各窗口共用一次截图操作。先完成或取消已打开的截图。若后台快捷键不可用，到「设置 → 键盘快捷键」检查绑定，并尝试未被系统或其他应用占用的组合。 |
 | 没有窗口高亮 | 直接框选区域。窗口列表读取失败时仍可框选。若单独截取窗口失败，编辑器会改用原屏幕图像的可见部分，检查有无遮挡。 |
 | 切换显示器后选择消失 | 拔掉显示器或更改屏幕边界、缩放、旋转会取消本次操作。等显示设置稳定后重新截图。 |
 | 提示截图超过附件大小限制 | 添加到草稿时，PNG 上限为 20 MiB。缩小选区后再试。 |
@@ -36,7 +36,8 @@
 
 | 阶段 | 实现 | 维护时要保留的行为 |
 | --- | --- | --- |
-| 定位输入框 | [快捷键目标](../../apps/desktop/renderer/src/features/chat/composer/editor/chatScreenshotTarget.ts) · [附件状态](../../apps/desktop/renderer/src/features/chat/composer/chatAttachmentStore.ts) | 优先使用焦点所在的编辑框，否则找活动工作区的草稿。草稿被替换或丢弃后，忽略旧请求返回的图片。 |
+| 全局快捷键 | [系统注册](../../apps/desktop/main/src/screenshot/screenshot-shortcuts.ts) · [窗口分发](../../apps/desktop/renderer/src/app/controller/chatScreenshotShortcuts.ts) | 主进程按当前绑定注册，录制时暂停。只向最近聚焦的桌面窗口分发。macOS 无窗口时直接截图，确认添加后再打开窗口。 |
+| 定位输入框 | [快捷键目标](../../apps/desktop/renderer/src/features/chat/composer/editor/chatScreenshotTarget.ts) · [附件状态](../../apps/desktop/renderer/src/features/chat/composer/chatAttachmentStore.ts) | 优先使用焦点所在的编辑框，其次是活动工作区草稿。无输入框时使用该窗口保留的草稿。草稿被替换或丢弃后，忽略旧请求返回的图片。 |
 | 发起请求 | [桌面桥](../../apps/desktop/preload/src/index.ts) · [IPC](../../apps/desktop/main/src/ipc/desktop-ipc.ts) · [截图入口](../../apps/desktop/main/src/screenshot/capture-screenshot.ts) | `desktop.captureScreenshot(hideWindow)` 只接受布尔开关。主进程校验调用来源，按需加载截图模块，负责并发互斥、隐藏恢复和结果分流。 |
 | 取得图像 | [屏幕与窗口采集](../../apps/desktop/main/src/screenshot/screenshot-source.ts) · [屏幕坐标转换](../../apps/desktop/main/src/screenshot/window-bounds.ts) | Windows 用[原生程序](../../native/screenshot-windows/Screenshot.cs)按物理像素采集。macOS 由 Electron 按显示器 ID 匹配画面。 |
 | 选择与编辑 | [选区协调](../../apps/desktop/main/src/screenshot/screenshot-picker.ts) · [隔离窗口](../../apps/desktop/main/src/screenshot/screenshot-editor.ts) · [编辑器](../../apps/desktop/renderer/src/screenshot/) | 每个显示器一个选择窗口。选定后锁住其他窗口，结束时释放临时快捷键和屏幕监听。独立页面只获得[截图专用桥](../../apps/desktop/preload/src/screenshot-editor.ts)。 |
