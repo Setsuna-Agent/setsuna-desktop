@@ -1,9 +1,10 @@
-import { CloseIcon, IconButton, ImagePreview, ImagePreviewGroup } from '@setsuna-desktop/renderer-ui';
+import { CloseIcon, Dropdown, IconButton, ImagePreview, ImagePreviewGroup, type MenuProps } from '@setsuna-desktop/renderer-ui';
 import { isRuntimeInlineMessageAttachment, isRuntimeStoredMessageAttachment } from '@setsuna-desktop/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { LoaderCircle, TriangleAlert } from 'lucide-react';
+import { Copy, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
+import { useWorkspaceImageCopy } from '../../workspace/hooks/useWorkspaceImageCopy.js';
 import { WorkspaceFileIcon } from '../../workspace/WorkspaceFileIcon.js';
 import {
   formatAttachmentTypeLabel,
@@ -62,14 +63,22 @@ function ComposerAttachmentCard({
   const imagePreviewUrl = isChatPreviewableImageType(item.type)
     ? item.previewUrl ?? inlineImage?.url ?? storedPreview
     : undefined;
+  const copyImage = useWorkspaceImageCopy();
+  // Draft images can have a full-size local preview before they belong to a thread.
+  const imageMenu = useMemo<MenuProps | undefined>(() => imagePreviewUrl ? {
+    items: [{
+      key: 'copy', icon: <Copy size={14} />, label: t('chat.image.copy'),
+      onClick: () => void copyImage({ filePath: item.name, dataUrl: imagePreviewUrl }),
+    }],
+  } : undefined, [copyImage, imagePreviewUrl, item.name, t]);
   const removing = item.status === 'removing';
-  return (
+  const card = (
     <div
       className={`chat-attachment ${imagePreviewUrl ? 'chat-attachment--image' : 'chat-attachment--file'} ${removing ? 'is-removing' : ''} ${item.status === 'error' ? 'has-error' : ''}`}
       title={item.error || item.name}
     >
       {imagePreviewUrl ? (
-        <ImagePreview src={imagePreviewUrl} alt={item.name} className="chat-attachment__image" />
+        <ImagePreview src={imagePreviewUrl} alt={item.name} className="chat-attachment__image" previewMenu={imageMenu} />
       ) : (
         <>
           <span className="chat-attachment__file-icon" aria-hidden="true">
@@ -100,6 +109,7 @@ function ComposerAttachmentCard({
       </IconButton>
     </div>
   );
+  return imageMenu ? <Dropdown trigger={['contextMenu']} menu={imageMenu}>{card}</Dropdown> : card;
 }
 
 /** Resolve historical images only while their editable attachment card is mounted. */
