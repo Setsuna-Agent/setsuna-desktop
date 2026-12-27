@@ -158,7 +158,7 @@ export class RuntimeProcess {
       phase = 'spawn';
       const child = this.spawnChild();
       this.child = child;
-      child.stderr.on('data', (chunk) => console.error(`[runtime] ${String(chunk).trimEnd()}`));
+      observeRuntimeStderr(child, this.options.onDiagnostic);
       child.on('error', (error) => {
         console.error('[runtime] process error', error);
         reportDiagnostic(this.options.onDiagnostic, 'runtime-process-error', {
@@ -312,6 +312,25 @@ export class RuntimeProcess {
       reportDiagnostic(this.options.onDiagnostic, 'runtime-recovery-limit-reached', { attempts: this.attempts });
     }
   }
+}
+
+/** Exit code 134 alone is ambiguous. Report the V8 marker even if stderr drains after exit.
+ * Keep only a bounded partial header across chunks and never copy stderr into diagnostics. */
+function observeRuntimeStderr(child: RuntimeChildProcess, onDiagnostic?: DiagnosticReporter): void {
+  let partial = '';
+  let reported = false;
+  child.stderr.on('data', (chunk) => {
+    const text = String(chunk);
+    console.error(`[runtime] ${text.trimEnd()}`);
+    if (!onDiagnostic || reported) return;
+    const output = partial + text;
+    if (/^FATAL ERROR:[^\r\n]{0,256}JavaScript heap out of memory/mu.test(output)) {
+      reported = true;
+      reportDiagnostic(onDiagnostic, 'runtime-heap-exhausted', { runtimePid: child.pid ?? null });
+    }
+    const line = output.slice(output.lastIndexOf('\n') + 1);
+    partial = line.length <= 320 && ('FATAL ERROR:'.startsWith(line) || line.startsWith('FATAL ERROR:')) ? line : '';
+  });
 }
 
 function waitForReady(child: RuntimeChildProcess, signal: AbortSignal, onActivity: (count: number) => void): Promise<void> {

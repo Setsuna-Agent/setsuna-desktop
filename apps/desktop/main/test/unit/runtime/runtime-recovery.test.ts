@@ -100,6 +100,20 @@ describe('runtime crash recovery', () => {
     expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toEqual(vi.mocked(spawn).mock.calls[0]?.[2]?.env);
   });
 
+  it('identifies a split V8 heap failure without guessing from exit 134 or logging stderr contents', async () => {
+    const { runtime, onDiagnostic } = fixture();
+    await runtime.start();
+    const child = children[0]!;
+    child.stderr.write('private prompt: JavaScript heap out of memory\nFATAL ER');
+    child.exit(134);
+    expect(onDiagnostic.mock.calls.some(([event]) => event === 'runtime-heap-exhausted')).toBe(false);
+    child.stderr.write('ROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n');
+    child.stderr.write('private stack trace\n');
+    expect(onDiagnostic.mock.calls.filter(([event]) => event === 'runtime-heap-exhausted'))
+      .toEqual([['runtime-heap-exhausted', { runtimePid: child.pid }]]);
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain('private');
+  });
+
   it('backs off and stops after three restarts even when each child briefly reaches ready', async () => {
     const { runtime, onDiagnostic } = fixture(); await runtime.start();
     for (const [index, delay] of [1_000, 2_000, 4_000].entries()) {
