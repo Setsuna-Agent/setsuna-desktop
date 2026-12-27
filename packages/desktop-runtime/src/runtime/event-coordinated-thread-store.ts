@@ -12,6 +12,7 @@ import { RuntimeEventWriter } from '../loop/lifecycle/runtime-event-writer.js';
 import { activeTurnIdsInThread } from '../utils/runtime-turn-state.js';
 import { readRuntimeThreadMetadata } from './thread-metadata.js';
 import type { GeneratedImageStore } from '../ports/generated-image-store.js';
+import { readThreadProjection } from '../ports/thread-store.js';
 import type {
   ThreadStore,
   ThreadStoreCreateInput,
@@ -53,10 +54,8 @@ export class EventCoordinatedThreadStore implements ThreadStore {
     return this.inner.getThread(threadId);
   }
 
-  async projectThread<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T) {
-    if (this.inner.projectThread) return this.inner.projectThread(threadId, select);
-    const thread = await this.inner.getThread(threadId);
-    return thread ? select(thread) : null;
+  projectThread<T>(threadId: string, select: (thread: Readonly<RuntimeThread>) => T) {
+    return readThreadProjection(this.inner, threadId, select);
   }
 
   getThreadMetadata(threadId: string) {

@@ -1,21 +1,26 @@
 import type { RuntimeConfigState } from '@setsuna-desktop/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryEventBus } from '../../../src/adapters/event/in-memory-event-bus.js';
 import { RandomIdGenerator } from '../../../src/adapters/id/random-id-generator.js';
 import { AgentLoop } from '../../../src/loop/core/agent-loop.js';
 import { effectiveRuntimeThreadModelBinding } from '../../../src/loop/core/runtime-thread-model.js';
 import { systemClock } from '../../../src/ports/clock.js';
 import { createTestThreadStore } from '../../support/thread-store.js';
+import { createGoalEnabledAgentLoop } from '../../support/agent-loop/goal-feature.js';
 import {
   MemoryCapturingModelClient,
   mkDataDir,
   TestConfigStore,
+  waitForModelRequestCount,
+  waitForTurnCompleted,
 } from '../../support/agent-loop/shared.js';
+import { SteerableModelClient } from '../../support/agent-loop/steering-mailbox.js';
 
 describe('agent loop thread model binding', () => {
-  it('persists a legacy inferred binding before clearing its provider evidence', async () => {
+  async function createLegacyThread() {
     const ids = new RandomIdGenerator();
-    const threadStore = createTestThreadStore(await mkDataDir(), systemClock, ids);
+    const dataDir = await mkDataDir();
+    const threadStore = createTestThreadStore(dataDir, systemClock, ids);
     const thread = await threadStore.createThread({ title: 'Legacy model binding' });
     await threadStore.appendEvent(thread.id, {
       id: ids.id('event'),
@@ -56,6 +61,62 @@ describe('agent loop thread model binding', () => {
         },
       },
     });
+    return { dataDir, ids, threadStore, thread };
+  }
+
+  it('resumes and steers a reopened legacy conversation without copying its entire request history', async () => {
+    const { dataDir, ids, threadStore: original, thread } = await createLegacyThread();
+    const threadId = thread.id;
+    const createdAt = systemClock.now().toISOString();
+    const turnId = 'follow_up';
+    const snapshot = {
+      threadId, turnId, threadLastSeq: 6, conversationMessageIds: ['legacy_assistant', 'question'],
+      messageIds: ['synthetic', 'legacy_assistant', 'question'], selectedSkills: [], toolNames: [],
+      mcpServerKeys: [], mcpServerCount: 0, featureKeys: [], permissionProfile: 'workspace-write' as const,
+      worldState: { threadMessageCount: 2, threadUpdatedAt: createdAt },
+    };
+    await original.appendEvents(threadId, [
+      { id: 'legacy_end', threadId, turnId: 'legacy_turn', createdAt, type: 'turn.completed', payload: {} },
+      { id: 'follow_start', threadId, turnId, createdAt, type: 'turn.started', payload: { input: 'Continue' } },
+      { id: 'follow_input', threadId, turnId, createdAt, type: 'message.created', payload: {
+        message: { id: 'question', turnId, role: 'user', content: 'Continue', createdAt, status: 'complete' },
+      } },
+      { id: 'follow_step', threadId, turnId, createdAt, type: 'turn.step_snapshot', payload: { snapshot } },
+      { id: 'follow_end', threadId, turnId, createdAt, type: 'turn.completed', payload: {} },
+    ]);
+    await original.close();
+    const threadStore = createTestThreadStore(dataDir, systemClock, ids);
+    const modelClient = new SteerableModelClient();
+    const loop = createGoalEnabledAgentLoop({
+      threadStore, modelClient, eventBus: new InMemoryEventBus(), clock: systemClock, ids,
+      configStore: new TestConfigStore(modelConfig()),
+    });
+    // A full archival read materializes every historical step's message ID lists.
+    const archiveRead = vi.spyOn(threadStore, 'getThread');
+    try {
+      const started = await loop.startTurn(threadId, { input: 'Resume this conversation' });
+      await waitForModelRequestCount(modelClient, 1);
+      const queued = await loop.queueTurnInput(threadId, { input: 'Change direction', clientId: 'guide' });
+      await expect(loop.sendQueuedTurnInputNow(threadId, queued.queuedInputId)).resolves.toMatchObject({
+        disposition: 'steered', turnId: started.turnId,
+      });
+      modelClient.releaseFirstResponse();
+      await waitForTurnCompleted(threadStore, threadId, started.turnId!);
+      expect(modelClient.requests.map(request => request.model)).toEqual(['model-a-code', 'model-a-code']);
+      expect(modelClient.requests[1]?.messages.filter(message => message.clientId === 'guide')).toHaveLength(1);
+      expect(archiveRead).not.toHaveBeenCalled();
+    } finally {
+      modelClient.releaseFirstResponse();
+      await loop.shutdown();
+      archiveRead.mockRestore();
+    }
+    const saved = await threadStore.getThread(threadId);
+    expect(saved?.queuedTurnInputs).toEqual([]);
+    expect(saved?.turns?.find(turn => turn.id === turnId)?.stepSnapshots?.[0]?.snapshot).toEqual(snapshot);
+  });
+
+  it('persists a legacy inferred binding before clearing its provider evidence', async () => {
+    const { ids, threadStore, thread } = await createLegacyThread();
     const config = modelConfig();
     const legacyThread = await threadStore.getThread(thread.id);
     expect(legacyThread?.messages.find((message) => message.id === 'legacy_assistant')?.providerMetadata?.source).toEqual({

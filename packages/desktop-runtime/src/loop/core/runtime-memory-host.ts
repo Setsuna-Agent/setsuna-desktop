@@ -6,7 +6,7 @@ import type { Clock } from '../../ports/clock.js';
 import type { ConfigStore } from '../../ports/config-store.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
 import type { ModelClient } from '../../ports/model-client.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadForTurn, type ThreadStore } from '../../ports/thread-store.js';
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import { resolveRuntimeTurnModel } from './runtime-thread-model.js';
 
@@ -29,7 +29,7 @@ export function createRuntimeMemoryHost(
     now: () => dependencies.clock.now(),
     id: (prefix) => dependencies.ids.id(prefix),
     listThreads: (query) => dependencies.threadStore.listThreads(query),
-    getThread: (threadId) => dependencies.threadStore.getThread(threadId),
+    getThread: (threadId) => readThreadForTurn(dependencies.threadStore, threadId),
     updateThreadMode: (threadId, mode, reason) => (
       dependencies.threadStore.updateThreadMemoryMode(threadId, mode, reason)
     ),

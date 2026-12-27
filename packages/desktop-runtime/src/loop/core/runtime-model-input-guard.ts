@@ -3,13 +3,13 @@ import {
   type ProviderModelConfig,
   type RuntimeConfiguredModelReference,
   type RuntimeMessage,
-  type RuntimeThread,
 } from '@setsuna-desktop/contracts';
 import type { ConfigStore } from '../../ports/config-store.js';
 import {
-  resolveRuntimeNextTurnModel,
-  resolveRuntimeTurnModel,
+  resolveRuntimeModelReference,
+  resolveTurnModelSelection,
   type RuntimeResolvedTurnModel,
+  type TurnModelSelection,
 } from './runtime-thread-model.js';
 
 /** 集中处理各轮次入口共用的模型能力检查。 */
@@ -32,19 +32,18 @@ export class RuntimeModelInputGuard {
 
   async assertThreadAttachmentsSupported(
     attachments: NonNullable<RuntimeMessage['attachments']>,
-    thread: RuntimeThread,
-    requested?: RuntimeConfiguredModelReference,
+    selection: TurnModelSelection,
   ): Promise<void> {
     const config = await this.configStore?.getConfig().catch(() => null);
-    const turnModel = resolveRuntimeTurnModel(config, thread, requested);
+    const turnModel = resolveTurnModelSelection(config, selection);
     await this.assertAttachmentsSupported(attachments, turnModel?.model);
   }
 
   async resolveNextTurnModel(
-    thread: RuntimeThread,
+    selection: TurnModelSelection,
     requested?: RuntimeConfiguredModelReference,
   ): Promise<RuntimeResolvedTurnModel | undefined> {
     const config = await this.configStore?.getConfig().catch(() => null);
-    return resolveRuntimeNextTurnModel(config, thread, requested);
+    return requested ? resolveRuntimeModelReference(config, requested) : resolveTurnModelSelection(config, selection);
   }
 }

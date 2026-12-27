@@ -95,8 +95,10 @@ it('recovers a killed runtime, resumes existing subscriptions and settles the tu
     const sequences = events.flatMap((payload) => payload.batch?.events.map((event) => event.seq) ?? []);
     expect(new Set(sequences).size).toBe(sequences.length);
     expect(onExit).toHaveBeenCalledOnce();
+    // Windows terminates the process with an exit status instead of delivering a POSIX signal.
+    const killed = process.platform === 'win32' ? { exitCode: 1, signal: null } : { exitCode: null, signal: 'SIGKILL' };
     expect(diagnostics).toContainEqual({ event: 'runtime-process-exited', fields: expect.objectContaining({
-      runtimePid: pid, signal: 'SIGKILL', intentional: false, wasReady: true,
+      runtimePid: pid, ...killed, intentional: false, wasReady: true,
     }) });
     expect(diagnostics).toContainEqual({ event: 'runtime-ready', fields: expect.objectContaining({ attempt: 1 }) });
     // New requests continue through the same host; the Electron renderer need not reload.

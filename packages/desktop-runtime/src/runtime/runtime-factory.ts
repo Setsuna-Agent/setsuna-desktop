@@ -205,7 +205,7 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     onRecordingError: () => console.warn('[usage] Failed to persist model request usage.'),
     onRecorded: async (record) => {
       // Background jobs can finish after the turn; refresh only after the ledger write commits.
-      if (!await threadStore.getThread(record.threadId)) return;
+      if (!await threadStore.getThreadMetadata(record.threadId)) return;
       await eventWriter.append(record.threadId, createFeatureEvent(usageRecordedEvent, {
         id: ids.id('event'), threadId: record.threadId, turnId: record.turnId,
         createdAt: clock.now().toISOString(),

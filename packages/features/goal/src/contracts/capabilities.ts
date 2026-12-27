@@ -47,6 +47,7 @@ export interface GoalRuntimeHost {
   now(): Date;
   id(prefix: string): string;
   listThreads(): Promise<RuntimeThreadSummary[]>;
+  hasThread(threadId: string): Promise<boolean>;
   getThread(threadId: string): Promise<RuntimeThread | null>;
   listEvents(threadId: string, query?: Readonly<{
     afterSeq?: number;

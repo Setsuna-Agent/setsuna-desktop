@@ -1,5 +1,5 @@
 import type { RuntimeMessage } from '@setsuna-desktop/contracts';
-import type { ContextWindowSnapshot, PendingContextCompactionEvent, ThreadStore } from '../../ports/thread-store.js';
+import { readThreadProjection, type ContextWindowSnapshot, type PendingContextCompactionEvent, type ThreadStore } from '../../ports/thread-store.js';
 import { captureContextWindow, contextWindowMatches } from '../../utils/context-window-snapshot.js';
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import { estimateRuntimeMessageTokens } from './context-compaction.js';
@@ -15,12 +15,14 @@ export class ContextCompactionCommitter {
   constructor(private readonly store: ThreadStore, private readonly writer: RuntimeEventWriter) {}
 
   async currentMessages(threadId: string): Promise<RuntimeMessage[] | undefined> {
-    return (await this.store.getThread(threadId))?.messages;
+    return await readThreadProjection(this.store, threadId, thread => thread.messages) ?? undefined;
   }
 
   async capture(threadId: string, messages: RuntimeMessage[], sourceSnapshot?: CompactionSourceSnapshot, samplingSeq?: number): Promise<ContextWindowSnapshot> {
     await this.writer.flushThread(threadId);
-    const current = await this.store.getThread(threadId);
+    const current = await readThreadProjection(this.store, threadId, thread => ({
+      messages: thread.messages, contextBudgetInvalidatedAtSeq: thread.contextBudgetInvalidatedAtSeq,
+    }));
     if (!current) throw new Error(`Thread not found: ${threadId}`);
     // Coverage precedes provider restoration/normalization: an expanded native checkpoint must
     // also be replaced, while newly appended input not present in the request remains outside it.

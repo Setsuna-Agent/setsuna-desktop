@@ -89,13 +89,13 @@ export class RuntimeGoalCoordinator implements GoalControl {
   }
 
   async getGoal(threadId: string): Promise<RuntimeThreadGoal | null> {
-    await this.requireThread(threadId);
+    await this.assertThreadExists(threadId);
     const goal = (await this.options.projection.read(threadId)).state.goal;
     return goal ? cloneRuntimeThreadGoal(goal) : null;
   }
 
   async readState(threadId: string): Promise<GoalStateSnapshot> {
-    await this.requireThread(threadId);
+    await this.assertThreadExists(threadId);
     const snapshot = await this.options.projection.read(threadId);
     return Object.freeze({
       state: Object.freeze({
@@ -158,7 +158,7 @@ export class RuntimeGoalCoordinator implements GoalControl {
   /** 在队列事件落盘前复用 Goal 的领域校验。显式 Goal 输入允许替换当前目标。 */
   async validateQueuedGoal(threadId: string, objective: string): Promise<void> {
     normalizeGoalObjective(objective);
-    await this.requireThread(threadId);
+    await this.assertThreadExists(threadId);
   }
 
   async setGoal(
@@ -321,7 +321,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
   }
 
   private async clearGoalUnlocked(threadId: string): Promise<void> {
-    await this.requireThread(threadId);
     const goal = await this.getGoal(threadId);
     if (!goal) return;
     const task = this.options.host.registeredTask(threadId) ?? this.options.host.activeTask(threadId);
@@ -345,7 +344,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
 
   async resumeGoal(threadId: string): Promise<void> {
     return this.withGoalMutation(threadId, async () => {
-      await this.requireThread(threadId);
       const goal = await this.getGoal(threadId);
       if (!goal) return;
       if (goal.status === 'active') {
@@ -361,7 +359,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
     if (this.suppressCancellationPauseThreads.has(threadId)) return;
     await this.withGoalMutation(threadId, async () => {
       if (this.suppressCancellationPauseThreads.has(threadId)) return;
-      await this.requireThread(threadId);
       const goal = await this.getGoal(threadId);
       if (goal?.status === 'active') {
       const updated = withGoalStatus(goal, 'paused', this.options.host.now(), {
@@ -465,7 +462,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
     if (name === 'create_goal') {
       const objective = normalizeGoalObjective(input.objective);
       return this.withGoalMutation(context.threadId, async () => {
-        await this.requireThread(context.threadId);
         const currentGoal = await this.getGoal(context.threadId);
         this.assertCurrentGoalRevision(context.turnId, currentGoal);
         const boundToCurrentGoal = Boolean(
@@ -613,7 +609,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
     ) return;
     this.scheduling.add(threadId);
     try {
-      await this.requireThread(threadId);
       const goal = await this.getGoal(threadId);
       if (
         this.deletionPausedThreads.has(threadId)
@@ -644,7 +639,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
     if (taskKind !== 'goal' && !observedGoalId) {
       await this.withGoalMutation(threadId, async () => {
         if (this.deletionPausedThreads.has(threadId)) return;
-        await this.requireThread(threadId);
         const goal = await this.getGoal(threadId);
         if (goal?.status === 'active') await this.continueIfIdle(threadId);
       });
@@ -675,7 +669,6 @@ export class RuntimeGoalCoordinator implements GoalControl {
     if (observedGoalId && this.retiredGoalIds.has(observedGoalId)) return;
     // Re-read only after the awaited event lookup and inside the per-thread Goal mutation queue.
     // This prevents a stale settlement from overwriting an edit, replacement, or clear.
-    await this.requireThread(threadId);
     const goal = await this.getGoal(threadId);
     if (!goal) return;
     if (observedGoalId && observedGoalId !== goal.id) return;
@@ -826,6 +819,11 @@ export class RuntimeGoalCoordinator implements GoalControl {
     return result.finally(() => {
       if (this.mutationTails.get(threadId) === tail) this.mutationTails.delete(threadId);
     });
+  }
+
+  // Every model step checks for a goal, even in ordinary conversations with no goal set.
+  private async assertThreadExists(threadId: string): Promise<void> {
+    if (!await this.options.host.hasThread(threadId)) throw new GoalThreadNotFoundError(threadId);
   }
 
   private async requireThread(threadId: string) {

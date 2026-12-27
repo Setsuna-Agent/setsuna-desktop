@@ -122,3 +122,23 @@ export type ThreadStore = {
   listEvents(threadId: string, sinceSeq?: number, filter?: ThreadEventFilter): Promise<StoredThreadEvent[]>;
   replayEvents(threadId: string, sinceSeq?: number): Promise<RuntimeEventReplay>;
 };
+
+/** Select before copying on SQLite. Stores without projections already return an isolated snapshot. */
+export async function readThreadProjection<T>(
+  store: ThreadStore,
+  threadId: string,
+  select: (thread: Readonly<RuntimeThread>) => T,
+): Promise<T | null> {
+  if (store.projectThread) return store.projectThread(threadId, select);
+  const thread = await store.getThread(threadId);
+  return thread ? select(thread) : null;
+}
+
+/** Turns and background compaction retain this snapshot. Older steps can each reference
+ * the whole transcript, so leave their request history in the store for diagnostic reads. */
+export function readThreadForTurn(store: ThreadStore, threadId: string): Promise<RuntimeThread | null> {
+  return readThreadProjection(store, threadId, thread => ({
+    ...thread,
+    turns: thread.turns?.map(turn => ({ ...turn, stepSnapshots: undefined })),
+  }));
+}

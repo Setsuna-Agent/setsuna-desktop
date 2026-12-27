@@ -1,4 +1,4 @@
-import { mkdir, open } from 'node:fs/promises';
+import { mkdir, open, truncate } from 'node:fs/promises';
 import path from 'node:path';
 import type { ModelDiagnostic, StoredThreadEvent } from '@setsuna-desktop/contracts';
 
@@ -53,7 +53,8 @@ export class ModelLatencyLog {
         const tail = Buffer.alloc(Math.min(size, MAX_BYTES / 2));
         const { bytesRead } = await file.read(tail, 0, tail.length, size - tail.length);
         const boundary = tail.indexOf(10);
-        await file.truncate(0);
+        // Windows append handles cannot truncate. Open a writable handle only for rotation.
+        await truncate(this.filePath, 0);
         if (boundary >= 0) await file.writeFile(tail.subarray(boundary + 1, bytesRead));
       }
       await file.writeFile(line);
