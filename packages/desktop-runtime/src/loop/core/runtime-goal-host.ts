@@ -6,7 +6,8 @@ import type { Clock } from '../../ports/clock.js';
 import type { ModelClient } from '../../ports/model-client.js';
 import { goalVerificationModel } from './runtime-goal-verification-model.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadForTurn, type ThreadStore } from '../../ports/thread-store.js';
+import { readRuntimeThreadMetadata } from '../../runtime/thread-metadata.js';
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import type { RuntimeQueuedTurnCoordinator } from '../lifecycle/runtime-queued-turn-coordinator.js';
 import type { RuntimeTurnTerminationCoordinator } from '../lifecycle/runtime-turn-termination-coordinator.js';
@@ -39,7 +40,8 @@ export function createRuntimeGoalHost(
       includeArchived: true,
       includeSide: true, includeFeatures: true,
     }),
-    getThread: (threadId) => dependencies.threadStore.getThread(threadId),
+    hasThread: async (threadId) => Boolean(await readRuntimeThreadMetadata(dependencies.threadStore, threadId)),
+    getThread: (threadId) => readThreadForTurn(dependencies.threadStore, threadId),
     listEvents: (threadId, query) => dependencies.threadStore.listEvents(threadId, query?.afterSeq ?? 0, query),
     activeTask: (threadId) => dependencies.turnTasks.activeForThread(threadId),
     registeredTask: (threadId) => dependencies.turnTasks.registeredForThread(threadId),

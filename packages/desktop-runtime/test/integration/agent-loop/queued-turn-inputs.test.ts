@@ -89,10 +89,12 @@ describe('agent loop queued turn inputs', () => {
       },
     });
 
-    await expect(loop.queueTurnInput(thread.id, {
+    const queued = await loop.queueTurnInput(thread.id, {
       input: 'Inspect this image with model B.',
       attachments: [inlineAttachment('attachment_model_b', 'model-b.png')],
-    })).resolves.toMatchObject({ disposition: 'queued' });
+    });
+    expect(queued.disposition).toBe('queued');
+    await expect(loop.sendQueuedTurnInputNow(thread.id, queued.queuedInputId)).rejects.toThrow('当前模型未启用图片输入');
     expect((await threadStore.getThread(thread.id))?.queuedTurnInputs?.[0]).toMatchObject({
       modelSelection: { providerId: 'provider-b', modelId: 'model-b' },
     });

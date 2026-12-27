@@ -1,4 +1,4 @@
-import type { RuntimeMessage, RuntimeThread, RuntimeThreadTurn, RuntimeToolRun, StoredThreadEvent } from '@setsuna-desktop/contracts';
+import type { RuntimeMessage, RuntimeModelRequestStepSnapshot, RuntimeThread, RuntimeThreadTurn, RuntimeToolRun, StoredThreadEvent } from '@setsuna-desktop/contracts';
 import type { DatabaseSync } from 'node:sqlite';
 import { readFilteredThreadEvents } from '../sqlite-thread-event-reader.js';
 import { numberColumn, stringColumn } from '../sqlite-thread-row.js';
@@ -75,22 +75,27 @@ function readCheckpoint(
     SELECT message_json FROM thread_messages WHERE thread_id = ? ORDER BY message_index
   `).all(threadId).map((row) => decodeSqliteJson<RuntimeThread['messages'][number]>(row.message_json));
   if (thread.turns) {
+    // Without the step index SQLite can scan the entire thread's event range once per old turn.
+    const readSteps = includeStepSnapshots ? database.prepare(`
+      SELECT event_json FROM runtime_events INDEXED BY runtime_events_steps_idx
+      WHERE thread_id = ? AND type = 'turn.step_snapshot' AND turn_id = ? AND seq <= ?
+      ORDER BY seq
+    `) : null;
+    let messageIds: Map<string, string> | undefined;
     thread.turns = database.prepare(`
       SELECT turn_json FROM thread_turn_checkpoints WHERE thread_id = ? ORDER BY turn_index
     `).all(threadId).map((row) => {
       const { turn, stepCount } = decodeSqliteJson<TurnCheckpoint>(row.turn_json);
-      if (includeStepSnapshots && stepCount !== undefined) {
-        const steps = database.prepare(`
-          SELECT event_json FROM runtime_events
-          WHERE thread_id = ? AND type = 'turn.step_snapshot' AND turn_id = ? AND seq <= ?
-          ORDER BY seq
-        `).all(threadId, turn.id, thread.lastSeq).map((eventRow) => {
+      if (readSteps && stepCount !== undefined) {
+        turn.stepSnapshots = [];
+        for (const eventRow of readSteps.iterate(threadId, turn.id, thread.lastSeq)) {
           const event = decodeSqliteJson<StoredThreadEvent>(eventRow.event_json);
           if (event.type !== 'turn.step_snapshot') throw new Error('Invalid SQLite step snapshot event.');
-          return { createdAt: event.createdAt, snapshot: event.payload.snapshot };
-        });
-        if (steps.length !== stepCount) throw new Error(`Incomplete SQLite step history for ${threadId}:${turn.id}`);
-        turn.stepSnapshots = steps;
+          messageIds ??= new Map(thread.messages.map(message => [message.id, message.id]));
+          reuseMessageIds(event.payload.snapshot, messageIds);
+          turn.stepSnapshots.push({ createdAt: event.createdAt, snapshot: event.payload.snapshot });
+        }
+        if (turn.stepSnapshots.length !== stepCount) throw new Error(`Incomplete SQLite step history for ${threadId}:${turn.id}`);
       }
       return turn;
     });
@@ -100,6 +105,17 @@ function readCheckpoint(
   }
   restoreCheckpointApprovalPreviews(database, threadId, thread.messages, thread.lastSeq);
   return thread;
+}
+
+/** JSON decodes every reference separately. Share immutable IDs with the transcript, keeping synthetic and deleted IDs intact. */
+function reuseMessageIds(snapshot: RuntimeModelRequestStepSnapshot, ids: ReadonlyMap<string, string>): void {
+  for (const list of [snapshot.conversationMessageIds, snapshot.messageIds, snapshot.inputMessageIds]) {
+    if (!list) continue;
+    for (let index = 0; index < list.length; index++) {
+      const id = list[index]!;
+      list[index] = ids.get(id) ?? id;
+    }
+  }
 }
 
 /** Older checkpoints kept only the last tool preview. Recover the original request for affected turns on read. */
@@ -149,7 +165,7 @@ export function syncTurnCheckpoints(
     const checkpoint: TurnCheckpoint = { turn };
     if (turn.stepSnapshots?.length) {
       const row = database.prepare(`
-        SELECT COUNT(*) AS count FROM runtime_events
+        SELECT COUNT(*) AS count FROM runtime_events INDEXED BY runtime_events_steps_idx
         WHERE thread_id = ? AND type = 'turn.step_snapshot' AND turn_id = ? AND seq <= ?
       `).get(next.id, turn.id, next.lastSeq);
       // Some legacy snapshots predate their event log. Keep those inline until a lossless

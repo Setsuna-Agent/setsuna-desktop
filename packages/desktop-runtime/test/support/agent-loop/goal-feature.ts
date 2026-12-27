@@ -9,6 +9,7 @@ import { onTestFinished } from 'vitest';
 import { ThreadStoreEventReader } from '../../../src/features/events/thread-store-event-reader.js';
 import { AgentLoop, type AgentLoopOptions } from '../../../src/loop/core/agent-loop.js';
 import { RuntimeEventWriter } from '../../../src/loop/lifecycle/runtime-event-writer.js';
+import { readRuntimeThreadMetadata } from '../../../src/runtime/thread-metadata.js';
 
 /** Assembles the real Goal Feature data path for AgentLoop-focused tests. */
 export function createGoalEnabledAgentLoop(options: AgentLoopOptions): AgentLoop {
@@ -19,7 +20,7 @@ export function createGoalEnabledAgentLoop(options: AgentLoopOptions): AgentLoop
   const projection = createFeatureProjectionStore<GoalState>({
     eventReader: new ThreadStoreEventReader({
       getThreadLastSeq: async (threadId) => {
-        const thread = await options.threadStore.getThread(threadId);
+        const thread = await readRuntimeThreadMetadata(options.threadStore, threadId);
         if (!thread) throw new Error(`Thread not found: ${threadId}`);
         return thread.lastSeq;
       },

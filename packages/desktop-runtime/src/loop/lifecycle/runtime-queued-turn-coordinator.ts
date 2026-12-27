@@ -18,14 +18,17 @@ import {
 } from '@setsuna-desktop/contracts';
 import type { Clock } from '../../ports/clock.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadProjection, type ThreadStore } from '../../ports/thread-store.js';
 import type { RuntimeModelInputGuard } from '../core/runtime-model-input-guard.js';
+import { selectTurnModel } from '../core/runtime-thread-model.js';
 import { runtimeTaskSupportsSteering, type RuntimeTurnTaskRegistry } from './turn-task-registry.js';
 
 type QueuedTurnRun = {
   done: Promise<void>;
   turnId: string;
 };
+
+type QueueState = Pick<RuntimeThread, 'id' | 'featureId' | 'queuedTurnInputs'>;
 
 export type QueuedInputEditor = {
   captureSelection(threadId: string, clientId: string, content: string): Promise<RuntimeEditorSelection | undefined>;
@@ -96,8 +99,8 @@ export class RuntimeQueuedTurnCoordinator {
   }
 
   async hasPending(threadId: string): Promise<boolean> {
-    const thread = await this.options.threadStore.getThread(threadId);
-    return Boolean(thread?.queuedTurnInputs?.length);
+    return await readThreadProjection(this.options.threadStore, threadId,
+      thread => Boolean(thread.queuedTurnInputs?.length)) ?? false;
   }
 
   enqueue(threadId: string, input: QueueTurnInput): Promise<QueuedTurnInputResponse> {
@@ -121,7 +124,7 @@ export class RuntimeQueuedTurnCoordinator {
       }
 
       const nextTurnModel = await this.options.inputGuard.resolveNextTurnModel(
-        thread,
+        thread.nextModel,
         input.modelSelection,
       );
       await this.options.inputGuard.assertAttachmentsSupported(
@@ -338,7 +341,7 @@ export class RuntimeQueuedTurnCoordinator {
   }
 
   private async dispatchInputIfIdle(
-    thread: RuntimeThread,
+    thread: QueueState,
     queued: RuntimeQueuedTurnInput,
   ): Promise<QueuedTurnInputResponse> {
     const threadId = thread.id;
@@ -376,7 +379,7 @@ export class RuntimeQueuedTurnCoordinator {
     }
   }
 
-  private async prepareEditorInput(thread: RuntimeThread, input: RuntimeQueuedTurnInput) {
+  private async prepareEditorInput(thread: QueueState, input: RuntimeQueuedTurnInput) {
     if (thread.featureId !== 'design' && !input.editorSelection) return input;
     // Legacy design inputs can predate both snapshots and client IDs. Sampling must use the same key as the editor.
     const clientId = input.clientId ?? input.id;
@@ -386,7 +389,10 @@ export class RuntimeQueuedTurnCoordinator {
   }
 
   private async requireThread(threadId: string) {
-    const thread = await this.options.threadStore.getThread(threadId);
+    const thread = await readThreadProjection(this.options.threadStore, threadId, source => ({
+      id: source.id, featureId: source.featureId, queuedTurnInputs: source.queuedTurnInputs,
+      nextModel: selectTurnModel(source, 'next'),
+    }));
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
     return thread;
   }
@@ -417,7 +423,7 @@ export class RuntimeQueuedTurnCoordinator {
   }
 }
 
-function requireQueuedInput(thread: RuntimeThread, inputId: string) {
+function requireQueuedInput(thread: QueueState, inputId: string) {
   const input = thread.queuedTurnInputs?.find((item) => item.id === inputId);
   if (!input) throw new Error(`Queued input not found: ${inputId}`);
   return cloneQueuedInput(input);

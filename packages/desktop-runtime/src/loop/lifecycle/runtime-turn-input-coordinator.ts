@@ -11,10 +11,11 @@ import {
 } from '@setsuna-desktop/contracts';
 import type { Clock } from '../../ports/clock.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadProjection, type ThreadStore } from '../../ports/thread-store.js';
 import { escapeSkillAttribute, neutralizeMailboxTags } from '../context/prompt-utils.js';
 import { acceptsThreadMessages } from '../context/runtime-thread-messaging.js';
 import type { RuntimeModelInputGuard } from '../core/runtime-model-input-guard.js';
+import { selectTurnModel } from '../core/runtime-thread-model.js';
 import type { RuntimeMailboxExecutionOptions } from '../core/runtime-turn-run-factory.js';
 import type { RuntimeQueuedSteer } from './turn-input-queue.js';
 import { RuntimeTurnTaskRegistry, runtimeTaskSupportsSteering, type RuntimeTurnTask } from './turn-task-registry.js';
@@ -106,9 +107,9 @@ export class RuntimeTurnInputCoordinator {
     if (!active.acceptingSteers) throw new Error('active turn is finishing and can no longer be steered');
     active.inputQueue.beginWrite();
     try {
-      const thread = await this.options.threadStore.getThread(threadId);
-      if (!thread) throw new Error(`Thread not found: ${threadId}`);
-      await this.options.inputGuard.assertThreadAttachmentsSupported(attachments, thread);
+      const model = await readThreadProjection(this.options.threadStore, threadId, thread => selectTurnModel(thread, 'active'));
+      if (!model) throw new Error(`Thread not found: ${threadId}`);
+      await this.options.inputGuard.assertThreadAttachmentsSupported(attachments, model);
       if (active.controller.signal.aborted) throw new Error('no active turn to steer');
       const claimedAttachments = await this.options.claimAttachments(threadId, attachments);
       const skillIds = [...new Set((input.skillIds ?? []).map((skillId) => skillId.trim()).filter(Boolean))];
@@ -276,12 +277,17 @@ export class RuntimeTurnInputCoordinator {
   async drainMailboxMessages(threadId: string, turnId: string): Promise<RuntimeMessage[]> {
     await this.waitForPendingWrites(threadId, turnId);
     const active = this.activeTask(threadId, turnId);
-    const thread = await this.options.threadStore.getThread(threadId);
-    if (!thread || !active) return [];
-    const consumeThreadMessages = turnTaskCanConsumeThreadMessages(active) && acceptsThreadMessages(thread);
+    if (!active) return [];
+    // Capture notifications and receipts at one watermark. A delivery racing this read must stay queued.
+    const mailbox = await readThreadProjection(this.options.threadStore, threadId, thread => ({
+      ids: thread.mailboxDeliveries?.map(delivery => delivery.id) ?? [],
+      pending: pendingMailboxDeliveries(thread),
+      consumeThreadMessages: turnTaskCanConsumeThreadMessages(active) && acceptsThreadMessages(thread),
+    }));
+    if (!mailbox) return [];
     const messages: RuntimeMessage[] = [];
-    for (const delivery of pendingMailboxDeliveries(thread)) {
-      if (delivery.threadMessage && !consumeThreadMessages) continue;
+    for (const delivery of mailbox.pending) {
+      if (delivery.threadMessage && !mailbox.consumeThreadMessages) continue;
       active.controller.signal.throwIfAborted();
       const message = this.mailboxMessageForModel(turnId, delivery);
       // The persisted model message is the consumption receipt and survives a process restart.
@@ -292,7 +298,7 @@ export class RuntimeTurnInputCoordinator {
       messages.push(message);
     }
     // Only remove notifications whose durable deliveries were included in this snapshot.
-    active.inputQueue.takeMailbox((thread.mailboxDeliveries ?? []).map((delivery) => delivery.id));
+    active.inputQueue.takeMailbox(mailbox.ids);
     return messages;
   }
 

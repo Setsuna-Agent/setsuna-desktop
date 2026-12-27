@@ -40,7 +40,7 @@ import {
   runtimeDebugTraceEnabled,
   type RuntimeDebugTraceSink,
 } from '../../ports/runtime-debug-trace.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadForTurn, type ThreadStore } from '../../ports/thread-store.js';
 import type { ExclusiveToolScope, RuntimeToolExecutionContext, ToolHost } from '../../ports/tool-host.js';
 import type { ToolResultStore } from '../../ports/tool-result-store.js';
 import {
@@ -215,8 +215,8 @@ export class RuntimeSamplingContextBuilder {
     }
     const modelForSampling = samplingModelForTurn(stepRuntimeConfig, samplingModel ?? turnModel);
     const snapshotThread = await (this.options.threadStore.getSamplingState
-      ? this.options.threadStore.getSamplingState(threadId).catch(() => this.options.threadStore.getThread(threadId))
-      : this.options.threadStore.getThread(threadId)).catch(() => null);
+      ? this.options.threadStore.getSamplingState(threadId).catch(() => readThreadForTurn(this.options.threadStore, threadId))
+      : readThreadForTurn(this.options.threadStore, threadId)).catch(() => null);
     if (snapshotThread && (snapshotThread.contextBudgetInvalidatedAtSeq ?? 0) > (conversationSeq ?? thread.lastSeq)) {
       conversationMessages = refreshSamplingConversation(conversationMessages, snapshotThread.messages, turnId);
     }
@@ -560,7 +560,7 @@ export class RuntimeSamplingContextBuilder {
   private precomputeAfterTurn(input: RuntimeContextCompactionInput, history: RuntimeMessage[]): void {
     this.options.backgroundCompaction?.start({ ...input, messages: history }, async (signal) => {
       // Read completed canonical bodies after the final answer is durable, without awaiting this in the turn.
-      const current = await this.options.threadStore.getThread(input.threadId);
+      const current = await readThreadForTurn(this.options.threadStore, input.threadId);
       if (!current) throw new Error('Thread was removed before background compaction.');
       signal.throwIfAborted();
       // A later answer will be incorporated at the next foreground sampling boundary.

@@ -13,14 +13,15 @@ import type { ReviewControl, ReviewTurnRequest, WorkspaceTaskTurnRequest } from 
 import type { Clock } from '../../ports/clock.js';
 import type { ConfigStore } from '../../ports/config-store.js';
 import type { IdGenerator } from '../../ports/id-generator.js';
-import type { ThreadStore } from '../../ports/thread-store.js';
+import { readThreadForTurn, readThreadProjection, type ThreadStore } from '../../ports/thread-store.js';
 import { isTaskInput } from '../context/runtime-skill-activation-context.js';
 import type { RuntimeEventWriter } from '../lifecycle/runtime-event-writer.js';
 import { RuntimeTurnTaskRegistry } from '../lifecycle/turn-task-registry.js';
 import type { RuntimeModelInputGuard } from './runtime-model-input-guard.js';
 import {
-  effectiveRuntimeThreadModelBinding,
+  resolveLegacyModel,
   resolveRuntimeTurnModel,
+  selectTurnModel,
   type RuntimeResolvedTurnModel,
 } from './runtime-thread-model.js';
 
@@ -478,19 +479,17 @@ export class RuntimeTurnRunFactory {
   }
 
   private async requireThread(threadId: string): Promise<RuntimeThread> {
-    const thread = await this.options.threadStore.getThread(threadId);
+    const thread = await readThreadForTurn(this.options.threadStore, threadId);
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
     return thread;
   }
 
   private async writeInferredThreadModelBinding(threadId: string): Promise<void> {
-    const thread = await this.options.threadStore.getThread(threadId);
-    if (!thread || thread.modelBinding) return;
-    if (!thread.messages.some((message) => (
-      message.role === 'assistant' && Boolean(message.providerMetadata?.source)
-    ))) return;
+    const source = await readThreadProjection(this.options.threadStore, threadId,
+      thread => selectTurnModel(thread, 'next').legacySource);
+    if (!source) return;
     const config = await this.options.configStore?.getConfig().catch(() => null);
-    const modelBinding = effectiveRuntimeThreadModelBinding(config, thread);
+    const modelBinding = resolveLegacyModel(config, source)?.binding;
     if (!modelBinding) return;
     await this.options.eventWriter.append(threadId, {
       id: this.options.ids.id('event'),
