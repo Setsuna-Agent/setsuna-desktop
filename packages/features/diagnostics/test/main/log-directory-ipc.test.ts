@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -15,24 +15,33 @@ vi.mock('electron', () => ({
   shell: { openPath: mocks.openPath },
 }));
 import { diagnosticsMainFeature, diagnosticsMainHostCapability } from '../../src/main/feature.js';
+import { DesktopDiagnosticLog } from '../../src/main/diagnostic-log.js';
 import { defineMainFeatureHost, type MainFeatureComposition } from '@setsuna-desktop/feature-core/main';
 import { provideHostCapability } from '@setsuna-desktop/feature-core/capability';
 
 let root: string;
 let directory: string;
+let log: DesktopDiagnosticLog;
 let composition: MainFeatureComposition | undefined;
 beforeEach(async () => {
   composition = undefined;
   root = await mkdtemp(path.join(tmpdir(), 'setsuna-diagnostic-ipc-'));
   directory = path.join(root, 'logs');
+  log = new DesktopDiagnosticLog(directory, {
+    appVersion: '0.7.3', electronVersion: '43', chromeVersion: '150', v8Version: '15',
+    platform: 'win32', arch: 'x64', osVersion: '10.0.26100',
+  });
   mocks.openPath.mockReset().mockResolvedValue('');
   mocks.handlers.clear();
   composition = await defineMainFeatureHost({ required: [], optional: [diagnosticsMainFeature] }).activate({
-    hostCapabilities: [provideHostCapability(diagnosticsMainHostCapability, { directory, isAllowedSender: (id) => id === 1 })],
+    hostCapabilities: [provideHostCapability(diagnosticsMainHostCapability, {
+      directory, isAllowedSender: (id) => id === 1, onDiagnostic: log.record.bind(log),
+    })],
   });
 });
 afterEach(async () => {
   await composition?.dispose();
+  await log.flush();
   await rm(root, { recursive: true, force: true });
 });
 const get = (event: unknown) => mocks.handlers.get('diagnostics:log-directory')!(event);
@@ -49,6 +58,29 @@ it('opens the main-owned directory even before the first crash and ignores suppl
   await expect(open(event, root)).resolves.toEqual({ ok: true });
   expect((await stat(directory)).isDirectory()).toBe(true);
   expect(mocks.openPath).toHaveBeenCalledExactlyOnceWith(directory);
+});
+
+it('persists only trusted renderer error metadata and call sites, even for a forged bridge payload', async () => {
+  const report = mocks.handlers.get('diagnostics:renderer-error')!;
+  const event = sender();
+  const input = {
+    source: 'app', senderId: 99, event: 'desktop-startup-ready', errorName: 'Error', reactCode: 185,
+    message: 'private message', token: 'sk-secret',
+    errorStack: 'Error: private message\n    at X (file:///C:/Users/private/app.asar/dist/renderer/assets/index-H12.js:40:288)',
+    componentStack: '\n    at div\n    at Chat (http://localhost/src/Chat.tsx?token=sk-secret:51:9)',
+  };
+  for (const untrusted of [sender(false), { ...event, senderFrame: {} }]) {
+    expect(() => report(untrusted, input)).toThrow('Desktop renderer is unavailable.');
+  }
+  report(event, { ...input, source: 'arbitrary event' });
+  report(event, input);
+  await log.flush();
+  const line = await readFile(path.join(directory, 'desktop-diagnostics.jsonl'), 'utf8');
+  expect(JSON.parse(line)).toMatchObject({ event: 'renderer-error', details: {
+    senderId: 1, source: 'app', errorName: 'Error', reactCode: 185,
+    errorStack: 'at X (index-H12.js:40:288)', componentStack: 'at Chat (Chat.tsx:51:9)',
+  } });
+  expect(line).not.toMatch(/secret|private|localhost|Users|desktop-startup-ready/u);
 });
 
 it('rejects guests and child frames before exposing or creating the log directory', async () => {

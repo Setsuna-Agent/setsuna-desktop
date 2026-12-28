@@ -1,3 +1,4 @@
+import { reportRendererError } from '../../shared/lib/rendererDiagnostics.js';
 import type { DesktopRuntimeClient, WorkspaceProject } from '@setsuna-desktop/contracts';
 import type { ReviewFeatureService } from '../../composition/ReviewFeatureBoundary.js';
 import {
@@ -145,6 +146,7 @@ export function useRuntimeClientState({
       await threadBootstrap;
       setLoadState('ready');
     } catch (unknownError) {
+      void reportRendererError('runtime-bootstrap', unknownError);
       setLoadState('error');
       setError(unknownError instanceof Error ? unknownError.message : String(unknownError));
       throw unknownError;

@@ -5,6 +5,7 @@ import { designMainFeature, designMcpLifecycleCapability, designMcpMainHostCapab
   type DesignPackageHost } from '@setsuna-desktop/feature-design/main';
 import { notificationChannels } from '@setsuna-desktop/feature-notifications/contracts';
 import type {
+  DiagnosticReporter,
   RuntimeInterfaceLanguage,
   RuntimeRequestInput,
 } from '@setsuna-desktop/contracts';
@@ -119,6 +120,7 @@ export type ActivatedBuiltinMainFeatures = Readonly<{
 
 export async function activateBuiltinMainFeatures(input: Readonly<{
   diagnosticLogDirectory: string;
+  onDiagnostic: DiagnosticReporter;
   designMcpDirectory: string;
   designPackageHost: DesignPackageHost;
   credentialVault: CredentialVault;
@@ -137,6 +139,7 @@ export async function activateBuiltinMainFeatures(input: Readonly<{
     hostCapabilities: [
       provideHostCapability(diagnosticsMainHostCapability, {
         directory: input.diagnosticLogDirectory,
+        onDiagnostic: input.onDiagnostic,
         isAllowedSender: (id: number) => Boolean(desktopWindows.get(id)),
       }),
       provideHostCapability(designMcpMainHostCapability, {

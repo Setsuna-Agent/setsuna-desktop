@@ -35,6 +35,8 @@ export class RuntimeTurnTaskRegistry {
   private readonly tasksByThread = new Map<string, RuntimeTurnTask>();
   private readonly blockedThreads = new Set<string>();
 
+  constructor(private readonly onError?: (threadId: string, turnId: string, error: unknown) => void) {}
+
   start(input: RuntimeTurnTaskStartInput): RuntimeTurnTask {
     if (this.blockedThreads.has(input.threadId)) {
       throw new Error(`thread ${input.threadId} is being deleted and cannot accept new turns`);
@@ -59,6 +61,11 @@ export class RuntimeTurnTaskRegistry {
   run<T = void>(input: RuntimeTurnTaskStartInput, runner: (task: RuntimeTurnTask) => Promise<T>): RuntimeTurnTaskRun<T> {
     const task = this.start(input);
     const done = runner(task).finally(() => this.finish(task));
+    // A failed event write may leave no runtime.error. Observe the original exception without replacing the task promise.
+    if (this.onError) void done.catch((error) => {
+      if (task.controller.signal.aborted) return;
+      try { this.onError?.(task.threadId, task.turnId, error); } catch { /* Best effort. */ }
+    });
     task.done = done;
     return { done, task, turnId: task.turnId };
   }

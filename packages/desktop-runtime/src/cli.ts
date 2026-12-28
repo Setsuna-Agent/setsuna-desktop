@@ -1,9 +1,19 @@
 #!/usr/bin/env node
-import { RUNTIME_PROCESS_SHUTDOWN_MESSAGE } from '@setsuna-desktop/contracts';
+import { writeSync } from 'node:fs';
+import { diagnosticErrorFields, RUNTIME_PROCESS_SHUTDOWN_MESSAGE } from '@setsuna-desktop/contracts';
 import { createRuntimeServer } from './server/runtime-server.js';
 import type { RuntimeServer } from './server/types.js';
 
 const DEFAULT_PORT = 0;
+
+// process.exit() can discard buffered stdout. Only the final failure uses a synchronous pipe write.
+function reportFatal(event: 'runtime-startup-exception' | 'runtime-shutdown-exception' | 'runtime-uncaught-exception', error: unknown) {
+  try {
+    writeSync(1, JSON.stringify({ type: 'diagnostic', event, fields: diagnosticErrorFields(error) }) + '\n');
+  } catch { /* Parent may already be gone. */ }
+}
+
+process.on('uncaughtExceptionMonitor', (error) => reportFatal('runtime-uncaught-exception', error));
 
 function argValue(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -41,6 +51,7 @@ function requestShutdown(): void {
   void shutdownPromise.then(
     () => process.exit(0),
     (error) => {
+      reportFatal('runtime-shutdown-exception', error);
       console.error(error);
       process.exit(1);
     },
@@ -72,6 +83,7 @@ async function main(): Promise<void> {
     version: process.env.SETSUNA_DESKTOP_APP_VERSION ?? process.env.npm_package_version ?? 'dev',
     builtinSkillsDir,
     builtinPluginsDir,
+    onDiagnostic: (event, fields) => console.log(JSON.stringify({ type: 'diagnostic', event, fields })),
     onActivity: (activeTurns) => console.log(JSON.stringify({ type: 'activity', activeTurns })),
   });
   activeServer = server;
@@ -91,6 +103,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
+  reportFatal('runtime-startup-exception', error);
   console.error(error);
   process.exit(1);
 });

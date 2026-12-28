@@ -1,10 +1,14 @@
+import type { RuntimeDiagnosticReporter } from '@setsuna-desktop/contracts';
+import { reportTurnEvent } from './runtime-diagnostics.js';
 import type { EventBus } from '../ports/event-bus.js';
 
-export function observeRuntimeActivity(bus: EventBus, publish: (activeTurns: number) => void): () => void {
+export function observeRuntimeActivity(
+  bus: EventBus, publish?: (activeTurns: number) => void, diagnostic?: RuntimeDiagnosticReporter,
+): () => void {
   const active = new Map<string, string>();
   const report = () => {
     // Optional desktop observation must never fail a persisted turn or shutdown.
-    try { void Promise.resolve(publish(active.size)).catch(() => undefined); } catch { /* Best effort. */ }
+    try { void Promise.resolve(publish?.(active.size)).catch(() => undefined); } catch { /* Best effort. */ }
   };
   const unsubscribe = bus.subscribeAll((event) => {
     const before = active.size;
@@ -14,6 +18,7 @@ export function observeRuntimeActivity(bus: EventBus, publish: (activeTurns: num
       else for (const [turnId, threadId] of active) if (threadId === event.threadId) active.delete(turnId);
     }
     if (before !== active.size) report();
+    if (diagnostic) reportTurnEvent(diagnostic, event, active.size);
   });
   return () => { unsubscribe(); active.clear(); report(); };
 }

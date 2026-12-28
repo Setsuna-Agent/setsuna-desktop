@@ -19,34 +19,27 @@ describe('App', () => {
     vi.restoreAllMocks();
   });
 
-  it('offers a renderer reload after a descendant render failure', async () => {
-    setDesktopBridge(createDesktopBridge());
-    useDesktopAppController.mockImplementation(() => {
-      throw new Error('render exploded');
+  it('reports the React code and original call sites without the message and keeps retry available if reporting fails', async () => {
+    const reportRendererError = vi.fn().mockRejectedValue(new Error('diagnostics unavailable'));
+    vi.stubGlobal('setsunaDesktop', {
+      desktop: { setInterfaceLanguage: vi.fn().mockResolvedValue(undefined) },
+      runtime: {},
+      diagnostics: { reportRendererError },
     });
+    const error = new Error('Minified React error #185; private input\n    at fake (secret.js:3:4)');
+    error.stack = `Error: ${error.message}\n    at X (file:///C:/Users/private/app.asar/dist/renderer/assets/index-H12.js:40:288)`;
+    useDesktopAppController.mockImplementation(() => { throw error; });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
 
     render(<App />);
 
-    expect(screen.getByText('render exploded')).toBeTruthy();
+    expect(reportRendererError).toHaveBeenCalledExactlyOnceWith({
+      source: 'app', errorName: 'Error', reactCode: 185, errorStack: 'at X (index-H12.js:40:288)',
+      componentStack: expect.stringContaining('at AppContent'),
+    });
+    expect(reportRendererError.mock.calls[0][0].componentStack).not.toMatch(/[/\\]/u);
     await userEvent.click(screen.getByRole('button', { name: /重试|retry/iu }));
     expect(reload).toHaveBeenCalledOnce();
   });
 });
-
-function setDesktopBridge(value: unknown): void {
-  Object.defineProperty(window, 'setsunaDesktop', {
-    configurable: true,
-    value,
-  });
-}
-
-function createDesktopBridge(): unknown {
-  return {
-    desktop: {
-      setInterfaceLanguage: vi.fn().mockResolvedValue(undefined),
-    },
-    runtime: {},
-  };
-}

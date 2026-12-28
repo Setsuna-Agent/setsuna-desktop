@@ -140,6 +140,7 @@ describe('runtime host packaging paths', () => {
       .mockResolvedValueOnce(sseResponse(secondEvent));
     vi.stubGlobal('fetch', fetchMock);
     const send = vi.fn();
+    const onDiagnostic = vi.fn();
     const listeners = new Map<string, () => void>();
     const webContents = {
       isDestroyed: () => false,
@@ -155,7 +156,7 @@ describe('runtime host packaging paths', () => {
       appRoot: '/tmp/setsuna',
       appVersion: '1.2.3',
       dataDir: '/tmp/setsuna-data',
-      sseRetryBaseDelayMs: 1,
+      onDiagnostic, sseRetryBaseDelayMs: 1,
     });
 
     const subscriptionId = host.subscribeEvents(webContents, { threadId: 'thread_1' });
@@ -164,6 +165,7 @@ describe('runtime host packaging paths', () => {
 
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('sinceSeq=1');
+    expect(onDiagnostic).toHaveBeenCalledWith('runtime-sse-disconnected', expect.objectContaining({ sinceSeq: 1, retryDelayMs: 1 }));
     expect(deliveredRuntimeEvents(send).map((event) => event.seq)).toEqual([1, 2]);
   });
 
@@ -267,20 +269,26 @@ describe('runtime host packaging paths', () => {
   });
 
   it('preserves workspace conflicts as serializable responses without retrying the mutation', async () => {
+    const onDiagnostic = vi.fn();
     const message = 'A file or folder with that name already exists.';
     const fetchMock = vi.fn().mockResolvedValue(Response.json({
       error: message, code: WORKSPACE_ENTRY_EXISTS_ERROR_CODE,
     }, { status: 409 }));
     vi.stubGlobal('fetch', fetchMock);
-    const host = new RuntimeHost({ appRoot: '/tmp/setsuna', appVersion: '1.2.3', dataDir: '/tmp/setsuna-data' });
+    const host = new RuntimeHost({ appRoot: '/tmp/setsuna', appVersion: '1.2.3', dataDir: '/tmp/setsuna-data', onDiagnostic });
     await expect(host.request({
-      path: '/v1/projects/project/entries', method: 'POST',
+      path: '/v1/projects/private-project/entries?path=private-file', method: 'POST',
       body: { parentPath: '', name: 'test', type: 'directory' }, responseMode: 'feature-operation',
     })).resolves.toEqual({
       ok: false, status: 409,
       error: { code: WORKSPACE_ENTRY_EXISTS_ERROR_CODE, message, retryable: false },
     });
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(onDiagnostic).toHaveBeenCalledWith('runtime-request-failed', expect.objectContaining({
+      status: 409, route: '/v1/projects/:id/entries', errorCode: WORKSPACE_ENTRY_EXISTS_ERROR_CODE,
+    }));
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain('private');
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain(message);
   });
 
   it('returns renderer cancellation without retrying or reporting a transport failure', async () => {
@@ -304,7 +312,9 @@ describe('runtime host packaging paths', () => {
     }));
     vi.stubGlobal('fetch', fetchMock);
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onDiagnostic = vi.fn();
     const host = new RuntimeHost({
+      onDiagnostic,
       appRoot: '/tmp/setsuna',
       appVersion: '1.2.3',
       dataDir: '/tmp/setsuna-data',
@@ -330,6 +340,7 @@ describe('runtime host packaging paths', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(warning).not.toHaveBeenCalled();
+    expect(onDiagnostic).not.toHaveBeenCalled();
     expect(host.cancelRequest('request_1')).toBe(false);
   });
 
@@ -406,7 +417,9 @@ describe('runtime host packaging paths', () => {
     });
     const fetchMock = vi.fn().mockRejectedValue(transportError);
     vi.stubGlobal('fetch', fetchMock);
+    const onDiagnostic = vi.fn();
     const host = new RuntimeHost({
+      onDiagnostic,
       appRoot: '/tmp/setsuna',
       appVersion: '1.2.3',
       dataDir: '/tmp/setsuna-data',
@@ -422,6 +435,9 @@ describe('runtime host packaging paths', () => {
       'Runtime request transport failed (POST /v1/threads; runtime=stopped; attempts=1; cause=ECONNREFUSED).',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onDiagnostic).toHaveBeenCalledWith('runtime-request-failed', expect.objectContaining({
+      route: '/v1/threads', errorCode: 'ECONNREFUSED', status: null,
+    }));
   });
 
   it('uploads attachment bytes directly to the authenticated runtime endpoint', async () => {

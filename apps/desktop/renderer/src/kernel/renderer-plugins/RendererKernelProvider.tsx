@@ -272,28 +272,30 @@ function renderResolution<TProps extends object>(
   }
   return resolution.entries.map((entry) => {
     const entryInstanceIdentity = rendererSlotInstanceIdentity(entry.registrationKey, instance.key);
+    const body = (
+      <RendererSlotEntryBody
+        key={entryInstanceIdentity}
+        entry={entry}
+        instance={instance}
+        props={props}
+        snapshot={snapshot}
+      />
+    );
+    // Rethrowing from a boundary replaces the original React component stack with the boundary's own.
+    if (!list && !entry.errorFallback && !resolution.declaration.fallback) return body;
     return (
       <RendererSlotErrorBoundary
-        fallback={(error, reset) => renderEntryErrorFallback(
-          resolution,
-          entry,
-          error,
-          props,
-          list,
-          reset,
-        )}
+        fallback={(error, reset) => {
+          if (entry.errorFallback) return entry.errorFallback(error, props, reset) as ReactNode;
+          return list ? null : renderDeclarationFallback(resolution, props);
+        }}
         identity={`${entry.slotId}/${entry.entryId}`}
         key={entryInstanceIdentity}
         onError={(error) => runtime.reportRenderError(entry, error)}
         onReset={() => runtime.clearRenderError(entry.registrationKey)}
         resetKey={JSON.stringify([snapshot.version, entryInstanceIdentity])}
       >
-        <RendererSlotEntryBody
-          entry={entry}
-          instance={instance}
-          props={props}
-          snapshot={snapshot}
-        />
+        {body}
       </RendererSlotErrorBoundary>
     );
   });
@@ -410,20 +412,4 @@ function renderDeclarationFallback<TProps extends object>(
     render(fallbackProps: TProps): unknown;
   }> | undefined;
   return fallback?.render(props) as ReactNode ?? null;
-}
-
-function renderEntryErrorFallback<TProps extends object>(
-  resolution: ResolvedRendererVisualSlot<TProps>,
-  entry: ResolvedRendererVisualEntry<TProps>,
-  error: Error,
-  props: TProps,
-  list: boolean,
-  reset: () => void,
-): ReactNode {
-  if (entry.errorFallback) return entry.errorFallback(error, props, reset) as ReactNode;
-  if (list) return null;
-  if (resolution.declaration.fallback) return renderDeclarationFallback(resolution, props);
-  // A single/keyed host surface without an explicit recovery contract must
-  // reach the application boundary instead of silently turning into a blank UI.
-  throw error;
 }

@@ -13,7 +13,7 @@ export function registerRuntimeIpc(host: RuntimeHost, deleteThread: ReturnType<t
   ipcMain.handle('runtime:request', async (event, input) => (
     input?.method === 'DELETE' && /^\/v1\/threads\/[^/?]+$/.test(input.path)
       ? deleteThread(event.sender, input)
-      : host.request(input)
+      : host.request(input, event.sender.id)
   ));
   ipcMain.handle('runtime:cancel-request', async (_event, input) => (
     host.cancelRequest(String(input?.requestId ?? ''))

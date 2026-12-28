@@ -1,3 +1,4 @@
+import type { RuntimeDiagnosticReporter } from '@setsuna-desktop/contracts';
 import type { AddressInfo } from 'node:net';
 import type { DesktopNativeBridge } from '../ports/secret-store.js';
 import type { createRuntimeFactory, RuntimeFactoryOptions } from '../runtime/runtime-factory.js';
@@ -9,6 +10,7 @@ export type RuntimeServerOptions = Pick<RuntimeFactoryOptions, 'extensionWorkerE
   version: string;
   builtinSkillsDir?: string;
   builtinPluginsDir?: string;
+  onDiagnostic?: RuntimeDiagnosticReporter;
   onActivity?(activeTurns: number): void;
   commandExecPtyFactory?: AppServerPtyFactory;
   nativeBridge?: DesktopNativeBridge;

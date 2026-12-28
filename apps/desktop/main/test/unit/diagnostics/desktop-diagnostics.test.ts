@@ -44,6 +44,7 @@ beforeEach(async () => {
   vi.mocked(appendFile).mockClear();
 });
 afterEach(async () => {
+  app.emit('will-quit');
   app.removeAllListeners();
   mocks.handlers.clear();
   await rm(root, { recursive: true, force: true });
@@ -53,21 +54,24 @@ afterEach(async () => {
 it('captures early renderer loss and window hangs before recovery or runtime services are registered', async () => {
   const log = registerDesktopDiagnostics(directory);
   await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
-  const window = Object.assign(new EventEmitter(), { webContents: { id: 7, getOSProcessId: () => 42 } });
+  const window = Object.assign(new EventEmitter(), { webContents: Object.assign(new EventEmitter(), { id: 7, getOSProcessId: () => 42 }) });
   app.emit('browser-window-created', {}, window);
   window.emit('unresponsive');
   app.emit('render-process-gone', {}, window.webContents, { reason: 'crashed', exitCode: 5 });
   app.emit('child-process-gone', {}, { type: 'GPU', reason: 'crashed', exitCode: 9 });
+  window.webContents.emit('preload-error', {}, '/private/preload.js', new Error('private response'));
   await log.flush();
   const records = (await readFile(path.join(directory, 'desktop-diagnostics.jsonl'), 'utf8'))
     .trim().split('\n').map((line) => JSON.parse(line));
-  expect(records.map((record) => record.event)).toEqual(['window-unresponsive', 'renderer-process-gone', 'native-child-process-gone']);
+  expect(records.map((record) => record.event)).toEqual(['window-unresponsive', 'renderer-process-gone', 'native-child-process-gone', 'preload-error']);
   expect(records[0].details).toEqual({
     senderId: 7, prefersReducedMotion: true, workingSetKiB: 300, peakWorkingSetKiB: 500, privateKiB: 240,
   });
   expect(records[1]).toMatchObject({ appVersion: '0.5.4', v8Version: process.versions.v8,
     details: { senderId: 7, reason: 'crashed', exitCode: 5 } });
   expect(records[2].details).toEqual({ processType: 'GPU', reason: 'crashed', exitCode: 9 });
+  expect(records[3].details).toMatchObject({ senderId: 7, errorName: 'Error', errorStack: expect.stringContaining('desktop-diagnostics.test.ts') });
+  expect(JSON.stringify(records[3])).not.toContain('private');
   window.emit('closed');
   expect(window.listenerCount('unresponsive')).toBe(0);
   app.emit('will-quit');

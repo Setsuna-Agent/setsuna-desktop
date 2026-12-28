@@ -1,4 +1,6 @@
 import {
+  diagnosticThreadId,
+  type DiagnosticReporter,
   RUNTIME_LOCAL_ATTACHMENT_LINK_PATH,
   type DesktopImageDataResult,
   type DesktopRuntimeEventPayload,
@@ -21,6 +23,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { RuntimeEventBatcher } from './runtime-event-batcher.js';
 import { RuntimeSseParser, type SseFrame } from './runtime-sse-parser.js';
+import { diagnosticErrorFields, reportDiagnostic } from '../diagnostics/report.js';
+import { reportRequestFailure } from './runtime-request-diagnostics.js';
 import { fetchRuntimeResponse } from './runtime-request.js';
 import { readRuntimeProgressResponse } from './runtime-progress-response.js';
 import { RuntimeProcess, type RuntimeProcessOptions } from './runtime-process.js';
@@ -77,15 +81,20 @@ export class RuntimeHost {
    *
    * @param input renderer 传来的 method、path 和 body。
    */
-  async request<T = unknown>(input: RuntimeRequestInput): Promise<T> {
+  async request<T = unknown>(input: RuntimeRequestInput, senderId?: number): Promise<T> {
     const safePath = normalizeRuntimePath(input.path);
-    if (!input.requestId) return this.sendRequest(input, safePath);
+    if (input.method === 'POST' && /^\/v1\/threads\/[^/]+\/turns$/u.test(safePath)) {
+      reportDiagnostic(this.options.onDiagnostic, 'runtime-turn-requested', {
+        threadId: diagnosticThreadId(safePath.split('/')[3]), senderId: senderId ?? null,
+      });
+    }
+    if (!input.requestId) return this.sendRequest(input, safePath, { senderId });
     const requestId = normalizeRendererRequestId(input.requestId);
     if (this.rendererRequests.has(requestId)) throw new Error('Runtime request ID is already active.');
     const controller = new AbortController();
     this.rendererRequests.set(requestId, controller);
     try {
-      return await this.sendRequest(input, safePath, controller.signal);
+      return await this.sendRequest(input, safePath, { signal: controller.signal, senderId });
     } finally {
       if (this.rendererRequests.get(requestId) === controller) this.rendererRequests.delete(requestId);
     }
@@ -100,7 +109,7 @@ export class RuntimeHost {
 
   /** Main-only progress callbacks never cross the renderer's generic request bridge. */
   requestWithProgress(input: RuntimeRequestInput, options: { signal?: AbortSignal; onProgress: (value: unknown) => void }): Promise<unknown> {
-    return this.sendRequest(input, normalizeRuntimePath(input.path), options.signal, options.onProgress);
+    return this.sendRequest(input, normalizeRuntimePath(input.path), options);
   }
 
   /** Installs a native-picker-selected bundle through a main-only runtime route. */
@@ -117,22 +126,24 @@ export class RuntimeHost {
 
   async prepareDesignPackage(input: PrepareDesignPackageInput, signal: AbortSignal): Promise<DesignPackageReceipt> {
     const { path, method } = prepareDesignPackage;
-    const result = await this.sendRequest({ path, method, body: prepareDesignPackage.input.parse(input) }, path, signal);
+    const result = await this.sendRequest({ path, method, body: prepareDesignPackage.input.parse(input) }, path, { signal });
     return prepareDesignPackage.output.parse(result);
   }
 
   async importDesignPackage(input: ImportDesignPackageInput, signal: AbortSignal) {
     const { path, method } = importDesignPackage;
-    const result = await this.sendRequest({ path, method, body: importDesignPackage.input.parse(input) }, path, signal);
+    const result = await this.sendRequest({ path, method, body: importDesignPackage.input.parse(input) }, path, { signal });
     return importDesignPackage.output.parse(result);
   }
 
   private async sendRequest<T>(
     input: RuntimeRequestInput,
     safePath: string,
-    signal?: AbortSignal,
-    onProgress?: (value: unknown) => void,
+    options: { signal?: AbortSignal; senderId?: number; onProgress?: (value: unknown) => void } = {},
   ): Promise<T> {
+    const { signal, senderId, onProgress } = options;
+    const started = performance.now();
+    let status: number | undefined;
     const method = input.method ?? 'GET';
     const requestLabel = `${method} ${safePath}`;
     // Main keeps the runtime token and port private for both renderer-proxied and internal requests.
@@ -156,13 +167,21 @@ export class RuntimeHost {
         },
         async (response) => ({ response, text: onProgress ? '' : await response.text() }),
       );
-      if (onProgress) return readRuntimeProgressResponse(response, onProgress) as Promise<T>;
-      if (input.responseMode === 'feature-operation') return runtimeFeatureOperationResponse(response, text) as T;
+      status = response.status;
+      if (onProgress) return await readRuntimeProgressResponse(response, onProgress) as T;
+      if (input.responseMode === 'feature-operation') {
+        const result = runtimeFeatureOperationResponse(response, text);
+        if (!result.ok && !signal?.aborted) {
+          reportRequestFailure(this.options.onDiagnostic, { method, path: safePath, started, status, senderId, error: result.error });
+        }
+        return result as T;
+      }
       return runtimeJsonResponse<T>(response, requestLabel, text);
     } catch (error) {
       if (signal?.aborted && input.responseMode === 'feature-operation') {
         return runtimeFeatureOperationCancelledResponse() as T;
       }
+      if (!signal?.aborted) reportRequestFailure(this.options.onDiagnostic, { method, path: safePath, started, status, senderId, error });
       throw error;
     }
   }
@@ -195,15 +214,19 @@ export class RuntimeHost {
   async uploadAttachment(input: RuntimeAttachmentUploadInput): Promise<RuntimeStoredMessageAttachment> {
     if (!(input.data instanceof Uint8Array)) throw new Error('Attachment bytes are invalid.');
     const params = new URLSearchParams({ name: input.name, type: input.type });
-    const response = await fetch(await this.process.requestUrl(`/v1/attachments?${params}`), {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.process.token}`,
-        'Content-Type': 'application/octet-stream',
-      },
-      body: Buffer.from(input.data),
-    });
-    return runtimeJsonResponse<RuntimeStoredMessageAttachment>(response, 'POST /v1/attachments', await response.text());
+    const started = performance.now();
+    let response: Response | undefined;
+    try {
+      response = await fetch(await this.process.requestUrl(`/v1/attachments?${params}`), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.process.token}`, 'Content-Type': 'application/octet-stream' },
+        body: Buffer.from(input.data),
+      });
+      return runtimeJsonResponse<RuntimeStoredMessageAttachment>(response, 'POST /v1/attachments', await response.text());
+    } catch (error) {
+      reportRequestFailure(this.options.onDiagnostic, { method: 'POST', path: '/v1/attachments', started, status: response?.status, error });
+      throw error;
+    }
   }
 
   /** Reads one thread-owned raster image without exposing the runtime token or its local path. */
@@ -212,6 +235,10 @@ export class RuntimeHost {
     const encodedAssetId = encodeURIComponent(assetId.trim());
     if (!encodedThreadId || !encodedAssetId) return { ok: false, error: 'Image attachment id is invalid.' };
     const requestPath = `/v1/threads/${encodedThreadId}/attachments/${encodedAssetId}/image`;
+    const started = performance.now();
+    const failed = (error: unknown, status?: number) => reportRequestFailure(this.options.onDiagnostic, {
+      method: 'GET', path: requestPath, started, status, error,
+    });
     return fetchRuntimeResponse(
       this.process, requestPath,
       { headers: { Authorization: `Bearer ${this.process.token}` } },
@@ -220,8 +247,12 @@ export class RuntimeHost {
         retryDelayMs: this.options.runtimeRequestRetryDelayMs,
         retryOnce: true,
       },
-      readRuntimeImageResponse,
-    );
+      async (response) => {
+        const result = await readRuntimeImageResponse(response);
+        if (!result.ok) failed(null, response.status);
+        return result;
+      },
+    ).catch((error) => { failed(error); throw error; });
   }
 
   /**
@@ -235,7 +266,7 @@ export class RuntimeHost {
     const abort = new AbortController();
     const batcher = new RuntimeEventBatcher((batch) => {
       const payload: DesktopRuntimeEventPayload = { batch, subscriptionId };
-      sendRuntimeEventPayload(webContents, payload);
+      sendRuntimeEventPayload(webContents, payload, this.options.onDiagnostic);
     });
     const disposeLifecycle = trackRendererSubscription(webContents, () => this.unsubscribe(subscriptionId));
     // 每个 renderer 文档独立拥有订阅；崩溃或重载后不能遗留旧连接。
@@ -291,7 +322,12 @@ export class RuntimeHost {
           subscriptionId,
           error: `${disconnectError instanceof Error ? disconnectError.message : String(disconnectError)} Reconnecting...`,
         };
-        sendRuntimeEventPayload(webContents, payload);
+        reportDiagnostic(this.options.onDiagnostic, 'runtime-sse-disconnected', {
+          senderId: webContents.id, threadId: diagnosticThreadId(input.threadId), sinceSeq: cursor.seq ?? null,
+          retryDelayMs: retryDelay, status: disconnectError instanceof RuntimeSseError ? disconnectError.status : null,
+          ...diagnosticErrorFields(disconnectError),
+        });
+        sendRuntimeEventPayload(webContents, payload, this.options.onDiagnostic);
         await abortableDelay(retryDelay, signal);
         retryDelay = Math.min(retryDelay * 2, MAX_SSE_RETRY_DELAY_MS);
       }
@@ -323,7 +359,7 @@ export class RuntimeHost {
         signal,
       },
     );
-    if (!response.ok || !response.body) throw new Error(`Runtime SSE failed: ${response.status}`);
+    if (!response.ok || !response.body) throw new RuntimeSseError(response.status);
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const parser = new RuntimeSseParser();
@@ -356,11 +392,15 @@ export class RuntimeHost {
   }
 }
 
+class RuntimeSseError extends Error {
+  constructor(readonly status: number) { super(`Runtime SSE failed: ${status}`); }
+}
+
 function runtimeJsonResponse<T>(response: Response, requestLabel: string, text: string): T {
-  const body = text ? JSON.parse(text) as { error?: string } : null;
+  const body = text ? JSON.parse(text) as { error?: string; code?: string } : null;
   if (!response.ok) {
     const reason = body?.error ?? `Runtime request failed: ${response.status}`;
-    throw new Error(`${reason} (${requestLabel})`);
+    throw Object.assign(new Error(`${reason} (${requestLabel})`), { code: body?.code });
   }
   return body as T;
 }
@@ -463,6 +503,7 @@ function parseSseFrame(frame: SseFrame): RuntimeSseFrame | null {
 function sendRuntimeEventPayload(
   webContents: WebContents,
   payload: DesktopRuntimeEventPayload,
+  report?: DiagnosticReporter,
 ): void {
   if (webContents.isDestroyed()) return;
   try {
@@ -470,6 +511,9 @@ function sendRuntimeEventPayload(
   } catch (error) {
     // Destruction can race a frame-sized batch timer; the subscription cleanup
     // remains authoritative and a renderer IPC race must not crash Electron main.
-    if (!webContents.isDestroyed()) console.warn('[runtime] failed to deliver event batch', error);
+    if (!webContents.isDestroyed()) {
+      reportDiagnostic(report, 'runtime-event-delivery-failed', { senderId: webContents.id, ...diagnosticErrorFields(error) });
+      console.warn('[runtime] failed to deliver event batch', error);
+    }
   }
 }

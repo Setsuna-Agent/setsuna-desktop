@@ -20,6 +20,7 @@ import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { Component, useId, type ErrorInfo, type ReactNode } from 'react';
 import { SettingsModelPicker } from '../../composition/ModelProviderFeatureBoundary.js';
 import { SandboxedUiFrame } from '../../kernel/sandboxed-plugin-ui/SandboxedUiFrame.js';
+import { reportRendererError } from '../lib/rendererDiagnostics.js';
 import {
   Button,
   Checkbox,
@@ -135,7 +136,8 @@ class SettingsOutletErrorBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, _info: ErrorInfo) {
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    void reportRendererError('settings', error, info.componentStack);
     console.error('[renderer-feature] Nested settings contribution failed.', {
       errorName: error.name,
       featureId: this.props.featureId,

@@ -6,7 +6,7 @@ import {
   defineSingleRendererSlot,
 } from '@setsuna-desktop/feature-core/renderer';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Component, useState, type ReactNode } from 'react';
+import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   RendererKernelProvider,
@@ -80,8 +80,12 @@ describe('RendererKernelProvider', () => {
     await runtime.dispose();
   });
 
-  it('lets an unhandled single contribution error reach the application boundary', async () => {
+  it('preserves the failing component when a single contribution has no local recovery', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.fn();
+    function BrokenSurface(): never {
+      throw new Error('host surface failed');
+    }
     const rootSlot = defineSingleRendererSlot<Record<string, never>>({
       id: 'renderer.fixture.unhandled-root',
       scope: 'app',
@@ -95,15 +99,13 @@ describe('RendererKernelProvider', () => {
       rootSlot,
       {
         id: 'core.app-shell.default',
-        render: () => {
-          throw new Error('host surface failed');
-        },
+        render: () => <BrokenSurface />,
       },
     );
     runtime.commitInitial();
 
     const rendered = render(
-      <TestApplicationBoundary>
+      <TestApplicationBoundary report={report}>
         <RendererKernelProvider runtime={runtime}>
           <RendererRootSingleSlot slot={rootSlot} props={{}} />
         </RendererKernelProvider>
@@ -111,6 +113,7 @@ describe('RendererKernelProvider', () => {
     );
 
     expect(screen.getByRole('alert').textContent).toBe('application: host surface failed');
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('BrokenSurface'));
     rendered.unmount();
     await runtime.dispose();
   });
@@ -210,13 +213,17 @@ function StatefulSlotView({ label }: Readonly<{ label: string }>) {
 }
 
 class TestApplicationBoundary extends Component<
-  Readonly<{ children: ReactNode }>,
+  Readonly<{ children: ReactNode; report(stack: string | null | undefined): void }>,
   Readonly<{ error: Error | null }>
 > {
   state = { error: null } as Readonly<{ error: Error | null }>;
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch(_error: Error, info: ErrorInfo) {
+    this.props.report(info.componentStack);
   }
 
   render() {
