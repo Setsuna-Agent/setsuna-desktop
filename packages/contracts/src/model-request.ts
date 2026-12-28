@@ -62,6 +62,15 @@ export type ModelCompactionResult =
       usage?: RuntimeUsage;
     };
 
+/** Only fixed protocol values may cross either diagnostic boundary. */
+export function modelFinishReason(reason: unknown) {
+  switch (reason) {
+    case 'tool_calls': case 'tool_use': case 'toolUse': return 'toolUse';
+    case 'stop': case 'length': case 'error': case 'aborted': case 'deferred': case 'pending': return reason;
+    default: return 'unknown';
+  }
+}
+
 /** Metadata only. Never include prompts, output, request headers or provider error bodies. */
 export type ModelDiagnostic = {
   phase: string;
@@ -82,6 +91,10 @@ export type ModelDiagnostic = {
   messageCount?: number;
   imageCount?: number;
   toolCount?: number;
+  finishReason?: ReturnType<typeof modelFinishReason>;
+  providerToolCount?: number;
+  providerToolCall?: boolean;
+  toolCallCount?: number;
   maxOutputTokens?: number;
   inputTokens?: number;
   cachedInputTokens?: number;

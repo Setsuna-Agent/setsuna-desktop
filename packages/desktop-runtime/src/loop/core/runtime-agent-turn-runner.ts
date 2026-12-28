@@ -1,6 +1,7 @@
 import { ContextTokenCalibration, contextModelIdentity } from '../context/context-token-calibration.js';
 import {
   normalizeRuntimeSkillReferences,
+  runtimeText,
   type RuntimeEnvironment,
   type RuntimeMemoryCitation,
   type RuntimeMessage,
@@ -318,6 +319,8 @@ export class RuntimeAgentTurnRunner {
       let conversationSeq = thread.lastSeq;
       let memorySavedByTool = false;
       let stopHookActive = false;
+      let toolCorrectionAttempted = false;
+      let toolCorrection: RuntimeMessage | undefined;
       const publishedModelHistoryWarnings = new Set<string>();
       const discovery = this.options.samplingContexts.beginDiscovery(threadId);
       const contextTokenCalibration = new ContextTokenCalibration(thread.contextUsageBaseline);
@@ -325,8 +328,9 @@ export class RuntimeAgentTurnRunner {
       // 一个 turn 可能包含多段 assistant：工具调用会结束当前段，把 tool 消息补回上下文后再问模型。
       while (true) {
         throwIfAborted(signal);
-        appendMailboxMessagesToConversation(await this.options.turnInputs.drainMailboxMessages(threadId, turnId));
-        appendSteersToConversation(await this.options.turnInputs.drainSteers(threadId, turnId));
+        const receivedMailbox = appendMailboxMessagesToConversation(await this.options.turnInputs.drainMailboxMessages(threadId, turnId));
+        const receivedSteer = appendSteersToConversation(await this.options.turnInputs.drainSteers(threadId, turnId));
+        if (receivedMailbox || receivedSteer) toolCorrection = undefined;
         if (runningTask) runningTask.thinkingOptions = activeThinkingOptions;
         const collaboration = this.options.collaborationControl();
         // Receive child results between model steps even while the parent still has tools to run.
@@ -337,7 +341,7 @@ export class RuntimeAgentTurnRunner {
           contextTokenCalibration,
           conversationSeq,
           conversationMessages,
-          hookContextMessages: additionalContextMessages,
+          hookContextMessages: toolCorrection ? [...additionalContextMessages, toolCorrection] : additionalContextMessages,
           reviewDispatchMessage: reviewDispatch && review?.collaboration ? {
             id: 'desktop_review_dispatch', turnId, role: 'developer', promptSource: 'review',
             content: review.collaboration.dispatchInstructions, visibility: 'model', status: 'complete', createdAt,
@@ -359,6 +363,11 @@ export class RuntimeAgentTurnRunner {
           threadMessageTurn: options.threadMessageTurn,
           regeneratedInputId: options.userMessage?.id,
         });
+        // Pi merges developer messages into the system prompt. Never repeat a stale correction after a tool ran.
+        if (toolCorrection) {
+          toolCorrectionAttempted = true;
+          toolCorrection = undefined;
+        }
         cleanupEnvironment = stepContext.toolContext.environment;
         settleCompactionUsage = stepContext.settleCompactionUsage ?? settleCompactionUsage;
         conversationMessages = stepContext.conversationMessages;
@@ -478,6 +487,27 @@ export class RuntimeAgentTurnRunner {
           continue;
         }
 
+        if (sampled.missingToolCall) {
+          // No call was dispatched for this step. Keep earlier results and allow one correction per turn.
+          const text = runtimeText(responseLanguage);
+          if (toolCorrectionAttempted || !stepContext.tools?.length || stepContext.toolChoice === 'none') {
+            throw new Error(text(
+              'The model indicated tool use but returned no complete tool call. No tool ran for this step.',
+              '模型声明要调用工具，但没有返回完整调用。本步骤未执行任何工具。',
+            ));
+          }
+          toolCorrection = {
+            id: this.options.ids.id('msg'), turnId, role: 'developer', promptSource: 'runtime_context',
+            visibility: 'model', status: 'complete', createdAt: this.options.clock.now().toISOString(),
+            content: text(
+              'Your previous response indicated tool use but contained no complete call. Nothing ran for that step. Send the missing structured call now if still needed and authorized. Do not repeat completed work.',
+              '上一次回复声明要调用工具，但缺少完整调用，该步骤未执行。若仍需执行且已获授权，现在发出缺失的结构化调用。不要重复已完成的操作。',
+            ),
+          };
+          await continueWithInput([], []);
+          continue;
+        }
+
         const pendingChildren = await collaboration.pendingChildren(threadId);
         if (pendingChildren.total > 0) {
           await continueWithInput([], []);
@@ -494,16 +524,7 @@ export class RuntimeAgentTurnRunner {
           stopHookActive,
         });
         if (stopHookOutcome.shouldBlock && stopHookOutcome.blockReason) {
-          await this.options.completeMessage(threadId, turnId, assistantMessageId, { content: roundText, phase: 'commentary', usage: sampled.usage, memoryCitation: roundMemoryCitation, providerMetadata: assistantMessage.providerMetadata });
-          activeAssistantMessageId = null;
-          conversationMessages.push({
-            ...assistantMessage,
-            content: roundText,
-            phase: 'commentary',
-            memoryCitation: roundMemoryCitation,
-            status: 'complete',
-          });
-          conversationMessages.push(...this.options.hooks.stopContinuationMessages(stopHookOutcome.blockReason, turnId));
+          await continueWithInput(this.options.hooks.stopContinuationMessages(stopHookOutcome.blockReason, turnId), []);
           stopHookActive = true;
           continue;
         }

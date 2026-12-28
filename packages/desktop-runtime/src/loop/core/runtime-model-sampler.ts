@@ -1,4 +1,5 @@
 import {
+  modelFinishReason,
   type ModelRequest,
   type ModelStreamEvent,
   type RuntimeMemoryCitation,
@@ -43,6 +44,7 @@ export type RuntimeSampledAssistant = {
   memoryCitation?: RuntimeMemoryCitation;
   text: string;
   toolCalls: RuntimeToolCall[];
+  missingToolCall: boolean;
   usage?: RuntimeUsage;
 };
 
@@ -226,7 +228,9 @@ export class RuntimeModelSampler {
     if (finishReason === 'length' && (!toolCalls.length || toolCalls.some((call) => !call.argumentsError))) {
       throw new Error('Model output reached its token limit before completing. The turn was not marked complete.');
     }
-    if (!text.trim() && !toolCalls.length) {
+    // Previews can be withdrawn. Only a terminal tool-use signal commits the model to a call.
+    const missingToolCall = !toolCalls.length && modelFinishReason(finishReason) === 'toolUse';
+    if (!text.trim() && !toolCalls.length && !missingToolCall) {
       // Reasoning travels on its own stream channel, so an empty content channel is an explicit
       // provider-boundary failure instead of a tag-parsing decision.
       throw new Error(reasoningReceived
@@ -244,6 +248,7 @@ export class RuntimeModelSampler {
       memoryCitation,
       text,
       toolCalls,
+      missingToolCall,
       usage,
     };
   }

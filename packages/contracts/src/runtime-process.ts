@@ -1,12 +1,13 @@
 import {
   diagnosticCallSites, diagnosticErrorCode, diagnosticErrorName, type DiagnosticFields,
 } from './desktop/diagnostics.js';
+import { modelFinishReason } from './model-request.js';
 
 export const RUNTIME_PROCESS_SHUTDOWN_MESSAGE = '{"type":"shutdown"}\n';
 
 const runtimeEvents = [
   'runtime-turn-started', 'runtime-turn-completed', 'runtime-turn-cancelled', 'runtime-turn-failed', 'runtime-turn-exception', 'runtime-warning',
-  'runtime-tool-failed', 'runtime-hook-failed', 'runtime-model-failed', 'runtime-handler-failed',
+  'runtime-tool-failed', 'runtime-hook-failed', 'runtime-model-completed', 'runtime-model-failed', 'runtime-handler-failed',
   'runtime-startup-exception', 'runtime-shutdown-exception', 'runtime-uncaught-exception',
   'runtime-memory-startup-failed', 'runtime-plugin-install-failed',
 ] as const;
@@ -42,10 +43,13 @@ export function parseRuntimeDiagnostic(input: unknown) {
   if (typeof fields.requestId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(fields.requestId)) {
     safe.requestId = fields.requestId;
   }
-  for (const key of ['seq', 'activeTurns', 'status', 'elapsedMs', 'attempt', 'stepSeq', 'responseBytes']) {
+  for (const key of ['seq', 'activeTurns', 'status', 'elapsedMs', 'attempt', 'stepSeq', 'responseBytes',
+    'toolCount', 'providerToolCount', 'toolCallCount', 'toolsStarted', 'toolsCompleted']) {
     const value = fields[key];
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) safe[key] = value;
   }
+  if ('finishReason' in fields) safe.finishReason = modelFinishReason(fields.finishReason);
+  if (typeof fields.providerToolCall === 'boolean') safe.providerToolCall = fields.providerToolCall;
   if (typeof fields.interruptedByRuntime === 'boolean') safe.interruptedByRuntime = fields.interruptedByRuntime;
   if (typeof fields.code === 'string' && reasons.has(fields.code)) safe.code = fields.code;
   if (typeof fields.reason === 'string' && reasons.has(fields.reason)) safe.reason = fields.reason;

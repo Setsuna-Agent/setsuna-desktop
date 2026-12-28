@@ -101,6 +101,8 @@ Stream publisher 把可见状态转成 runtime events；provider raw event 不�
 
 ### 5. Tool loop
 
+模型应在同一次响应中发出进度说明和结构化调用。只有预览或一段文字时，运行时不会推断要执行的命令。若结束原因为 `toolUse` 却没有完整调用，且本轮没有新输入、当前允许调用工具，运行时保留已完成操作的结果，在同一轮要求模型补发一次。再次缺失会明确失败。普通 `stop` 文字回答不会触发补发。[诊断日志](../../features/diagnostics.md)可以区分模型返回、解析和工具启动三个阶段。
+
 如果模型请求工具：
 
 1. `RuntimeToolCallExecutor` 交给 router/orchestrator。
