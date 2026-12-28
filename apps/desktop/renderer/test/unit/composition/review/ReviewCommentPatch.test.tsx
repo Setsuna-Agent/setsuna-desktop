@@ -102,8 +102,12 @@ it.each([
   expect(busy ? sendTurn : queueTurnInput).not.toHaveBeenCalled();
   expect(setDraft).not.toHaveBeenCalled();
   expect(client.deleteAttachment).not.toHaveBeenCalled();
-  if (busy) expect(view.container.querySelector('diffs-container')).toBeNull();
-  else await waitFor(() => expect(view.container.querySelector('diffs-container')?.shadowRoot?.textContent).toContain('inserted by another edit'));
+  // Closing the editor releases the retained snapshot in effect cleanup, so the refreshed diff commits separately.
+  await waitFor(() => {
+    const diff = view.container.querySelector('diffs-container');
+    if (busy) expect(diff).toBeNull();
+    else expect(diff?.shadowRoot?.textContent).toContain('inserted by another edit');
+  });
 });
 
 it('cancels a focused comment and releases its upload only after Escape dismisses the command menu', async () => {

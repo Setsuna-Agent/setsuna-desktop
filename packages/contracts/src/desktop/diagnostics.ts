@@ -14,6 +14,8 @@ export function diagnosticErrorName(name: unknown): string {
 /** Keep script locations without machine-specific directories or URL parameters. */
 export function diagnosticCallSites(value: unknown, components = false): string | null {
   if (typeof value !== 'string') return null;
+  // Nested overlay triggers can put the owning chat component beyond frame 30.
+  const maxSites = components ? 48 : 12;
   const sites: string[] = [];
   for (const line of value.slice(0, 16_384).split('\n', 64)) {
     const frame = /^\s*at (?:(?:async|new) )?(?:([\w$.]{1,80}) \()?(?:[^?#]*[/\\])?([\w$.-]{1,100}\.[cm]?[jt]sx?)(?:\?[^\s)]*)?:(\d{1,8}):(\d{1,9})\)?$/u.exec(line);
@@ -25,7 +27,7 @@ export function diagnosticCallSites(value: unknown, components = false): string 
       // React can supply just the component name when it cannot locate its source.
       sites.push(line.trim());
     }
-    if (sites.length === 12) break;
+    if (sites.length === maxSites) break;
   }
   return sites.join('\n') || null;
 }

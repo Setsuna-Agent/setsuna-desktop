@@ -3,6 +3,7 @@
 import type { DesktopRuntimeClient, RuntimeStoredMessageAttachment } from '@setsuna-desktop/contracts';
 import { ToastProvider } from '@setsuna-desktop/renderer-ui';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { flushSync } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChatAttachments } from '../../../../../src/features/chat/composer/useChatAttachments.js';
 import {
@@ -205,6 +206,30 @@ it.each([false, true])('moves an unsent draft through project selection and firs
   expect(view.result.current.attachmentStore.getSnapshot().items).toEqual([]);
   view.rerender({ target: 'thread:created' });
   expect(view.result.current.draft).toBe('First input');
+  expect(client.deleteAttachment).not.toHaveBeenCalled();
+});
+
+it('keeps the claimed draft after an editor confirms the same value before thread creation', async () => {
+  const client = attachmentClient();
+  const view = renderHook(({ target }) => useChatComposerSession(target, client), {
+    initialProps: { target: 'new-thread-slot:global' as ChatComposerSessionState['targetIdentity'] },
+  });
+  act(() => view.result.current.setDraft('First input'));
+  await act(() => view.result.current.attachmentStore.addFiles([new File(['A'], 'A.txt', { type: 'text/plain' })]));
+  const original = view.result.current;
+  view.rerender({ target: 'new-thread-slot:global' });
+  // A discrete input can confirm unchanged text. The runtime then creates the thread
+  // at normal priority, before the next discrete input edits the same draft.
+  act(() => { flushSync(() => original.setDraft('First input', [], [])); });
+  await act(async () => {
+    original.claimForThread('created');
+    original.setDraft('');
+    view.rerender({ target: 'thread:created' });
+  });
+  act(() => { flushSync(() => original.setDraft('Follow-up')); });
+  expect(view.result.current.composerKey).toBe(original.composerKey);
+  expect(view.result.current.draft).toBe('Follow-up');
+  expect(view.result.current.attachmentStore).toBe(original.attachmentStore);
   expect(client.deleteAttachment).not.toHaveBeenCalled();
 });
 
