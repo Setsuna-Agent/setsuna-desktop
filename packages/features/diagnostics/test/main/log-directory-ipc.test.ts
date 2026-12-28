@@ -63,11 +63,13 @@ it('opens the main-owned directory even before the first crash and ignores suppl
 it('persists only trusted renderer error metadata and call sites, even for a forged bridge payload', async () => {
   const report = mocks.handlers.get('diagnostics:renderer-error')!;
   const event = sender();
+  // A shared button inside a tooltip and dropdown can have over 30 frames before its owner.
+  const providers = '    at Provider (file:///C:/Users/private/app.asar/index-H12.js:56:80787)\n'.repeat(31);
   const input = {
     source: 'app', senderId: 99, event: 'desktop-startup-ready', errorName: 'Error', reactCode: 185,
     message: 'private message', token: 'sk-secret',
     errorStack: 'Error: private message\n    at X (file:///C:/Users/private/app.asar/dist/renderer/assets/index-H12.js:40:288)',
-    componentStack: '\n    at div\n    at Chat (http://localhost/src/Chat.tsx?token=sk-secret:51:9)',
+    componentStack: `\n    at div\n${providers}    at ChatComposer (http://localhost/src/ChatComposer.tsx?token=sk-secret:51:9)`,
   };
   for (const untrusted of [sender(false), { ...event, senderFrame: {} }]) {
     expect(() => report(untrusted, input)).toThrow('Desktop renderer is unavailable.');
@@ -78,7 +80,7 @@ it('persists only trusted renderer error metadata and call sites, even for a for
   const line = await readFile(path.join(directory, 'desktop-diagnostics.jsonl'), 'utf8');
   expect(JSON.parse(line)).toMatchObject({ event: 'renderer-error', details: {
     senderId: 1, source: 'app', errorName: 'Error', reactCode: 185,
-    errorStack: 'at X (index-H12.js:40:288)', componentStack: 'at Chat (Chat.tsx:51:9)',
+    errorStack: 'at X (index-H12.js:40:288)', componentStack: expect.stringContaining('at ChatComposer (ChatComposer.tsx:51:9)'),
   } });
   expect(line).not.toMatch(/secret|private|localhost|Users|desktop-startup-ready/u);
 });

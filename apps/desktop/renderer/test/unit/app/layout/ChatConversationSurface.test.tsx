@@ -22,6 +22,62 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
+it('keeps the composer usable when the first message appears before thread creation finishes', async () => {
+  const user = userEvent.setup();
+  let finishCreation!: (value: RuntimeThread) => void;
+  const createThread = vi.fn<DesktopRuntimeClient['createThread']>(() => new Promise(resolve => { finishCreation = resolve; }));
+  const sendTurn = vi.fn<DesktopRuntimeClient['sendTurn']>().mockResolvedValue({ accepted: true, turnId: 'turn' });
+  render(<NewChatHarness client={{ createThread, sendTurn } as unknown as DesktopRuntimeClient} floating={false} />);
+
+  await user.click(screen.getByRole('textbox'));
+  await user.paste('第一条');
+  await user.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(createThread).toHaveBeenCalledOnce());
+  // The starter has handed the pending message to the transcript, but there is no thread yet.
+  expect(within(await screen.findByLabelText('对话消息')).getByText('第一条')).toBeTruthy();
+  expect(sendTurn).not.toHaveBeenCalled();
+  await act(async () => { finishCreation({ ...thread, messages: [], messageCount: 0 }); });
+  expect(sendTurn).toHaveBeenCalledExactlyOnceWith(thread.id, expect.objectContaining({ input: '第一条' }));
+
+  await user.click(screen.getByRole('textbox'));
+  await user.paste('继续');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+  expect(sendTurn).toHaveBeenLastCalledWith(thread.id, expect.objectContaining({ input: '继续' }));
+  expect(createThread).toHaveBeenCalledOnce();
+});
+
+it('retries a rejected first turn with the original text and file in the created conversation', async () => {
+  const user = userEvent.setup();
+  const file = { id: 'file', assetId: 'file', source: 'runtime', name: 'draft.txt', size: 4, type: 'text/plain' };
+  let finishCreation!: (value: RuntimeThread) => void;
+  let rejectTurn!: (error: Error) => void;
+  const createThread = vi.fn<DesktopRuntimeClient['createThread']>(() => new Promise(resolve => { finishCreation = resolve; }));
+  const sendTurn = vi.fn<DesktopRuntimeClient['sendTurn']>()
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectTurn = reject; }))
+    .mockResolvedValueOnce({ accepted: true, turnId: 'retry' });
+  const client = { createThread, sendTurn, linkAttachment: vi.fn(async () => file), deleteAttachment: vi.fn() };
+  const view = render(<NewChatHarness client={client as unknown as DesktopRuntimeClient} floating={false} />);
+  await user.click(screen.getByRole('textbox'));
+  await user.paste('分析附件');
+  await act(async () => fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(['data'], file.name, { type: file.type })] },
+  }));
+  const submit = () => user.click(screen.getByRole('button', { name: '发送' }));
+  await submit();
+  await waitFor(() => expect(createThread).toHaveBeenCalledOnce());
+  await screen.findByLabelText('对话消息');
+  await act(async () => { finishCreation({ ...thread, messages: [], messageCount: 0 }); });
+  const payload = expect.objectContaining({ input: '分析附件', attachments: [file] });
+  expect(sendTurn).toHaveBeenCalledExactlyOnceWith(thread.id, payload);
+  await act(async () => { rejectTurn(new Error('Request rejected')); });
+  expect(client.deleteAttachment).not.toHaveBeenCalled();
+  await submit();
+  await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+  expect(sendTurn).toHaveBeenLastCalledWith(thread.id, payload);
+  expect(createThread).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])('starts another conversation while its first send is creating a thread (floating: %s)', async (floating) => {
   const user = userEvent.setup();
   const first = { ...thread, id: 'first', messages: [], messageCount: 0 };

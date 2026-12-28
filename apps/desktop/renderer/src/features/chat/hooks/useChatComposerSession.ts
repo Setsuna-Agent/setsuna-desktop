@@ -1,5 +1,5 @@
 import type { RuntimeSkillReference, WorkspaceWorktree } from '@setsuna-desktop/contracts';
-import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { createChatAttachmentStore, type ChatAttachmentClient, type ChatAttachmentStore } from '../composer/chatAttachmentStore.js';
 import { chatComposerTargetIdentity, chatComposerNewThreadTarget, parseChatComposerIdentity, type ChatComposerTargetIdentity } from '../session/chatComposerIdentity.js';
@@ -67,6 +67,25 @@ type ComposerSessions = {
   entries: Map<ChatComposerTargetIdentity, RetainedComposerSession>;
 };
 
+function activateSession(sessions: ComposerSessions, destination: RetainedComposerSession, claim: ChatComposerSessionClaim | null): ComposerSessions {
+  const { targetIdentity } = destination;
+  if (sessions.activeIdentity === targetIdentity) return sessions;
+  const current = sessions.entries.get(sessions.activeIdentity)!;
+  const saved = sessions.entries.get(targetIdentity) ?? destination;
+  const transition = transitionChatComposerSession(current, targetIdentity, claim, saved.sessionId, saved);
+  const entries = new Map(sessions.entries);
+  // First send/workspace selection transfers ownership, leaving no duplicate draft.
+  if (transition.claimed) entries.delete(current.targetIdentity);
+  entries.set(targetIdentity, transition.claimed ? {
+    ...transition.state,
+    prefilled: current.prefilled,
+    sendIntent: current.sendIntent,
+    retrievingQueuedInput: current.retrievingQueuedInput,
+    attachments: current.attachments,
+  } : saved);
+  return { ...sessions, activeIdentity: targetIdentity, entries };
+}
+
 /** Drafts and attachment ownership outlive editor mounts and ordinary navigation. */
 export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentity, client: ChatAttachmentClient, windowKey: string | null = null) {
   const { t } = useI18n();
@@ -77,44 +96,34 @@ export function useChatComposerSession(targetIdentity: ChatComposerTargetIdentit
   const targetIdentityRef = useRef(targetIdentity);
   targetIdentityRef.current = targetIdentity;
   const writer = useSessionWriter(windowKey, 'draft');
-  const restoreSession = (identity: ChatComposerTargetIdentity, sessionId: number): RetainedComposerSession => ({
-    ...readChatDraft(windowKey, identity), sessionId, targetIdentity: identity,
+  const restoreSession = useCallback((sessionId: number): RetainedComposerSession => ({
+    ...readChatDraft(windowKey, targetIdentity), sessionId, targetIdentity,
     attachments: createChatAttachmentStore(client, t), sendIntent: 'message', retrievingQueuedInput: false,
-  });
+  }), [client, t, targetIdentity, windowKey]);
   const [storedSessions, setStoredSessions] = useState<ComposerSessions>(() => ({
     windowKey,
     activeIdentity: targetIdentity,
-    entries: new Map([[targetIdentity, restoreSession(targetIdentity, 1)]]),
+    entries: new Map([[targetIdentity, restoreSession(1)]]),
   }));
 
-  let sessions = storedSessions;
-  if (sessions.windowKey !== windowKey) {
-    sessions = { windowKey, activeIdentity: targetIdentity, entries: new Map([[targetIdentity, restoreSession(targetIdentity, nextSessionIdRef.current++)]]) };
-    setStoredSessions(sessions);
-  }
-  if (sessions.activeIdentity !== targetIdentity) {
-    const current = sessions.entries.get(sessions.activeIdentity)!;
-    const saved = sessions.entries.get(targetIdentity) ?? restoreSession(targetIdentity, nextSessionIdRef.current++);
+  const activate = useMemo(() => {
+    if (storedSessions.windowKey !== windowKey) {
+      const restored = restoreSession(nextSessionIdRef.current++);
+      return () => ({ windowKey, activeIdentity: targetIdentity, entries: new Map([[targetIdentity, restored]]) });
+    }
+    if (storedSessions.activeIdentity === targetIdentity) return null;
+    const saved = storedSessions.entries.get(targetIdentity) ?? restoreSession(nextSessionIdRef.current++);
     // Restore an occupied destination and retain the source separately, including pending uploads.
-    const destinationOccupied = saved && (saved.draft || saved.skillReferences.length || saved.attachments.getSnapshot().items.length);
-    const transition = transitionChatComposerSession(
-      current, targetIdentity, destinationOccupied ? null : claimRef.current, nextSessionIdRef.current++, saved,
-    );
-    const next = {
-      ...transition.state,
-      prefilled: transition.claimed ? current.prefilled : saved.prefilled,
-      sendIntent: transition.claimed ? current.sendIntent : saved.sendIntent,
-      retrievingQueuedInput: transition.claimed ? current.retrievingQueuedInput : saved.retrievingQueuedInput,
-      attachments: transition.claimed ? current.attachments : saved?.attachments ?? createChatAttachmentStore(client, t),
-    };
-    const entries = new Map(sessions.entries);
-    // First send/workspace selection transfers ownership, leaving no duplicate draft.
-    if (transition.claimed) entries.delete(current.targetIdentity);
-    entries.set(targetIdentity, next);
-    sessions = { windowKey, activeIdentity: targetIdentity, entries };
-    // Retry before committing children so they never see the previous conversation's draft.
-    setStoredSessions(sessions);
-  }
+    const occupied = saved.draft || saved.skillReferences.length || saved.attachments.getSnapshot().items.length;
+    const claim = occupied ? null : claimRef.current;
+    return (current: ComposerSessions) => activateSession(current, saved, claim);
+  }, [restoreSession, storedSessions, targetIdentity, windowKey]);
+  // Show the destination immediately. React can discard render-phase updates when replaying
+  // queued edits, so commit the same transfer before paint, preserving intervening edits.
+  const sessions = activate ? activate(storedSessions) : storedSessions;
+  useLayoutEffect(() => {
+    if (activate) setStoredSessions(current => current === storedSessions ? sessions : activate(current));
+  }, [activate, sessions, storedSessions]);
   const session = sessions.entries.get(targetIdentity)!;
   const sessionId = session.sessionId;
 

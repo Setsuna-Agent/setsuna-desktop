@@ -44,7 +44,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
   const composing = useRef(false);
   const inserting = useRef(false);
 
-  const synchronize = useCallback(() => {
+  const synchronize = useCallback((source: 'initial' | 'edit' = 'edit') => {
     const element = elementRef.current;
     if (!element) return;
     if (!composing.current) ensureComposerCaretLine(element);
@@ -66,7 +66,9 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
       if (current.length === targets.length && current.every((item, index) => item.element === targets[index].element)) return current;
       return targets;
     });
-    onChangeRef.current?.(text, undefined, slots);
+    // The starter can remount the editor while the first send is claiming its thread.
+    // Hydrating the existing draft must not write it back into the session as an edit.
+    if (source === 'edit') onChangeRef.current?.(text, undefined, slots);
   }, []);
 
   useLayoutEffect(() => {
@@ -74,7 +76,7 @@ export const ChatPromptInput = forwardRef<ComposerEditor, Props>(function ChatPr
     if (!element || initialized.current) return;
     initialized.current = true;
     element.append(composerFragment(element.ownerDocument, initial.current, references.current));
-    synchronize();
+    synchronize('initial');
   }, [synchronize]);
 
   const insert = useCallback<ComposerEditor['insert']>((slots, position = 'cursor', replaceCharacters, preventScroll = true) => {
