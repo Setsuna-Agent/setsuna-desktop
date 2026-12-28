@@ -10,6 +10,7 @@
 - 新增、修改或重写测试前，**完整阅读[测试编写规范](docs/development/writing-tests.md)**。只为有显著收益的业务行为、状态流转、权限边界和实际功能交互写测试。禁止新增 UI 展示和样式单测，包括布局、颜色、字体、图标、类名、DOM 排列和动画。
 - 先运行最相关的定向检查，再按影响面扩大到 `pnpm typecheck`、`pnpm test`、`pnpm lint`。确实涉及构建或交付时再运行 `pnpm build`。测试在同模块的 `test/` 下镜像 `src/` 的目录结构。遵守 `pnpm check:architecture` 的分层、体积与目录密度约束。[验证命令](docs/development/testing.md)
 - 纯文档改动核对用到的命令、源码入口和本地链接，至少运行 `git diff --check`。仓库读者从[文档首页](docs/README.md)按任务找入口，改动导航时一起检查这条路径。
+- 创建 Git 提交、发起或更新 PR 前，**完整阅读并遵守[贡献指南](CONTRIBUTING.md)**。提交标题和 PR 标题用英文，采用 `type(scope): summary` 格式（可省略 `scope`），摘要以祈使动词开头。每个 PR 面向 `master`，只解决一个问题或交付一项能力。按最终差异核对标题和正文，说明改动、实际验证结果和重要的未验证场景。
 
 ## 界面和协作
 
