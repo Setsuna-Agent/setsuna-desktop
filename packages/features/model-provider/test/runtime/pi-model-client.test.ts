@@ -143,8 +143,10 @@ describe('Pi model client protocol integration', () => {
     await collect(client.stream(request));
     const changes = diagnostics.filter(record => record.phase === 'model.prefix');
     expect(changes.map(item => item.prefixChange)).toEqual(['initial', 'append', 'history', 'tools']);
-    expect(changes[1].sharedInputItems).toBe(1);
-    expect(changes[2].sharedInputItems).toBe(0);
+    expect(changes.slice(1, 3).map(item => item.sharedInputItems)).toEqual([1, 0]);
+    expect(diagnostics.filter(record => record.phase === 'model.completed').at(-1)).toMatchObject({
+      providerToolCount: 1, providerToolCall: false, toolCallCount: 0, finishReason: 'stop',
+    });
     expect(JSON.stringify(diagnostics)).not.toContain('private');
   });
 

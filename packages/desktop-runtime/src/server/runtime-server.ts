@@ -1,5 +1,5 @@
 import { observeRuntimeActivity } from './runtime-activity.js';
-import { reportModelFailure, reportTurnException, runtimeDiagnostics } from './runtime-diagnostics.js';
+import { reportModelDiagnostic, reportTurnException, runtimeDiagnostics } from './runtime-diagnostics.js';
 import { diagnosticErrorFields, type RuntimeHealth } from '@setsuna-desktop/contracts';
 import http from 'node:http';
 import { URL } from 'node:url';
@@ -34,7 +34,7 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
   const startedAt = new Date().toISOString();
   const report = runtimeDiagnostics(options.onDiagnostic);
   const runtime = createRuntimeFactory({
-    onModelDiagnostic: report && ((record) => reportModelFailure(report, record)),
+    onModelDiagnostic: report && ((record) => reportModelDiagnostic(report, record)),
     onTurnError: report && ((threadId, turnId, error) => reportTurnException(report, threadId, turnId, error)),
     runtimeApi: createRuntimeApiClient({
       token: options.token,

@@ -110,6 +110,10 @@ describe('runtime crash recovery', () => {
     expect(onDiagnostic).toHaveBeenCalledWith('runtime-tool-failed', {
       runtimePid: child.pid, tool: 'other', threadId: null, seq: 15,
     });
+    child.stdout.write('{"type":"diagnostic","event":"runtime-model-completed","fields":{"finishReason":"private","providerToolCall":false,"toolCallCount":0,"arguments":"private"}}\n');
+    expect(onDiagnostic).toHaveBeenCalledWith('runtime-model-completed', {
+      runtimePid: child.pid, finishReason: 'unknown', providerToolCall: false, toolCallCount: 0,
+    });
     expect(onDiagnostic).not.toHaveBeenCalledWith('desktop-startup-ready', expect.anything());
     expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain('private');
   });

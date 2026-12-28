@@ -27,6 +27,7 @@ export function streamForProvider(
     // output, preserving this sampling step and its already-completed tool results.
     maxRetries: input.allowRetries === false ? 0 : 3,
     maxTokens: input.maxOutputTokens,
+    onProviderStreamEvent: hooks?.onProviderStreamEvent,
     // 同一任务的工具续跑及后续轮次共享缓存亲和性；不能使用每轮变化的 turnId。
     sessionId: input.sessionId,
     ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
@@ -48,7 +49,6 @@ export function streamForProvider(
         const compatible = piOpenAiRequestPayload(payload, input, typedModel) ?? payload;
         return hooks?.onPayload?.(compatible) ?? compatible;
       },
-      onProviderStreamEvent: hooks?.onProviderStreamEvent,
     } satisfies OpenAIResponsesOptions;
     return builtinProvider
       ? builtinProvider.stream(typedModel, context, options)

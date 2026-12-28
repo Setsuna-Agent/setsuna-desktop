@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { ModelDiagnostic, ModelDiagnosticReporter, ModelRequest, ModelStreamEvent } from '@setsuna-desktop/contracts';
+import { modelFinishReason, type ModelDiagnostic, type ModelDiagnosticReporter, type ModelRequest, type ModelStreamEvent } from '@setsuna-desktop/contracts';
 
-/** Observe transport boundaries without reading, parsing or retaining provider content. */
+/** Observe protocol metadata without retaining provider content. */
 export class ModelRequestDiagnostics {
   private readonly started = performance.now();
   private readonly requestId = randomUUID();
   private readonly seen = new Set<string>();
   private readonly itemKinds = new Map<string, string>();
   private attempt = 0;
+  private providerToolCount?: number;
+  private providerToolCall?: boolean;
+  private toolCallCount = 0;
+  private finishReason?: ModelDiagnostic['finishReason'];
 
   constructor(private readonly request: ModelRequest, private readonly report?: ModelDiagnosticReporter) {}
 
@@ -25,12 +29,46 @@ export class ModelRequestDiagnostics {
     } catch { /* Logging must not change request behavior. */ }
   }
 
+  observePayload(payload: unknown): void {
+    this.providerToolCall = undefined;
+    if (!payload || typeof payload !== 'object') return;
+    this.providerToolCount = 'tools' in payload && Array.isArray(payload.tools) ? payload.tools.length : 0;
+  }
+
+  /** Check only the provider's structural markers before Pi converts them to stream items. */
+  observeProviderEvent(event: unknown): void {
+    if (this.providerToolCall || !event || typeof event !== 'object') return;
+    if ('choices' in event && Array.isArray(event.choices)) {
+      const choice = event.choices[0];
+      if (choice) this.providerToolCall = [choice.delta, choice.message].some(part =>
+        (Array.isArray(part?.tool_calls) && part.tool_calls.length > 0) || !!part?.function_call);
+    } else if ('type' in event) {
+      if (event.type === 'content_block_start' && 'content_block' in event) {
+        this.providerToolCall = (event.content_block as { type?: string } | null)?.type === 'tool_use';
+      }
+      if ((event.type === 'response.output_item.added' || event.type === 'response.output_item.done') && 'item' in event) {
+        const type = (event.item as { type?: string } | null)?.type;
+        this.providerToolCall = type === 'function_call' || type === 'custom_tool_call';
+      }
+    }
+  }
+
+  complete(): void {
+    this.record('model.completed', {
+      finishReason: this.finishReason, providerToolCount: this.providerToolCount, providerToolCall: this.providerToolCall,
+      toolCount: this.request.tools?.length ?? 0, toolCallCount: this.toolCallCount,
+    });
+  }
+
   observe(event: ModelStreamEvent): void {
     if (!this.seen.has('event')) {
       this.seen.add('event');
       this.record('model.first_event');
     }
     if (event.type === 'item_started') this.itemKinds.set(event.item.id, event.item.kind);
+    // Pi also streams the individual tool items. Only count its terminal batch once.
+    if (event.type === 'tool_calls') this.toolCallCount = event.toolCalls.length;
+    if (event.type === 'done') this.finishReason = modelFinishReason(event.finishReason);
     // Empty SDK item starts are not visible output (notably legacy <think> streams).
     const kind = event.type === 'item_delta' && event.delta ? this.itemKinds.get(event.itemId)
       : event.type === 'text_delta' && event.text ? 'agent_message'
