@@ -344,6 +344,7 @@ async function createWindow(): Promise<void> {
     const bootstrapLayout = dataRootBootstrapLayout(desktopAppDataRoot);
     activatedMainFeatures = await activateBuiltinMainFeatures({
       diagnosticLogDirectory: bootstrapLayout.diagnosticLogsRoot,
+      onDiagnostic: recordDiagnostic,
       designMcpDirectory: bootstrapLayout.designMcpRoot,
       designPackageHost: { runtimeDirectory: dataLayout.runtimeRoot,
         prepareDesignPackage: (input, signal) => requireRuntimeHost().prepareDesignPackage(input, signal),
@@ -802,6 +803,7 @@ if (!ownsDesktopInstance) {
   autoUpdater.on('before-quit-for-update', () => { isAppQuitting = true; });
   // Native completion can arrive after the Feature has been disposed on quit.
   autoUpdater.on('error', (error) => {
+    reportDiagnostic(recordDiagnostic, 'desktop-updater-error', diagnosticErrorFields(error));
     console.error('[desktop-updater]', error);
     updateInstallCoordinator.recover();
   });

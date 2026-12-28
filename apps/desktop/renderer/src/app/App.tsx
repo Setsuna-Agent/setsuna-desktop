@@ -7,6 +7,7 @@ import type { PullRequestReference } from '@setsuna-desktop/feature-pull-request
 import { ReviewFeatureHostBoundary } from '../composition/review-feature-adapter.js';
 import { Button, EmptyState, StatusBadge } from '../shared/ui/primitives.js';
 import { interfaceLanguageFromConfig, useI18n } from '../shared/i18n/I18nProvider.js';
+import { reportRendererError } from '../shared/lib/rendererDiagnostics.js';
 import { useDesktopAppController } from './controller/useDesktopAppController.js';
 import { AppReadyLayout } from './layout/AppReadyLayout.js';
 import { AppTextContextMenu } from './layout/AppTextContextMenu.js';
@@ -127,6 +128,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    void reportRendererError('app', error, info.componentStack);
     console.error('[AppErrorBoundary]', error, info.componentStack);
   }
 

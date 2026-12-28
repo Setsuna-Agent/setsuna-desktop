@@ -2,7 +2,7 @@ import { NotificationToolHost } from '../adapters/tool/notification-tool-host.js
 import { QuickJsToolProgramRuntime } from '../adapters/tool-program/quickjs-tool-program-runtime.js';
 import { PullRequestToolHost } from '../adapters/tool/pull-request-tool-host.js';
 import path from 'node:path';
-import { APP_BUILDER_PLUGIN_ID, PLUGIN_BUILDER_PLUGIN_ID } from '@setsuna-desktop/contracts';
+import { APP_BUILDER_PLUGIN_ID, PLUGIN_BUILDER_PLUGIN_ID, type ModelDiagnosticReporter } from '@setsuna-desktop/contracts';
 import { createFeatureEvent } from '@setsuna-desktop/feature-core/events';
 import { usageRecordedEvent } from '@setsuna-desktop/feature-usage/contracts';
 import { UsageTrackingModelClient } from '../adapters/model/usage-tracking-model-client.js';
@@ -85,6 +85,8 @@ import { EventCoordinatedThreadStore } from './event-coordinated-thread-store.js
 import { WorktreeMaintenance } from './worktree-maintenance.js';
 
 export type RuntimeFactoryOptions = {
+  onModelDiagnostic?: ModelDiagnosticReporter;
+  onTurnError?(threadId: string, turnId: string, error: unknown): void;
   runtimeApi?: RuntimeApi;
   dataDir: string;
   /** Desktop supplies its installed version; source-only embedders default to dev. */
@@ -111,6 +113,10 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
   const clock = systemClock;
   const ids = new RandomIdGenerator();
   const modelLatencyLog = new ModelLatencyLog(runtimeDataDir);
+  const reportModelDiagnostic: ModelDiagnosticReporter = (record) => {
+    modelLatencyLog.record(record);
+    options.onModelDiagnostic?.(record);
+  };
   modelLatencyLog.record({ phase: 'runtime.started' });
   const eventBus = new InMemoryEventBus((event) => modelLatencyLog.recordEvent(event));
   const conversationDebugTraceSink = new ConversationDebugRuntimeSink();
@@ -213,7 +219,7 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     },
   });
   const modelClient = new ImageAssetResolvingModelClient(trackedModelClient, generatedImageStore, {
-    reportDiagnostic: (record) => modelLatencyLog.record(record),
+    reportDiagnostic: reportModelDiagnostic,
     getImageCompression: async () => (await configStore.getConfig()).imageCompression,
   });
   const visionRecognitionHost = new DesktopVisionRecognitionRuntimeHost({
@@ -285,6 +291,7 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     if (context.features?.plugins !== false && context.selectedPluginIds?.some(isBuilderId)) await builtinPlugins.ensureReady();
   });
   const agentLoop: AgentLoop = new AgentLoop({
+    onTurnError: options.onTurnError,
     interactiveAnswersAvailable: () => featureManagement.statuses()
       .some(item => item.featureId === 'interactive-answer' && item.status === 'active'),
     queuedInputEditor: designToolHost,
@@ -364,6 +371,7 @@ export function createRuntimeFactory(options: RuntimeFactoryOptions) {
     modelClient,
     providerModelClient,
     modelLatencyLog,
+    reportModelDiagnostic,
     networkProxyFetch,
     mcpControl,
     mcpElicitations,

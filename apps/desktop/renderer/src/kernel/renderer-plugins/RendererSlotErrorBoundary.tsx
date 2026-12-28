@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportRendererError } from '../../shared/lib/rendererDiagnostics.js';
 
 type RendererSlotErrorBoundaryProps = Readonly<{
   children: ReactNode;
@@ -41,6 +42,7 @@ export class RendererSlotErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    void reportRendererError('slot', error, info.componentStack);
     this.props.onError(error);
     console.error(`[RendererSlot:${this.props.identity}]`, error, info.componentStack);
   }

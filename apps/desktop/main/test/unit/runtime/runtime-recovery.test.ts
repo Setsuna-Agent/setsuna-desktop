@@ -100,6 +100,20 @@ describe('runtime crash recovery', () => {
     expect(vi.mocked(spawn).mock.calls[1]?.[2]?.env).toEqual(vi.mocked(spawn).mock.calls[0]?.[2]?.env);
   });
 
+  it('accepts split runtime diagnostics after ready without trusting stdout as log fields', async () => {
+    const { runtime, onDiagnostic } = fixture();
+    await runtime.start();
+    const child = children[0]!;
+    child.stdout.write('{"type":"diagnostic","event":"desktop-startup-ready","fields":{"message":"private"}}\n');
+    child.stdout.write('{"type":"diagnostic","event":"runtime-tool-failed","fields":{"runtimePid":9999,');
+    child.stdout.write('"tool":"private-plugin","threadId":"private-thread","message":"private","seq":15}}\n');
+    expect(onDiagnostic).toHaveBeenCalledWith('runtime-tool-failed', {
+      runtimePid: child.pid, tool: 'other', threadId: null, seq: 15,
+    });
+    expect(onDiagnostic).not.toHaveBeenCalledWith('desktop-startup-ready', expect.anything());
+    expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain('private');
+  });
+
   it('identifies a split V8 heap failure without guessing from exit 134 or logging stderr contents', async () => {
     const { runtime, onDiagnostic } = fixture();
     await runtime.start();

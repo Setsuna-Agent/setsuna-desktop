@@ -1,5 +1,6 @@
 import { observeRuntimeActivity } from './runtime-activity.js';
-import type { RuntimeHealth } from '@setsuna-desktop/contracts';
+import { reportModelFailure, reportTurnException, runtimeDiagnostics } from './runtime-diagnostics.js';
+import { diagnosticErrorFields, type RuntimeHealth } from '@setsuna-desktop/contracts';
 import http from 'node:http';
 import { URL } from 'node:url';
 import type { RuntimeFeatureComposition } from '@setsuna-desktop/feature-core/runtime';
@@ -31,7 +32,10 @@ export type { RuntimeServer, RuntimeServerOptions } from './types.js';
  */
 export async function createRuntimeServer(options: RuntimeServerOptions): Promise<RuntimeServer> {
   const startedAt = new Date().toISOString();
+  const report = runtimeDiagnostics(options.onDiagnostic);
   const runtime = createRuntimeFactory({
+    onModelDiagnostic: report && ((record) => reportModelFailure(report, record)),
+    onTurnError: report && ((threadId, turnId, error) => reportTurnException(report, threadId, turnId, error)),
     runtimeApi: createRuntimeApiClient({
       token: options.token,
       deleteThread: (threadId, signal, options) => runtime.nativeBridge.deleteThread(threadId, signal, options),
@@ -79,8 +83,11 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
     throw error;
   }
   // Recovery 完成后再排队历史记忆抽取，避免读取尚未结算的 turn；shutdown 会取消该后台队列。
-  void runtime.agentLoop.runMemoryStartupExtraction().catch(() => undefined);
-  const stopObservingActivity = options.onActivity ? observeRuntimeActivity(runtime.eventBus, options.onActivity) : () => undefined;
+  void runtime.agentLoop.runMemoryStartupExtraction().catch((error) => {
+    report?.('runtime-memory-startup-failed', diagnosticErrorFields(error));
+  });
+  const stopObservingActivity = options.onActivity || report
+    ? observeRuntimeActivity(runtime.eventBus, options.onActivity, report) : () => undefined;
   const commandExecManager = createAppServerCommandExecManager(runtime.appServerNotificationBus, {
     ptyFactory: options.commandExecPtyFactory,
   });
@@ -170,6 +177,7 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
         : error instanceof RuntimeUseCaseError
           ? runtimeUseCaseStatusCode(error)
           : 500;
+      if (statusCode >= 500) report?.('runtime-handler-failed', { status: statusCode, ...diagnosticErrorFields(error) });
       sendJson(response, statusCode, {
         error: error instanceof Error ? error.message : String(error),
         ...(error instanceof RuntimeHttpError && error.code ? { code: error.code } : {}),
@@ -184,7 +192,9 @@ export async function createRuntimeServer(options: RuntimeServerOptions): Promis
   });
 
   // Built-in authoring content is peripheral. Plugin/Skill reads share this preparation on demand.
-  void runtime.installDefaultPlugins().catch(() => undefined);
+  void runtime.installDefaultPlugins().catch((error) => {
+    report?.('runtime-plugin-install-failed', diagnosticErrorFields(error));
+  });
   return {
     listen: (port) => new Promise((resolve) => server.listen(port, '127.0.0.1', resolve)),
     close: () => {

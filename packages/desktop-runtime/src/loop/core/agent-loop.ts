@@ -66,7 +66,7 @@ import { ThreadMutationAdmissions } from './thread-mutation-admissions.js';
 export type { AgentLoopOptions } from './agent-loop-options.js';
 export type { DeliverMailboxInput, DeliverMailboxResponse } from '../lifecycle/runtime-turn-input-coordinator.js';
 export class AgentLoop {
-  private readonly turnTasks = new RuntimeTurnTaskRegistry();
+  private readonly turnTasks: RuntimeTurnTaskRegistry;
   private readonly eventWriter: RuntimeEventWriter;
   private readonly featureControls = new RuntimeAgentFeatureControls();
   private readonly modelStreamEvents: RuntimeModelStreamEventPublisher;
@@ -91,6 +91,7 @@ export class AgentLoop {
   private dataMigrationPreparing = false;
 
   constructor(private readonly options: AgentLoopOptions) {
+    this.turnTasks = new RuntimeTurnTaskRegistry(options.onTurnError);
     const environmentResolver = runtimeEnvironmentResolver(options.environmentResolver, options.toolHost);
     this.eventWriter = options.eventWriter ?? new RuntimeEventWriter(options.threadStore, options.eventBus);
     this.modelStreamEvents = new RuntimeModelStreamEventPublisher({

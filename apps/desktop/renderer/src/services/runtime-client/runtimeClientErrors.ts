@@ -1,3 +1,5 @@
+import { reportRendererError } from '../../shared/lib/rendererDiagnostics.js';
+
 export class RuntimeClientError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
@@ -27,6 +29,7 @@ export function isRuntimeTransportFailure(error: unknown): boolean {
  * conversation with a global fatal-error banner.
  */
 export function reportRuntimeBackgroundFailure(operation: string, error: unknown): void {
+  void reportRendererError('runtime-refresh', error);
   console.warn(
     `[runtime] Background ${operation} failed; keeping the last known state.`,
     error,

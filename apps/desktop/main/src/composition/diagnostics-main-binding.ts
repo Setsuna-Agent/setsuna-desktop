@@ -1,4 +1,5 @@
 import { app, systemPreferences, type BrowserWindow, type RenderProcessGoneDetails, type WebContents } from 'electron';
+import { diagnosticErrorFields } from '@setsuna-desktop/contracts';
 import { release } from 'node:os';
 import { DesktopDiagnosticLog } from '@setsuna-desktop/feature-diagnostics/main';
 
@@ -43,12 +44,17 @@ export function registerDesktopDiagnostics(directory: string): DesktopDiagnostic
   };
   const observeWindow = (_event: unknown, window: BrowserWindow) => {
     const senderId = window.webContents.id;
+    window.webContents.on('preload-error', (_event, _path, error) => {
+      log.record('preload-error', { senderId, ...diagnosticErrorFields(error) });
+    });
     const unresponsive = () => log.record('window-unresponsive', {
       senderId, ...rendererFailureContext(window.webContents),
     });
     window.on('unresponsive', unresponsive);
     window.once('closed', () => window.removeListener('unresponsive', unresponsive));
   };
+  const uncaught = (error: Error) => log.record('main-uncaught-exception', diagnosticErrorFields(error));
+  process.on('uncaughtExceptionMonitor', uncaught);
   app.on('render-process-gone', gone);
   const childGone = (_event: unknown, details: { type: string; reason: string; exitCode: number }) => {
     log.record('native-child-process-gone', {
@@ -58,6 +64,7 @@ export function registerDesktopDiagnostics(directory: string): DesktopDiagnostic
   app.on('child-process-gone', childGone);
   app.on('browser-window-created', observeWindow);
   app.once('will-quit', () => {
+    process.removeListener('uncaughtExceptionMonitor', uncaught);
     app.removeListener('render-process-gone', gone);
     app.removeListener('child-process-gone', childGone);
     app.removeListener('browser-window-created', observeWindow);

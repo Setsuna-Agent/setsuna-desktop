@@ -9,6 +9,7 @@ import {
 } from '@setsuna-desktop/contracts';
 import { AnswerServiceContext } from '../generative-ui/answerService.js';
 import { useContext, useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { reportRendererError } from '../../../shared/lib/rendererDiagnostics.js';
 import { useI18n } from '../../../shared/i18n/I18nProvider.js';
 import { useIdentityRequestGuard } from '../../../shared/hooks/useIdentityRequestGuard.js';
 import { isRuntimeTransportFailure } from '../../../services/runtime-client/runtimeClientErrors.js';
@@ -215,6 +216,7 @@ export function useChatTurnActions({
             return true;
           }
         }
+        void reportRendererError(submissionDispatched ? 'send-dispatch' : 'send-prepare', unknownError);
         // setDraft is session-scoped; preserve retry input even after navigation.
         if (!options.preserveDraft) setDraft((current) => current || input, options.skillReferences);
         if (isCurrentRequest()) {

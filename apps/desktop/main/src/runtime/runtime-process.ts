@@ -1,6 +1,6 @@
 import type { BrowserControlConnection } from '@setsuna-desktop/feature-browser/contracts';
 import type { ComputerConnection } from '@setsuna-desktop/feature-computer-use/contracts';
-import type { DiagnosticReporter } from '@setsuna-desktop/contracts';
+import { parseRuntimeDiagnostic, type DiagnosticReporter } from '@setsuna-desktop/contracts';
 import { diagnosticErrorFields, reportDiagnostic } from '../diagnostics/report.js';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -172,7 +172,7 @@ export class RuntimeProcess {
       timeout = setTimeout(() => abort.abort(new Error('Runtime did not become ready in time')), READY_TIMEOUT_MS);
       await waitForReady(child, abort.signal, (count) => {
         if (this.child === child) this.options.onActivity?.(count);
-      });
+      }, this.options.onDiagnostic);
       phase = 'health-check';
       const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: abort.signal });
       healthStatus = response.status;
@@ -333,7 +333,9 @@ function observeRuntimeStderr(child: RuntimeChildProcess, onDiagnostic?: Diagnos
   });
 }
 
-function waitForReady(child: RuntimeChildProcess, signal: AbortSignal, onActivity: (count: number) => void): Promise<void> {
+function waitForReady(
+  child: RuntimeChildProcess, signal: AbortSignal, onActivity: (count: number) => void, onDiagnostic?: DiagnosticReporter,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let buffer = '';
     const finish = (error?: Error) => {
@@ -361,6 +363,10 @@ function waitForReady(child: RuntimeChildProcess, signal: AbortSignal, onActivit
         try {
           const message = JSON.parse(line) as { type?: string; activeTurns?: unknown };
           if (message.type === 'ready') finish();
+          if (message.type === 'diagnostic' && onDiagnostic) {
+            const record = parseRuntimeDiagnostic(message);
+            if (record) reportDiagnostic(onDiagnostic, record.event, { runtimePid: child.pid ?? null, ...record.fields });
+          }
           if (message.type === 'activity' && typeof message.activeTurns === 'number' && Number.isSafeInteger(message.activeTurns) && message.activeTurns >= 0) onActivity(message.activeTurns);
         } catch { console.log(`[runtime] ${line}`); }
       }

@@ -21,6 +21,7 @@ import { RendererFeatureEventsProvider } from './composition/renderer-feature-ev
 import { RendererKernelProvider } from './kernel/renderer-plugins/RendererKernelProvider.js';
 import { CodeAppearanceProvider } from './shared/code/CodeAppearanceProvider.js';
 import { applyDesktopPlatformAttribute } from './shared/lib/desktopPlatform.js';
+import { reportRendererError } from './shared/lib/rendererDiagnostics.js';
 import { I18nProvider, initializeLocalePreference } from './shared/i18n/I18nProvider.js';
 import { initializeAccentColorPreference } from './shared/preferences/useAccentColorPreference.js';
 import { initializeAppearancePreference } from './shared/preferences/useAppearancePreferences.js';
@@ -89,7 +90,11 @@ async function bootstrapRenderer(): Promise<void> {
   );
 }
 
+window.addEventListener('error', (event) => void reportRendererError('window', event.error));
+window.addEventListener('unhandledrejection', (event) => void reportRendererError('unhandledrejection', event.reason));
+
 void bootstrapRenderer().catch((error: unknown) => {
+  void reportRendererError('bootstrap', error);
   console.error('[RendererFeatureComposition]', error);
   renderRendererBootstrapFatalSurface(error);
 });

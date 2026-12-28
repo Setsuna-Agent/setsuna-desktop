@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportRendererError } from '../shared/lib/rendererDiagnostics.js';
 
 type FeatureContributionBoundaryProps = Readonly<{
   children: ReactNode;
@@ -20,8 +21,9 @@ export class FeatureContributionBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, _info: ErrorInfo): void {
-    // Do not log props, payloads, component stacks, or arbitrary error text from a Feature view.
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    // Only the diagnostic bridge may retain sanitized source locations from a Feature view.
+    void reportRendererError('feature', error, info.componentStack);
     console.error('[renderer-feature] Contribution render failed.', {
       featureId: this.props.featureId,
       errorName: error.name,

@@ -19,9 +19,15 @@ it('recovers a killed runtime, resumes existing subscriptions and settles the tu
   // NODE_PATH keeps those installed dependencies available from the isolated fixture.
   vi.stubEnv('NODE_PATH', path.resolve('node_modules'));
   let providerCalls = 0;
+  let denyNewRequests = false;
   const provider = createServer((request, response) => {
     request.resume();
     providerCalls += 1;
+    if (denyNewRequests) {
+      response.writeHead(401, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ error: { message: 'Unauthorized private-provider-response' } }));
+      return;
+    }
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.write(`data: ${JSON.stringify({
       id: 'recovery-response', object: 'chat.completion.chunk', model: 'recovery-model',
@@ -74,6 +80,23 @@ it('recovers a killed runtime, resumes existing subscriptions and settles the tu
     await vi.waitFor(() => expect(events.flatMap((payload) => payload.batch?.events ?? []).some((event) => event.type === 'turn.started')).toBe(true));
     const active = await host.request<RuntimeThread>({ path: threadPath });
     expect(active.activeTurnId).toBeTruthy();
+    // A second thread has no renderer subscription. Its failure should remain traceable while the first streams.
+    denyNewRequests = true;
+    const second = await host.request<RuntimeThread>({ path: '/v1/threads', method: 'POST', body: {} });
+    const turn = await host.request<{ turnId: string }>({
+      path: `/v1/threads/${second.id}/turns`, method: 'POST', body: { input: 'private-second-message' },
+    }, 42);
+    const ids = { runtimePid: pid, threadId: second.id, turnId: turn.turnId };
+    await vi.waitFor(() => expect(diagnostics).toContainEqual({
+      event: 'runtime-turn-exception', fields: expect.objectContaining({ ...ids, errorStack: expect.any(String) }),
+    }), { timeout: 10_000 });
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      { event: 'runtime-turn-requested', fields: { senderId: 42, threadId: second.id } },
+      { event: 'runtime-turn-started', fields: expect.objectContaining({ ...ids, activeTurns: 2 }) },
+      { event: 'runtime-model-failed', fields: expect.objectContaining({ ...ids, status: 401, phase: 'http.headers' }) },
+      { event: 'runtime-turn-failed', fields: expect.objectContaining({ ...ids, activeTurns: 1, code: 'turn_failed' }) },
+    ]));
+    expect(JSON.stringify(diagnostics)).not.toMatch(/private-provider-response|private-second-message|Keep this turn open/);
     const callsBeforeCrash = providerCalls;
     const lastDeliveredSeq = Math.max(...events.flatMap((payload) => payload.batch?.events.map((event) => event.seq) ?? []));
     const recovering = performance.now();

@@ -56,7 +56,7 @@
 
 **只想释放空间**时，打开「设置 → 存储空间」，刷新占用后按类别查看。
 
-- **浏览器缓存和运行日志**可分开清理。缓存清理保留 Cookie、站点存储和草稿。运行日志和下方的启动诊断日志位于不同目录。
+- **浏览器缓存和运行日志**可分开清理。缓存清理保留 Cookie、站点存储和草稿。运行日志和下方的桌面诊断日志位于不同目录。
 - **历史对话及附件**会永久删除所选对话及相应子对话，并回收没有其他引用的受管资源。本地原文件保留。数据库会复用释放的页，文件大小可能暂时不变。
 - **设计资源**可分别选择本地稿件、未引用素材和导入字体。删除字体可能改变稿件的显示。核对选择后再确认。
 
@@ -80,7 +80,11 @@
 
 Windows 路径可粘贴到资源管理器地址栏。使用 PowerShell 时用 `$env:APPDATA` 读取目录。诊断记录独立于可迁移的数据目录。[目录规则](../../apps/desktop/main/src/data-root/layout.ts) · [日志格式与保留范围](../features/diagnostics.md)
 
-打开 `desktop-diagnostics.jsonl`，按 UTC 时间 `timestamp` 和启动会话 `sessionId` 找到相关记录，再看 `event` 和 `details`。较早的记录可能在轮转文件中。该日志侧重进程启动、异常退出与恢复。只排查某轮模型或工具调用时，可在「高级设置」启用「对话调试」，再打开对应对话的[调试面板](../desktop/renderer/workspace-and-debug.md#conversation-debug)。
+打开 `desktop-diagnostics.jsonl`，按 UTC 时间 `timestamp` 和启动会话 `sessionId` 找到相关记录，再看 `event` 和 `details`。较早的记录可能在轮转文件中。看到「页面渲染异常」时查找 `renderer-error`。发送后遇到这类错误，先点「重试」重新加载页面，确认消息是否已经出现在对话里，避免重复发送。
+
+反馈发送失败、生成中断或页面报错时，附上出错时段的 `desktop-diagnostics.jsonl`、本地时间和操作步骤，注明是否同时运行多个对话。日志可按线程和轮次关联发送、模型请求失败、事件流断开和执行结果。请先检查文件内容，勿附上密钥或完整对话。
+
+只排查某轮模型或工具调用时，可在「高级设置」启用「对话调试」，再打开对应对话的[调试面板](../desktop/renderer/workspace-and-debug.md#conversation-debug)。
 
 提交[问题反馈](https://github.com/Setsuna-Agent/setsuna-desktop/issues)时，附上应用版本、系统与架构、发生时间和时区、最短复现步骤、预期结果与实际结果。只附与问题相关且已脱敏的片段。不要上传整个数据目录、密钥、请求头或私人对话。涉及安全漏洞时请按[安全报告流程](../../SECURITY.md)私下反馈。
 
