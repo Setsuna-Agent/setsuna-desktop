@@ -14,9 +14,18 @@ export function runtimeDiagnostics(send?: RuntimeDiagnosticReporter): RuntimeDia
   };
 }
 
-export function reportModelFailure(report: RuntimeDiagnosticReporter, record: ModelDiagnostic): void {
+export function reportModelDiagnostic(report: RuntimeDiagnosticReporter, record: ModelDiagnostic): void {
   if (record.aborted) return;
   const { phase, threadId, turnId, requestId, stepSeq, status, elapsedMs, attempt, responseBytes } = record;
+  // Background title and suggestion requests must not look like extra conversation steps.
+  if (phase === 'model.completed' && turnId && stepSeq !== undefined) {
+    return report('runtime-model-completed', {
+      threadId: threadId ?? null, turnId, stepSeq, requestId: requestId ?? null, elapsedMs: elapsedMs ?? null,
+      finishReason: record.finishReason ?? 'unknown', providerToolCall: record.providerToolCall ?? null,
+      toolCount: record.toolCount ?? null, providerToolCount: record.providerToolCount ?? null,
+      toolCallCount: record.toolCallCount ?? null,
+    });
+  }
   if (phase !== 'model.failed' && phase !== 'http.failed' && phase !== 'http.stream_failed'
     && !(phase === 'http.headers' && status && status >= 400)) return;
   report('runtime-model-failed', {
@@ -43,8 +52,14 @@ export function reportTurnException(report: RuntimeDiagnosticReporter, threadId:
 }
 
 /** Observe live persisted events once, including background threads with no renderer subscription. */
-export function reportTurnEvent(report: RuntimeDiagnosticReporter, event: StoredThreadEvent, activeTurns: number): void {
-  const context = () => ({ threadId: event.threadId, turnId: event.turnId ?? null, seq: event.seq, activeTurns });
+export function reportTurnEvent(
+  report: RuntimeDiagnosticReporter, event: StoredThreadEvent, activeTurns: number,
+  totals?: { toolsStarted: number; toolsCompleted: number },
+): void {
+  const context = () => ({
+    threadId: event.threadId, turnId: event.turnId ?? null, seq: event.seq, activeTurns,
+    ...(totals && { toolsStarted: totals.toolsStarted, toolsCompleted: totals.toolsCompleted }),
+  });
   switch (event.type) {
     case 'turn.started': return report('runtime-turn-started', context());
     case 'turn.completed': return report('runtime-turn-completed', context());

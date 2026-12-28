@@ -155,7 +155,8 @@ export function mergeToolArgumentDelta(current: string, delta: string): string {
 }
 
 export function toolCallFromModelStreamItem(event: ModelStreamEvent): RuntimeToolCall | null {
-  if (event.type !== 'item_started' && event.type !== 'item_completed') return null;
+  // A started item can contain a preview with valid-looking but unfinished arguments.
+  if (event.type !== 'item_completed') return null;
   const { item } = event;
   if (item.kind !== 'tool_call') return null;
   const toolCall = item.toolCall;

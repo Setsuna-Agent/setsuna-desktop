@@ -1,5 +1,5 @@
 import { createAppServerNotificationReader, createRuntimeEventReader } from './event-stream.js';
-import type { RuntimeThread } from '@setsuna-desktop/contracts';
+import type { RuntimeDiagnosticReporter, RuntimeThread } from '@setsuna-desktop/contracts';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -91,7 +91,7 @@ const threadStateWaitTimeoutMs = isSlowCiPlatform ? 15_000 : 6_000;
 export const mediumIntegrationTestTimeoutMs = isSlowCiPlatform ? 45_000 : 20_000;
 export const longIntegrationTestTimeoutMs = isSlowCiPlatform ? 60_000 : 30_000;
 
-export async function createRuntimeServerTestHarness() {
+export async function createRuntimeServerTestHarness(onDiagnostic?: RuntimeDiagnosticReporter) {
   let server: RuntimeServer;
   let baseUrl: string;
   let runtimeDataDir: string;
@@ -102,6 +102,7 @@ export async function createRuntimeServerTestHarness() {
       const nextServer = await createRuntimeServer({
         dataDir,
         token,
+        onDiagnostic,
         version: 'test',
         nativeBridge: new InMemoryDesktopNativeBridge(),
         // Source-level tests start real extension workers without a prior build.

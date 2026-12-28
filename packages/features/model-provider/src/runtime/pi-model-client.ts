@@ -64,7 +64,7 @@ export class PiModelClient implements ModelProviderSamplingService {
             diagnostics.observe(event);
             yield event;
           }
-          diagnostics.record('model.completed');
+          diagnostics.complete();
           return;
         } catch (error) {
           if (emitted || request.signal?.aborted || request.allowRetries === false) throw error;
@@ -124,9 +124,12 @@ export class PiModelClient implements ModelProviderSamplingService {
         apiKey: provider.apiKey.trim() || EMPTY_API_KEY,
         fetch,
       }, catalogProvider, {
+        onProviderStreamEvent: this.host.reportModelDiagnostic && request.stepSnapshot
+          ? event => diagnostics.observeProviderEvent(event) : undefined,
         onPayload: (payload) => {
           if (!this.host.reportModelDiagnostic || !request.stepSnapshot) return;
           try {
+            diagnostics.observePayload(payload);
             const fields = this.prefixes.compare(request, provider, payload);
             if (fields) diagnostics.record('model.prefix', fields);
           } catch { /* Diagnostics must never affect sampling. */ }
