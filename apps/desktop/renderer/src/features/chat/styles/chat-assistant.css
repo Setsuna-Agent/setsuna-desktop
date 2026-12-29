@@ -321,11 +321,23 @@
   margin-bottom: 6px;
 }
 
-.chat-assistant-run {
+/* 工具输出和附件可能比消息区宽，嵌套的单列网格都要能收缩，避免挤出右对齐的气泡。 */
+.chat-assistant-run,
+.chat-assistant-run__segment,
+.chat-work-history__body,
+.chat-work-history__details-content {
   display: grid;
-  gap: 10px;
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+}
+
+.chat-assistant-run,
+.chat-assistant-run__segment {
+  gap: 10px;
+}
+
+.chat-assistant-run {
+  width: 100%;
 }
 
 .chat-work-history {
@@ -417,10 +429,8 @@
      所以首项多留这一段，分隔线到首行文字的视觉距离才与相邻两行之间一致。 */
   --chat-work-history-lead-gap: calc(var(--chat-work-history-item-gap) + 5px);
 
-  display: grid;
   gap: var(--chat-work-history-item-gap);
   width: 100%;
-  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -446,9 +456,7 @@
 }
 
 .chat-work-history__details-content {
-  display: grid;
   gap: var(--chat-work-history-item-gap);
-  min-width: 0;
   padding-top: var(--chat-work-history-details-gap);
 }
 
@@ -458,12 +466,6 @@
      通过变量交给 Markdown 基础样式消费，不依赖两个样式文件的加载顺序。 */
   --chat-markdown-block-gap: var(--chat-work-history-item-gap);
   --chat-markdown-block-start-gap: 0px;
-}
-
-.chat-assistant-run__segment {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
 }
 
 .chat-plugin-uses {
