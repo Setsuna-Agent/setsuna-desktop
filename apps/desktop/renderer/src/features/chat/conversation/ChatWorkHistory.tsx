@@ -11,15 +11,17 @@ import { shouldCollapseCompletedWorkHistory } from './chatWorkHistoryState.js';
 export function ActiveWorkPlaceholder({
   children,
   segments,
+  showWaiting = true,
 }: {
   children?: ReactNode;
   segments: RuntimeMessage[];
+  showWaiting?: boolean;
 }) {
   const { t } = useI18n();
 
   return (
     <WorkHistoryPanel active hasDetails={Boolean(children)} startedAtMs={inferActiveTurnStartedAtMs(segments)}
-      activity={<AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} />}>
+      activity={showWaiting ? <AssistantLoadingIndicator label={t('chat.assistant.processing')} showLabel={false} /> : undefined}>
       {children ? <WorkHistoryDetails>{children}</WorkHistoryDetails> : null}
     </WorkHistoryPanel>
   );
@@ -134,10 +136,10 @@ export function WorkHistoryPanel({
   const hasEverHadDetailsRef = useRef(hasDetails);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [capturedCompletedAtMs, setCapturedCompletedAtMs] = useState<number | null>(() => completedAtMs ?? null);
-  // 流式更新只允许“后续正文首次出现”和“整个 turn 完成”各触发一次自动收起，
-  // 其余时间由用户手动控制展开状态。
   const [manualExpanded, setManualExpanded] = useChatDisclosureState(panelId, hasDetails && defaultExpanded);
-  const expanded = hasDetails && manualExpanded;
+  // 运行中的明细始终展开，虚拟列表恢复的折叠选择只对已结束的轮次生效。
+  const expanded = hasDetails && (active || manualExpanded);
+  const canToggle = hasDetails && !active;
 
   useEffect(() => {
     if (completedAtMs !== null && completedAtMs !== undefined) {
@@ -158,7 +160,7 @@ export function WorkHistoryPanel({
       wasActive: wasActiveForExpansionRef.current,
     });
     if (pendingApprovalId && pendingApprovalId !== previousApprovalId.current) {
-      // Reveal a new decision once, even if earlier work was closed. The user can then fold it again.
+      // Reveal a new decision even if earlier work was closed.
       setManualExpanded(true);
     } else if (shouldCollapseForFollowingContent || shouldCollapseForCompletedTurn) {
       // Final content replaces transient progress as the primary transcript surface.
@@ -203,13 +205,13 @@ export function WorkHistoryPanel({
     <>
       <span className="chat-work-history__title">{title}</span>
       {durationLabel ? <span className="chat-work-history__duration">{durationLabel}</span> : null}
-      {hasDetails ? <ChevronDown aria-hidden="true" className="chat-work-history__chevron" size={12} /> : null}
+      {canToggle ? <ChevronDown aria-hidden="true" className="chat-work-history__chevron" size={12} /> : null}
     </>
   );
 
   return (
-    <div className={`chat-work-history ${expanded ? 'is-expanded' : ''} ${hasDetails ? 'is-toggleable' : ''}`}>
-      {hasDetails ? (
+    <div className={`chat-work-history ${expanded ? 'is-expanded' : ''} ${canToggle ? 'is-toggleable' : ''}`}>
+      {canToggle ? (
         <Button variant="ghost" className="chat-work-history__summary" type="button" aria-expanded={expanded} title={expanded ? t('chat.work.collapse') : t('chat.work.expand')} onClick={() => setManualExpanded(!manualExpanded)}>
           {summaryContent}
         </Button>

@@ -323,7 +323,8 @@ export function ChatTranscript({
   const activeAssistantItemId = useMemo(() => activeAssistantRunItemId(renderedDisplayItems, activeTurnId), [activeTurnId, renderedDisplayItems]);
   const activeAssistantVisible = Boolean(activeAssistantItemId);
   const activeUserVisible = useMemo(() => Boolean(activeTurnId && renderedDisplayItems.some((item) => item.type === 'user' && item.message.turnId === activeTurnId)), [activeTurnId, renderedDisplayItems]);
-  const showActiveTurnPlaceholder = Boolean(!messenger && activeTurnId && !contextCompactionRunning && !activeAssistantVisible);
+  // 续写可能没有本轮用户气泡。压缩期间只隐藏等待点，保留已出现的 Hook 和插件记录。
+  const showActiveTurnPlaceholder = Boolean(!messenger && activeTurnId && !activeAssistantVisible);
   const activePlaceholderUserItemId = useMemo(() => {
     if (!showActiveTurnPlaceholder || !activeTurnId) return null;
     return [...renderedDisplayItems].reverse().find((item) => item.type === 'user' && item.message.turnId === activeTurnId)?.id ?? null;
@@ -538,7 +539,8 @@ export function ChatTranscript({
                             && hookUsesByTurnId.has(item.message.turnId)
                           )) ? (
                             <ChatTurnStartWork
-                              active={item.id === activePlaceholderUserItemId}
+                              active={item.message.turnId === activeTurnId}
+                              showWaiting={!contextCompactionRunning}
                               hookUses={hookUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimeHookUses}
                               pluginUses={pluginUsesByTurnId.get(item.message.turnId ?? '') ?? emptyRuntimePluginUses}
                               segments={[item.message]}
@@ -549,6 +551,7 @@ export function ChatTranscript({
                       {showActiveTurnPlaceholder && !activeUserVisible ? (
                         <ChatTurnStartWork
                           active
+                          showWaiting={!contextCompactionRunning}
                           hookUses={hookUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimeHookUses}
                           pluginUses={pluginUsesByTurnId.get(activeTurnId ?? '') ?? emptyRuntimePluginUses}
                           segments={[]}

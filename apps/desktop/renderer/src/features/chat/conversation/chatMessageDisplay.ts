@@ -457,14 +457,14 @@ export function assistantRunStatus(item: Extract<ChatDisplayItem, { type: 'assis
  * @param activeTurnId 当前运行中的 turn ID。
  */
 export function assistantRunIsActive(item: Extract<ChatDisplayItem, { type: 'assistant' }>, activeTurnId: string | null): boolean {
-  return Boolean(activeTurnId && item.segments.some((message) => message.turnId === activeTurnId));
+  return Boolean(activeTurnId && assistantRunIncludesTurn(item, activeTurnId));
 }
 
 /**
  * 找出当前 active turn 真正位于最前沿的 assistant run。
  *
  * 同一个 turn 里插入引导后，早先完成的 assistant 段仍有同一个 turnId，
- * 但不能继续显示“工作中”；最新的 active-turn user 之后还没生成 assistant 时返回 null。
+ * 但只有最前沿的回复显示实时等待状态；最新的 active-turn user 之后还没生成 assistant 时返回 null。
  */
 export function activeAssistantRunItemId(items: ChatDisplayItem[], activeTurnId: string | null): string | null {
   if (!activeTurnId) return null;

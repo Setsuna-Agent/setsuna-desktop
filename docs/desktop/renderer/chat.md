@@ -192,7 +192,7 @@ Shell 输出轮询匹配到同一回合的原命令时不单独展示或计数�
   删除、截断或清空历史会投影预算失效序号；旧请求快照和压缩预算仍保留作诊断，界面改用剩余
   消息估算，直到出现基于新历史的请求预算或新的压缩预算。分页加载本身不使预算失效。
 - `chatConversationOverview.ts`：overview 数据；计划活动状态由最后一次计划的所属回合与当前活动回合共同决定。回合结束后保留未完成步骤和计数，停止运行指示，后续新回合也不会重新激活旧计划。
-- `chatWorkHistoryState.ts`：工作历史状态。
+- [工作记录面板](../../../apps/desktop/renderer/src/features/chat/conversation/ChatWorkHistory.tsx)按轮次控制折叠。当前轮次的工作记录始终展开，标题不可点击。后续正文、结果卡片或 `message.completed` 先到达时也不会收起。轮次结束后恢复折叠操作，工具和思考详情可以独立开合。
 - `chatWorkspaceOperationScope.ts`：workspace 操作归属。
 
 删除、复制、regenerate 必须回到持久化 message ID，不能把临时 display item ID 传给 runtime。
@@ -285,7 +285,7 @@ Enter / Shift+Enter 循环跳转，Esc 或关闭按钮清理观察器和高亮�
 
 待回答的 `request_user_input` 在工具实际发生的位置显示[提问卡片](../../../apps/desktop/renderer/src/features/chat/tool-runs/RuntimeUserInputActions.tsx)，独立于可折叠的工作记录。等待回答时隐藏所在回复的消息操作栏，重启后恢复的提问也遵循这条规则。
 
-[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。收起工作记录、其他工具更新或切换设计画布与侧栏时保留题号和答案。
+[Approval Card](../../../packages/renderer-ui/src/inputs/approval-card.tsx) 每次展示一道题。选择普通单选项后自动前进，也可以用前后箭头翻题。单选和多选的「其他」在当前题内填写，最后一题手动提交。点击「跳过」会跳过整组问题，不发送已填答案。其他工具更新、切换设计画布与侧栏或折叠已中断轮次的工作记录时，保留题号和答案。
 
 提交成功后，原提问位置显示[用户问答气泡](../../../apps/desktop/renderer/src/features/chat/conversation/messages/ChatUserInputReply.tsx)。气泡按题目顺序展示选项标题和自填原文，收起工作记录后仍可查看。实时更新和历史回放都读取工具结果中保存的提交值，不额外发起一轮对话。跳过、取消、超时和只保留回执的结果不生成问答气泡。
 
