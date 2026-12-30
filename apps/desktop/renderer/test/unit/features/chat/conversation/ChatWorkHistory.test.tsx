@@ -8,35 +8,37 @@ import { ChatWorkHistoryTimeline } from '../../../../../src/features/chat/conver
 afterEach(cleanup);
 
 describe('WorkHistoryPanel', () => {
-  it('expands once when live details first arrive without overriding a later manual collapse', async () => {
-    const panel = ({ hasDetails, detail = '读取文件' }: { detail?: string; hasDetails: boolean }) => (
-      <WorkHistoryPanel active defaultExpanded hasDetails={hasDetails}>
+  it('locks arriving details open until the turn stops and then remembers a manual collapse', async () => {
+    const onExpandedChange = vi.fn();
+    const panel = (active: boolean, hasDetails: boolean) => (
+      <WorkHistoryPanel active={active} defaultExpanded hasDetails={hasDetails} panelId="work" onExpandedChange={onExpandedChange}>
         <WorkHistoryDetails persistentChildren={<span>子代理任务</span>}>
           <span>子代理任务</span>
-          <span>{detail}</span>
+          <span>读取文件</span>
         </WorkHistoryDetails>
       </WorkHistoryPanel>
     );
-    const view = render(panel({ hasDetails: false }));
+    const view = render(panel(true, false));
 
-    expect(view.container.querySelector('.chat-work-history__summary')?.getAttribute('aria-expanded')).toBeNull();
     expect(view.queryByText('读取文件')).toBeNull();
 
-    view.rerender(panel({ hasDetails: true }));
-    const summary = view.container.querySelector<HTMLButtonElement>('.chat-work-history__summary');
-    expect(summary?.getAttribute('aria-expanded')).toBe('true');
-    expect(view.getByText('读取文件')).toBeTruthy();
+    view.rerender(panel(true, true));
+    fireEvent.click(view.getByText('工作中'));
+    expect(onExpandedChange).toHaveBeenLastCalledWith('work', true);
+    expect(view.queryByRole('button', { name: /工作中/ })).toBeNull();
 
-    fireEvent.click(summary!);
-    expect(summary?.getAttribute('aria-expanded')).toBe('false');
-    // 收起动画结束后才卸载明细，并只保留一份常驻节点。
+    view.rerender(panel(false, true));
+    fireEvent.click(view.getByRole('button', { name: /已处理/, expanded: true }));
+    expect(onExpandedChange).toHaveBeenLastCalledWith('work', false);
     await waitFor(() => expect(view.queryByText('读取文件')).toBeNull());
     expect(view.getAllByText('子代理任务')).toHaveLength(1);
 
-    view.rerender(panel({ hasDetails: false }));
-    view.rerender(panel({ detail: '继续读取', hasDetails: true }));
-    expect(view.container.querySelector('.chat-work-history__summary')?.getAttribute('aria-expanded')).toBe('false');
-    expect(view.queryByText('继续读取')).toBeNull();
+    view.rerender(panel(false, false));
+    view.rerender(panel(false, true));
+    expect(view.queryByText('读取文件')).toBeNull();
+    view.rerender(panel(true, true));
+    expect(onExpandedChange).toHaveBeenLastCalledWith('work', true);
+    expect(view.getByText('读取文件')).toBeTruthy();
   });
 
   it('keeps following answer content mounted while work details collapse', async () => {
@@ -54,7 +56,7 @@ describe('WorkHistoryPanel', () => {
     );
     const answer = view.getByText('最终回答');
 
-    fireEvent.click(view.container.querySelector<HTMLButtonElement>('.chat-work-history__summary')!);
+    fireEvent.click(view.getByRole('button', { name: /已处理/, expanded: true }));
     await waitFor(() => expect(view.queryByText('读取文件')).toBeNull());
 
     // 正文不随折叠重新挂载，否则收起结束时会重新渲染整段 Markdown。

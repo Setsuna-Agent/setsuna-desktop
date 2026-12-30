@@ -11,16 +11,21 @@ export function ChatTurnStartWork({
   hookUses,
   pluginUses,
   segments,
+  showWaiting,
 }: {
   active: boolean;
   hookUses: RuntimeHookUse[];
   pluginUses: RuntimePluginUse[];
   segments: RuntimeMessage[];
+  showWaiting: boolean;
 }) {
   const records = pluginUses.length || hookUses.length ? <>
     <RuntimePluginUses plugins={pluginUses} />
     <RuntimeHookRuns runs={hookUses.map(({ run }) => run)} />
   </> : null;
-  if (active) return <ActiveWorkPlaceholder segments={segments}>{records}</ActiveWorkPlaceholder>;
+  if (active) {
+    if (!records && !showWaiting) return null;
+    return <ActiveWorkPlaceholder segments={segments} showWaiting={showWaiting}>{records}</ActiveWorkPlaceholder>;
+  }
   return <WorkHistoryPanel active={false} defaultExpanded hasDetails><WorkHistoryDetails>{records}</WorkHistoryDetails></WorkHistoryPanel>;
 }

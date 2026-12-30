@@ -47,7 +47,8 @@ export function ChatWorkHistoryTimeline({
   const dispatches = workSections.flatMap((section) => section.dispatchApprovals ?? []);
   const pendingApprovalId = dispatches.find(isPendingToolApproval)?.approvalId;
   const autoCollapse = dispatches.length === 0;
-  const collapseForContent = autoCollapse && workSections.some((section) => section.hasFollowingContent);
+  // 正文、卡片或 message.completed 都可能先于 turn.completed 到达。
+  const collapseForContent = !active && autoCollapse && workSections.some((section) => section.hasFollowingContent);
   const timing = inferWorkTiming(workSections.flatMap((section) => section.segments));
   // The outer disclosure belongs to the assistant item, independently of which tool appears first.
   const panelId = `${itemId}:work-history:main`;

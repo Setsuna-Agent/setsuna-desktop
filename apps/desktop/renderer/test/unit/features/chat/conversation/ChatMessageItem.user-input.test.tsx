@@ -9,7 +9,7 @@ import { RendererPluginTestHost } from '../../../support/RendererPluginTestHost.
 
 afterEach(cleanup);
 
-it('preserves and submits an answer while work history is collapsed and other tools update', async () => {
+it('preserves and submits an answer while other tools update during the active turn', async () => {
   const onAnswerApproval = vi.fn().mockResolvedValue(undefined);
   const question: RuntimeToolRun = {
     id: 'question', name: 'request_user_input', status: 'pending_approval',
@@ -39,10 +39,10 @@ it('preserves and submits an answer while work history is collapsed and other to
   };
   const view = render(panel(question, true), { wrapper: RendererPluginTestHost });
   fireEvent.change(view.getByRole('textbox', { name: /日报主题/ }), { target: { value: '开发工具与开源项目' } });
-  fireEvent.click(view.getByRole('button', { name: /^工作中/ }));
-  await waitFor(() => expect(view.queryByText('正在检查任务配置。')).toBeNull());
+  fireEvent.click(view.getByText('工作中'));
 
   view.rerender(panel({ ...question }, false));
+  expect(view.getByText('正在检查任务配置。')).toBeDefined();
   fireEvent.click(view.getByRole('button', { name: '提交' }));
   await waitFor(() => expect(onAnswerApproval).toHaveBeenCalledExactlyOnceWith('approval_question', {
     decision: 'approve',

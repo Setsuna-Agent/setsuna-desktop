@@ -36,6 +36,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps an open pre-response Hook accessible when a continuation compacts without a new user message', () => {
+  const thread: RuntimeThread = {
+    ...snapshot, activeTurnId: 'continuation',
+    pendingHookRuns: [{
+      id: 'hook', turnId: 'continuation', eventName: 'SessionStart', handlerType: 'command',
+      status: 'completed', statusMessage: 'Prepare workspace',
+    }],
+  };
+  const loadOlder = vi.fn();
+  const view = render(<Harness loadOlder={loadOlder} thread={thread} />);
+  const hook = screen.getByText('Prepare workspace').closest('details')!;
+  act(() => { hook.open = true; fireEvent(hook, new Event('toggle')); });
+  view.rerender(<Harness loadOlder={loadOlder} thread={{
+    ...thread, contextCompaction: { status: 'running', turnId: thread.activeTurnId! },
+  }} />);
+
+  expect(hook.isConnected && hook.open).toBe(true);
+  expect(screen.queryByRole('button', { name: /^(工作中|已处理)/ })).toBeNull();
+});
+
 it('loads earlier pages as the reader scrolls up and keeps the latest reading position', async () => {
   const page = deferredPage();
   const oldest = deferredPage();
@@ -393,7 +413,7 @@ function Harness({ loadOlder, find = false, thread = snapshot }: {
   return <RendererPluginTestHost slots={slots}>
     <button type="button" onClick={() => setRequest((value) => value + 1)}>Open find</button>
     <ChatWorkspace
-      activeTurnId={null} client={client} config={null} canClearContext={false}
+      activeTurnId={thread.activeTurnId ?? null} client={client} config={null} canClearContext={false}
       composerKey="test-composer" currentThread={thread} draft={draft} skills={[]}
       capabilitySelectionRequest={null} onCapabilitySelectionRequestConsumed={noop}
       findInChatRequest={request ? { requestId: request, threadId: thread.id, match: typeof find === 'object' ? find : undefined } : undefined}

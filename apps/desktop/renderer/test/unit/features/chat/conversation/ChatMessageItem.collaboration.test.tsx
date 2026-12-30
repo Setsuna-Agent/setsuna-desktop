@@ -81,7 +81,6 @@ describe('MessageItem collaboration updates', () => {
       messages: [...preceding, { ...assistantSegment('delegate', []), content: '请 Agent 核对配置。' }],
     };
     const view = render(conversation(initial.messages, false, () => undefined));
-    if (preceding.length && decision === 'approve') fireEvent.click(view.getByRole('button', { name: /^工作中/ }));
     let thread = applyRuntimeEventToThread(initial, { ...event, id: 'requested', seq: 1, type: 'approval.requested', payload: { approval: request } });
     const onAnswer = vi.fn((id: string, input: AnswerRuntimeApprovalInput): void => {
       thread = updateThreadApprovalRun(thread, id, input, event.createdAt)!;
@@ -93,12 +92,10 @@ describe('MessageItem collaboration updates', () => {
     setDisclosureOpen(row, false);
     view.rerender(conversation(thread.messages, false, onAnswer));
     expect(row.open).toBe(false);
-    expect(view.getByRole('button', { name: /^工作中/, expanded: true })).toBeDefined();
     setDisclosureOpen(row, true);
     const approval = view.getByRole('region', { name: region });
     fireEvent.click(within(approval).getByRole('button', { name: action }));
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request.id, { decision }));
-    expect(view.getByRole('button', { name: /^工作中/, expanded: true })).toBeDefined();
     expect(view.queryByRole('region', { name: region })).toBeNull();
     expect(row.open).toBe(false);
 
@@ -125,7 +122,7 @@ describe('MessageItem collaboration updates', () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a manually closed work history closed when a pending resume is cancelled externally', async () => {
+  it('removes the pending resume action when cancelled externally and keeps the record accessible', () => {
     const onAnswer = vi.fn();
     const pending: RuntimeToolRun = {
       id: 'resume', name: 'resume_agent', status: 'pending_approval', approvalId: 'resume_request', approvalStatus: 'pending',
@@ -133,10 +130,8 @@ describe('MessageItem collaboration updates', () => {
     };
     const view = render(messageItem([pending], false, onAnswer));
     expect(view.getByRole('button', { name: '允许这一次' })).toBeDefined();
-    fireEvent.click(view.getByRole('button', { name: /^工作中/, expanded: true }));
-    await waitFor(() => expect(view.queryByRole('button', { name: '允许这一次' })).toBeNull());
     view.rerender(messageItem([{ ...pending, status: 'cancelled', approvalStatus: 'cancelled' }], true, onAnswer));
-    fireEvent.click(view.getByRole('button', { name: /^已处理/, expanded: false }));
+    expect(view.queryByRole('button', { name: '允许这一次' })).toBeNull();
     const row = view.getByText(/已取消.*子代理/).closest('details')!;
     expect(row.open).toBe(false);
     setDisclosureOpen(row, true);

@@ -3,7 +3,7 @@
 import { ToastProvider } from '@setsuna-desktop/renderer-ui';
 import type { ReactElement } from 'react';
 import type { RuntimeMessage, RuntimeToolRun } from '@setsuna-desktop/contracts';
-import { cleanup, fireEvent, render as renderComponent, waitFor } from '@testing-library/react';
+import { cleanup, render as renderComponent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageItem } from '../../../../../src/features/chat/conversation/ChatMessageItem.js';
 import type { ChatDisplayItem } from '../../../../../src/features/chat/conversation/chatMessageDisplay.js';
@@ -49,7 +49,7 @@ afterEach(cleanup);
 
 describe('MessageItem Feature result placement', () => {
 
-  it('keeps one work header across a card, subsequent streaming work, and the final answer', async () => {
+  it('keeps earlier work open across a result card and later streaming work, then folds it on completion', async () => {
     const earlierWork: RuntimeMessage = {
       id: 'weather_lookup',
       turnId: 'turn_weather',
@@ -68,28 +68,20 @@ describe('MessageItem Feature result placement', () => {
       toolRuns: [],
     };
     const view = render(timelineMessageItem(false, [], [earlierWork]));
-    const header = view.container.querySelector<HTMLButtonElement>('.chat-work-history__summary')!;
+    const work = view.getByText('Looking up the weather.');
     const card = view.getByText('weather-card');
-    expect(view.container.querySelectorAll('.chat-work-history__summary')).toHaveLength(1);
 
     for (const content of ['', 'Checking tomorrow too.']) {
       view.rerender(timelineMessageItem(false, [{ ...followup, content }], [earlierWork]));
-      expect(view.container.querySelectorAll('.chat-work-history__summary')).toHaveLength(1);
-      expect(view.container.querySelector('.chat-work-history__summary')).toBe(header);
+      expect(view.getByText('Looking up the weather.')).toBe(work);
       expect(view.getByText('weather-card')).toBe(card);
     }
-    fireEvent.click(header);
-    expect(header.getAttribute('aria-expanded')).toBe('true');
 
     view.rerender(timelineMessageItem(true, [{ ...followup, content: 'Tomorrow forecast.', status: 'complete', phase: 'final_answer' }], [earlierWork]));
-    expect(view.container.querySelectorAll('.chat-work-history__summary')).toHaveLength(1);
-    expect(view.container.querySelector('.chat-work-history__summary')).toBe(header);
-    expect(header.textContent).toContain('已处理');
-    expect(header.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(view.queryByText('Looking up the weather.')).toBeNull());
     expect(view.getByText('weather-card')).toBe(card);
     expect(view.getByText('Tomorrow forecast.')).toBeTruthy();
     expect(view.getByText('Weather advice.')).toBeTruthy();
-    await waitFor(() => expect(view.queryByText('Looking up the weather.')).toBeNull());
   });
 
   it('withholds the tail result until completion', () => {
